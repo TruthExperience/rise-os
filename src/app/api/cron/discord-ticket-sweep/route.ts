@@ -4,14 +4,16 @@ import {
   openDiscordAppealTicket,
   openDiscordIncidentTicket,
 } from "@/lib/discord/app-sync";
+import { postPendingEvidenceToTickets } from "@/lib/discord/evidence-ticket";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
  * Self-healing sweep: opens Discord ticket channels for open incidents and
- * appeals that never got one. Triggered by the cron in vercel.json.
- * Vercel sends "Authorization: Bearer $CRON_SECRET".
+ * appeals that never got one, and posts evidence that never reached its
+ * ticket. Triggered every five minutes by the ticket-sweep worker, which
+ * sends "Authorization: Bearer $CRON_SECRET".
  */
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -66,5 +68,9 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({ processed: results.length, results });
+  // A clip added after the ticket opened used to live only in the dashboard.
+  // Announce anything still unposted so stewards see it in the channel.
+  const evidence = await postPendingEvidenceToTickets(supabase);
+
+  return NextResponse.json({ processed: results.length, results, evidence });
 }

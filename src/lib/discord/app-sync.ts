@@ -7,6 +7,7 @@ import {
   sendDirectMessage,
 } from "./tickets";
 import { resolveEvidenceList } from "./evidence-storage";
+import { markIncidentEvidencePosted } from "./evidence-ticket";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -171,6 +172,11 @@ export async function openDiscordIncidentTicket(incidentId: string): Promise<Ope
       .eq("id", incident.id);
     if (saveError) console.error("[app-sync] incident ticket_channel_id save failed:", saveError);
 
+    // The incident ticket opens with the reporter's evidence planned on it, so
+    // that side counts as announced. The accused's evidence is posted when it
+    // arrives (see evidence-ticket.ts).
+    if (!saveError) await markIncidentEvidencePosted(supabase, incident.id, "reporter");
+
     if (accused?.discord_id) {
       const dm = [
         `You've been named in an incident report — **${label}** (${incident.incident_type}) — filed against you.`,
@@ -260,6 +266,8 @@ export async function openDiscordAppealTicket(appealId: string): Promise<OpenTic
           .update({ ticket_channel_id: channelId })
           .eq("id", appeal.id);
         if (saveError) console.error("[app-sync] appeal ticket_channel_id save failed:", saveError);
+        // The appeal ticket carries every piece of the incident's evidence.
+        if (!saveError) await markIncidentEvidencePosted(supabase, incident.id);
       } else {
         note = "Discord channel creation failed.";
       }

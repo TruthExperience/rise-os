@@ -6,7 +6,7 @@ import {
   copyDiscordAttachmentToStorage,
   isDiscordCdnUrl,
 } from '@/lib/discord/evidence-storage'
-import { postTicketMessage } from '@/lib/discord/tickets'
+import { markEvidencePosted, postEvidenceToTicket } from '@/lib/discord/evidence-ticket'
 
 interface EvidencePostBody {
   party: 'reporter' | 'accused'
@@ -290,21 +290,21 @@ export async function POST(
   // Put it in the ticket, not just the dashboard. Stewards work the channel, and
   // evidence that lives behind a login never reaches them: incident #36 had a
   // clip added a minute after filing that the ticket never showed. Best effort —
-  // a Discord hiccup must not fail an evidence upload that already saved.
+  // a Discord hiccup must not fail an evidence upload that already saved. A row
+  // that doesn't make it is picked up by the ticket sweep, which posts anything
+  // still marked as not announced.
   if (incident.ticket_channel_id) {
     try {
-      const who = party === 'reporter' ? 'reporter' : 'accused'
-      const by =
-        addedByRole === 'steward'
-          ? 'a steward'
-          : addedByRole === 'reporter'
-            ? 'the reporter'
-            : 'the accused'
-      const lines = [`📎 **Evidence added — ${who}** (by ${by})`]
-      if (storedLabel) lines.push(`File: \`${storedLabel}\``)
-      if (resolved?.url) lines.push(`<${resolved.url}>`)
-      const posted = await postTicketMessage(incident.ticket_channel_id, lines.join('\n'))
-      if (!posted) {
+      const posted = await postEvidenceToTicket({
+        ticketChannelId: incident.ticket_channel_id,
+        party,
+        addedByRole,
+        label: storedLabel,
+        url: resolved?.url ?? storedUrl,
+      })
+      if (posted) {
+        await markEvidencePosted(supabase, (data as EvidenceRow).id)
+      } else {
         console.error('[incidents/id/evidence] ticket post returned false for', params.id)
       }
     } catch (err) {
