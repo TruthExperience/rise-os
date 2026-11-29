@@ -25,8 +25,11 @@ export type CheckinStatus = (typeof CHECKIN_STATUSES)[number];
 
 // Minimal shapes. Callers pass wider rows (extra columns are fine).
 export interface CheckinRound {
+  /** Calendar round id: lets the card board show the drivers per team. */
+  id?: string;
   name: string;
   round_number: number | null;
+  season_number?: number | null;
   circuit: string | null;
   country: string | null;
   flag_emoji: string | null;
@@ -338,6 +341,24 @@ function mentionList(ids: string[], teams?: TeamLabels, allTeams?: string[]): st
   return lines.join("\n");
 }
 
+/**
+ * Short fingerprint of who has responded, per status. The card image now
+ * carries the check-in board, so its URL has to change when a response lands;
+ * otherwise Discord's image proxy serves yesterday's board all day.
+ */
+function groupedFingerprint(grouped: GroupedCheckins): string {
+  const parts = CHECKIN_STATUSES.flatMap((status) =>
+    (grouped[status] ?? []).map((id) => `${status[0]}${id}`)
+  ).sort();
+  let hash = 5381;
+  for (const part of parts) {
+    for (let i = 0; i < part.length; i++) {
+      hash = ((hash << 5) + hash + part.charCodeAt(i)) | 0;
+    }
+  }
+  return (hash >>> 0).toString(36);
+}
+
 export function buildCheckinEmbed(args: {
   round: CheckinRound;
   divisionCode: string;
@@ -417,17 +438,24 @@ export function buildCheckinEmbed(args: {
 
   // Team logos for this division. Discord gives an embed one image and no
   // per-field icons, so a logo beside every team line can't be done inline;
-  // the card route renders the strip and the embed points at it. buildCardUrl
+  // the card route renders those lines as a board (each team's logo, name and
+  // the drivers checked in beside it) and the embed points at it. buildCardUrl
   // returns null when the app URL or signing key isn't configured, and the
   // card then looks exactly as it did before.
-  // A check-in card is re-rendered on every button click, so it uses the
-  // day-grained buster rather than a fresh timestamp: one URL and one image
-  // fetch while nobody touches the division, still refreshed daily.
+  // A check-in card is re-rendered on every button click, so the buster is the
+  // day plus a fingerprint of the responses: one URL and one image fetch while
+  // nobody responds, a fresh one the moment somebody does.
   const teamsImageUrl =
     leagueId && divisionCode
       ? buildCardUrl(
-          { kind: "checkin", league_id: leagueId, division: divisionCode },
-          dayCacheBuster()
+          {
+            kind: "checkin",
+            league_id: leagueId,
+            division: divisionCode,
+            round: round.id ?? null,
+            season: round.season_number != null ? String(round.season_number) : undefined,
+          },
+          `${dayCacheBuster()}-${groupedFingerprint(grouped)}`
         )
       : null;
   if (teamsImageUrl && allTeams?.length) {

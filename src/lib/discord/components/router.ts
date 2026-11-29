@@ -281,7 +281,7 @@ async function handleCheckinButton(interaction: any, customId: string) {
   const { data: round, error: roundError } = await supabase
     .schema("rise_os")
     .from("calendar_rounds")
-    .select("name, round_number, circuit, country, flag_emoji, season_number")
+    .select("id, name, round_number, circuit, country, flag_emoji, season_number")
     .eq("id", post.round_id)
     .maybeSingle();
 

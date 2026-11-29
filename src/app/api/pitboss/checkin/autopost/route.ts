@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
     supabase
       .schema("rise_os")
       .from("calendar_rounds")
-      .select("name, round_number, circuit, country, flag_emoji, league_id, season_number")
+      .select("id, name, round_number, circuit, country, flag_emoji, league_id, season_number")
       .eq("id", post.round_id)
       .maybeSingle(),
     supabase

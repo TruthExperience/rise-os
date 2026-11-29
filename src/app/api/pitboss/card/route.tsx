@@ -12,6 +12,7 @@ import { computeExtraStats } from "@/lib/pitboss/driver-stats";
 import { standingsThrough } from "@/lib/pitboss/standings-through";
 import { scopeToDivision } from "@/lib/discord/division-label";
 import { seasonYearFor } from "@/lib/discord/season-year";
+import { renderCheckinBoard } from "@/lib/pitboss/checkin-board";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -119,26 +120,27 @@ export async function GET(req: NextRequest) {
   const pb = supabase.schema("pitboss");
   const { data: league } = await pb.from("leagues").select("name, logo_url").eq("id", leagueId).single();
 
-  // ---- Check-in team strip -----------------------------------------------
-  // Every team in one division with its logo, shown as the image on a
-  // division's check-in card. Discord embeds hold a single image and no
-  // per-field icons, so a logo per team line is only possible as a rendered
-  // strip like this. Falls back to the whole league when the league's
-  // franchises carry no matching division label (nothing to scope by).
+  // ---- Check-in board ----------------------------------------------------
+  // Every team in one division with its logo and the drivers who have
+  // responded, shown as the image on a division's check-in card. Discord
+  // embeds hold a single image and no per-field icons, so a logo beside each
+  // team line is only possible as a rendered board like this. Falls back to
+  // the whole league when the league's franchises carry no matching division
+  // label (nothing to scope by).
   if (kind === "checkin") {
     const { data: teamRows } = await supabase
       .schema("rise_os")
       .from("franchises")
-      .select("name, abbreviation, logo_url, division")
+      .select("id, name, abbreviation, logo_url, division")
       .eq("league_id", leagueId)
       .order("name");
 
-    type TeamRow = { name: string; abbreviation: string | null; logo_url: string | null; division: string | null };
-    // The strip has no round of its own, so year-less franchise labels ("F1")
-    // are placed in the league's active season. Reading the clock here would
-    // unpick TRL's "F1" from "T1 F1 26" once the calendar turned. See
-    // season-year.ts.
-    const seasonYear = await seasonYearFor(leagueId);
+    type TeamRow = { id: string; name: string; abbreviation: string | null; logo_url: string | null; division: string | null };
+    // Year-less franchise labels ("F1") are placed in the round's season when
+    // the URL carries one, otherwise the league's active season. Reading the
+    // clock here would unpick TRL's "F1" from "T1 F1 26" once the calendar
+    // turned. See season-year.ts.
+    const seasonYear = await seasonYearFor(leagueId, kind === "checkin" ? season : undefined);
     const teams = scopeToDivision(
       (teamRows ?? []) as TeamRow[],
       division,
@@ -159,6 +161,118 @@ export async function GET(req: NextRequest) {
       const raw = (t.abbreviation || t.name || "").trim();
       return raw.length > 22 ? `${raw.slice(0, 21)}…` : raw;
     };
+
+    // ---- Driver board ------------------------------------------------------
+    // The check-in URL carries the calendar round id, so the card can put every
+    // checked-in driver beside their team's logo. The embed's text fields can't
+    // hold an image per line, which is why this is rendered here. A URL without
+    // a round (a post from before this existed) falls back to the plain strip
+    // below, so old signatures keep working.
+    const roundId =
+      roundRaw && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(roundRaw)
+        ? roundRaw
+        : null;
+
+    type BoardDriver = { name: string; status: string };
+    type BoardTeam = { name: string; logo: string | null; drivers: BoardDriver[] };
+
+    let board: BoardTeam[] | null = null;
+    let roundLine: string | null = null;
+
+    if (roundId) {
+      const [{ data: divisionRow }, { data: roundRow }] = await Promise.all([
+        supabase
+          .schema("rise_os")
+          .from("league_divisions")
+          .select("id")
+          .eq("league_id", leagueId)
+          .eq("division_code", division ?? "")
+          .maybeSingle(),
+        supabase
+          .schema("rise_os")
+          .from("calendar_rounds")
+          .select("name, round_number")
+          .eq("id", roundId)
+          .maybeSingle(),
+      ]);
+
+      if (divisionRow && roundRow) {
+        const { data: checkins } = await supabase
+          .schema("pitboss")
+          .from("round_checkins")
+          .select("status, driver_id, drivers(display_name, discord_username)")
+          .eq("round_id", roundId)
+          .eq("division_id", divisionRow.id);
+
+        const rows = (checkins ?? []) as any[];
+        const driverIds = [...new Set(rows.map((r) => r.driver_id as string))];
+        const { data: rosterRows } = driverIds.length
+          ? await supabase
+              .schema("pitboss")
+              .from("franchise_rosters")
+              .select("driver_id, franchise_id, created_at")
+              .eq("league_id", leagueId)
+              .is("released_at", null)
+              .in("driver_id", driverIds)
+              .order("created_at", { ascending: false })
+          : { data: [] as any[] };
+
+        // Newest roster row wins if a driver somehow has more than one, the
+        // same rule the embed's team labels use.
+        const franchiseByDriver = new Map<string, string>();
+        for (const r of (rosterRows ?? []) as any[]) {
+          if (!franchiseByDriver.has(r.driver_id)) franchiseByDriver.set(r.driver_id, r.franchise_id);
+        }
+
+        const byTeam = new Map<string, BoardDriver[]>();
+        const noTeam: BoardDriver[] = [];
+        for (const r of rows) {
+          const driver = r.drivers as any;
+          const name = String(driver?.display_name || driver?.discord_username || "Driver").trim();
+          const franchiseId = franchiseByDriver.get(r.driver_id as string);
+          const teamName = franchiseId ? teams.find((t) => t.id === franchiseId)?.name : undefined;
+          const entry = { name, status: String(r.status) };
+          if (teamName) {
+            const list = byTeam.get(teamName) ?? [];
+            list.push(entry);
+            byTeam.set(teamName, list);
+          } else {
+            noTeam.push(entry);
+          }
+        }
+
+        const statusRank = (status: string) => {
+          const i = ["confirmed", "tentative", "healer", "damage", "declined"].indexOf(status);
+          return i === -1 ? 99 : i;
+        };
+        const sortDrivers = (list: BoardDriver[]) =>
+          [...list].sort((a, b) => statusRank(a.status) - statusRank(b.status) || a.name.localeCompare(b.name));
+
+        const blocks: BoardTeam[] = teams.map((t, i) => ({
+          name: t.name,
+          logo: logos[i],
+          drivers: sortDrivers(byTeam.get(t.name) ?? []),
+        }));
+        // A whole-league fallback (a division whose teams carry no matching
+        // label) can be dozens of teams; past 18 rows the board shows only the
+        // teams that actually have responses.
+        const shown = blocks.length <= 18 ? blocks : blocks.filter((b) => b.drivers.length > 0);
+        if (noTeam.length > 0) {
+          shown.push({ name: "No team", logo: null, drivers: sortDrivers(noTeam) });
+        }
+        board = shown.slice(0, 24);
+        roundLine = `Round ${roundRow.round_number ?? "—"} — ${roundRow.name}`;
+      }
+    }
+
+    if (board) {
+      return renderCheckinBoard({
+        leagueName: league?.name ?? "League",
+        division,
+        roundLine,
+        teams: board,
+      });
+    }
 
     return new ImageResponse(
       (

@@ -141,7 +141,7 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
       supabase
         .schema("rise_os")
         .from("calendar_rounds")
-        .select("name, round_number, circuit, country, flag_emoji, season_number")
+        .select("id, name, round_number, circuit, country, flag_emoji, season_number")
         .eq("id", round_id)
         .maybeSingle(),
       supabase
