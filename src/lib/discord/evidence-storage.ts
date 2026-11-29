@@ -27,6 +27,15 @@ const ALLOWED_FETCH_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net
 export type EvidenceParty = "reporter" | "accused";
 export type EvidenceAddedByRole = "reporter" | "accused" | "steward";
 
+/** True for a Discord attachment URL, which can be copied into storage. */
+export function isDiscordCdnUrl(value: string): boolean {
+  try {
+    return ALLOWED_FETCH_HOSTS.has(new URL(value.trim()).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function isHttpUrl(value: string): boolean {
   try {
     const u = new URL(value.trim());
