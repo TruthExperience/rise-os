@@ -178,6 +178,36 @@ export async function fetchLeagueTeamNames(
  * league has no server linked or the bot cannot add emoji — the lines then look
  * exactly as before.
  */
+/**
+ * Discord id -> display name, for the check-in lists. A driver with no display
+ * name falls back to their Discord username, and the caller falls back to a
+ * mention for anyone missing here.
+ */
+export async function fetchDriverNames(discordIds: string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const ids = [...new Set(discordIds)];
+  if (ids.length === 0) return out;
+  try {
+    const supabase = createAdminClient();
+    const { data } = await supabase
+      .schema("pitboss")
+      .from("drivers")
+      .select("discord_id, display_name, discord_username")
+      .in("discord_id", ids);
+    for (const d of (data ?? []) as {
+      discord_id: string | null;
+      display_name: string | null;
+      discord_username: string | null;
+    }[]) {
+      const name = (d.display_name || d.discord_username || "").trim();
+      if (d.discord_id && name) out[d.discord_id] = name;
+    }
+  } catch (err) {
+    console.error("[checkin] driver name lookup failed:", err);
+  }
+  return out;
+}
+
 export async function fetchTeamEmojiMarks(
   leagueId: string,
   divisionCode?: string | null,
@@ -326,7 +356,8 @@ function mentionList(
   ids: string[],
   teams?: TeamLabels,
   allTeams?: string[],
-  teamEmoji?: Record<string, string>
+  teamEmoji?: Record<string, string>,
+  driverNames?: Record<string, string>
 ): string {
   const withTeams =
     (!!teams && Object.keys(teams).length > 0) || (!!allTeams && allTeams.length > 0);
@@ -381,20 +412,28 @@ function mentionList(
   const lines: string[] = [];
   let len = 0;
   let shown = 0;
+  // One block per team: the team's logo emoji beside its bold name (with how
+  // many responded), then each driver on its own indented line, or "-" when
+  // nobody has. The logo can only be an emoji here — Discord has no images in
+  // field text (see team-emojis.ts, which uploads and caches them).
   for (const g of groups) {
-    // The team's logo, when the server has one as an emoji (see team-emojis.ts).
     const mark = teamEmoji?.[g.label];
-    const line = `${mark ? `${mark} ` : ""}**${g.label}** · ${g.ids.length > 0 ? g.ids.map((id) => `<@${id}>`).join(" ") : "—"}`;
+    const head = `${mark ? `${mark} ` : ""}**${g.label}${g.ids.length > 0 ? ` (${g.ids.length})` : ""}**`;
+    const body =
+      g.ids.length > 0
+        ? g.ids.map((id) => `> ${driverNames?.[id] ?? `<@${id}>`}`).join("\n")
+        : "-";
+    const block = `${head}\n${body}`;
     // Discord field values cap at 1024 chars; leave room for "+N more".
-    if (len + line.length + 1 > 980) {
+    if (len + block.length + 2 > 980) {
       lines.push(`+${ids.length - shown} more`);
       break;
     }
-    lines.push(line);
-    len += line.length + 1;
+    lines.push(block);
+    len += block.length + 2;
     shown += g.ids.length;
   }
-  return lines.join("\n");
+  return lines.join("\n\n");
 }
 
 // Bumped whenever the rendered board changes, so Discord's image proxy refetches
@@ -430,10 +469,13 @@ export function buildCheckinEmbed(args: {
   allTeams?: string[];
   /** Team name -> `<:name:id>`, prefixed to its team line (see fetchTeamEmojiMarks). */
   teamEmoji?: Record<string, string>;
+  /** Discord id -> display name, shown under the team instead of a mention. */
+  driverNames?: Record<string, string>;
   /** Needed to sign the team-logo strip URL; without it the card is text-only. */
   leagueId?: string;
 }): Record<string, unknown> {
-  const { round, divisionCode, post, grouped, teams, allTeams, teamEmoji, leagueId } = args;
+  const { round, divisionCode, post, grouped, teams, allTeams, teamEmoji, driverNames, leagueId } =
+    args;
   const showTeams =
     (!!teams && Object.keys(teams).length > 0) || (!!allTeams && allTeams.length > 0);
 
@@ -475,7 +517,13 @@ export function buildCheckinEmbed(args: {
     const meta = STATUS_META[status];
     fields.push({
       name: `${meta.emoji} ${meta.label} (${ids.length})`,
-      value: mentionList(ids, teams, status === "confirmed" ? allTeams : undefined, teamEmoji),
+      value: mentionList(
+        ids,
+        teams,
+        status === "confirmed" ? allTeams : undefined,
+        teamEmoji,
+        driverNames
+      ),
       // Team names make entries wide, so stack the columns when shown.
       inline:
         !showTeams && (status === "confirmed" || status === "tentative" || status === "declined"),

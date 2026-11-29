@@ -9,6 +9,7 @@ import {
   fetchTeamLabels,
   fetchLeagueTeamNames,
   fetchTeamEmojiMarks,
+  fetchDriverNames,
   groupedDiscordIds,
   CHECKIN_STATUSES,
   type CheckinStatus,
@@ -902,10 +903,12 @@ registerCommand("checkin-create", async (ctx) => {
     return { content: `Something went wrong pulling existing check-ins: ${groupedResult.error}`, ephemeral: true };
   }
 
-  const [teams, allTeams, teamEmoji] = await Promise.all([
-    fetchTeamLabels(leagueId, groupedDiscordIds(groupedResult.grouped)),
+  const checkedInIds = groupedDiscordIds(groupedResult.grouped);
+  const [teams, allTeams, teamEmoji, driverNames] = await Promise.all([
+    fetchTeamLabels(leagueId, checkedInIds),
     fetchLeagueTeamNames(leagueId, division.division_code, round.season_number),
     fetchTeamEmojiMarks(leagueId, division.division_code, round.season_number),
+    fetchDriverNames(checkedInIds),
   ]);
 
   const embed = buildCheckinEmbed({
@@ -916,6 +919,7 @@ registerCommand("checkin-create", async (ctx) => {
     teams,
     allTeams,
     teamEmoji,
+    driverNames,
     leagueId,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
