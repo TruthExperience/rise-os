@@ -16,6 +16,7 @@ import {
   buildCheckinEmbed,
   buildCheckinComponents,
   fetchLeagueTeamNames,
+  fetchTeamEmojiMarks,
 } from "@/lib/discord/commands/checkin-embed";
 
 const DISCORD_API_BASE = "https://discord.com/api/v10";
@@ -87,9 +88,12 @@ export async function POST(req: NextRequest) {
   }
 
   const { league_id: leagueId, ...round } = roundRes.data as typeof roundRes.data & { league_id: string };
-  const allTeams = leagueId
-    ? await fetchLeagueTeamNames(leagueId, divisionRes.data.division_code, round.season_number)
-    : [];
+  const [allTeams, teamEmoji] = leagueId
+    ? await Promise.all([
+        fetchLeagueTeamNames(leagueId, divisionRes.data.division_code, round.season_number),
+        fetchTeamEmojiMarks(leagueId, divisionRes.data.division_code, round.season_number),
+      ])
+    : [[] as string[], {} as Record<string, string>];
 
   const embed = buildCheckinEmbed({
     round,
@@ -98,6 +102,7 @@ export async function POST(req: NextRequest) {
     grouped: {},
     teams: {},
     allTeams,
+    teamEmoji,
     leagueId,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
