@@ -115,10 +115,16 @@ async function guildEmojiList(guildId: string, token: string): Promise<Map<strin
  * Team name -> `<:name:id>` markup, uploading a logo emoji for any team that
  * does not have one yet. Never throws: any failure just leaves that team's line
  * without a logo.
+ *
+ * `ensure: false` uses only the emoji the server already has, without fetching or
+ * uploading anything. Check-in buttons render inside Discord's 3-second window,
+ * so they pass false: a click must never wait on a logo upload. Posts and
+ * reminders (which run with time to spare) pass nothing and create them.
  */
 export async function teamEmojiMarks(
   guildId: string | null | undefined,
-  teams: TeamLogoRow[]
+  teams: TeamLogoRow[],
+  opts?: { ensure?: boolean }
 ): Promise<Record<string, string>> {
   const token = botToken();
   if (!guildId || !token || teams.length === 0) return {};
@@ -133,6 +139,7 @@ export async function teamEmojiMarks(
       out[team.name] = existing;
       continue;
     }
+    if (opts?.ensure === false) continue;
     if (!team.logo_url) continue;
 
     const logo = await fetchTeamLogo(team.logo_url);

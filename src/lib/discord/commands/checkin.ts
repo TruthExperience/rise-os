@@ -398,6 +398,35 @@ export async function checkDivisionMembership(
     };
   }
 
+  // Rostered, but never given a division. /division assign is the only writer of
+  // division_members, so a league whose teams were set up without it refused
+  // every driver but the assigned one: W11 has 33 active roster rows and a single
+  // membership row, so 32 drivers could not check in at all. An active roster
+  // row is proof they race in this league, so allow it when their team carries
+  // no division label (the common case) or carries this division's own; a team
+  // labelled for another division still falls through to the message below.
+  const { data: roster } = await supabase
+    .schema("pitboss")
+    .from("franchise_rosters")
+    .select("franchise_id")
+    .eq("driver_id", driverId)
+    .eq("league_id", leagueId)
+    .is("released_at", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (roster?.franchise_id) {
+    const { data: franchise } = await supabase
+      .schema("rise_os")
+      .from("franchises")
+      .select("division")
+      .eq("id", roster.franchise_id)
+      .maybeSingle();
+    const teamDivision = (franchise?.division ?? "").trim().toLowerCase();
+    if (!teamDivision || teamDivision === divisionCode.trim().toLowerCase()) return { ok: true };
+  }
+
   return {
     ok: false,
     message: `You're not assigned to Division **${divisionCode}** yet, so you can't check in for it. An admin needs to run \`/division assign\` first.`,

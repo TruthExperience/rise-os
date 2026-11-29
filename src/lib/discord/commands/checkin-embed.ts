@@ -210,7 +210,8 @@ export async function fetchDriverNames(discordIds: string[]): Promise<Record<str
 export async function fetchTeamEmojiMarks(
   leagueId: string,
   divisionCode?: string | null,
-  seasonNumber?: number | string | null
+  seasonNumber?: number | string | null,
+  opts?: { ensure?: boolean }
 ): Promise<Record<string, string>> {
   try {
     const supabase = createAdminClient();
@@ -224,7 +225,7 @@ export async function fetchTeamEmojiMarks(
       fetchLeagueTeams(leagueId, divisionCode, seasonNumber),
     ]);
     const guildId = (league as { discord_server_id?: string | null } | null)?.discord_server_id;
-    return await teamEmojiMarks(guildId, teams);
+    return await teamEmojiMarks(guildId, teams, opts);
   } catch (err) {
     console.error("[checkin] team emoji lookup failed:", err);
     return {};
