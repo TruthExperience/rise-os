@@ -396,7 +396,6 @@ async function handleCheckinButton(interaction: any, customId: string) {
     allTeams,
     teamEmoji,
     driverNames,
-    leagueId: league.id,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 

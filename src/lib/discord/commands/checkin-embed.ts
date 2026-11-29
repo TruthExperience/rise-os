@@ -9,7 +9,6 @@
 // so it can go straight into a Discord REST body or an interaction response.
 
 import { createAdminClient } from "@/lib/supabase/server";
-import { buildCardUrl, dayCacheBuster } from "../card-url";
 import { scopeToDivision } from "../division-label";
 import { seasonYearFor } from "../season-year";
 import { teamEmojiMarks } from "../team-emojis";
@@ -436,28 +435,6 @@ function mentionList(
   return lines.join("\n\n");
 }
 
-// Bumped whenever the rendered board changes, so Discord's image proxy refetches
-// the new card instead of serving the previous layout until the day rolls over.
-const CHECKIN_CARD_REVISION = "b2";
-
-/**
- * Short fingerprint of who has responded, per status. The card image now
- * carries the check-in board, so its URL has to change when a response lands;
- * otherwise Discord's image proxy serves yesterday's board all day.
- */
-function groupedFingerprint(grouped: GroupedCheckins): string {
-  const parts = CHECKIN_STATUSES.flatMap((status) =>
-    (grouped[status] ?? []).map((id) => `${status[0]}${id}`)
-  ).sort();
-  let hash = 5381;
-  for (const part of parts) {
-    for (let i = 0; i < part.length; i++) {
-      hash = ((hash << 5) + hash + part.charCodeAt(i)) | 0;
-    }
-  }
-  return (hash >>> 0).toString(36);
-}
-
 export function buildCheckinEmbed(args: {
   round: CheckinRound;
   divisionCode: string;
@@ -471,11 +448,8 @@ export function buildCheckinEmbed(args: {
   teamEmoji?: Record<string, string>;
   /** Discord id -> display name, shown under the team instead of a mention. */
   driverNames?: Record<string, string>;
-  /** Needed to sign the team-logo strip URL; without it the card is text-only. */
-  leagueId?: string;
 }): Record<string, unknown> {
-  const { round, divisionCode, post, grouped, teams, allTeams, teamEmoji, driverNames, leagueId } =
-    args;
+  const { round, divisionCode, post, grouped, teams, allTeams, teamEmoji, driverNames } = args;
   const showTeams =
     (!!teams && Object.keys(teams).length > 0) || (!!allTeams && allTeams.length > 0);
 
@@ -546,42 +520,10 @@ export function buildCheckinEmbed(args: {
     embed.thumbnail = { url: `https://flagcdn.com/w160/${flag.code}.png` };
   }
 
-  // Team logos for this division. Discord gives an embed one image and no
-  // per-field icons, so a logo beside every team line can't be done inline;
-  // the card route renders those lines as a board (each team's logo, name and
-  // the drivers checked in beside it) and the embed points at it. buildCardUrl
-  // returns null when the app URL or signing key isn't configured, and the
-  // card then looks exactly as it did before.
-  // A check-in card is re-rendered on every button click, so the buster is the
-  // day plus a fingerprint of the responses: one URL and one image fetch while
-  // nobody responds, a fresh one the moment somebody does.
-  const teamsImageUrl =
-    leagueId && divisionCode
-      ? buildCardUrl(
-          {
-            kind: "checkin",
-            league_id: leagueId,
-            division: divisionCode,
-            round: round.id ?? null,
-            season: round.season_number != null ? String(round.season_number) : undefined,
-          },
-          `${dayCacheBuster()}-${CHECKIN_CARD_REVISION}-${groupedFingerprint(grouped)}`
-        )
-      : null;
-  if (teamsImageUrl && allTeams?.length) {
-    embed.image = { url: teamsImageUrl };
-    // The host is public; this makes a card that never appeared traceable in
-    // the deployment logs instead of silently missing from the post.
-    try {
-      console.log("[checkin] card image host:", new URL(teamsImageUrl).host);
-    } catch {
-      // ignore malformed URLs; the embed still points at it
-    }
-  } else if (!teamsImageUrl) {
-    console.warn(
-      "[checkin] card image skipped: no public app URL or signing secret in this environment"
-    );
-  }
+  // No card image: the team blocks above already carry each team's logo beside
+  // its name as a server emoji, so the board image at the bottom of the post was
+  // a second copy of the same list. The card route still renders a check-in
+  // board for links already posted before this, but new posts do not attach it.
 
   return embed;
 }

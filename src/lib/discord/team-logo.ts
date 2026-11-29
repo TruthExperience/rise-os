@@ -44,11 +44,23 @@ function imageSize(buf: Buffer): { w: number; h: number } | null {
 export async function fetchTeamLogo(url?: string | null): Promise<TeamLogoImage | null> {
   if (!url || !/^https?:\/\//.test(url)) return null;
   const png = url.replace(/\.webp(\?.*)?$/i, ".png$1");
-  const trimmed = /\/image\/upload\/[^/]*[a-z]_[^/]*\//.test(png)
-    ? png.replace(/\/image\/upload\/([^/]+)\//, "/image/upload/$1,e_trim/")
-    : null;
 
-  for (const src of trimmed ? [trimmed, png] : [png]) {
+  // Franchise rows point at the white-on-transparent variant, which was right
+  // for the dark card but flat in a message on either theme. The same host
+  // serves the full-colour logo at the same path without "white", and that one
+  // is preferred; the stored URL is the fallback for hosts without it.
+  const colored = /logowhite/i.test(png) ? png.replace(/logowhite/gi, "logo") : null;
+
+  const candidates: string[] = [];
+  for (const base of colored ? [colored, png] : [png]) {
+    const trimmed = /\/image\/upload\/[^/]*[a-z]_[^/]*\//.test(base)
+      ? base.replace(/\/image\/upload\/([^/]+)\//, "/image/upload/$1,e_trim/")
+      : null;
+    if (trimmed) candidates.push(trimmed);
+    candidates.push(base);
+  }
+
+  for (const src of candidates) {
     try {
       const res = await fetch(src, { signal: AbortSignal.timeout(4000) });
       if (!res.ok) continue;
