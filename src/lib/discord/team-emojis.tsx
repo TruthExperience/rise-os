@@ -3,9 +3,13 @@
 // Discord cannot put an image inside a field's text: the only image that can sit
 // beside a team name there is a custom emoji. So each team's logo is uploaded to
 // the server once under a deterministic name, reused from then on, and the team
-// line is prefixed with it:
+// block is headed with it:
 //
-//   <:team_aston_martin_aram_x7k2:1234> **Aston Martin Aramco F1 Team** · @driver
+//   <:teamc_aston_martin_aram_x7k2:1234> **Aston Martin Aramco F1 Team (1)**
+//
+// The colour logo is uploaded as-is on a transparent canvas, so it looks the same
+// on Discord's dark and light themes. The "teamc_" prefix is what keeps these
+// apart from the first version, which uploaded the white logo on a dark chip.
 //
 // Uploading needs CREATE_GUILD_EXPRESSIONS. Without it, or without a bot token,
 // every call returns no marks and the lines stay exactly as they were — a
@@ -39,22 +43,21 @@ export function teamEmojiName(teamName: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
-    .slice(0, 21);
+    .slice(0, 19);
   let hash = 0;
   for (let i = 0; i < teamName.length; i++) hash = (hash * 31 + teamName.charCodeAt(i)) | 0;
   const suffix = (hash >>> 0).toString(36).slice(-4).padStart(4, "0");
-  return `team_${slug}_${suffix}`;
+  return `teamc_${slug}_${suffix}`;
 }
 
 /**
  * Discord shows a custom emoji at roughly the text height, with the image's own
- * aspect ratio, so a 200x46 wordmark still reads. Every team logo here is white:
- * on its own it would disappear on Discord's light theme, so each is drawn on a
- * small dark chip, which also makes the set look uniform in the list.
+ * aspect ratio, so a 200x46 wordmark still reads. The logo is drawn as-is on a
+ * transparent square-free canvas: no background box, no recolouring.
  */
 async function emojiImage(logo: TeamLogoImage): Promise<string | null> {
   const H = 96;
-  const W = Math.min(256, Math.max(96, Math.round((H * logo.w) / logo.h) + 24));
+  const W = Math.min(256, Math.max(48, Math.round((H * logo.w) / logo.h)));
   try {
     const image = new ImageResponse(
       (
@@ -65,17 +68,10 @@ async function emojiImage(logo: TeamLogoImage): Promise<string | null> {
             height: H,
             alignItems: "center",
             justifyContent: "center",
-            background: "#0b0b12",
-            borderRadius: 14,
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={logo.src}
-            width={W - 24}
-            height={H - 24}
-            style={{ objectFit: "contain" }}
-          />
+          <img src={logo.src} width={W} height={H} style={{ objectFit: "contain" }} />
         </div>
       ),
       { width: W, height: H }

@@ -202,7 +202,6 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
       allTeams,
       teamEmoji,
       driverNames,
-      leagueId,
     });
 
     const patchRes = await fetch(

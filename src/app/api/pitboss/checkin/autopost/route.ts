@@ -103,7 +103,6 @@ export async function POST(req: NextRequest) {
     teams: {},
     allTeams,
     teamEmoji,
-    leagueId,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 

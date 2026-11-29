@@ -920,7 +920,6 @@ registerCommand("checkin-create", async (ctx) => {
     allTeams,
     teamEmoji,
     driverNames,
-    leagueId,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 
