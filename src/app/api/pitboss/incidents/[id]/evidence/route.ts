@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/session'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getRequestingDriver, hasStewwardAccess } from '@/lib/pitboss/stewardAccess'
+import {
+  copyDiscordAttachmentToStorage,
+  isDiscordCdnUrl,
+} from '@/lib/discord/evidence-storage'
+import { postTicketMessage } from '@/lib/discord/tickets'
 
 interface EvidencePostBody {
   party: 'reporter' | 'accused'
@@ -186,7 +191,7 @@ export async function POST(
   const { data: incident } = await supabase
     .schema('pitboss')
     .from('incidents')
-    .select('id, league_id, reported_by, accused_driver_id, status')
+    .select('id, league_id, reported_by, accused_driver_id, status, ticket_channel_id')
     .eq('id', params.id)
     .maybeSingle()
 
@@ -222,15 +227,51 @@ export async function POST(
     return NextResponse.json({ error: 'Cannot add evidence to a resolved incident' }, { status: 409 })
   }
 
+  // A pasted Discord attachment link — the usual way a clip gets here, via
+  // "Copy Link" on the attachment in Discord — stops working when its CDN token
+  // expires about a day later. Copy it into the private bucket so the evidence
+  // keeps working, exactly as an attached file would. Other hosts (YouTube,
+  // Streamable, ...) can't be downloaded and stay links.
+  const linkFilename = (() => {
+    try {
+      const last = new URL(cleanedUrl).pathname.split('/').pop() ?? ''
+      return last ? decodeURIComponent(last) : null
+    } catch {
+      return null
+    }
+  })()
+  let storedSource: 'upload' | 'link' = source
+  let storedUrl = cleanedUrl
+  let storedLabel = label
+  if (source === 'link' && isDiscordCdnUrl(cleanedUrl)) {
+    const copied = await copyDiscordAttachmentToStorage({
+      incidentId: params.id,
+      party,
+      url: cleanedUrl,
+      filename: linkFilename ?? undefined,
+    })
+    if ('path' in copied) {
+      storedSource = 'upload'
+      storedUrl = copied.path
+      storedLabel = label ?? linkFilename
+    } else {
+      // Never lose the evidence over a failed copy: keep the link and log it.
+      console.error(
+        '[incidents/id/evidence] discord attachment copy failed, keeping link:',
+        copied.error,
+      )
+    }
+  }
+
   const { data, error } = await supabase
     .schema('pitboss')
     .from('incident_evidence')
     .insert({
       incident_id: params.id,
       party,
-      source,
-      url: cleanedUrl,
-      label,
+      source: storedSource,
+      url: storedUrl,
+      label: storedLabel,
       added_by: requestingDriver.id,
       added_by_role: addedByRole,
     })
@@ -245,6 +286,31 @@ export async function POST(
   // playback URL right away, instead of a raw storage path that only
   // becomes usable after the next GET.
   const [resolved] = await resolveEvidenceUrls(supabase, [data as EvidenceRow])
+
+  // Put it in the ticket, not just the dashboard. Stewards work the channel, and
+  // evidence that lives behind a login never reaches them: incident #36 had a
+  // clip added a minute after filing that the ticket never showed. Best effort —
+  // a Discord hiccup must not fail an evidence upload that already saved.
+  if (incident.ticket_channel_id) {
+    try {
+      const who = party === 'reporter' ? 'reporter' : 'accused'
+      const by =
+        addedByRole === 'steward'
+          ? 'a steward'
+          : addedByRole === 'reporter'
+            ? 'the reporter'
+            : 'the accused'
+      const lines = [`📎 **Evidence added — ${who}** (by ${by})`]
+      if (storedLabel) lines.push(`File: \`${storedLabel}\``)
+      if (resolved?.url) lines.push(`<${resolved.url}>`)
+      const posted = await postTicketMessage(incident.ticket_channel_id, lines.join('\n'))
+      if (!posted) {
+        console.error('[incidents/id/evidence] ticket post returned false for', params.id)
+      }
+    } catch (err) {
+      console.error('[incidents/id/evidence] ticket post failed:', err)
+    }
+  }
 
   return NextResponse.json({ evidence: resolved }, { status: 201 })
 }
