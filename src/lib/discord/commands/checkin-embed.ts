@@ -460,6 +460,17 @@ export function buildCheckinEmbed(args: {
       : null;
   if (teamsImageUrl && allTeams?.length) {
     embed.image = { url: teamsImageUrl };
+    // The host is public; this makes a card that never appeared traceable in
+    // the deployment logs instead of silently missing from the post.
+    try {
+      console.log("[checkin] card image host:", new URL(teamsImageUrl).host);
+    } catch {
+      // ignore malformed URLs; the embed still points at it
+    }
+  } else if (!teamsImageUrl) {
+    console.warn(
+      "[checkin] card image skipped: no public app URL or signing secret in this environment"
+    );
   }
 
   return embed;

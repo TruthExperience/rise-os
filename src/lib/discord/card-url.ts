@@ -34,6 +34,30 @@ function secret(): string {
   return process.env.PITBOSS_INTERNAL_KEY || process.env.CRON_SECRET || "";
 }
 
+/**
+ * Public origin the card images are served from.
+ *
+ * On Vercel the deployment knows its own domain, which is the only source that
+ * is guaranteed reachable by Discord. A NEXT_PUBLIC_APP_URL left pointing at
+ * localhost (or an old host) still produced a correctly signed URL, so every
+ * card vanished from its post with nothing in the message to explain it.
+ * Outside Vercel (local dev, self-hosting) the configured URL is all there is.
+ */
+function appBase(): string | null {
+  const env = process.env;
+  const prodUrl = (env.VERCEL_PROJECT_PRODUCTION_URL || "").trim();
+  const deploymentUrl = (env.VERCEL_URL || "").trim();
+  const vercelUrl = env.VERCEL_ENV === "production" && prodUrl ? prodUrl : deploymentUrl || prodUrl;
+  if (env.VERCEL && vercelUrl) {
+    return `https://${vercelUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
+  }
+
+  const explicit = (env.NEXT_PUBLIC_APP_URL || "").trim();
+  if (!explicit) return null;
+  const withScheme = /^https?:\/\//.test(explicit) ? explicit : `https://${explicit}`;
+  return withScheme.replace(/\/+$/, "");
+}
+
 function payload(p: CardParams): string {
   const base = [p.kind, p.league_id, p.season ?? "", p.round ?? ""].join("|");
   // Appended, never inserted: cards without a division keep the exact payload
@@ -75,7 +99,7 @@ export function buildCardUrl(
   p: CardParams,
   cacheBuster: string | number | null = Date.now()
 ): string | null {
-  const base = (process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/+$/, "");
+  const base = appBase();
   if (!base || !secret()) return null;
   const q = new URLSearchParams({
     kind: p.kind,
