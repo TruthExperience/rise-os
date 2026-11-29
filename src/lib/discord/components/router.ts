@@ -383,7 +383,9 @@ async function handleCheckinButton(interaction: any, customId: string) {
   const [teams, allTeams, teamEmoji, driverNames] = await Promise.all([
     fetchTeamLabels(league.id, checkedInIds),
     fetchLeagueTeamNames(league.id, division.division_code, round.season_number),
-    fetchTeamEmojiMarks(league.id, division.division_code, round.season_number),
+    // ensure: false — this runs inside the 3-second interaction window, so it
+    // only reuses logo emoji the server already has and never uploads.
+    fetchTeamEmojiMarks(league.id, division.division_code, round.season_number, { ensure: false }),
     fetchDriverNames(checkedInIds),
   ]);
 
