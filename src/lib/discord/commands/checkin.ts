@@ -630,17 +630,39 @@ registerCommand("checkin-remind", async (ctx) => {
 
       // franchise_rosters.season is TEXT, calendar_rounds.season_number is an
       // integer — cast for the comparison.
-      const { data: rostered, error: rosterErr } = await supabase
-        .schema("pitboss")
-        .from("franchise_rosters")
-        .select("driver_id, drivers(discord_id)")
-        .eq("league_id", leagueId)
-        .eq("season", String(round.season_number))
-        .is("released_at", null);
+      //
+      // Reserves of this division are part of its check-in roster too: the
+      // automated reminders (pitboss._checkin_roster_ids) already count them,
+      // so the manual reminder does the same in every league, not just where
+      // a reserve happens to also hold a franchise roster seat.
+      const [
+        { data: rostered, error: rosterErr },
+        { data: reserves, error: reserveErr },
+      ] = await Promise.all([
+        supabase
+          .schema("pitboss")
+          .from("franchise_rosters")
+          .select("driver_id, drivers(discord_id)")
+          .eq("league_id", leagueId)
+          .eq("season", String(round.season_number))
+          .is("released_at", null),
+        supabase
+          .schema("pitboss")
+          .from("division_reserves")
+          .select("driver_id, drivers(discord_id)")
+          .eq("division_id", division.id)
+          .eq("league_id", leagueId)
+          .eq("active", true),
+      ]);
 
       if (rosterErr) {
         console.error("[checkin-remind] roster lookup failed:", rosterErr);
         return { content: `Something went wrong pulling the roster: ${rosterErr.message}` };
+      }
+
+      if (reserveErr) {
+        console.error("[checkin-remind] reserve lookup failed:", reserveErr);
+        return { content: `Something went wrong pulling the reserves: ${reserveErr.message}` };
       }
 
       const { data: checkins, error: checkinErr } = await supabase
@@ -656,10 +678,18 @@ registerCommand("checkin-remind", async (ctx) => {
       }
 
       const checkedIn = new Set((checkins ?? []).map((c) => c.driver_id));
-      const missing = (rostered ?? [])
-        .filter((r) => !checkedIn.has(r.driver_id))
-        .map((r) => (r as any).drivers?.discord_id)
-        .filter(Boolean);
+
+      // One entry per driver, whether the seat is a main one or a reserve one,
+      // so a driver who is both is only reminded once.
+      const roster = new Map<string, string | null>();
+      for (const row of [...(rostered ?? []), ...(reserves ?? [])] as any[]) {
+        roster.set(row.driver_id, row.drivers?.discord_id ?? roster.get(row.driver_id) ?? null);
+      }
+
+      const missing: string[] = [];
+      for (const [driverId, discordId] of roster) {
+        if (discordId && !checkedIn.has(driverId)) missing.push(discordId);
+      }
 
       if (missing.length === 0) {
         return { content: "Everyone's already checked in — nothing to remind." };
