@@ -341,6 +341,10 @@ function mentionList(ids: string[], teams?: TeamLabels, allTeams?: string[]): st
   return lines.join("\n");
 }
 
+// Bumped whenever the rendered board changes, so Discord's image proxy refetches
+// the new card instead of serving the previous layout until the day rolls over.
+const CHECKIN_CARD_REVISION = "b2";
+
 /**
  * Short fingerprint of who has responded, per status. The card image now
  * carries the check-in board, so its URL has to change when a response lands;
@@ -455,7 +459,7 @@ export function buildCheckinEmbed(args: {
             round: round.id ?? null,
             season: round.season_number != null ? String(round.season_number) : undefined,
           },
-          `${dayCacheBuster()}-${groupedFingerprint(grouped)}`
+          `${dayCacheBuster()}-${CHECKIN_CARD_REVISION}-${groupedFingerprint(grouped)}`
         )
       : null;
   if (teamsImageUrl && allTeams?.length) {

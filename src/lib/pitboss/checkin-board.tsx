@@ -6,7 +6,24 @@ import { ImageResponse } from "next/og";
 
 export type BoardDriver = { name: string; status: string };
 
-export type BoardTeam = { name: string; logo: string | null; drivers: BoardDriver[] };
+/** Logo as fetched by the card route: its own pixel size drives its width. */
+export type BoardLogo = { src: string; w: number; h: number };
+
+export type BoardTeam = { name: string; logo: BoardLogo | null; drivers: BoardDriver[] };
+
+// Logos are drawn at this height and as wide as their aspect ratio makes them,
+// so the logo reads at the same size as the team name it sits beside. A square
+// box (the first version) shrank every wide F1 logo to a thin sliver and left a
+// gap between it and the name.
+const LOGO_H = 38;
+const LOGO_MAX_W = 150;
+const LOGO_GAP = 10;
+
+function logoWidth(logo: BoardLogo | null): number {
+  if (!logo) return 40;
+  const w = Math.round((LOGO_H * logo.w) / logo.h);
+  return Math.min(LOGO_MAX_W, Math.max(18, w));
+}
 
 const STATUS_META = [
   ["confirmed", "#2ecc71", "Confirmed"],
@@ -71,52 +88,59 @@ export function renderCheckinBoard(args: {
         ) : (
           Array.from({ length: rowCount }).map((_, row) => (
             <div key={row} style={{ display: "flex", flexDirection: "row", height: BLOCK_H }}>
-              {teams.slice(row * COLS, row * COLS + COLS).map((cell, i) => (
+              {teams.slice(row * COLS, row * COLS + COLS).map((cell, i) => {
+                const logoW = logoWidth(cell.logo);
+                return (
                 <div
                   key={`${row}-${i}`}
                   style={{
                     display: "flex",
+                    flexDirection: "column",
                     width: BLOCK_W,
                     marginRight: i === 0 ? GAP : 0,
                     paddingRight: 10,
                     alignItems: "flex-start",
                   }}
                 >
-                  {cell.logo ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={cell.logo}
-                      width={48}
-                      height={48}
-                      style={{ objectFit: "contain", flexShrink: 0 }}
-                    />
-                  ) : (
-                    <div style={{ width: 48, height: 48, flexShrink: 0 }} />
-                  )}
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      marginLeft: 14,
-                      flex: 1,
-                      overflow: "hidden",
-                    }}
-                  >
+                  {/* Logo and team name on one line: the logo is as wide as its
+                      own aspect ratio (not a fixed square), so its right edge
+                      sits LOGO_GAP px from the name. */}
+                  <div style={{ display: "flex", alignItems: "center", height: 54 }}>
+                    {cell.logo ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={cell.logo.src}
+                        width={logoW}
+                        height={LOGO_H}
+                        style={{ objectFit: "contain", flexShrink: 0 }}
+                      />
+                    ) : (
+                      <div style={{ width: logoW, height: LOGO_H, flexShrink: 0 }} />
+                    )}
                     <div
                       style={{
                         display: "flex",
-                        height: 48,
-                        alignItems: "center",
-                        fontSize: 18,
+                        marginLeft: LOGO_GAP,
+                        fontSize: 20,
                         fontWeight: 700,
                         whiteSpace: "nowrap",
                         overflow: "hidden",
                       }}
                     >
-                      {clip(cell.name, 32)}
+                      {clip(cell.name, 28)}
                     </div>
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      marginLeft: logoW + LOGO_GAP,
+                      flex: 1,
+                      overflow: "hidden",
+                    }}
+                  >
                     {cell.drivers.length === 0 ? (
-                      <div style={{ fontSize: 14, color: "#6b7280", marginTop: 8 }}>No check-ins</div>
+                      <div style={{ fontSize: 14, color: "#6b7280", marginTop: 6 }}>No check-ins</div>
                     ) : (
                       cell.drivers.slice(0, 3).map((d) => (
                         <div
@@ -153,7 +177,8 @@ export function renderCheckinBoard(args: {
                     ) : null}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           ))
         )}
