@@ -550,7 +550,11 @@ registerCommand("division_assign", async (ctx) => {
   const supabase = createAdminClient();
 
   // Reserve: separate table, a driver can reserve for many divisions, no
-  // cap check, main membership and Discord roles are left untouched.
+  // cap check and the main membership is left untouched. The division's
+  // Discord role IS granted, though — the check-in channel's permission
+  // overwrites only let that role (and the bot) see and post in it, so a
+  // reserve without the role could never reach the check-in the reserve slot
+  // is there for. /division remove reserve:true takes the role back again.
   if (ctx.options.reserve === true) {
     const { data: existingReserve, error: reserveLookupError } = await supabase
       .schema("pitboss")
@@ -580,8 +584,25 @@ registerCommand("division_assign", async (ctx) => {
       console.error("[division_assign] reserve insert failed:", reserveInsertError);
       return { content: `Couldn't add the reserve: ${reserveInsertError.message}`, ephemeral: true };
     }
+
+    const notes: string[] = [];
+    if (ctx.guildId) {
+      if (division.discord_checkin_role_id) {
+        const granted = await discordRequest(
+          "PUT",
+          `/guilds/${ctx.guildId}/members/${targetId}/roles/${division.discord_checkin_role_id}`
+        );
+        if (!granted.ok) notes.push(`Couldn't grant the ${division.division_code} role (${granted.status}) — is the driver in this server?`);
+      } else {
+        notes.push(`Division ${division.division_code} has no role linked yet (\`/division link\`), so they can't see its check-in channel.`);
+      }
+    }
+
     return {
-      content: `<@${targetId}> added as a reserve for Division **${division.division_code}**. (Reserves don't count toward the cap and no Discord role is changed.)`,
+      content: [
+        `<@${targetId}> added as a reserve for Division **${division.division_code}**. Reserves don't count toward the cap, and can check in for the division they reserve for.`,
+        ...notes,
+      ].join("\n"),
       ephemeral: true,
     };
   }
@@ -734,8 +755,33 @@ registerCommand("division_remove", async (ctx) => {
     if (!reserveRows || reserveRows.length === 0) {
       return { content: `<@${targetId}> isn't a reserve for Division ${divisionResult.division.division_code}.`, ephemeral: true };
     }
+
+    // Take back the role granted on /division assign reserve:true — unless the
+    // driver is still in this division as a main driver, who needs it too.
+    const notes: string[] = [];
+    if (ctx.guildId && divisionResult.division.discord_checkin_role_id) {
+      const { data: stillMember } = await supabase
+        .schema("pitboss")
+        .from("division_members")
+        .select("id")
+        .eq("driver_id", driver.id)
+        .eq("division_id", divisionResult.division.id)
+        .eq("active", true)
+        .maybeSingle();
+      if (!stillMember) {
+        const removed = await discordRequest(
+          "DELETE",
+          `/guilds/${ctx.guildId}/members/${targetId}/roles/${divisionResult.division.discord_checkin_role_id}`
+        );
+        if (!removed.ok) notes.push(`Couldn't remove the Discord role (${removed.status}).`);
+      }
+    }
+
     return {
-      content: `<@${targetId}> removed as a reserve from Division **${divisionResult.division.division_code}**.`,
+      content: [
+        `<@${targetId}> removed as a reserve from Division **${divisionResult.division.division_code}**.`,
+        ...notes,
+      ].join("\n"),
       ephemeral: true,
     };
   }

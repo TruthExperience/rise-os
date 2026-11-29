@@ -301,6 +301,12 @@ async function resolveDivisionByChannel(leagueId: string, channelId: string) {
  * division. Membership is pitboss.division_members, whose only writer is
  * /division assign (one active division per driver per league).
  *
+ * Reserves belong to a division too — pitboss.division_reserves, which allows
+ * a driver to reserve for several divisions — and stand in for that division's
+ * teams, so an active reserve row for the division being checked in for is
+ * enough on its own. Their team label still comes from franchise_rosters, so
+ * they appear under their team on the card like any other driver.
+ *
  * Returns a message rather than a bare boolean so both the slash command and
  * the check-in buttons can hand the caller something actionable: which
  * division they are in, or that an admin still has to assign them at all.
@@ -330,6 +336,26 @@ export async function checkDivisionMembership(
 
   if (data?.division_id === divisionId) return { ok: true };
 
+  // Reserves are checked separately: an active reserve row for this division
+  // lets the driver check in here even when their main seat is elsewhere.
+  const { data: reserve, error: reserveError } = await supabase
+    .schema("pitboss")
+    .from("division_reserves")
+    .select("division_id")
+    .eq("driver_id", driverId)
+    .eq("league_id", leagueId)
+    .eq("division_id", divisionId)
+    .eq("active", true)
+    .limit(1)
+    .maybeSingle();
+
+  if (reserveError) {
+    console.error("[checkin] division reserve lookup failed:", reserveError);
+    return { ok: false, message: `Something went wrong checking your division: ${reserveError.message}` };
+  }
+
+  if (reserve) return { ok: true };
+
   if (data?.division_id) {
     const { data: other } = await supabase
       .schema("rise_os")
@@ -341,6 +367,32 @@ export async function checkDivisionMembership(
     return {
       ok: false,
       message: `You're in Division **${otherCode}** — check in there, not in Division **${divisionCode}**.`,
+    };
+  }
+
+  // Not a main driver anywhere: point a reserve of another division at the
+  // channel they can actually use (a driver can reserve for more than one).
+  const { data: otherReserve } = await supabase
+    .schema("pitboss")
+    .from("division_reserves")
+    .select("division_id")
+    .eq("driver_id", driverId)
+    .eq("league_id", leagueId)
+    .eq("active", true)
+    .order("assigned_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (otherReserve?.division_id) {
+    const { data: other } = await supabase
+      .schema("rise_os")
+      .from("league_divisions")
+      .select("division_code")
+      .eq("id", otherReserve.division_id)
+      .maybeSingle();
+    return {
+      ok: false,
+      message: `You're a reserve for Division **${other?.division_code ?? "another division"}**, not Division **${divisionCode}** — check in there.`,
     };
   }
 
