@@ -10,6 +10,7 @@ import {
   isCheckinLocked,
   fetchTeamLabels,
   fetchLeagueTeamNames,
+  fetchTeamEmojiMarks,
   groupedDiscordIds,
   CHECKIN_STATUSES,
   type CheckinStatus,
@@ -377,9 +378,10 @@ async function handleCheckinButton(interaction: any, customId: string) {
     grouped[s]!.push(discordId);
   }
 
-  const [teams, allTeams] = await Promise.all([
+  const [teams, allTeams, teamEmoji] = await Promise.all([
     fetchTeamLabels(league.id, groupedDiscordIds(grouped)),
     fetchLeagueTeamNames(league.id, division.division_code, round.season_number),
+    fetchTeamEmojiMarks(league.id, division.division_code, round.season_number),
   ]);
 
   const embed = buildCheckinEmbed({
@@ -389,6 +391,7 @@ async function handleCheckinButton(interaction: any, customId: string) {
     grouped,
     teams,
     allTeams,
+    teamEmoji,
     leagueId: league.id,
   });
   const components = buildCheckinComponents(post.id, post.race_time);

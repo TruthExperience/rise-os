@@ -12,6 +12,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { buildCardUrl, dayCacheBuster } from "../card-url";
 import { scopeToDivision } from "../division-label";
 import { seasonYearFor } from "../season-year";
+import { teamEmojiMarks } from "../team-emojis";
 
 export const CHECKIN_STATUSES = [
   "confirmed",
@@ -126,30 +127,78 @@ export async function fetchTeamLabels(
  * ("T1 F1 26"). Without it the league's active season is used; see
  * season-year.ts for why the season, not the clock, supplies that year.
  */
-export async function fetchLeagueTeamNames(
+type LeagueTeam = { name: string; logo_url: string | null };
+
+/** Every team in the division with its logo, A-Z — same scoping as the names. */
+export async function fetchLeagueTeams(
   leagueId: string,
   divisionCode?: string | null,
   seasonNumber?: number | string | null
-): Promise<string[]> {
+): Promise<LeagueTeam[]> {
   try {
     const supabase = createAdminClient();
     const seasonYear = await seasonYearFor(leagueId, seasonNumber);
     const { data } = await supabase
       .schema("rise_os")
       .from("franchises")
-      .select("name, division")
+      .select("name, division, logo_url")
       .eq("league_id", leagueId);
 
-    const rows = ((data ?? []) as { name: string | null; division: string | null }[]).filter(
+    const rows = ((data ?? []) as { name: string | null; division: string | null; logo_url: string | null }[]).filter(
       (f) => !!f.name
     );
-    const names = scopeToDivision(rows, divisionCode, (f) => f.division, seasonYear).map(
-      (f) => f.name as string
-    );
-    return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+    const scoped = scopeToDivision(rows, divisionCode, (f) => f.division, seasonYear);
+    const seen = new Set<string>();
+    const teams: LeagueTeam[] = [];
+    for (const f of scoped) {
+      const name = f.name as string;
+      if (seen.has(name)) continue;
+      seen.add(name);
+      teams.push({ name, logo_url: f.logo_url ?? null });
+    }
+    return teams.sort((a, b) => a.name.localeCompare(b.name));
   } catch (err) {
     console.error("[checkin] league team lookup failed:", err);
     return [];
+  }
+}
+
+export async function fetchLeagueTeamNames(
+  leagueId: string,
+  divisionCode?: string | null,
+  seasonNumber?: number | string | null
+): Promise<string[]> {
+  return (await fetchLeagueTeams(leagueId, divisionCode, seasonNumber)).map((t) => t.name);
+}
+
+/**
+ * Team name -> `<:name:id>` for the embed's team lines, from the league's own
+ * Discord server. Discord cannot put an image in field text, so the team's logo
+ * is uploaded once as a server emoji and prefixed to its line. Empty when the
+ * league has no server linked or the bot cannot add emoji — the lines then look
+ * exactly as before.
+ */
+export async function fetchTeamEmojiMarks(
+  leagueId: string,
+  divisionCode?: string | null,
+  seasonNumber?: number | string | null
+): Promise<Record<string, string>> {
+  try {
+    const supabase = createAdminClient();
+    const [{ data: league }, teams] = await Promise.all([
+      supabase
+        .schema("pitboss")
+        .from("leagues")
+        .select("discord_server_id")
+        .eq("id", leagueId)
+        .maybeSingle(),
+      fetchLeagueTeams(leagueId, divisionCode, seasonNumber),
+    ]);
+    const guildId = (league as { discord_server_id?: string | null } | null)?.discord_server_id;
+    return await teamEmojiMarks(guildId, teams);
+  } catch (err) {
+    console.error("[checkin] team emoji lookup failed:", err);
+    return {};
   }
 }
 
@@ -273,7 +322,12 @@ const STATE_DISPLAY: Record<RaceState, { text: string; color: number }> = {
 
 // ── Embed ──────────────────────────────────────────────────────────
 
-function mentionList(ids: string[], teams?: TeamLabels, allTeams?: string[]): string {
+function mentionList(
+  ids: string[],
+  teams?: TeamLabels,
+  allTeams?: string[],
+  teamEmoji?: Record<string, string>
+): string {
   const withTeams =
     (!!teams && Object.keys(teams).length > 0) || (!!allTeams && allTeams.length > 0);
   if (ids.length === 0 && !(withTeams && allTeams && allTeams.length > 0)) return "—";
@@ -328,7 +382,9 @@ function mentionList(ids: string[], teams?: TeamLabels, allTeams?: string[]): st
   let len = 0;
   let shown = 0;
   for (const g of groups) {
-    const line = `**${g.label}** · ${g.ids.length > 0 ? g.ids.map((id) => `<@${id}>`).join(" ") : "—"}`;
+    // The team's logo, when the server has one as an emoji (see team-emojis.ts).
+    const mark = teamEmoji?.[g.label];
+    const line = `${mark ? `${mark} ` : ""}**${g.label}** · ${g.ids.length > 0 ? g.ids.map((id) => `<@${id}>`).join(" ") : "—"}`;
     // Discord field values cap at 1024 chars; leave room for "+N more".
     if (len + line.length + 1 > 980) {
       lines.push(`+${ids.length - shown} more`);
@@ -372,10 +428,12 @@ export function buildCheckinEmbed(args: {
   teams?: TeamLabels;
   /** Every team in the division (see fetchLeagueTeamNames); all shown under Confirmed. */
   allTeams?: string[];
+  /** Team name -> `<:name:id>`, prefixed to its team line (see fetchTeamEmojiMarks). */
+  teamEmoji?: Record<string, string>;
   /** Needed to sign the team-logo strip URL; without it the card is text-only. */
   leagueId?: string;
 }): Record<string, unknown> {
-  const { round, divisionCode, post, grouped, teams, allTeams, leagueId } = args;
+  const { round, divisionCode, post, grouped, teams, allTeams, teamEmoji, leagueId } = args;
   const showTeams =
     (!!teams && Object.keys(teams).length > 0) || (!!allTeams && allTeams.length > 0);
 
@@ -417,7 +475,7 @@ export function buildCheckinEmbed(args: {
     const meta = STATUS_META[status];
     fields.push({
       name: `${meta.emoji} ${meta.label} (${ids.length})`,
-      value: mentionList(ids, teams, status === "confirmed" ? allTeams : undefined),
+      value: mentionList(ids, teams, status === "confirmed" ? allTeams : undefined, teamEmoji),
       // Team names make entries wide, so stack the columns when shown.
       inline:
         !showTeams && (status === "confirmed" || status === "tentative" || status === "declined"),

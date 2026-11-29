@@ -13,6 +13,7 @@ import { standingsThrough } from "@/lib/pitboss/standings-through";
 import { scopeToDivision } from "@/lib/discord/division-label";
 import { seasonYearFor } from "@/lib/discord/season-year";
 import { renderCheckinBoard } from "@/lib/pitboss/checkin-board";
+import { fetchTeamLogo } from "@/lib/discord/team-logo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,79 +70,10 @@ const statCell = (row: any, key: string) => {
   return String(v);
 };
 
-// Intrinsic pixel size of a PNG, GIF or JPEG, read from its header. The check-in
-// board draws a logo at a fixed height and needs the width that height implies;
-// without it every logo had to fit a square box, which shrank a wide F1 logo to
-// a sliver with dead space between it and the team name.
-function imageSize(buf: Buffer): { w: number; h: number } | null {
-  if (buf.length > 24 && buf[0] === 0x89 && buf.toString("ascii", 1, 4) === "PNG") {
-    return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
-  }
-  if (buf.length > 10 && buf.toString("ascii", 0, 3) === "GIF") {
-    return { w: buf.readUInt16LE(6), h: buf.readUInt16LE(8) };
-  }
-  if (buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8) {
-    let o = 2;
-    while (o + 9 < buf.length) {
-      if (buf[o] !== 0xff) {
-        o += 1;
-        continue;
-      }
-      const marker = buf[o + 1];
-      const len = buf.readUInt16BE(o + 2);
-      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-        return { w: buf.readUInt16BE(o + 7), h: buf.readUInt16BE(o + 5) };
-      }
-      o += 2 + len;
-    }
-  }
-  return null;
-}
-
-// satori cannot decode webp, and every team logo on media.formula1.com and
-// Cloudinary is one. Both hosts serve a PNG variant when the path extension is
-// swapped (checked against live F1 and F2 URLs), so ask for that. A webp URL
-// used to be dropped outright by the check below, so this only ever adds logos
-// — nothing that rendered before renders differently.
-async function logoImage(
-  url?: string | null
-): Promise<{ src: string; w: number; h: number } | null> {
-  if (!url || !/^https?:\/\//.test(url)) return null;
-  const png = url.replace(/\.webp(\?.*)?$/i, ".png$1");
-
-  // Cloudinary (media.formula1.com and res.cloudinary.com) serves every team
-  // logo on a square canvas with transparent padding, so the mark itself only
-  // filled part of its box and looked small and detached from the team name.
-  // e_trim crops that padding. Hosts that don't take the transform, or reject
-  // it, fall back to the plain URL so a logo is never lost over it.
-  const trimmed = /\/image\/upload\/[^/]*[a-z]_[^/]*\//.test(png)
-    ? png.replace(/\/image\/upload\/([^/]+)\//, "/image/upload/$1,e_trim/")
-    : null;
-
-  for (const src of trimmed ? [trimmed, png] : [png]) {
-    try {
-      const res = await fetch(src, { signal: AbortSignal.timeout(4000) });
-      if (!res.ok) continue;
-      const type = (res.headers.get("content-type") ?? "").split(";")[0];
-      if (!/^image\/(png|jpe?g|gif)$/.test(type)) continue;
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length > 1_500_000) continue;
-      const size = imageSize(buf);
-      if (!size?.w || !size?.h) continue;
-      return {
-        src: `data:${type};base64,${buf.toString("base64")}`,
-        w: size.w,
-        h: size.h,
-      };
-    } catch {
-      // try the next URL
-    }
-  }
-  return null;
-}
-
+// Team logos are fetched by the shared helper, which asks for the trimmed PNG
+// variant and reports its real pixel size (see src/lib/discord/team-logo.ts).
 async function logoData(url?: string | null): Promise<string | null> {
-  return (await logoImage(url))?.src ?? null;
+  return (await fetchTeamLogo(url))?.src ?? null;
 }
 
 export async function GET(req: NextRequest) {
@@ -210,7 +142,7 @@ export async function GET(req: NextRequest) {
     const rows = Math.max(1, Math.ceil(teams.length / COLS));
     const width = COLS * CELL_W + PAD * 2;
     const height = HEAD + rows * CELL_H + PAD;
-    const logos = await Promise.all(teams.map((t) => logoImage(t.logo_url)));
+    const logos = await Promise.all(teams.map((t) => fetchTeamLogo(t.logo_url)));
     const label = (t: { name: string; abbreviation: string | null }) => {
       const raw = (t.abbreviation || t.name || "").trim();
       return raw.length > 22 ? `${raw.slice(0, 21)}…` : raw;

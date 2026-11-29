@@ -5,6 +5,7 @@ import {
   buildCheckinComponents,
   fetchTeamLabels,
   fetchLeagueTeamNames,
+  fetchTeamEmojiMarks,
   groupedDiscordIds,
   CHECKIN_STATUSES,
   type CheckinStatus,
@@ -181,12 +182,13 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
     }
 
     const leagueId = (checkinsRes.data ?? []).map((r: any) => r.league_id).find(Boolean) as string | undefined;
-    const [teams, allTeams] = leagueId
+    const [teams, allTeams, teamEmoji] = leagueId
       ? await Promise.all([
           fetchTeamLabels(leagueId, groupedDiscordIds(grouped)),
           fetchLeagueTeamNames(leagueId, divisionRes.data.division_code, roundRes.data.season_number),
+          fetchTeamEmojiMarks(leagueId, divisionRes.data.division_code, roundRes.data.season_number),
         ])
-      : [{}, [] as string[]];
+      : [{}, [] as string[], {} as Record<string, string>];
 
     const embed = buildCheckinEmbed({
       round: roundRes.data,
@@ -195,6 +197,7 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
       grouped,
       teams,
       allTeams,
+      teamEmoji,
       leagueId,
     });
 
