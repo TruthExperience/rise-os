@@ -35,6 +35,8 @@ export default function TelemetryConnectionPanel({ host, stewardLeagues }: Props
   const [members, setMembers] = useState<Member[] | null>(null);
   const [busyDriverId, setBusyDriverId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Leagues run hundreds of drivers, so the list is capped until searched.
+  const [query, setQuery] = useState("");
 
   const loadOwn = useCallback(async () => {
     try {
@@ -111,6 +113,13 @@ export default function TelemetryConnectionPanel({ host, stewardLeagues }: Props
 
   const port = assignments?.[0]?.udpPort ?? null;
 
+  const needle = query.trim().toLowerCase();
+  const matched = (members ?? []).filter((m) =>
+    needle ? (m.driverName ?? "").toLowerCase().includes(needle) : true
+  );
+  const visible = needle ? matched.slice(0, 50) : matched.slice(0, 30);
+  const hiddenCount = matched.length - visible.length;
+
   return (
     <section className="mb-8 rounded-md border border-[#262B33]">
       <div className="border-b border-[#262B33] px-4 py-3">
@@ -171,13 +180,21 @@ export default function TelemetryConnectionPanel({ host, stewardLeagues }: Props
             </select>
           </div>
 
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search drivers…"
+            className="mb-3 w-full rounded border border-[#262B33] bg-[#14181D] px-2 py-1 font-mono text-xs text-[#E7EAEE] placeholder:text-[#5B6572]"
+          />
+
           {members === null ? (
             <p className="font-mono text-xs text-[#5B6572]">Loading drivers…</p>
           ) : members.length === 0 ? (
             <p className="font-mono text-xs text-[#5B6572]">No drivers in this league.</p>
           ) : (
             <div className="divide-y divide-[#262B33] overflow-hidden rounded border border-[#262B33]">
-              {members.map((m) => (
+              {visible.map((m) => (
                 <div
                   key={m.driverId}
                   className="flex items-center justify-between gap-3 px-3 py-2"
@@ -212,6 +229,12 @@ export default function TelemetryConnectionPanel({ host, stewardLeagues }: Props
                 </div>
               ))}
             </div>
+          )}
+
+          {hiddenCount > 0 && (
+            <p className="mt-2 font-mono text-xs text-[#5B6572]">
+              Showing {visible.length} of {matched.length} — search to narrow it down.
+            </p>
           )}
         </div>
       )}

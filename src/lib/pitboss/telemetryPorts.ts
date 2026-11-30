@@ -135,7 +135,9 @@ export async function listLeagueMembers(leagueId: string): Promise<TelemetryLeag
   const { data, error } = await admin
     .schema('pitboss')
     .from('driver_leagues')
-    .select('driver_id, driver:driver_id(display_name)')
+    // 103 of 1112 drivers have no display_name, so fall back to the Discord
+    // username rather than surfacing a raw UUID in the steward list.
+    .select('driver_id, driver:driver_id(display_name, discord_username)')
     .eq('league_id', leagueId)
 
   if (error) throw error
@@ -168,12 +170,11 @@ export async function listLeagueMembers(leagueId: string): Promise<TelemetryLeag
     if (!row.driver_id || seen.has(row.driver_id)) continue
     seen.add(row.driver_id)
     const assignment = byDriver.get(row.driver_id) ?? null
+    const name = row.driver?.display_name || row.driver?.discord_username || null
     members.push({
       driverId: row.driver_id,
-      driverName: row.driver?.display_name ?? null,
-      assignment: assignment
-        ? { ...assignment, driverName: row.driver?.display_name ?? null }
-        : null,
+      driverName: name,
+      assignment: assignment ? { ...assignment, driverName: name } : null,
     })
   }
 
