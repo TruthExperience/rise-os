@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { timingSafeEqual } from 'crypto';
-import { pbInfer, pbSteward, type RuleArticle } from '@/lib/pitboss-llm';
+import {
+  pbInfer,
+  pbSteward,
+  selectStewardRegulations,
+  type RuleArticle,
+} from '@/lib/pitboss-llm';
 import { getSession } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
@@ -170,12 +175,15 @@ export async function POST(req: NextRequest) {
             .eq('active', true)
             .eq('league_id', leagueId)
             .or('category.eq.sporting,category.eq.penalties,category.eq.governance')
-            .limit(10);
+            .order('sort_order', { ascending: true })
+            .limit(40);
 
           if (error) {
             console.error('[pitboss/llm] rule_articles fetch failed:', error.message);
           } else if (data) {
-            regulations = data as RuleArticle[];
+            // Never let an unordered LIMIT choose the rules: this always
+            // includes the penalty scale and the collision/contact standards.
+            regulations = selectStewardRegulations(data as RuleArticle[]);
           }
         }
       }

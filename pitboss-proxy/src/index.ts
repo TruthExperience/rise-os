@@ -1225,13 +1225,75 @@ async function handleInfer(request: Request, env: Env): Promise<Response> {
   return jsonResponse(data);
 }
 
+// The steward prompt already carries the ticket transcript, both parties'
+// accounts and the vision/video descriptions. Sending every rule article in
+// full on top of that leaves a free model without room to finish its JSON
+// answer, and a truncated JSON object parses as nothing at all.
+const REGS_TOTAL_CHARS = 13_000;
+const REGS_ARTICLE_CHARS = 4_800;
+const REGS_MIN_KEEP = 800;
+
+/**
+ * Keeps whole markdown sections where possible: a penalty table cut in half
+ * mid-row is worse than no table at all, and §12's collision matrix comes
+ * after its scale and modifier tables.
+ */
+function clipArticleBody(body: string, maxChars: number): { text: string; cut: boolean } {
+  if (body.length <= maxChars) return { text: body, cut: false };
+
+  let kept = "";
+  for (const section of body.split(/(?=\n### )/)) {
+    if (kept.length + section.length > maxChars) break;
+    kept += section;
+  }
+  if (kept.length >= REGS_MIN_KEEP) return { text: kept.trimEnd(), cut: true };
+
+  return { text: body.slice(0, maxChars).trimEnd(), cut: true };
+}
+
+function buildRegulationsBlock(regulations: any[]): {
+  block: string;
+  articles: string[];
+  trimmed: boolean;
+} {
+  const blocks: string[] = [];
+  const articles: string[] = [];
+  let used = 0;
+  let trimmed = false;
+
+  for (const r of regulations ?? []) {
+    const header = `Article ${r?.article_number ?? "?"} \u2014 ${r?.title ?? "Untitled"}:`;
+    const body = String(r?.body ?? "").replace(/[ \t]+\n/g, "\n").trim();
+    const room = REGS_TOTAL_CHARS - used - header.length - 2;
+
+    // Too little room left for a useful excerpt: skip this article rather
+    // than spend the last few hundred characters on a fragment.
+    if (room < REGS_MIN_KEEP) {
+      trimmed = true;
+      continue;
+    }
+
+    const { text, cut } = clipArticleBody(body, Math.min(REGS_ARTICLE_CHARS, room));
+    if (cut) trimmed = true;
+
+    blocks.push(`${header}\n${text}`);
+    articles.push(String(r?.article_number ?? "?"));
+    used += header.length + text.length + 2;
+  }
+
+  return {
+    block: blocks.length
+      ? blocks.join("\n\n")
+      : "No specific regulations provided. Apply standard racing conduct rules.",
+    articles,
+    trimmed,
+  };
+}
+
 async function handleSteward(request: Request, env: Env): Promise<Response> {
   const { incident, regulations = [], league = "AWC" } = (await request.json()) as any;
 
-  const regsBlock =
-    regulations.length > 0
-      ? regulations.map((r: any) => `Article ${r.article_number} \u2014 ${r.title}:\n${r.body}`).join("\n\n")
-      : "No specific regulations provided. Apply standard racing conduct rules.";
+  const regs = buildRegulationsBlock(regulations);
 
   const reporterEvidence: EvidenceItem[] = incident.reporter_evidence ?? [];
   const accusedEvidence: EvidenceItem[] = incident.accused_evidence ?? [];
@@ -1250,7 +1312,8 @@ async function handleSteward(request: Request, env: Env): Promise<Response> {
   const system = `You are an impartial racing steward AI for ${league}.
 Return ONLY valid JSON \u2014 no markdown, no preamble.
 Shape: { "verdict": "guilty"|"not_guilty"|"inconclusive", "confidence": "high"|"medium"|"low", "reasoning": string, "cited_articles": string[], "pp_recommendation": {"min": number, "max": number}, "mitigating_factors": string[], "aggravating_factors": string[], "steward_notes": string }
-Base your verdict on ALL evidence provided \u2014 the reporter's account, the accused driver's defense (if any), evidence links, the full ticket conversation transcript if included, and the image description if provided. The image description was produced by a separate vision pass and reflects only what is visibly observable \u2014 treat it as a factual account, not a verdict.`;
+Base your verdict on ALL evidence provided \u2014 the reporter's account, the accused driver's defense (if any), evidence links, the full ticket conversation transcript if included, and the image description if provided. The image description was produced by a separate vision pass and reflects only what is visibly observable \u2014 treat it as a factual account, not a verdict.
+Apply the REGULATIONS provided and cite them by article number in cited_articles. Keep reasoning to at most 3 sentences and include EVERY key in the shape above, so the JSON stays complete.`;
 
   const promptParts: string[] = [
     `INCIDENT: ${incident.incident_type} | TRACK: ${incident.track ?? "Unknown"} | LAP: ${incident.lap ?? "?"}`,
@@ -1294,7 +1357,13 @@ Base your verdict on ALL evidence provided \u2014 the reporter's account, the ac
     const transcript = String(incident.ticket_transcript).slice(0, 6000);
     promptParts.push(`FULL TICKET CONVERSATION TRANSCRIPT:\n${transcript}`);
   }
-  promptParts.push(`REGULATIONS:\n${regsBlock}`);
+  promptParts.push(
+    `REGULATIONS${
+      regs.trimmed
+        ? " (some articles abbreviated or omitted so the whole prompt fits)"
+        : ""
+    }:\n${regs.block}`
+  );
   const prompt = promptParts.join("\n\n");
 
   const data = await inferWithWaterfall(
@@ -1304,7 +1373,7 @@ Base your verdict on ALL evidence provided \u2014 the reporter's account, the ac
         { role: "system", content: system },
         { role: "user", content: prompt },
       ],
-      max_tokens: 1500,
+      max_tokens: 2000,
       temperature: 0.1,
     },
     env
@@ -1342,6 +1411,8 @@ Base your verdict on ALL evidence provided \u2014 the reporter's account, the ac
       image_analysis: imageAnalysisMeta,
       video_analysis: videoAnalysisMeta,
       video_status: videoStatus,
+      regulations_included: regs.articles,
+      regulations_trimmed: regs.trimmed,
       disclaimer: "AI suggestion only. Human steward decision required.",
     });
   } catch {
@@ -1352,6 +1423,8 @@ Base your verdict on ALL evidence provided \u2014 the reporter's account, the ac
       image_analysis: imageAnalysisMeta,
       video_analysis: videoAnalysisMeta,
       video_status: videoStatus,
+      regulations_included: regs.articles,
+      regulations_trimmed: regs.trimmed,
       disclaimer: "AI suggestion only. Human steward decision required.",
     });
   }
