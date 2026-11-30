@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/server";
+import { isPlaceholderLeague } from "@/lib/leagueFilters";
 
 /**
  * Public-page data access.
@@ -46,7 +47,9 @@ export async function getPublicLeagues(): Promise<PublicLeagueSummary[]> {
 
   if (error) throw error;
 
-  return (data ?? []).map((l) => ({
+  // Scaffolding leagues (e.g. the "pitboss" placeholder) aren't competitions,
+  // so they never count as a public league.
+  return (data ?? []).filter((l) => !isPlaceholderLeague(l.slug)).map((l) => ({
     id: l.id,
     name: l.name,
     slug: l.slug,

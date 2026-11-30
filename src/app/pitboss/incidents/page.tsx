@@ -7,6 +7,7 @@ import { DriverPicker, type DriverOption } from '@/components/pitboss/DriverPick
 import { getSupabaseBrowser } from '@/lib/supabase/browser'
 import {
   canFileIncidentReport,
+  isIncidentLeague,
   isIncidentSubmissionRestricted,
 } from '@/lib/pitboss/incidentAccess'
 
@@ -86,6 +87,7 @@ interface LeagueMembership {
   role: string
   name: string
   sport: string
+  slug: string | null
   logo_url: string | null
 }
 
@@ -177,9 +179,14 @@ export default function IncidentsPage() {
       // is added or renamed needs no code change here — and the shared
       // canFileIncidentReport() rule keeps this list in step with what
       // POST /api/pitboss/incidents actually accepts.
-      setMembershipCount(all.length)
+      //
+      // Incident reports are a racing-league process: dynasty (cfb) leagues
+      // and the "pitboss" placeholder league are filtered out by
+      // isIncidentLeague, so the count below is racing memberships only.
+      const racing = all.filter(isIncidentLeague)
+      setMembershipCount(racing.length)
       setEligibleLeagues(
-        all.filter((m) => canFileIncidentReport(m.league_id, m.role))
+        racing.filter((m) => canFileIncidentReport(m.league_id, m.role))
       )
     } catch {
       setMembershipCount(0)
@@ -451,8 +458,8 @@ export default function IncidentsPage() {
               <div className="bg-gray-900 rounded-2xl px-5 py-8 text-center">
                 <p className="text-gray-400 text-sm">
                   {membershipCount === 0
-                    ? "You're not a member of a league yet, so there's nowhere to file a report."
-                    : "You don't have permission to file incident reports in any of your leagues."}
+                    ? "You're not a member of a racing league yet, so there's nowhere to file a report."
+                    : "You don't have permission to file incident reports in any of your racing leagues."}
                 </p>
                 {membershipCount > 0 && (
                   <p className="text-gray-600 text-xs mt-2">

@@ -9,6 +9,16 @@ const SPORT_EMOJI: Record<string, string> = {
   soccer: "⚽", nhl: "🏒", sim_racing: "🏎️", other: "🏆",
 };
 
+// Roles are stored snake_case and a member can hold several at once, e.g.
+// "owner, commissioner" — show them as words instead of raw column values.
+function roleLabel(role: string | null | undefined) {
+  return String(role ?? "")
+    .split(",")
+    .map((r) => r.trim().replace(/_/g, " "))
+    .filter(Boolean)
+    .join(", ");
+}
+
 export default function PitBossPage() {
   const { status } = useSession();
   const router = useRouter();
@@ -281,7 +291,7 @@ export default function PitBossPage() {
                     )}
                     <div>
                       <p className="text-white font-bold text-sm">{m.league?.name}</p>
-                      <p className="text-white/30 text-xs capitalize">{m.role}</p>
+                      <p className="text-white/30 text-xs capitalize">{roleLabel(m.role)}</p>
                     </div>
                   </div>
                   <span className={`text-xs px-2 py-1 rounded-full ${

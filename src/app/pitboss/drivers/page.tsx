@@ -3,6 +3,16 @@
 import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useSession } from '@/lib/compat/next-auth-react'
+import { isPlaceholderLeague } from '@/lib/leagueFilters'
+
+interface LeagueSummary {
+  league_id: string
+  name: string
+  role: string
+  sport?: string
+  slug?: string | null
+  logo_url?: string | null
+}
 
 interface RosterDriver {
   id: string
@@ -23,15 +33,51 @@ function DriversInner() {
   const [search, setSearch]   = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError]     = useState<string | null>(null)
+  const [memberships, setMemberships] = useState<LeagueSummary[] | null>(null)
+  const [membershipError, setMembershipError] = useState<string | null>(null)
+  const [resolvingLeague, setResolvingLeague] = useState(!leagueId)
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/login')
   }, [status, router])
 
+  // Reached without ?league_id — ask which league rather than showing an
+  // error next to a roster count for a league that isn't selected.
+  useEffect(() => {
+    if (status !== 'authenticated' || leagueId) return
+
+    let cancelled = false
+    setResolvingLeague(true)
+    fetch('/api/pitboss/me/leagues')
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return
+        // Rosters here are racing rosters; dynasty leagues and the "pitboss"
+        // placeholder aren't offered.
+        const leagues: LeagueSummary[] = (data.leagues ?? []).filter(
+          (l: LeagueSummary) => l.sport === 'sim_racing' && !isPlaceholderLeague(l.slug)
+        )
+        if (leagues.length === 1) {
+          router.replace(`/pitboss/drivers?league_id=${leagues[0].league_id}`)
+          return
+        }
+        setMemberships(leagues)
+      })
+      .catch(() => {
+        if (!cancelled) setMembershipError('Failed to load your leagues')
+      })
+      .finally(() => {
+        if (!cancelled) setResolvingLeague(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [status, leagueId, router])
+
   useEffect(() => {
     if (status !== 'authenticated') return
     if (!leagueId) {
-      setError('No league selected — go back and pick a league first.')
       setLoading(false)
       return
     }
@@ -59,7 +105,7 @@ function DriversInner() {
       )
     : drivers
 
-  if (status === 'loading' || loading) {
+  if (status === 'loading' || (leagueId ? loading : resolvingLeague)) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-rise-black">
         <div className="h-8 w-8 rounded-full border-2 border-rise-red border-t-transparent animate-spin" />
@@ -77,13 +123,55 @@ function DriversInner() {
       </button>
 
       <h1 className="text-xl font-black text-white">Drivers</h1>
-      <p className="mt-1 mb-4 text-xs text-white/30">
-        {drivers.length} drivers on this league&rsquo;s roster.
-      </p>
+      {leagueId && (
+        <p className="mt-1 mb-4 text-xs text-white/30">
+          {drivers.length} drivers on this league&rsquo;s roster.
+        </p>
+      )}
 
-      {error && <p className="text-sm text-rise-red">{error}</p>}
+      {!leagueId && membershipError && (
+        <p className="mt-4 text-sm text-rise-red">{membershipError}</p>
+      )}
 
-      {!error && (
+      {!leagueId && !resolvingLeague && !membershipError && memberships && memberships.length === 0 && (
+        <p className="mt-4 text-sm text-white/40">
+          You&rsquo;re not a member of any racing leagues yet — rosters only apply to those.
+        </p>
+      )}
+
+      {!leagueId && !resolvingLeague && memberships && memberships.length > 1 && (
+        <div className="mt-4 flex flex-col gap-3">
+          <p className="text-xs uppercase tracking-widest text-white/40">Which league?</p>
+          {memberships.map((league) => (
+            <button
+              key={league.league_id}
+              onClick={() => router.push(`/pitboss/drivers?league_id=${league.league_id}`)}
+              className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-4 text-left transition-transform active:scale-[0.98]"
+            >
+              {league.logo_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={league.logo_url}
+                  alt={league.name}
+                  className="h-12 w-12 flex-shrink-0 rounded-xl border border-white/10 object-cover"
+                />
+              ) : (
+                <div className="h-12 w-12 flex-shrink-0 rounded-xl border border-white/10 bg-white/5" />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold text-white">{league.name}</p>
+                <p className="text-xs capitalize text-white/30">
+                  {league.role.split(',')[0]?.trim().replace(/_/g, ' ')}
+                </p>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {leagueId && error && <p className="text-sm text-rise-red">{error}</p>}
+
+      {leagueId && !error && (
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -92,12 +180,12 @@ function DriversInner() {
         />
       )}
 
-      {!error && visible.length === 0 && (
+      {leagueId && !error && visible.length === 0 && (
         <p className="text-sm text-white/40">No drivers found.</p>
       )}
 
       <div className="flex flex-col gap-2">
-        {visible.map((d) => (
+        {leagueId && visible.map((d) => (
           <button
             key={d.id}
             onClick={() => router.push(`/pitboss/drivers/${d.id}`)}

@@ -4,6 +4,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RESULTS_CHANNEL } from "@/lib/standings-sync";
+import { isPlaceholderLeague } from "@/lib/leagueFilters";
 
 interface ResultRow {
   id: string;
@@ -21,6 +22,13 @@ interface ResultRow {
   quali_time_seconds: number | string | null;
   race_time_seconds: number | string | null;
   driver: { display_name: string | null; discord_username: string } | null;
+}
+
+interface LeagueSummary {
+  league_id: string
+  name: string
+  role: string
+  logo_url?: string | null
 }
 
 const POLL_MS = 8000;
@@ -54,6 +62,9 @@ function ResultsContent() {
   const [results, setResults] = useState<ResultRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [memberships, setMemberships] = useState<LeagueSummary[] | null>(null);
+  const [membershipError, setMembershipError] = useState<string | null>(null);
+  const [resolvingLeague, setResolvingLeague] = useState(!leagueId);
   const lastKey = useRef("");
 
   const go = useCallback(
@@ -68,6 +79,42 @@ function ResultsContent() {
     },
     [leagueId, season, round, router]
   );
+
+  // Reached without ?league_id (e.g. from the nav or a bookmark) — ask which
+  // league instead of printing developer instructions on a page that needs one.
+  useEffect(() => {
+    if (leagueId) return;
+
+    let cancelled = false;
+    setResolvingLeague(true);
+    fetch("/api/pitboss/me/leagues")
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        // Results only exist for racing leagues; scaffolding rows such as the
+        // "pitboss" placeholder aren't offered.
+        const leagues: LeagueSummary[] = (data.leagues ?? []).filter(
+          (l: LeagueSummary & { sport?: string; slug?: string | null }) =>
+            l.sport === "sim_racing" && !isPlaceholderLeague(l.slug)
+        );
+        if (leagues.length === 1) {
+          // Only one league — no ambiguity, go straight there.
+          router.replace(`/pitboss/results?league_id=${leagues[0].league_id}`);
+          return;
+        }
+        setMemberships(leagues);
+      })
+      .catch(() => {
+        if (!cancelled) setMembershipError("Failed to load your leagues");
+      })
+      .finally(() => {
+        if (!cancelled) setResolvingLeague(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [leagueId, router]);
 
   const load = useCallback(
     async (silent = false) => {
@@ -206,10 +253,48 @@ function ResultsContent() {
           </div>
         )}
 
-        {!leagueId && (
+        {!leagueId && resolvingLeague && (
+          <p className="text-neutral-500 text-sm">Finding your league…</p>
+        )}
+
+        {!leagueId && !resolvingLeague && membershipError && (
+          <p className="text-red-500 text-sm">{membershipError}</p>
+        )}
+
+        {!leagueId && !resolvingLeague && !membershipError && memberships && memberships.length === 0 && (
           <p className="text-neutral-500 text-sm">
-            No league selected — this page expects a <code>?league_id=</code> query param.
+            You're not a member of any racing leagues yet — results only apply to those.
           </p>
+        )}
+
+        {!leagueId && !resolvingLeague && memberships && memberships.length > 1 && (
+          <div className="flex flex-col gap-3">
+            <p className="text-neutral-500 text-sm mb-1">Which league?</p>
+            {memberships.map((league) => (
+              <button
+                key={league.league_id}
+                onClick={() => router.push(`/pitboss/results?league_id=${league.league_id}`)}
+                className="rounded-2xl border border-neutral-800 bg-white/5 p-4 flex items-center gap-4 text-left active:scale-[0.98] transition-transform"
+              >
+                {league.logo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={league.logo_url}
+                    alt={league.name}
+                    className="w-12 h-12 rounded-xl object-cover border border-neutral-800 flex-shrink-0"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-xl bg-white/5 border border-neutral-800 flex-shrink-0" />
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium truncate">{league.name}</p>
+                  <p className="text-xs text-neutral-500 capitalize">
+                    {league.role.split(",")[0]?.trim().replace(/_/g, " ")}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
         )}
 
         {loading && <p className="text-neutral-500 text-sm">Loading…</p>}

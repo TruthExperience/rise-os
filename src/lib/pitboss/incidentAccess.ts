@@ -12,10 +12,30 @@
  * needs no edit here.
  */
 
+import { isPlaceholderLeague } from '@/lib/leagueFilters'
+
 // Truth Racing League. Its charter limits incident reports to the roles below.
 export const INCIDENT_RESTRICTED_LEAGUE_IDS: readonly string[] = [
   '3a005e8d-c35f-4a57-aa27-c59c0c3812e2',
 ]
+
+// Incident reports are a racing-league process — dynasty leagues (sport
+// 'cfb') don't run one here, so they're never offered as a place to file.
+export const INCIDENT_LEAGUE_SPORT = 'sim_racing'
+
+/**
+ * Whether a league runs incident reports at all.
+ *
+ * Racing leagues only, and never platform scaffolding: the "pitboss"
+ * placeholder league is filtered out just like it is everywhere else.
+ */
+export function isIncidentLeague(league: {
+  sport?: string | null
+  slug?: string | null
+}): boolean {
+  if (league.sport !== INCIDENT_LEAGUE_SPORT) return false
+  return !isPlaceholderLeague(league.slug)
+}
 
 export const INCIDENT_PRIVILEGED_ROLES: readonly string[] = [
   'team_principal',

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { getSupabaseUserId } from "@/lib/getSupabaseUserId";
+import { isPlaceholderLeague } from "@/lib/leagueFilters";
 
 // Without this, Next.js can cache this route's Supabase fetch response
 // indefinitely — meaning newly-added leagues (e.g. EFRL) silently don't
@@ -34,9 +35,13 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    leagues: (leagues ?? []).map((l) => ({
-      ...l,
-      isMember: memberships.includes(l.id),
-    })),
+    // Skip scaffolding rows such as the "pitboss" placeholder — they must not
+    // appear in Join-a-League or franchise pickers.
+    leagues: (leagues ?? [])
+      .filter((l) => !isPlaceholderLeague(l.slug))
+      .map((l) => ({
+        ...l,
+        isMember: memberships.includes(l.id),
+      })),
   });
 }

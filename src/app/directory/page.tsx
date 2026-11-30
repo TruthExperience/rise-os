@@ -38,9 +38,9 @@ export default async function DirectoryPage() {
         </div>
 
         <p className="mt-6 max-w-xl text-white/60">
-          The governance layer running standings, stewarding, and rosters for
-          seven active leagues — sim racing and college football dynasties
-          alike.
+          The governance layer running standings, stewarding, and rosters for{" "}
+          {leagues.length} active {leagues.length === 1 ? "league" : "leagues"} — sim
+          racing and college football dynasties alike.
         </p>
 
         <p className="mb-3 mt-10 text-xs uppercase tracking-widest text-white/30">

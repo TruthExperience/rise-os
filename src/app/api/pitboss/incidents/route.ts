@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthedDriver } from '@/lib/getSupabaseUserId'
 import { createClient } from '@supabase/supabase-js'
 import { openDiscordIncidentTicket } from '@/lib/discord/app-sync'
-import { canFileIncidentReport } from '@/lib/pitboss/incidentAccess'
+import { canFileIncidentReport, isIncidentLeague } from '@/lib/pitboss/incidentAccess'
 
 function getSupabase() {
   return createClient(
@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
   // Check league membership + role
   const { data: membership } = await supabase
     .from('driver_leagues')
-    .select('role')
+    .select('role, league:league_id(sport, slug)')
     .eq('driver_id', reporter.id)
     .eq('league_id', league_id)
     .single()
@@ -123,6 +123,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: 'You are not a member of this league' },
       { status: 403 }
+    )
+  }
+
+  // Only racing leagues run incident reports — never dynasty (cfb) leagues or
+  // the "pitboss" placeholder. Same rule the picker uses, so the two can't
+  // drift apart.
+  const leagueRow = (membership as any).league
+  if (!isIncidentLeague({ sport: leagueRow?.sport, slug: leagueRow?.slug })) {
+    return NextResponse.json(
+      { error: 'Incident reports are only accepted for racing leagues' },
+      { status: 400 }
     )
   }
 
