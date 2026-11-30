@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { pbSteward, pbInfer, selectStewardRegulations } from '@/lib/pitboss-llm'
 import type { RuleArticle } from '@/lib/pitboss-llm'
 import { getRequestingDriver, hasStewwardAccess } from '@/lib/pitboss/stewardAccess'
+import { claimAnalyseRun } from '@/lib/pitboss/analyseCooldown'
 import { applyPositionDrop } from '@/lib/pitboss/applyResultPenalty'
 import { announceVerdict } from '@/lib/discord/verdict-announcement'
 
@@ -412,10 +413,11 @@ export async function POST(
 
   // ── Action: analyse ──────────────────────────────────────────────────────
   if (action === 'analyse') {
-    // Each analyse costs two LLM calls. Block repeat runs within 30s so a
-    // double tap or script can't spam them.
-    const lastRun = incident.ai_analysed_at ? new Date(incident.ai_analysed_at).getTime() : 0
-    if (Date.now() - lastRun < 30_000) {
+    // Each analyse costs a worker round trip (image pass + video pass +
+    // verdict). Claim the run before spending anything: a run that fails to
+    // parse saves no ai_analysed_at, so checking only the stored timestamp let
+    // every repeat tap pay for the calls again.
+    if (!claimAnalyseRun(params.id, incident.ai_analysed_at)) {
       return NextResponse.json({ error: 'Analysis was just run. Wait a moment and try again.' }, { status: 429 })
     }
 

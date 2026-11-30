@@ -18,6 +18,7 @@ import { resolveIncidentChannel, resolveTranscriptChannel } from "../incident-ch
 import { announceVerdict } from "../verdict-announcement";
 import { hasDiscordStewardAccess } from "../permissions";
 import { applyPositionDrop } from "@/lib/pitboss/applyResultPenalty";
+import { claimAnalyseRun } from "@/lib/pitboss/analyseCooldown";
 import { buildIncidentLedgerRows } from "@/lib/pitboss/incidentPenaltyRows";
 import {
   copyDiscordAttachmentToStorage,
@@ -1494,6 +1495,16 @@ registerCommand("steward_analyse", async (ctx) => {
   if (!incident) {
     return {
       content: await notLinkedMessage(leagueId, channelId),
+      ephemeral: true,
+    };
+  }
+
+  // A run costs a worker round trip (image pass + video pass + verdict), and
+  // ai_analysed_at only moves when it succeeds, so a parse failure used to
+  // leave the ticket open to repeat taps that each spent the calls again.
+  if (!claimAnalyseRun(incident.id, null)) {
+    return {
+      content: "AI analysis was just run — wait a moment and try again.",
       ephemeral: true,
     };
   }
