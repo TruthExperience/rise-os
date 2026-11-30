@@ -314,7 +314,7 @@ export function StewardInner() {
               <div className="flex-1 min-w-0">
                 <p className="text-white text-sm font-bold truncate">{league.name}</p>
                 <p className="text-white/30 text-xs capitalize">
-                  {league.role.split(',')[0]?.trim()}
+                  {league.role.split(',')[0]?.trim().replace(/_/g, ' ')}
                 </p>
               </div>
             </button>
