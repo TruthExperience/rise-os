@@ -35,6 +35,7 @@ src/
     discord/            Command router, command modules, permissions
     pitboss/            Racing domain logic (setup engine, telemetry, stewarding access, ...)
   middleware.ts         Session refresh and login redirect
+telemetry-forwarder/    VM-side UDP forwarder + Azure setup for live telemetry
 pitboss-guardian/       Cloudflare Worker: anti-raid and anti-nuke
 pitboss-proxy/          Cloudflare Worker: LLM proxy, ESPN relay, check-in countdown cron
 vercel.json             Function durations and cron schedules
@@ -110,7 +111,7 @@ Names only. Set values in Vercel (web app) and with `wrangler secret put` (Worke
 
 - Supabase: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`
 - Discord: `PITBOSS_DISCORD_BOT_TOKEN`, `PITBOSS_DISCORD_APPLICATION_ID`, `PITBOSS_DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_APP_ID`, `REGISTER_COMMANDS_SECRET`
-- Platform: `PITBOSS_INTERNAL_KEY`, `PITBOSS_WORKER_URL`, `GUARDIAN_WORKER_URL`, `NEXT_PUBLIC_APP_URL`
+- Platform: `PITBOSS_INTERNAL_KEY`, `PITBOSS_WORKER_URL`, `GUARDIAN_WORKER_URL`, `NEXT_PUBLIC_APP_URL`, `TELEMETRY_UDP_HOST` (public IP of the telemetry VM, shown to drivers on `/pitboss/telemetry`)
 - Jobs: `CRON_SECRET`, `PITBOSS_CHECKIN_REMINDER_CRON_SECRET`
 - Other: `GROQ_API_KEY` (voice transcription), `GOOGLE_SHEETS_CLIENT_EMAIL`, `GOOGLE_SHEETS_PRIVATE_KEY`, `GOOGLE_SHEETS_EFRL_JURY_ID`
 - Provided by Vercel: `VERCEL_URL`, `VERCEL_PROJECT_PRODUCTION_URL`

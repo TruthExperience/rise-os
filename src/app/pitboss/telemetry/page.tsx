@@ -2,19 +2,31 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getAuthedDriver } from "@/lib/supabase/server";
 import { getStewardLeagueIds, listTelemetrySessionsForDriver } from "@/lib/telemetry";
+import { getStewardLeagues } from "@/lib/pitboss/telemetryPorts";
+import TelemetryConnectionPanel from "@/components/pitboss/TelemetryConnectionPanel";
+
+export const dynamic = "force-dynamic";
 
 export default async function TelemetryListPage() {
   const driver = await getAuthedDriver();
   if (!driver) redirect("/login");
 
   const stewardLeagueIds = await getStewardLeagueIds(driver.id);
-  const sessions = await listTelemetrySessionsForDriver(driver.id, stewardLeagueIds);
+  const [sessions, stewardLeagues] = await Promise.all([
+    listTelemetrySessionsForDriver(driver.id, stewardLeagueIds),
+    getStewardLeagues(driver.id),
+  ]);
 
   return (
     <div className="mx-auto max-w-4xl p-6">
       <h1 className="mb-6 font-mono text-lg uppercase tracking-widest text-[#E7EAEE]">
         Telemetry Sessions
       </h1>
+
+      <TelemetryConnectionPanel
+        host={process.env.TELEMETRY_UDP_HOST?.trim() || null}
+        stewardLeagues={stewardLeagues}
+      />
 
       {sessions.length === 0 ? (
         <p className="font-mono text-sm text-[#5B6572]">No telemetry sessions found.</p>

@@ -1,0 +1,324 @@
+/**
+ * Steward-assigned UDP ports for the telemetry forwarder.
+ *
+ * The VM-side forwarder (telemetry-forwarder/, see README there) opens one UDP
+ * socket per non-revoked `pitboss.telemetry_tokens.udp_port` and identifies the
+ * driver from the port the packet arrived on, so a port assignment is all a
+ * driver needs to start landing laps: no token, no IP map, no per-driver config
+ * on the VM.
+ *
+ * One port per driver, not per league — a driver can only point F1 at a single
+ * UDP port, and `telemetry_tokens.udp_port` is UNIQUE. `league_id` records which
+ * league the assigning steward acted for; it does not scope the assignment.
+ *
+ * NOTE: pitboss.telemetry_tokens has no foreign keys, so PostgREST can't embed
+ * drivers/leagues from it. Names are resolved with separate lookups below.
+ */
+import { createAdminClient } from '@/lib/supabase/server'
+import { hasStewwardAccess } from '@/lib/pitboss/stewardAccess'
+
+export const TELEMETRY_PORT_MIN = 30000
+export const TELEMETRY_PORT_MAX = 39999
+
+export interface TelemetryAssignment {
+  id: string
+  driverId: string
+  driverName: string | null
+  leagueId: string | null
+  leagueName: string | null
+  udpPort: number
+  createdAt: string
+}
+
+export interface TelemetryLeagueMember {
+  driverId: string
+  driverName: string | null
+  assignment: TelemetryAssignment | null
+}
+
+interface AssignmentRow {
+  id: string
+  driver_id: string
+  league_id: string | null
+  udp_port: number
+  created_at: string
+}
+
+const ASSIGNMENT_COLUMNS = 'id, driver_id, league_id, udp_port, created_at'
+
+function rowToAssignment(row: AssignmentRow, leagueName: string | null): TelemetryAssignment {
+  return {
+    id: row.id,
+    driverId: row.driver_id,
+    driverName: null,
+    leagueId: row.league_id ?? null,
+    leagueName,
+    udpPort: row.udp_port,
+    createdAt: row.created_at,
+  }
+}
+
+/** League names for the given ids, keyed by id. */
+async function leagueNameMap(ids: Array<string | null>): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))]
+  if (unique.length === 0) return new Map()
+
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .schema('pitboss')
+    .from('leagues')
+    .select('id, name')
+    .in('id', unique)
+
+  if (error) throw error
+  return new Map((data ?? []).map((l: any) => [l.id as string, (l.name as string) ?? '']))
+}
+
+/** Active (non-revoked) port assignments belonging to one driver. */
+export async function listAssignmentsForDriver(driverId: string): Promise<TelemetryAssignment[]> {
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .schema('pitboss')
+    .from('telemetry_tokens')
+    .select(ASSIGNMENT_COLUMNS)
+    .eq('driver_id', driverId)
+    .not('udp_port', 'is', null)
+    .is('revoked_at', null)
+    .order('created_at', { ascending: true })
+
+  if (error) throw error
+
+  const rows = (data ?? []) as AssignmentRow[]
+  const names = await leagueNameMap(rows.map((r) => r.league_id))
+  return rows.map((row) => rowToAssignment(row, row.league_id ? names.get(row.league_id) ?? null : null))
+}
+
+/**
+ * Leagues where this driver may assign telemetry ports, i.e. the ones they have
+ * steward access in. Reuses hasStewwardAccess so this can't drift from the rest
+ * of the steward tooling.
+ */
+export async function getStewardLeagues(
+  driverId: string
+): Promise<Array<{ id: string; name: string }>> {
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .schema('pitboss')
+    .from('driver_leagues')
+    .select('league_id, league:league_id(id, name)')
+    .eq('driver_id', driverId)
+
+  if (error) throw error
+
+  const leagues = new Map<string, string>()
+  for (const row of (data ?? []) as any[]) {
+    if (row.league?.id) leagues.set(row.league.id, row.league.name ?? '')
+  }
+
+  const checks = await Promise.all(
+    [...leagues].map(async ([id, name]) => ({
+      id,
+      name,
+      allowed: await hasStewwardAccess(admin, driverId, id),
+    }))
+  )
+
+  return checks
+    .filter((l) => l.allowed)
+    .map(({ id, name }) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Every member of a league, with their existing assignment when they have one. */
+export async function listLeagueMembers(leagueId: string): Promise<TelemetryLeagueMember[]> {
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .schema('pitboss')
+    .from('driver_leagues')
+    .select('driver_id, driver:driver_id(display_name)')
+    .eq('league_id', leagueId)
+
+  if (error) throw error
+
+  const { data: assignmentRows, error: assignmentError } = await admin
+    .schema('pitboss')
+    .from('telemetry_tokens')
+    .select(ASSIGNMENT_COLUMNS)
+    .eq('league_id', leagueId)
+    .not('udp_port', 'is', null)
+    .is('revoked_at', null)
+
+  if (assignmentError) throw assignmentError
+
+  const { data: league } = await admin
+    .schema('pitboss')
+    .from('leagues')
+    .select('name')
+    .eq('id', leagueId)
+    .maybeSingle()
+
+  const byDriver = new Map<string, TelemetryAssignment>()
+  for (const row of (assignmentRows ?? []) as AssignmentRow[]) {
+    byDriver.set(row.driver_id, rowToAssignment(row, league?.name ?? null))
+  }
+
+  const seen = new Set<string>()
+  const members: TelemetryLeagueMember[] = []
+  for (const row of (data ?? []) as any[]) {
+    if (!row.driver_id || seen.has(row.driver_id)) continue
+    seen.add(row.driver_id)
+    const assignment = byDriver.get(row.driver_id) ?? null
+    members.push({
+      driverId: row.driver_id,
+      driverName: row.driver?.display_name ?? null,
+      assignment: assignment
+        ? { ...assignment, driverName: row.driver?.display_name ?? null }
+        : null,
+    })
+  }
+
+  return members.sort((a, b) => (a.driverName ?? '').localeCompare(b.driverName ?? ''))
+}
+
+/** Lowest free port in the forwarder's range, or null when the range is full. */
+async function nextFreePort(): Promise<number | null> {
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .schema('pitboss')
+    .from('telemetry_tokens')
+    .select('udp_port')
+    .not('udp_port', 'is', null)
+    .is('revoked_at', null)
+
+  if (error) throw error
+
+  const used = new Set<number>((data ?? []).map((r: any) => r.udp_port as number))
+  for (let port = TELEMETRY_PORT_MIN; port <= TELEMETRY_PORT_MAX; port++) {
+    if (!used.has(port)) return port
+  }
+  return null
+}
+
+export type AssignResult =
+  | { ok: true; assignment: TelemetryAssignment; created: boolean }
+  | { ok: false; error: 'forbidden' | 'not_member' | 'no_ports' | 'failed' }
+
+/**
+ * Assign a telemetry port to a league member. Idempotent: a driver who already
+ * holds an active port gets that port back instead of a second one.
+ */
+export async function assignTelemetryPort(params: {
+  actorDriverId: string
+  leagueId: string
+  driverId: string
+}): Promise<AssignResult> {
+  const { actorDriverId, leagueId, driverId } = params
+  const admin = createAdminClient()
+
+  if (!(await hasStewwardAccess(admin, actorDriverId, leagueId))) {
+    return { ok: false, error: 'forbidden' }
+  }
+
+  const { data: membership, error: membershipError } = await admin
+    .schema('pitboss')
+    .from('driver_leagues')
+    .select('driver_id')
+    .eq('driver_id', driverId)
+    .eq('league_id', leagueId)
+    .maybeSingle()
+
+  if (membershipError) return { ok: false, error: 'failed' }
+  if (!membership) return { ok: false, error: 'not_member' }
+
+  const { data: existing, error: existingError } = await admin
+    .schema('pitboss')
+    .from('telemetry_tokens')
+    .select(ASSIGNMENT_COLUMNS)
+    .eq('driver_id', driverId)
+    .not('udp_port', 'is', null)
+    .is('revoked_at', null)
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+
+  if (existingError) return { ok: false, error: 'failed' }
+
+  if (existing) {
+    const row = existing as AssignmentRow
+    const names = await leagueNameMap([row.league_id])
+    return {
+      ok: true,
+      assignment: rowToAssignment(row, row.league_id ? names.get(row.league_id) ?? null : null),
+      created: false,
+    }
+  }
+
+  // Retry on a lost race: another steward can claim the same lowest free port
+  // between nextFreePort() and the insert, and udp_port is UNIQUE.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const port = await nextFreePort()
+    if (port === null) return { ok: false, error: 'no_ports' }
+
+    const { data, error } = await admin
+      .schema('pitboss')
+      .from('telemetry_tokens')
+      .insert({ driver_id: driverId, league_id: leagueId, udp_port: port, label: 'web' })
+      .select(ASSIGNMENT_COLUMNS)
+      .maybeSingle()
+
+    if (!error && data) {
+      const row = data as AssignmentRow
+      const names = await leagueNameMap([row.league_id])
+      return {
+        ok: true,
+        assignment: rowToAssignment(row, row.league_id ? names.get(row.league_id) ?? null : null),
+        created: true,
+      }
+    }
+
+    // 23505 = unique_violation on udp_port; anything else is a real failure.
+    if (error && error.code !== '23505') {
+      console.error('[telemetry-ports] assign failed:', error.message)
+      return { ok: false, error: 'failed' }
+    }
+  }
+
+  return { ok: false, error: 'no_ports' }
+}
+
+/** Revoke an assignment. Only a steward of the league it was issued for may do so. */
+export async function revokeTelemetryPort(params: {
+  actorDriverId: string
+  id: string
+}): Promise<{ ok: true } | { ok: false; error: 'not_found' | 'forbidden' | 'failed' }> {
+  const { actorDriverId, id } = params
+  const admin = createAdminClient()
+
+  const { data: row, error } = await admin
+    .schema('pitboss')
+    .from('telemetry_tokens')
+    .select('id, league_id, revoked_at')
+    .eq('id', id)
+    .maybeSingle()
+
+  if (error) return { ok: false, error: 'failed' }
+  if (!row) return { ok: false, error: 'not_found' }
+  if (row.revoked_at) return { ok: true }
+  if (!row.league_id) return { ok: false, error: 'forbidden' }
+
+  if (!(await hasStewwardAccess(admin, actorDriverId, row.league_id))) {
+    return { ok: false, error: 'forbidden' }
+  }
+
+  const { error: updateError } = await admin
+    .schema('pitboss')
+    .from('telemetry_tokens')
+    .update({ revoked_at: new Date().toISOString() })
+    .eq('id', id)
+
+  if (updateError) {
+    console.error('[telemetry-ports] revoke failed:', updateError.message)
+    return { ok: false, error: 'failed' }
+  }
+  return { ok: true }
+}

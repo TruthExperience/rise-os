@@ -1,0 +1,21 @@
+[Unit]
+Description=PitBoss F1 telemetry UDP forwarder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pitboss
+WorkingDirectory=/opt/rise-os
+EnvironmentFile=/etc/pitboss-telemetry.env
+ExecStart=/usr/local/bin/tsx src/lib/pitboss/telemetry-capture/forwarder.ts
+Restart=always
+RestartSec=5
+StateDirectory=pitboss-telemetry
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
