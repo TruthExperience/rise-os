@@ -1,6 +1,6 @@
 # Rise OS
 
-Rise OS is a Next.js and Supabase platform that runs multiple sim racing leagues (including AARL, WSC, TRL, SRH and HRL) and college football dynasty leagues. It covers league and franchise pages, driver profiles, certification exams and licences, stewarding (incidents, appeals, penalties), results and standings, telemetry and car setups, and a Discord bot (PitBoss) that exposes much of the same data as slash commands.
+Rise OS is a Next.js and Supabase platform that runs multiple sim racing leagues (including AARL, WSC, TRL, SRH and HRL) and team-sport dynasties on EA SPORTS College Football 25/26/27 and Madden NFL 25/26/27, plus NBA 2K, MLB The Show, NHL and EA SPORTS FC leagues. It covers league and franchise pages, driver profiles, certification exams and licences, stewarding (incidents, appeals, penalties), results and standings, telemetry and car setups, the per-game governance packet, and a Discord bot (PitBoss) that exposes much of the same data as slash commands.
 
 Current version: **1.2.0-beta**
 
@@ -29,6 +29,7 @@ src/
     franchise/, league/ League and franchise UI
   components/           Shared UI (BottomNav lives in components/ui)
   lib/
+    games/              Game-title catalog (CFB/Madden/NBA/MLB/NHL/FC/F1) and governance packets
     session.ts          Server-side session (use this in API routes)
     supabase/           Supabase clients: server.ts (also getAuthedDriver), client, browser, admin
     compat/             next-auth/react compatibility shim backed by Supabase Auth
@@ -73,8 +74,44 @@ To add a command:
 
 1. Create or extend a module in `src/lib/discord/commands/` and call `registerCommand("name", handler)`.
 2. Add a side-effect import for that module at the bottom of `router.ts`. If this is missed, the command silently does nothing.
-3. Add the command definition to the list in `src/app/api/discord/register-commands/route.ts`.
+3. Add the command definition to the list in `src/app/api/discord/register-commands/route.ts` (PitBoss) or `src/lib/discord/dynasty-commands.ts` (Rise Dynasty).
 4. Re-register with the Discord API by opening `/api/discord/register-commands?secret=<REGISTER_COMMANDS_SECRET>`.
+
+### Two bots
+
+Two Discord applications sit behind the same interactions endpoint, and each registers only the commands its handlers can actually serve:
+
+| Bot | `?bot=` | Serves | Commands |
+| --- | --- | --- | --- |
+| PitBoss | `pitboss` (default) | Sim racing leagues | Racing set: setup, steward, appeal, division, cap, ddv, standings, … |
+| Rise Dynasty | `rise-dynasty` | College football, Madden and other team-sport leagues | `/game`, `/packet` |
+
+The Rise Dynasty token is read from `RISE_DYNASTY_DISCORD_BOT_TOKEN`, `RISE_DYNASTY_BOT_TOKEN` or `DISCORD_BOT_TOKEN`. Its application id comes from `RISE_DYNASTY_DISCORD_APPLICATION_ID`, `RISE_DYNASTY_APP_ID` or `DISCORD_CLIENT_ID` — the last is the dynasty application's own client id under its Vercel name — and, when none is set, straight off the token via `GET /users/@me`. Credential resolution lives in `src/lib/discord/bots.ts`.
+
+Whichever way the id is found, the token is checked against it: if the token belongs to a different application the call refuses with a `mismatch` block naming both ids, instead of POSTing this bot's commands into that other application. `tokenVerified` in a successful response means Discord confirmed the pairing.
+
+`DISCORD_CLIENT_SECRET` cannot register commands. The Discord REST API authenticates command writes as `Authorization: Bot <token>`, and Discord has no client-credentials grant, so a client secret can never be exchanged for one — it is OAuth2-only and is not read by the registration route at all.
+
+- `?bot=all` registers both bots in one call.
+- `?bot=list` reports which credential names are set, as booleans and never values — use it when a registration returns 500 with `needs`.
+- A missing token returns `needs: ["RISE_DYNASTY_DISCORD_BOT_TOKEN", …]` rather than a generic error.
+
+## Game titles and the governance packet
+
+Rise OS governs more than racing. `src/lib/games/titles.ts` is the catalog of supported editions — EA SPORTS College Football 25/26/27, Madden NFL 25/26/27, NBA 2K25/26/27, MLB The Show 25/26, NHL 25/26/27, EA SPORTS FC 25/26/27 and F1 23/24/25/26 — with each edition's season shape, roster rules and the governance topics its rulebook must cover.
+
+`rise_os.leagues.sport` holds a title id (`cfb27`, `madden26`, `f1_26`) or a family id (`cfb`, `sim_racing`) for leagues that run across editions or predate the catalog. Never compare `sport` to a literal: use `sportFamilyOf()`, `isSimRacing()`, `sportLabel()` and `sportEmoji()` from `src/lib/games/titles.ts`, which normalise both forms.
+
+`src/lib/games/governance.ts` defines the **governance packet** for each sport family — the documents a league must publish: constitution, bylaws, competition rules, roster/cap rules, draft or recruiting policy, code of conduct, and discipline and appeals. `POST /api/leagues/create` seeds one `pitboss.rule_books` row per packet document (status `draft`), so `/league/<id>/rules` lists the whole packet immediately and commissioners only upload PDFs.
+
+`GET /api/pitboss/admin/setup?league_id=…` grades the packet. Its **Governance packet** group has one check per required document (`todo` when the row is missing, `partial` when no PDF is uploaded, `done` when published), and its **Competition** group swaps racing checks (points table, cap config) for team-sport checks (season schedule) based on the league's title.
+
+Catalogs are public and need no session:
+
+| Route | Returns |
+| --- | --- |
+| `GET /api/games/titles` | Every title, grouped by sport family, each with its packet |
+| `GET /api/games/titles/<titleId>` | One title: season shape, roster rules, topics and packet |
 
 ## Workers
 
@@ -110,7 +147,7 @@ Names only. Set values in Vercel (web app) and with `wrangler secret put` (Worke
 **Web app (Vercel)**
 
 - Supabase: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`
-- Discord: `PITBOSS_DISCORD_BOT_TOKEN`, `PITBOSS_DISCORD_APPLICATION_ID`, `PITBOSS_DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_APP_ID`, `REGISTER_COMMANDS_SECRET`
+- Discord: `PITBOSS_DISCORD_BOT_TOKEN`, `PITBOSS_DISCORD_APPLICATION_ID`, `PITBOSS_DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_APP_ID`, `RISE_DYNASTY_DISCORD_BOT_TOKEN` (or `RISE_DYNASTY_BOT_TOKEN` / `DISCORD_BOT_TOKEN` — a token for the other application is refused, not used), `RISE_DYNASTY_DISCORD_APPLICATION_ID` (optional — the Rise Dynasty app id is also read from `DISCORD_CLIENT_ID`, and derived from the token when both are absent), `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` (OAuth2 only — cannot register commands), `REGISTER_COMMANDS_SECRET`
 - Platform: `PITBOSS_INTERNAL_KEY`, `PITBOSS_WORKER_URL`, `GUARDIAN_WORKER_URL`, `NEXT_PUBLIC_APP_URL`, `TELEMETRY_UDP_HOST` (public IP of the telemetry VM, shown to drivers on `/pitboss/telemetry`)
 - Jobs: `CRON_SECRET`, `PITBOSS_CHECKIN_REMINDER_CRON_SECRET`
 - Other: `GROQ_API_KEY` (voice transcription), `GOOGLE_SHEETS_CLIENT_EMAIL`, `GOOGLE_SHEETS_PRIVATE_KEY`, `GOOGLE_SHEETS_EFRL_JURY_ID`

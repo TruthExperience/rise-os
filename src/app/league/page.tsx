@@ -4,26 +4,7 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-
-const SPORT_LABELS: Record<string, string> = {
-  cfb: "College Football",
-  nfl: "NFL",
-  nba: "NBA",
-  soccer: "Soccer",
-  nhl: "NHL",
-  sim_racing: "Sim Racing",
-  other: "Other",
-};
-
-const SPORT_EMOJI: Record<string, string> = {
-  cfb: "🏈",
-  nfl: "🏈",
-  nba: "🏀",
-  soccer: "⚽",
-  nhl: "🏒",
-  sim_racing: "🏎️",
-  other: "🏆",
-};
+import { sportEmoji, sportLabel } from "@/lib/games/titles";
 
 interface LeagueSummary {
   league_id: string;
@@ -118,7 +99,7 @@ export default function LeaguePickerPage() {
               />
             ) : (
               <div className="w-14 h-14 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-2xl flex-shrink-0">
-                {SPORT_EMOJI[league.sport] ?? "🏆"}
+                {sportEmoji(league.sport)}
               </div>
             )}
             <div className="flex-1 min-w-0">
@@ -126,7 +107,7 @@ export default function LeaguePickerPage() {
                 {league.name}
               </p>
               <p className="text-white/30 text-xs uppercase tracking-widest mt-1">
-                {SPORT_LABELS[league.sport] ?? league.sport}
+                {sportLabel(league.sport)}
               </p>
             </div>
             <span className="text-[10px] font-bold uppercase px-2 py-1 rounded-full bg-white/5 text-white/40 flex-shrink-0">

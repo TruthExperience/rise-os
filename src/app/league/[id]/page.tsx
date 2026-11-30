@@ -3,30 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useRouter, useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-
-const SPORT_LABELS: Record<string, string> = {
-  cfb: "College Football",
-  nfl: "NFL",
-  nba: "NBA",
-  soccer: "Soccer",
-  nhl: "NHL",
-  sim_racing: "Sim Racing",
-  other: "Other",
-};
-
-const SPORT_EMOJI: Record<string, string> = {
-  cfb: "🏈",
-  nfl: "🏈",
-  nba: "🏀",
-  soccer: "⚽",
-  nhl: "🏒",
-  sim_racing: "🏎️",
-  other: "🏆",
-};
-
-// Pitboss (Certification, Incidents, Stewards) is a sim-racing-specific
-// module — only show those tiles for leagues in that sport.
-const PITBOSS_SPORTS = new Set(["sim_racing"]);
+import { isSimRacing, sportEmoji, sportLabel } from "@/lib/games/titles";
 
 export default function LeagueDetailPage() {
   const { data: session, status } = useSession();
@@ -112,7 +89,9 @@ export default function LeagueDetailPage() {
     );
   }
 
-  const showPitboss = PITBOSS_SPORTS.has(league.sport);
+  // PitBoss (certification, incidents, stewards) is the racing module; team
+  // sports get the games/standings tiles instead.
+  const showPitboss = isSimRacing(league.sport);
 
   return (
     <main className="min-h-screen bg-rise-black px-4 py-8">
@@ -138,7 +117,7 @@ export default function LeagueDetailPage() {
             />
           ) : (
             <div className="w-24 h-24 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-4xl">
-              {SPORT_EMOJI[league.sport] ?? "🏆"}
+              {sportEmoji(league.sport)}
             </div>
           )}
           <div className="absolute inset-0 rounded-2xl bg-black/50 flex items-center justify-center opacity-0 group-active:opacity-100 transition-opacity">
@@ -158,7 +137,7 @@ export default function LeagueDetailPage() {
 
         <h1 className="text-2xl font-black text-white text-center">{league.name}</h1>
         <p className="text-white/30 text-xs uppercase tracking-widest mt-1">
-          {SPORT_LABELS[league.sport] ?? league.sport}
+          {sportLabel(league.sport)}
         </p>
       </div>
 

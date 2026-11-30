@@ -29,6 +29,16 @@
 // Env: PITBOSS_DISCORD_BOT_TOKEN, PITBOSS_DISCORD_APPLICATION_ID (or
 //      DISCORD_APPLICATION_ID), REGISTER_COMMANDS_SECRET (any long random
 //      string, you choose it)
+//
+// Which bot gets the commands: add &bot=rise-dynasty for the Rise Dynasty bot.
+// Its token is read from RISE_DYNASTY_DISCORD_BOT_TOKEN, RISE_DYNASTY_BOT_TOKEN
+// or DISCORD_BOT_TOKEN, and its application id from
+// RISE_DYNASTY_DISCORD_APPLICATION_ID / RISE_DYNASTY_APP_ID — or, when neither
+// is set, straight off the token (GET /users/@me), so the id can never be
+// paired with the wrong application. ?bot=all does both bots, ?bot=list reports
+// which credential names are set without showing any values. Omit it for
+// PitBoss, which keeps the racing command set; Rise Dynasty carries /game and
+// /packet.
 //      DISCORD_GUILD_ID (optional: set to register in ONE server and it
 //                        updates instantly. Omit for a global command, which
 //                        is what every league needs. A guild-scoped command
@@ -41,6 +51,15 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { RESTORED_COMMANDS } from "./restored";
+import { RISE_DYNASTY_COMMANDS } from "@/lib/discord/dynasty-commands";
+import {
+  BOTS,
+  BOT_IDS,
+  isBotId,
+  resolveBotCredentials,
+  credentialReport,
+  type BotId,
+} from "@/lib/discord/bots";
 
 export const dynamic = "force-dynamic";
 // Allow time for rate-limit waits while registering several commands.
@@ -1350,18 +1369,30 @@ const GAMERTAGS_COMMAND = {
   ],
 };
 
-async function register(): Promise<NextResponse> {
-  const token = process.env.PITBOSS_DISCORD_BOT_TOKEN;
-  const appId =
-    process.env.PITBOSS_DISCORD_APPLICATION_ID ??
-    process.env.DISCORD_APPLICATION_ID;
+async function register(botId: BotId): Promise<NextResponse> {
+  const credentials = await resolveBotCredentials(botId);
   const guildId = process.env.DISCORD_GUILD_ID;
 
-  if (!token || !appId) {
+  if (!credentials.token || !credentials.applicationId) {
     return NextResponse.json(
       {
-        error:
-          "Set PITBOSS_DISCORD_BOT_TOKEN and PITBOSS_DISCORD_APPLICATION_ID",
+        ok: false,
+        bot: botId,
+        botLabel: BOTS[botId].label,
+        error: `Missing Discord credentials for the ${BOTS[botId].label} bot`,
+        // Env names only — no values are ever returned. Application ids are
+        // public, so a mismatch reports which two applications were compared.
+        needs: credentials.missing,
+        tokenFound: !!credentials.token,
+        tokenRejected: credentials.tokenRejected,
+        mismatch: credentials.mismatch,
+        hint: credentials.mismatch
+          ? `The token belongs to application ${credentials.mismatch.token}, but this bot's configured id is ${credentials.mismatch.configured}. Set the token for application ${credentials.mismatch.configured} (or fix the id), then call this URL again.`
+          : credentials.tokenRejected
+            ? "A bot token was found but Discord would not identify it — it may be revoked or wrong. Check the token, or set the application id explicitly."
+            : "Set one of these in Vercel, then call this URL again. " +
+              "The application id is derived from the token when no id variable is set. " +
+              "?bot=list shows which credential names are already set."
       },
       { status: 500 }
     );
@@ -1369,13 +1400,14 @@ async function register(): Promise<NextResponse> {
 
   // Narrowed once here: the workers below are closures, and TypeScript drops
   // the `if (!token)` narrowing inside those.
-  const botToken: string = token;
+  const botToken: string = credentials.token;
+  const appId: string = credentials.applicationId;
 
   const url = guildId
     ? `https://discord.com/api/v10/applications/${appId}/guilds/${guildId}/commands`
     : `https://discord.com/api/v10/applications/${appId}/commands`;
 
-  const commands = [
+  const pitbossCommands = [
     SETUP_COMMAND,
     SIGNUPS_COMMAND,
     SIGNUP_COMMAND,
@@ -1395,6 +1427,10 @@ async function register(): Promise<NextResponse> {
     DDV_COMMAND,
     ...RESTORED_COMMANDS,
   ];
+
+  // Each bot advertises what its handlers can actually serve: the racing set on
+  // PitBoss, the dynasty set on Rise Dynasty.
+  const commands = botId === "rise-dynasty" ? [...RISE_DYNASTY_COMMANDS] : pitbossCommands;
 
   const deadline = Date.now() + REGISTER_BUDGET_MS;
 
@@ -1474,6 +1510,14 @@ async function register(): Promise<NextResponse> {
   return NextResponse.json(
     {
       ok: !state.failure && remaining.length === 0,
+      bot: botId,
+      botLabel: BOTS[botId].label,
+      applicationId: appId,
+      applicationIdSource: credentials.applicationIdDerived
+        ? "derived from the bot token"
+        : credentials.applicationIdVar,
+      // True when Discord confirmed the token and the id are the same app.
+      tokenVerified: credentials.tokenVerified,
       scope: guildId ? `guild ${guildId}` : "global",
       // `commands` are the ones written by this call (with their ids);
       // `unchanged` were already registered exactly like this.
@@ -1501,13 +1545,66 @@ async function register(): Promise<NextResponse> {
   );
 }
 
+// Which bot the request targets. Defaults to PitBoss so the existing links and
+// curl calls keep registering the racing set unchanged.
+async function dispatch(req: NextRequest): Promise<NextResponse> {
+  const requested = (req.nextUrl.searchParams.get("bot") ?? "pitboss")
+    .trim()
+    .toLowerCase();
+
+  // Diagnostics: which credential names exist, as booleans.
+  if (requested === "list") {
+    return NextResponse.json(credentialReport());
+  }
+
+  if (requested === "all") {
+    const results: {
+      bot: BotId;
+      label: string;
+      status: number;
+      body: unknown;
+    }[] = [];
+
+    for (const botId of BOT_IDS) {
+      const res = await register(botId);
+      results.push({
+        bot: botId,
+        label: BOTS[botId].label,
+        status: res.status,
+        body: await res.json().catch(() => null),
+      });
+    }
+
+    return NextResponse.json(
+      {
+        ok: results.every((r) => r.status === 200),
+        bots: results,
+      },
+      { status: results.every((r) => r.status !== 200) ? 500 : 200 }
+    );
+  }
+
+  if (!isBotId(requested)) {
+    return NextResponse.json(
+      {
+        error: `Unknown bot "${requested}"`,
+        bots: BOT_IDS,
+        hint: 'Use ?bot=pitboss, ?bot=rise-dynasty, ?bot=all or ?bot=list.',
+      },
+      { status: 400 }
+    );
+  }
+
+  return register(requested);
+}
+
 // curl / scripts: Authorization: Bearer <secret>
 export async function POST(req: NextRequest) {
   const secret = process.env.REGISTER_COMMANDS_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
-  return register();
+  return dispatch(req);
 }
 
 // Browser / link: ?secret=<secret>
@@ -1516,5 +1613,5 @@ export async function GET(req: NextRequest) {
   if (!secret || req.nextUrl.searchParams.get("secret") !== secret) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
-  return register();
+  return dispatch(req);
 }

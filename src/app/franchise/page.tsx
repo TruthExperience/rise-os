@@ -3,11 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-
-const SPORT_EMOJI: Record<string, string> = {
-  cfb: "🏈", nfl: "🏈", nba: "🏀",
-  soccer: "⚽", nhl: "🏒", sim_racing: "🏎️", other: "🏆",
-};
+import { sportEmoji, sportLabel } from "@/lib/games/titles";
 
 export default function FranchiseIndexPage() {
   const { status } = useSession();
@@ -86,12 +82,12 @@ export default function FranchiseIndexPage() {
                     className="w-12 h-12 rounded-xl object-cover border border-white/10 flex-shrink-0" />
                 ) : (
                   <div className="w-12 h-12 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-2xl flex-shrink-0">
-                    {SPORT_EMOJI[league.sport] ?? "🏆"}
+                    {sportEmoji(league.sport)}
                   </div>
                 )}
                 <div>
                   <p className="text-white font-bold">{league.name}</p>
-                  <p className="text-white/30 text-xs uppercase tracking-wide mt-0.5">{league.sport}</p>
+                  <p className="text-white/30 text-xs uppercase tracking-wide mt-0.5">{sportLabel(league.sport)}</p>
                 </div>
               </div>
             </div>

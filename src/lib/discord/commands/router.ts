@@ -275,6 +275,10 @@ import "./progression";
 import "./regression";
 // Side-effect import: registers the standings command.
 import "./standings";
+// Side-effect import: registers /game (game title, season and roster rules).
+import "./game";
+// Side-effect import: registers /packet (governance packet status).
+import "./packet";
 // Side-effect import: registers the setup command.
 import "./setup";
 // Side-effect import: registers the results command.

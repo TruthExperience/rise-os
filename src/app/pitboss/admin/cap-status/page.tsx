@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { leagueCurrencySymbol } from "@/lib/currency";
 import { computeCapSpend, isCapSpendAdjustment } from "@/lib/pitboss/cap-spend";
 import LeagueSelect from "./LeagueSelect";
+import { SIM_RACING_SPORT_VALUES } from "@/lib/games/titles";
 
 // Live data on every request; must not be prerendered at build time.
 export const dynamic = "force-dynamic";
@@ -136,7 +137,7 @@ async function getLeagues(): Promise<League[]> {
     .schema("rise_os")
     .from("leagues")
     .select("id, name, slug, currency_code")
-    .eq("sport", "sim_racing")
+    .in("sport", SIM_RACING_SPORT_VALUES)
     .in("pitboss_status", ["active", "trial"])
     .eq("is_public", true)
     .order("name");

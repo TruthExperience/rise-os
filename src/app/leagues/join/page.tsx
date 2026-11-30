@@ -2,11 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-
-const SPORT_EMOJI: Record<string, string> = {
-  cfb: "🏈", nfl: "🏈", nba: "🏀",
-  soccer: "⚽", nhl: "🏒", sim_racing: "🏎️", other: "🏆",
-};
+import { sportEmoji, sportLabel } from "@/lib/games/titles";
 
 type League = {
   id: string;
@@ -131,13 +127,13 @@ export default function JoinLeaguePage() {
                     />
                   ) : (
                     <div className="w-12 h-12 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-2xl flex-shrink-0">
-                      {SPORT_EMOJI[league.sport ?? "other"] ?? "🏆"}
+                      {sportEmoji(league.sport)}
                     </div>
                   )}
                   <div className="min-w-0">
                     <p className="text-white font-bold truncate">{league.name}</p>
                     <p className="text-white/30 text-xs uppercase tracking-wide mt-0.5">
-                      {league.sport ?? "league"}
+                      {sportLabel(league.sport)}
                       {league.season_count ? ` · Season ${league.season_count}` : ""}
                     </p>
                   </div>

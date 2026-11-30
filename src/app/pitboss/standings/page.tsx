@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { RESULTS_CHANNEL } from "@/lib/standings-sync";
+import { isSimRacing } from "@/lib/games/titles";
 
 type View = "drivers" | "teams";
 
@@ -119,7 +120,7 @@ function StandingsContent() {
         // the picker (and single-membership auto-redirect) only ever
         // offers leagues this page can actually render.
         const leagues: LeagueSummary[] = (data.leagues ?? []).filter(
-          (l: LeagueSummary) => l.sport === "sim_racing"
+          (l: LeagueSummary) => isSimRacing(l.sport)
         );
         if (leagues.length === 1) {
           // Only one membership — no ambiguity, just go straight there.
