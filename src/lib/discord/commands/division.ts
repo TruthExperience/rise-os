@@ -79,6 +79,69 @@ async function discordRequest(
   }
 }
 
+/**
+ * The role every driver in the league holds (W11: "Saturday pitlane drivers").
+ * It is what lets a driver see the check-in channel, so it is granted wherever
+ * a driver is written into a division — not just the division's own role.
+ *
+ * rise_os.leagues.discord_driver_role_id names it. A league that leaves that
+ * null but maps exactly one role to `is_driver` in pitboss.league_role_map gets
+ * that one; a league mapping several (W11 maps five) and setting none is
+ * ambiguous, so nothing is granted rather than a wrong role handed out.
+ */
+async function resolveDriverRole(leagueId: string): Promise<{ roleId: string | null }> {
+  const supabase = createAdminClient();
+  const { data: league, error } = await supabase
+    .schema("rise_os")
+    .from("leagues")
+    .select("discord_driver_role_id")
+    .eq("id", leagueId)
+    .maybeSingle();
+  if (error) console.error("[division] driver role lookup failed:", error);
+
+  const configured = (league?.discord_driver_role_id as string | null) ?? null;
+  if (configured) return { roleId: configured };
+
+  const { data: mapped, error: mapError } = await supabase
+    .schema("pitboss")
+    .from("league_role_map")
+    .select("discord_role_id")
+    .eq("league_id", leagueId)
+    .eq("flag", "is_driver");
+  if (mapError) console.error("[division] driver role map lookup failed:", mapError);
+
+  const ids = Array.from(
+    new Set(((mapped ?? []) as { discord_role_id: string }[]).map((r) => r.discord_role_id))
+  );
+  return { roleId: ids.length === 1 ? ids[0] : null };
+}
+
+/**
+ * Grants the league's driver role to one member, pushing a line into `notes`
+ * when the grant fails so the caller can show it instead of staying quiet.
+ * A league with no unambiguous driver role grants nothing (see
+ * resolveDriverRole) and says nothing: there is no role to report on.
+ */
+async function grantDriverRole(
+  leagueId: string,
+  guildId: string | undefined,
+  discordUserId: string,
+  notes: string[]
+): Promise<void> {
+  if (!guildId) return;
+  const { roleId } = await resolveDriverRole(leagueId);
+  if (!roleId) return;
+  const res = await discordRequest(
+    "PUT",
+    `/guilds/${guildId}/members/${discordUserId}/roles/${roleId}`
+  );
+  if (!res.ok) {
+    notes.push(
+      `Couldn't grant the league driver role <@&${roleId}> (${res.status || res.error}) — does the bot have Manage Roles, above that role?`
+    );
+  }
+}
+
 async function isDivisionAdmin(discordUserId: string, leagueId: string) {
   const membership = await getLeagueMembership(discordUserId, leagueId);
   return hasAnyFlag(membership, [...DIVISION_ADMIN_FLAGS]);
@@ -302,6 +365,8 @@ registerCommand("division_sync", async (ctx) => {
     };
   }
   const supabase = createAdminClient();
+  // Resolved once: every division in the run grants the same league role.
+  const driverRole = await resolveDriverRole(leagueId);
 
   return {
     defer: true,
@@ -336,6 +401,8 @@ registerCommand("division_sync", async (ctx) => {
       let skipped = 0;
       let failed = 0;
       let grantedTotal = 0;
+      let driverGrantedTotal = 0;
+      let driverGrantsFailed = 0;
 
       for (const d of divisions) {
         const name = String(d.division_name ?? "").trim() || d.division_code;
@@ -429,8 +496,16 @@ registerCommand("division_sync", async (ctx) => {
         // Grant it to every active member here — one run repairs a whole
         // division, and repeating a PUT on someone who already has it is a
         // no-op.
+        // Two different roles get a driver into check-in: the division's own
+        // role (division-scoped channels) and the league's driver role (what
+        // actually gates check-in in leagues like W11). A division_members row
+        // created outside /division assign carries neither, so both are
+        // granted here; every failure is reported per member and per role,
+        // instead of being visible only to whoever happened to run the single
+        // command that failed.
         let roleGrants = 0;
-        if (roleId) {
+        let driverGrants = 0;
+        {
           const { data: members, error: membersError } = await supabase
             .schema("pitboss")
             .from("division_members")
@@ -445,17 +520,38 @@ registerCommand("division_sync", async (ctx) => {
             for (const m of members ?? []) {
               const discordId = (m as any).drivers?.discord_id as string | undefined;
               if (!discordId) continue;
-              const res = await discordRequest(
-                "PUT",
-                `/guilds/${guildId}/members/${discordId}/roles/${roleId}`
-              );
-              if (res.ok) roleGrants += 1;
-              else problems.push(`role for ${discordId} (${res.status || res.error})`);
+              if (roleId) {
+                const res = await discordRequest(
+                  "PUT",
+                  `/guilds/${guildId}/members/${discordId}/roles/${roleId}`
+                );
+                if (res.ok) roleGrants += 1;
+                else problems.push(`division role for ${discordId} (${res.status || res.error})`);
+              }
+              if (driverRole.roleId) {
+                const res = await discordRequest(
+                  "PUT",
+                  `/guilds/${guildId}/members/${discordId}/roles/${driverRole.roleId}`
+                );
+                if (res.ok) driverGrants += 1;
+                else {
+                  driverGrantsFailed += 1;
+                  problems.push(
+                    `driver role for ${discordId} (${res.status || res.error})`
+                  );
+                }
+              }
             }
             if (roleGrants > 0) {
               grantedTotal += roleGrants;
               lines.push(
                 `**${d.division_code}** — division role granted to ${roleGrants} member${roleGrants === 1 ? "" : "s"}.`
+              );
+            }
+            if (driverGrants > 0) {
+              driverGrantedTotal += driverGrants;
+              lines.push(
+                `**${d.division_code}** — driver role <@&${driverRole.roleId}> granted to ${driverGrants} member${driverGrants === 1 ? "" : "s"}.`
               );
             }
           }
@@ -481,6 +577,21 @@ registerCommand("division_sync", async (ctx) => {
       if (skipped > 0) summary.push(`${skipped} already linked.`);
       if (grantedTotal > 0) {
         summary.push(`Granted the division role to ${grantedTotal} member${grantedTotal === 1 ? "" : "s"}.`);
+      }
+      if (driverGrantedTotal > 0) {
+        summary.push(
+          `Granted the league driver role to ${driverGrantedTotal} member${driverGrantedTotal === 1 ? "" : "s"}.`
+        );
+      }
+      if (driverGrantsFailed > 0) {
+        summary.push(
+          `${driverGrantsFailed} driver role grant${driverGrantsFailed === 1 ? "" : "s"} failed — the bot needs Manage Roles, with its own role above <@&${driverRole.roleId}>.`
+        );
+      }
+      if (!driverRole.roleId) {
+        summary.push(
+          "No league driver role is set, so only division roles were granted — set rise_os.leagues.discord_driver_role_id (or map exactly one is_driver role) to include it."
+        );
       }
       if (failed > 0) summary.push(`${failed} need attention — run \`/division sync\` again once fixed.`);
       if (touched > 0) {
@@ -640,6 +751,8 @@ registerCommand("division_assign", async (ctx) => {
       }
     }
 
+    await grantDriverRole(leagueId, ctx.guildId, targetId, notes);
+
     return {
       content: [
         `<@${targetId}> added as a reserve for Division **${division.division_code}**. Reserves don't count toward the cap, and can check in for the division they reserve for.`,
@@ -681,6 +794,8 @@ registerCommand("division_assign", async (ctx) => {
     } else if (!division.discord_checkin_role_id) {
       notes.push(`Division ${division.division_code} has no role linked yet (\`/division link\`), so they can't see its check-in channel.`);
     }
+    await grantDriverRole(leagueId, ctx.guildId, targetId, notes);
+
     return {
       content: [`<@${targetId}> is already in Division **${division.division_code}**.`, ...notes].join("\n"),
       ephemeral: true,
@@ -756,6 +871,8 @@ registerCommand("division_assign", async (ctx) => {
       notes.push(`Division ${division.division_code} has no role linked yet (\`/division link\`).`);
     }
   }
+
+  await grantDriverRole(leagueId, guildId, targetId, notes);
 
   const moved = previousDivision ? ` (moved from ${previousDivision.division_code})` : "";
   return {
