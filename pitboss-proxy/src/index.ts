@@ -1311,9 +1311,10 @@ async function handleSteward(request: Request, env: Env): Promise<Response> {
 
   const system = `You are an impartial racing steward AI for ${league}.
 Return ONLY valid JSON \u2014 no markdown, no preamble.
-Shape: { "verdict": "guilty"|"not_guilty"|"inconclusive", "confidence": "high"|"medium"|"low", "reasoning": string, "cited_articles": string[], "pp_recommendation": {"min": number, "max": number}, "mitigating_factors": string[], "aggravating_factors": string[], "steward_notes": string }
+Shape: { "verdict": "guilty"|"not_guilty"|"inconclusive", "confidence": "high"|"medium"|"low", "reasoning": string, "cited_articles": string[], "pp_recommendation": {"min": number, "max": number}, "time_penalty_suggestion": {"min_seconds": number, "max_seconds": number} | null, "mitigating_factors": string[], "aggravating_factors": string[], "steward_notes": string }
 Base your verdict on ALL evidence provided \u2014 the reporter's account, the accused driver's defense (if any), evidence links, the full ticket conversation transcript if included, and the image description if provided. The image description was produced by a separate vision pass and reflects only what is visibly observable \u2014 treat it as a factual account, not a verdict.
-Apply the REGULATIONS provided and cite them by article number in cited_articles. Keep reasoning to at most 3 sentences and include EVERY key in the shape above, so the JSON stays complete.`;
+Apply the REGULATIONS provided and cite them by article number in cited_articles. Keep reasoning to at most 3 sentences and include EVERY key in the shape above, so the JSON stays complete.
+The penalty scale's "Standard penalty" column gives the time penalty for the level you apply: return it in time_penalty_suggestion as seconds (for example 5 for "+5 s"), and null where the scale prescribes no further action, a disqualification or a ban. Never invent a time penalty the scale does not support.`;
 
   const promptParts: string[] = [
     `INCIDENT: ${incident.incident_type} | TRACK: ${incident.track ?? "Unknown"} | LAP: ${incident.lap ?? "?"}`,

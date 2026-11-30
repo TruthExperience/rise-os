@@ -163,6 +163,9 @@ export type PbStewardResult = {
     raw?:                string;
     cited_articles:      string[];
     pp_recommendation:   { min: number; max: number };
+    // Time penalty (seconds) the penalty scale attaches to the level applied.
+    // null when the scale prescribes no further action, a DSQ or a ban.
+    time_penalty_suggestion?: { min_seconds: number; max_seconds: number } | null;
     mitigating_factors:  string[];
     aggravating_factors: string[];
     steward_notes:       string;
