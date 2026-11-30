@@ -68,7 +68,7 @@ Sign-in is Supabase Auth only, either Discord OAuth or email and password (`/log
 
 ## Discord bot (PitBoss)
 
-Discord posts every slash command and component interaction to `/api/discord/interactions`, which verifies the signature and hands off to `src/lib/discord/commands/router.ts`.
+Discord posts every slash command and component interaction to `/api/discord/interactions`, which verifies the signature and hands off to `src/lib/discord/commands/router.ts`. Both applications post to that one endpoint, so `src/lib/discord/verify.ts` accepts a request signed by either `PITBOSS_DISCORD_PUBLIC_KEY` or `RISE_DYNASTY_DISCORD_PUBLIC_KEY`, and rejects anything signed by neither.
 
 To add a command:
 
@@ -113,6 +113,27 @@ Catalogs are public and need no session:
 | `GET /api/games/titles` | Every title, grouped by sport family, each with its packet |
 | `GET /api/games/titles/<titleId>` | One title: season shape, roster rules, topics and packet |
 
+## Dynasty backbone
+
+A team-sport league runs a **dynasty**: the teams taking part and the coaches who hold them. `rise_os.dynasties`, `rise_os.dynasty_teams` and `rise_os.dynasty_coaches` (migration `20261130_01_dynasty_backbone.sql`) hold it; they live in `rise_os` rather than a new schema because Supabase only serves schemas listed under Project Settings → API → Exposed schemas. Access goes through `src/lib/dynasty/store.ts`, never straight from a handler.
+
+One dynasty per league (`league_id` is unique). The dynasty carries the state every later feature advances — `season_number`, `week`, `phase` (`setup` → `preseason` → `regular` → `postseason` → `offseason`) — plus the advance `timezone`, `max_teams` and a `settings` bag for options that are still being decided, so changing them needs no migration. A coach row is a Discord member with a role (`commissioner`, `admin`, `coach`) and an optional `team_id`; leaving sets `status` to `left` and releases the team instead of deleting the row, so history keeps the name and a rejoining coach gets the same row back.
+
+Rules the database enforces: one team name per dynasty (case-insensitive), one coach row per Discord member per dynasty, and **one active coach per team** (a partial unique index). `/teams assign` and `/teams transfer` apply that by releasing whoever held the team before assigning it.
+
+| Command | Who | What |
+| --- | --- | --- |
+| `/dynasty create [name] [timezone]` | league owner/commissioner or server admin | Creates the dynasty; the caller becomes its first commissioner |
+| `/dynasty join` / `leave` | anyone | Adds or removes you from the coach list |
+| `/dynasty info` / `members` | anyone | State, counts, your role and team; who coaches what |
+| `/dynasty add` / `remove` / `role` | dynasty commissioner/admin or server admin | Manage the coach list and roles |
+| `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
+| `/teams list` | anyone | Every team and the coach holding it |
+| `/teams assign` / `transfer` | same managers | First team, or moving between teams |
+| `/teams emoji` | same managers | Emoji shown beside a team in lists |
+
+These commands are registered on the Rise Dynasty bot only (`?bot=rise-dynasty`); PitBoss keeps the racing set.
+
 ## Workers
 
 ### pitboss-guardian
@@ -147,7 +168,7 @@ Names only. Set values in Vercel (web app) and with `wrangler secret put` (Worke
 **Web app (Vercel)**
 
 - Supabase: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`
-- Discord: `PITBOSS_DISCORD_BOT_TOKEN`, `PITBOSS_DISCORD_APPLICATION_ID`, `PITBOSS_DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_APP_ID`, `RISE_DYNASTY_DISCORD_BOT_TOKEN` (or `RISE_DYNASTY_BOT_TOKEN` / `DISCORD_BOT_TOKEN` — a token for the other application is refused, not used), `RISE_DYNASTY_DISCORD_APPLICATION_ID` (optional — the Rise Dynasty app id is also read from `DISCORD_CLIENT_ID`, and derived from the token when both are absent), `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` (OAuth2 only — cannot register commands), `REGISTER_COMMANDS_SECRET`
+- Discord: `PITBOSS_DISCORD_BOT_TOKEN`, `PITBOSS_DISCORD_APPLICATION_ID`, `PITBOSS_DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_APP_ID`, `RISE_DYNASTY_DISCORD_BOT_TOKEN` (or `RISE_DYNASTY_BOT_TOKEN` / `DISCORD_BOT_TOKEN` — a token for the other application is refused, not used), `RISE_DYNASTY_DISCORD_PUBLIC_KEY` (the dynasty app's Interactions Endpoint key; without it that app's signed requests are rejected), `RISE_DYNASTY_DISCORD_APPLICATION_ID` (optional — the Rise Dynasty app id is also read from `DISCORD_CLIENT_ID`, and derived from the token when both are absent), `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` (OAuth2 only — cannot register commands), `REGISTER_COMMANDS_SECRET`
 - Platform: `PITBOSS_INTERNAL_KEY`, `PITBOSS_WORKER_URL`, `GUARDIAN_WORKER_URL`, `NEXT_PUBLIC_APP_URL`, `TELEMETRY_UDP_HOST` (public IP of the telemetry VM, shown to drivers on `/pitboss/telemetry`)
 - Jobs: `CRON_SECRET`, `PITBOSS_CHECKIN_REMINDER_CRON_SECRET`
 - Other: `GROQ_API_KEY` (voice transcription), `GOOGLE_SHEETS_CLIENT_EMAIL`, `GOOGLE_SHEETS_PRIVATE_KEY`, `GOOGLE_SHEETS_EFRL_JURY_ID`

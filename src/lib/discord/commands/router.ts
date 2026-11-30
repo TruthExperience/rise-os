@@ -279,6 +279,12 @@ import "./standings";
 import "./game";
 // Side-effect import: registers /packet (governance packet status).
 import "./packet";
+// Side-effect import: registers the dynasty_* commands (create, join, leave,
+// info, members, add, remove, role).
+import "./dynasty";
+// Side-effect import: registers the teams_* commands (setup, list, assign,
+// transfer, emoji).
+import "./dynasty-teams";
 // Side-effect import: registers the setup command.
 import "./setup";
 // Side-effect import: registers the results command.

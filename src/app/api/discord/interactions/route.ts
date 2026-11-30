@@ -13,7 +13,8 @@ import { routeComponent, routeModalSubmit } from "@/lib/discord/components/route
  *   Interactions Endpoint URL -> https://<your-domain>/api/discord/interactions
  *
  * Required env vars:
- *   PITBOSS_DISCORD_PUBLIC_KEY
+ *   PITBOSS_DISCORD_PUBLIC_KEY        (PitBoss)
+ *   RISE_DYNASTY_DISCORD_PUBLIC_KEY   (Rise Dynasty — its own app posts here too)
  */
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();

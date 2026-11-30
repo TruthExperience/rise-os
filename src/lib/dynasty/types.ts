@@ -1,0 +1,116 @@
+// src/lib/dynasty/types.ts
+//
+// Shapes for the dynasty backbone: a league's dynasty, its teams, and the
+// coaches who hold them. The tables are rise_os.dynasties,
+// rise_os.dynasty_teams and rise_os.dynasty_coaches — see the migration
+// 20261130_01_dynasty_backbone.sql for why they live in rise_os.
+
+export const DYNASTY_ROLES = ["commissioner", "admin", "coach"] as const;
+export type DynastyRole = (typeof DYNASTY_ROLES)[number];
+
+/** Roles that can change the dynasty (add coaches, assign teams, ...). */
+export const DYNASTY_MANAGER_ROLES: readonly DynastyRole[] = ["commissioner", "admin"];
+
+/** Lower rank = more authority. Used only for ordering a member list. */
+const ROLE_RANK: Record<DynastyRole, number> = {
+  commissioner: 0,
+  admin: 1,
+  coach: 2,
+};
+
+export const DYNASTY_ROLE_LABEL: Record<DynastyRole, string> = {
+  commissioner: "Commissioner",
+  admin: "Admin",
+  coach: "Coach",
+};
+
+export type CoachStatus = "active" | "left" | "removed";
+
+export type DynastyPhase =
+  | "setup"
+  | "preseason"
+  | "regular"
+  | "postseason"
+  | "offseason";
+
+export const PHASE_LABEL: Record<DynastyPhase, string> = {
+  setup: "Setting up",
+  preseason: "Preseason",
+  regular: "Regular season",
+  postseason: "Playoffs",
+  offseason: "Off-season",
+};
+
+export interface Dynasty {
+  id: string;
+  league_id: string;
+  name: string;
+  /** Catalog id (cfb27, madden26, ...); null for leagues that predate it. */
+  game_title: string | null;
+  season_number: number;
+  week: number;
+  phase: DynastyPhase;
+  timezone: string;
+  max_teams: number;
+  settings: Record<string, unknown>;
+  created_by_discord_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DynastyTeam {
+  id: string;
+  dynasty_id: string;
+  name: string;
+  abbreviation: string | null;
+  conference: string | null;
+  division: string | null;
+  emoji: string | null;
+  color: string | null;
+  is_user_controlled: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DynastyCoach {
+  id: string;
+  dynasty_id: string;
+  discord_id: string;
+  display_name: string | null;
+  team_id: string | null;
+  role: DynastyRole;
+  status: CoachStatus;
+  joined_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** A coach with the team the caller joined in — what member lists render. */
+export interface CoachWithTeam extends DynastyCoach {
+  team: { id: string; name: string; emoji: string | null } | null;
+}
+
+export function isDynastyRole(value: unknown): value is DynastyRole {
+  return typeof value === "string" && (DYNASTY_ROLES as readonly string[]).includes(value);
+}
+
+export function isDynastyManager(role: DynastyRole | null | undefined): boolean {
+  return role === "commissioner" || role === "admin";
+}
+
+export function roleLabel(role: DynastyRole): string {
+  return DYNASTY_ROLE_LABEL[role];
+}
+
+export function roleRank(role: DynastyRole): number {
+  return ROLE_RANK[role];
+}
+
+/** "Season 2 · Week 5" or "Preseason" — the one-line state every command shows. */
+export function dynastyStateLabel(dynasty: Dynasty): string {
+  const phase = PHASE_LABEL[dynasty.phase] ?? dynasty.phase;
+  if (dynasty.phase === "setup") return phase;
+  const week = dynasty.week > 0 ? ` · Week ${dynasty.week}` : "";
+  return `Season ${dynasty.season_number} · ${phase}${week}`;
+}

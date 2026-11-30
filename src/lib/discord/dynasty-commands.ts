@@ -8,6 +8,8 @@
 // Only the dynasty set lives here. The racing commands (setup, steward, ddv,
 // cap, …) stay with PitBoss: their handlers query racing tables, so advertising
 // them on the dynasty bot would offer commands that cannot serve the league.
+//
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 6 = USER
 
 // Option types: 3 = STRING
 export const GAME_COMMAND = {
@@ -29,4 +31,172 @@ export const PACKET_COMMAND = {
   ],
 };
 
-export const RISE_DYNASTY_COMMANDS = [GAME_COMMAND, PACKET_COMMAND];
+const ROLE_CHOICES = [
+  { name: 'Commissioner', value: 'commissioner' },
+  { name: 'Admin', value: 'admin' },
+  { name: 'Coach', value: 'coach' },
+];
+
+// /dynasty — the dynasty's identity and its coach list. Handlers live in
+// src/lib/discord/commands/dynasty.ts.
+export const DYNASTY_COMMAND = {
+  name: 'dynasty',
+  description: "Create or join this league's dynasty and manage its coaches",
+  options: [
+    {
+      type: 1,
+      name: 'create',
+      description: 'Create the dynasty for this league (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'name',
+          description: "Dynasty name (default: '<League> Dynasty')",
+          required: false,
+        },
+        {
+          type: 3,
+          name: 'timezone',
+          description: 'Advance timezone, e.g. America/New_York or Europe/London',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'join',
+      description: 'Add yourself to the coach list',
+    },
+    {
+      type: 1,
+      name: 'leave',
+      description: 'Leave the dynasty and release your team',
+    },
+    {
+      type: 1,
+      name: 'info',
+      description: 'Dynasty state, team and coach counts, and your own role',
+    },
+    {
+      type: 1,
+      name: 'members',
+      description: 'Every coach and the team they hold',
+    },
+    {
+      type: 1,
+      name: 'add',
+      description: "Add a coach who hasn't joined yet (commissioner only)",
+      options: [
+        { type: 6, name: 'coach', description: 'Person to add', required: true },
+        {
+          type: 3,
+          name: 'role',
+          description: 'Role to give them (default: coach)',
+          required: false,
+          choices: ROLE_CHOICES,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'remove',
+      description: 'Remove a coach and free their team (commissioner only)',
+      options: [
+        { type: 6, name: 'coach', description: 'Person to remove', required: true },
+      ],
+    },
+    {
+      type: 1,
+      name: 'role',
+      description: "Change a coach's role (commissioner only)",
+      options: [
+        { type: 6, name: 'coach', description: 'Person to change', required: true },
+        {
+          type: 3,
+          name: 'role',
+          description: 'New role',
+          required: true,
+          choices: ROLE_CHOICES,
+        },
+      ],
+    },
+  ],
+};
+
+// /teams — the team list and who holds each one. Handlers live in
+// src/lib/discord/commands/dynasty-teams.ts.
+export const TEAMS_COMMAND = {
+  name: 'teams',
+  description: "Set up this dynasty's teams and assign coaches to them",
+  options: [
+    {
+      type: 1,
+      name: 'setup',
+      description: 'Add teams by name (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'names',
+          description: 'Comma-separated names, e.g. Alabama, Georgia, Oregon',
+          required: true,
+        },
+        {
+          type: 3,
+          name: 'conference',
+          description: 'Conference to put them in (optional)',
+          required: false,
+        },
+        {
+          type: 3,
+          name: 'division',
+          description: 'Division to put them in (optional)',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'list',
+      description: 'Every team and the coach who holds it',
+    },
+    {
+      type: 1,
+      name: 'assign',
+      description: 'Put a coach on a team (commissioner only)',
+      options: [
+        { type: 6, name: 'coach', description: 'Coach to assign', required: true },
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation',
+          required: true,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'transfer',
+      description: "Move a coach to a different team (commissioner only)",
+      options: [
+        { type: 6, name: 'coach', description: 'Coach to move', required: true },
+        { type: 3, name: 'team', description: 'Team to move them to', required: true },
+      ],
+    },
+    {
+      type: 1,
+      name: 'emoji',
+      description: 'Set the emoji shown beside a team (commissioner only)',
+      options: [
+        { type: 3, name: 'team', description: 'Team name or abbreviation', required: true },
+        { type: 3, name: 'emoji', description: 'Emoji or custom emoji', required: true },
+      ],
+    },
+  ],
+};
+
+export const RISE_DYNASTY_COMMANDS = [
+  GAME_COMMAND,
+  PACKET_COMMAND,
+  DYNASTY_COMMAND,
+  TEAMS_COMMAND,
+];
