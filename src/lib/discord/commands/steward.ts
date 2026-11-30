@@ -1569,6 +1569,29 @@ registerCommand("steward_analyse", async (ctx) => {
       const ai = await llmRes.json();
       const suggestion = ai.suggestion ?? {};
 
+      // The worker answers { verdict: "inconclusive", confidence: "low",
+      // parse_error: true, raw } when the model's output is not valid JSON.
+      // Saving that would put a fake 30%-confidence inconclusive ruling on the
+      // incident, so say what actually happened and leave the incident alone.
+      if (suggestion.parse_error) {
+        console.error("[steward_analyse] unparseable model output", {
+          model: ai.model ?? "unknown",
+          raw: String(suggestion.raw ?? "").slice(0, 500),
+        });
+        return {
+          content: [
+            "**AI Steward Analysis failed**",
+            "The model returned output that could not be read, so no verdict was produced and nothing was saved to this incident.",
+            ai.video_status?.not_reviewed
+              ? "_Note: the evidence video(s) could not be reviewed on this run._"
+              : null,
+            "Re-run `/steward analyse`, or rule the incident with `/steward verdict`.",
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        };
+      }
+
       const confidenceMap: Record<string, number> = {
         high: 0.9,
         medium: 0.6,

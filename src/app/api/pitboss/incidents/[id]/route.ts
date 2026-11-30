@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/session'
 import { createAdminClient } from '@/lib/supabase/server'
-import { pbSteward, pbInfer } from '@/lib/pitboss-llm'
+import { pbSteward, pbInfer, selectStewardRegulations } from '@/lib/pitboss-llm'
 import type { RuleArticle } from '@/lib/pitboss-llm'
 import { getRequestingDriver, hasStewwardAccess } from '@/lib/pitboss/stewardAccess'
 import { applyPositionDrop } from '@/lib/pitboss/applyResultPenalty'
@@ -436,16 +436,21 @@ export async function POST(
       `)
       .eq('league_id', incident.league_id)
       .eq('active', true)
-      .order('article_number', { ascending: true })
+      .order('sort_order', { ascending: true })
 
-    const regulations: RuleArticle[] = (articles ?? []).map((a: any) => ({
-      article_number: a.article_number,
-      title:          a.title,
-      body:           a.body,
-      category:       a.category     ?? '',
-      league_id:      a.league_id    ?? incident.league_id,
-      rule_book_id:   a.rule_book_id ?? '',
-    }))
+    // Send a deliberate selection rather than every section of the book: the
+    // penalty scale and the collision/contact standards are pinned, and the
+    // prompt keeps enough headroom for the model to finish its JSON answer.
+    const regulations: RuleArticle[] = selectStewardRegulations(
+      (articles ?? []).map((a: any) => ({
+        article_number: a.article_number,
+        title:          a.title,
+        body:           a.body,
+        category:       a.category     ?? '',
+        league_id:      a.league_id    ?? incident.league_id,
+        rule_book_id:   a.rule_book_id ?? '',
+      }))
+    )
 
     const penaltyRanges: Record<string, { min: number; max: number; options: string[] }> = {}
     for (const a of articles ?? []) {
@@ -500,6 +505,25 @@ export async function POST(
       }
 
       const suggestion = ai.suggestion
+
+      // The worker returns { verdict: "inconclusive", confidence: "low",
+      // parse_error: true, raw } when the model's reply is not valid JSON.
+      // Saving that would put a fake 30%-confidence ruling on the incident,
+      // so report the failure and write nothing.
+      if (suggestion?.parse_error) {
+        console.error('[incidents/id POST] unparseable steward response', {
+          model: ai.model ?? 'unknown',
+          raw:   String(suggestion.raw ?? '').slice(0, 500),
+        })
+        return NextResponse.json(
+          {
+            error:
+              'The AI model returned a response that could not be read, so no analysis was saved. ' +
+              'Try again, or rule the incident manually.',
+          },
+          { status: 502 }
+        )
+      }
 
       const confidenceMap: Record<string, number> = {
         high: 0.9, medium: 0.6, low: 0.3,

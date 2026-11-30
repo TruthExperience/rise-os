@@ -1,5 +1,11 @@
 import { createClient } from '@/lib/supabase/server';
-import { pbSteward, type PbStewardResult, type PbInferError, type RuleArticle } from '@/lib/pitboss-llm';
+import {
+  pbSteward,
+  selectStewardRegulations,
+  type PbStewardResult,
+  type PbInferError,
+  type RuleArticle,
+} from '@/lib/pitboss-llm';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -36,7 +42,7 @@ const VALID_CONFIDENCE = ['high', 'medium', 'low'] as const;
 /** Pulls the most relevant rule articles for stewarding context (sporting/penalties/governance). */
 export async function fetchStewardRegulations(
   leagueId?: string,
-  limit = 10
+  limit = 40
 ): Promise<RuleArticle[]> {
   const supabase = await createClient();
 
@@ -46,6 +52,7 @@ export async function fetchStewardRegulations(
     .select('article_number, title, body, category, league_id, rule_book_id')
     .eq('active', true)
     .or('category.eq.sporting,category.eq.penalties,category.eq.governance')
+    .order('sort_order', { ascending: true })
     .limit(limit);
 
   if (leagueId) {
@@ -54,7 +61,10 @@ export async function fetchStewardRegulations(
 
   const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []) as unknown as RuleArticle[];
+
+  // Row order must not decide what the model sees: this pins the penalty
+  // scale and the collision/contact standards, then fills the rest.
+  return selectStewardRegulations((data ?? []) as unknown as RuleArticle[]);
 }
 
 // ─── Normalization ────────────────────────────────────────────────────────────
