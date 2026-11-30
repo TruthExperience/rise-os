@@ -5,6 +5,10 @@ import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { DriverPicker, type DriverOption } from '@/components/pitboss/DriverPicker'
 import { getSupabaseBrowser } from '@/lib/supabase/browser'
+import {
+  canFileIncidentReport,
+  isIncidentSubmissionRestricted,
+} from '@/lib/pitboss/incidentAccess'
 
 // This page is fully session-gated and shows live, per-user data (incident
 // history, league memberships) — there's nothing to statically prerender.
@@ -44,44 +48,6 @@ const INCIDENT_TYPES: string[] = [
   'Other',
 ]
 
-const LEAGUE_META: Record<string, {
-  name: string
-  slug: string
-  incidentTypes: string[]
-  openToAll: boolean
-}> = {
-  '3a005e8d-c35f-4a57-aa27-c59c0c3812e2': {
-    name: 'Truth Racing League',
-    slug: 'trl',
-    openToAll: false,
-    incidentTypes: INCIDENT_TYPES,
-  },
-  'a2fbdea9-5db9-4ca3-b5c9-981d1558120d': {
-    name: 'World Series Championship',
-    slug: 'wsc',
-    openToAll: true,
-    incidentTypes: INCIDENT_TYPES,
-  },
-  'e9d9fa80-074c-4bc5-a696-f53edc0e6cdf': {
-    name: 'Apex World Championship',
-    slug: 'awc',
-    openToAll: true,
-    incidentTypes: INCIDENT_TYPES,
-  },
-  '7e8a009c-99ea-4252-b7d6-e48c58fc3cfd': {
-    name: 'Slipstream Racing Hub',
-    slug: 'slipstream-racing-hub',
-    openToAll: true,
-    incidentTypes: INCIDENT_TYPES,
-  },
-  'b4fb9276-cdbd-49f8-b750-fe1c966e470a': {
-    name: 'Aero Aces Racing League',
-    slug: 'aarl',
-    openToAll: true,
-    incidentTypes: INCIDENT_TYPES,
-  },
-}
-
 const TYPE_ICONS: Record<string, string> = {
   'Illegal Divebomb': '🚀',
   'Axle Rule Violation': '⚙️',
@@ -113,10 +79,14 @@ const TYPE_ICONS: Record<string, string> = {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+// Shape returned by /api/pitboss/me/leagues (flattened from driver_leagues +
+// its league join).
 interface LeagueMembership {
   league_id: string
   role: string
-  league: { id: string; name: string; slug: string } | null
+  name: string
+  sport: string
+  logo_url: string | null
 }
 
 interface StagedFile {
@@ -127,16 +97,6 @@ interface StagedFile {
 type Screen = 'league' | 'form' | 'submitted'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const TRL_PRIVILEGED = ['team_principal', 'sporting_director', 'commissioner', 'head_steward']
-
-function canSubmitInLeague(leagueId: string, role: string): boolean {
-  const meta = LEAGUE_META[leagueId]
-  if (!meta) return false
-  if (meta.openToAll) return true
-  const roles = role.split(',').map((r) => r.trim().toLowerCase())
-  return roles.some((r) => TRL_PRIVILEGED.includes(r))
-}
 
 function statusColor(status: string) {
   const map: Record<string, string> = {
@@ -172,6 +132,7 @@ export default function IncidentsPage() {
 
   // My league memberships (filtered to submittable leagues)
   const [eligibleLeagues, setEligibleLeagues] = useState<LeagueMembership[]>([])
+  const [membershipCount, setMembershipCount] = useState(0)
   const [loadingLeagues, setLoadingLeagues] = useState(true)
 
   // Past incidents
@@ -209,12 +170,20 @@ export default function IncidentsPage() {
     setLoadingLeagues(true)
     try {
       const res = await fetch('/api/pitboss/me/leagues')
+      if (!res.ok) throw new Error('Failed to load leagues')
       const data = await res.json()
       const all: LeagueMembership[] = data.leagues ?? []
-      const eligible = all.filter((m) => canSubmitInLeague(m.league_id, m.role))
-      setEligibleLeagues(eligible)
+      // The picker is driven entirely by live membership rows — a league that
+      // is added or renamed needs no code change here — and the shared
+      // canFileIncidentReport() rule keeps this list in step with what
+      // POST /api/pitboss/incidents actually accepts.
+      setMembershipCount(all.length)
+      setEligibleLeagues(
+        all.filter((m) => canFileIncidentReport(m.league_id, m.role))
+      )
     } catch {
-      // ignore
+      setMembershipCount(0)
+      setEligibleLeagues([])
     } finally {
       setLoadingLeagues(false)
     }
@@ -377,7 +346,8 @@ export default function IncidentsPage() {
     )
   }
 
-  const selectedMeta = LEAGUE_META[selectedLeagueId]
+  const selectedLeague =
+    eligibleLeagues.find((l) => l.league_id === selectedLeagueId) ?? null
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -394,7 +364,7 @@ export default function IncidentsPage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-white font-bold text-xl tracking-tight">
-              {screen === 'league' ? 'Incident Reports' : selectedMeta?.name ?? 'Incident Reports'}
+              {screen === 'league' ? 'Incident Reports' : selectedLeague?.name ?? 'Incident Reports'}
             </h1>
             <p className="text-gray-500 text-sm mt-0.5">
               {screen === 'league'
@@ -480,32 +450,36 @@ export default function IncidentsPage() {
             ) : eligibleLeagues.length === 0 ? (
               <div className="bg-gray-900 rounded-2xl px-5 py-8 text-center">
                 <p className="text-gray-400 text-sm">
-                  You don't have permission to file incident reports in any of your leagues.
+                  {membershipCount === 0
+                    ? "You're not a member of a league yet, so there's nowhere to file a report."
+                    : "You don't have permission to file incident reports in any of your leagues."}
                 </p>
-                <p className="text-gray-600 text-xs mt-2">
-                  TRL requires Team Principal or Sporting Director role.
-                </p>
+                {membershipCount > 0 && (
+                  <p className="text-gray-600 text-xs mt-2">
+                    In leagues that restrict submissions, only Team Principals,
+                    Sporting Directors, Commissioners and Head Stewards can file.
+                  </p>
+                )}
               </div>
             ) : (
               <div>
                 <p className="text-gray-400 text-xs uppercase tracking-widest mb-4">Select League</p>
                 <div className="space-y-3">
-                  {eligibleLeagues.map((m) => {
-                    const meta = LEAGUE_META[m.league_id]
-                    return (
-                      <button
-                        key={m.league_id}
-                        onClick={() => selectLeague(m.league_id)}
-                        className="w-full bg-gray-900 hover:bg-gray-800 rounded-2xl px-5 py-4 text-left transition-colors border border-transparent hover:border-[#E8284A]/30"
-                      >
-                        <p className="text-white font-bold text-base">{meta?.name ?? m.league?.name}</p>
-                        <p className="text-gray-500 text-xs mt-0.5 capitalize">
-                          {m.role.replace(/_/g, ' ')} ·{' '}
-                          {meta?.openToAll ? 'Open submission' : 'Restricted submission'}
-                        </p>
-                      </button>
-                    )
-                  })}
+                  {eligibleLeagues.map((m) => (
+                    <button
+                      key={m.league_id}
+                      onClick={() => selectLeague(m.league_id)}
+                      className="w-full bg-gray-900 hover:bg-gray-800 rounded-2xl px-5 py-4 text-left transition-colors border border-transparent hover:border-[#E8284A]/30"
+                    >
+                      <p className="text-white font-bold text-base">{m.name}</p>
+                      <p className="text-gray-500 text-xs mt-0.5 capitalize">
+                        {m.role.replace(/_/g, ' ')} ·{' '}
+                        {isIncidentSubmissionRestricted(m.league_id)
+                          ? 'Restricted submission'
+                          : 'Open submission'}
+                      </p>
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
@@ -513,14 +487,14 @@ export default function IncidentsPage() {
         )}
 
         {/* ── Screen: Form ──────────────────────────────────────────────── */}
-        {screen === 'form' && selectedMeta && (
+        {screen === 'form' && selectedLeague && (
           <div className="rounded-2xl border border-gray-800 bg-gray-900 p-4 space-y-4 mb-6">
             <p className="text-white font-bold text-base">Report Incident</p>
 
             <div>
               <p className="text-gray-400 text-xs uppercase tracking-widest mb-2">Incident Type</p>
               <div className="grid grid-cols-1 gap-2">
-                {selectedMeta.incidentTypes.map((t) => (
+                {INCIDENT_TYPES.map((t) => (
                   <button
                     key={t}
                     onClick={() => setIncidentType(t)}

@@ -19,6 +19,13 @@ const TYPE_LABELS: Record<string, string> = {
   'Other':                    '📋 Other',
 }
 
+interface LeagueSummary {
+  league_id: string
+  name: string
+  role: string
+  logo_url?: string | null
+}
+
 const STATUS_COLORS: Record<string, string> = {
   open:      'text-rise-red',
   reviewing: 'text-yellow-400',
@@ -180,10 +187,44 @@ export function StewardInner() {
   const [loading, setLoading]     = useState(true)
   const [filter, setFilter]       = useState<'open' | 'resolved'>('open')
   const [showNewTicket, setShowNewTicket] = useState(false)
+  const [memberships, setMemberships] = useState<LeagueSummary[] | null>(null)
+  const [membershipError, setMembershipError] = useState<string | null>(null)
+  const [resolvingLeague, setResolvingLeague] = useState(!league_id)
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/login')
   }, [status])
+
+  // Reached without ?league_id (e.g. from the nav or a bookmark) — ask which
+  // league instead of spinning forever on a panel that needs one.
+  useEffect(() => {
+    if (league_id) return
+
+    let cancelled = false
+    setResolvingLeague(true)
+    fetch('/api/pitboss/me/leagues')
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return
+        const leagues: LeagueSummary[] = data.leagues ?? []
+        // Only one league to steward — no ambiguity, go straight there.
+        if (leagues.length === 1) {
+          router.replace(`/pitboss/steward?league_id=${leagues[0].league_id}`)
+          return
+        }
+        setMemberships(leagues)
+      })
+      .catch(() => {
+        if (!cancelled) setMembershipError('Failed to load your leagues')
+      })
+      .finally(() => {
+        if (!cancelled) setResolvingLeague(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [league_id, router])
 
   useEffect(() => {
     if (league_id) fetchIncidents()
@@ -199,7 +240,8 @@ export function StewardInner() {
     }
   }
 
-  if (status === 'loading' || loading) {
+  // Without a league there is nothing to fetch — only wait on the picker.
+  if (status === 'loading' || (league_id ? loading : resolvingLeague)) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-rise-black">
         <div className="h-10 w-10 rounded-full border-2 border-rise-red border-t-transparent animate-spin" />
@@ -240,55 +282,99 @@ export function StewardInner() {
         />
       )}
 
-      <div className="flex gap-2 mb-6">
-        {(['open', 'resolved'] as const).map(f => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`px-4 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-colors ${
-              filter === f ? 'bg-rise-red text-white' : 'bg-white/5 text-white/40'
-            }`}
-          >
-            {f}
-          </button>
-        ))}
-      </div>
+      {!league_id && membershipError && (
+        <p className="text-rise-red text-sm text-center mt-16">{membershipError}</p>
+      )}
 
-      {incidents.length === 0 ? (
-        <p className="text-white/30 text-sm text-center mt-16">No {filter} incidents.</p>
-      ) : (
+      {!league_id && !membershipError && memberships && memberships.length === 0 && (
+        <p className="text-white/30 text-sm text-center mt-16">
+          You don&rsquo;t steward any leagues yet.
+        </p>
+      )}
+
+      {!league_id && memberships && memberships.length > 1 && (
         <div className="flex flex-col gap-3">
-          {incidents.map(inc => (
+          <p className="text-white/40 text-xs uppercase tracking-widest mb-1">Which league?</p>
+          {memberships.map((league) => (
             <button
-              key={inc.id}
-              onClick={() => router.push(`/pitboss/steward/${inc.id}?league_id=${league_id}`)}
-              className="rounded-2xl border border-white/10 bg-white/5 p-4 text-left active:scale-[0.98] transition-transform"
+              key={league.league_id}
+              onClick={() => router.push(`/pitboss/steward?league_id=${league.league_id}`)}
+              className="rounded-2xl border border-white/10 bg-white/5 p-4 flex items-center gap-4 text-left active:scale-[0.98] transition-transform"
             >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-white text-sm font-bold">
-                  {TYPE_LABELS[inc.incident_type] ?? inc.incident_type}
-                </span>
-                <span className={`text-[10px] font-bold uppercase ${STATUS_COLORS[inc.status] ?? 'text-white/40'}`}>
-                  {inc.status}
-                </span>
-              </div>
-              <p className="text-white/50 text-xs line-clamp-2 mb-3">{inc.description}</p>
-              <div className="flex items-center justify-between">
-                <p className="text-white/30 text-[10px]">
-                  {new Date(inc.created_at).toLocaleDateString('en-GB', {
-                    day: 'numeric', month: 'short', year: 'numeric',
-                  })}
+              {league.logo_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={league.logo_url}
+                  alt={league.name}
+                  className="w-12 h-12 rounded-xl object-cover border border-white/10 flex-shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-xl bg-white/5 border border-white/10 flex-shrink-0" />
+              )}
+              <div className="flex-1 min-w-0">
+                <p className="text-white text-sm font-bold truncate">{league.name}</p>
+                <p className="text-white/30 text-xs capitalize">
+                  {league.role.split(',')[0]?.trim()}
                 </p>
-                {inc.verdict && (
-                  <p className="text-white/40 text-[10px] capitalize">
-                    {inc.verdict.replace('_', ' ')}
-                    {inc.penalty_points ? ` · ${inc.penalty_points} PP` : ''}
-                  </p>
-                )}
               </div>
             </button>
           ))}
         </div>
+      )}
+
+      {league_id && (
+        <>
+          <div className="flex gap-2 mb-6">
+            {(['open', 'resolved'] as const).map(f => (
+              <button
+                key={f}
+                onClick={() => setFilter(f)}
+                className={`px-4 py-2 rounded-full text-xs font-bold uppercase tracking-widest transition-colors ${
+                  filter === f ? 'bg-rise-red text-white' : 'bg-white/5 text-white/40'
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+
+          {incidents.length === 0 ? (
+            <p className="text-white/30 text-sm text-center mt-16">No {filter} incidents.</p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {incidents.map(inc => (
+                <button
+                  key={inc.id}
+                  onClick={() => router.push(`/pitboss/steward/${inc.id}?league_id=${league_id}`)}
+                  className="rounded-2xl border border-white/10 bg-white/5 p-4 text-left active:scale-[0.98] transition-transform"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-white text-sm font-bold">
+                      {TYPE_LABELS[inc.incident_type] ?? inc.incident_type}
+                    </span>
+                    <span className={`text-[10px] font-bold uppercase ${STATUS_COLORS[inc.status] ?? 'text-white/40'}`}>
+                      {inc.status}
+                    </span>
+                  </div>
+                  <p className="text-white/50 text-xs line-clamp-2 mb-3">{inc.description}</p>
+                  <div className="flex items-center justify-between">
+                    <p className="text-white/30 text-[10px]">
+                      {new Date(inc.created_at).toLocaleDateString('en-GB', {
+                        day: 'numeric', month: 'short', year: 'numeric',
+                      })}
+                    </p>
+                    {inc.verdict && (
+                      <p className="text-white/40 text-[10px] capitalize">
+                        {inc.verdict.replace('_', ' ')}
+                        {inc.penalty_points ? ` · ${inc.penalty_points} PP` : ''}
+                      </p>
+                    )}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </main>
   )

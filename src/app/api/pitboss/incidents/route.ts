@@ -1,14 +1,14 @@
 // src/app/api/pitboss/incidents/route.ts
 // POST — submit an incident report.
-// Access rules:
-//   TRL  → role must contain 'team_principal' or 'sporting_director'
-//   WSC  → any driver in the league
-//   AWC  → any driver in the league
+// Access rules: any member of the league may report, except in the leagues
+// that restrict submissions (see src/lib/pitboss/incidentAccess.ts), where the
+// member's role must be one of the privileged ones.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthedDriver } from '@/lib/getSupabaseUserId'
 import { createClient } from '@supabase/supabase-js'
 import { openDiscordIncidentTicket } from '@/lib/discord/app-sync'
+import { canFileIncidentReport } from '@/lib/pitboss/incidentAccess'
 
 function getSupabase() {
   return createClient(
@@ -17,10 +17,6 @@ function getSupabase() {
     { db: { schema: 'pitboss' } }
   )
 }
-
-const TRL_LEAGUE_ID  = '3a005e8d-c35f-4a57-aa27-c59c0c3812e2'
-const TRL_PRIVILEGED = ['team_principal', 'sporting_director', 'commissioner', 'head_steward']
-
 
 const MAX_URLS = 10
 // Returns a cleaned string[] (or null when none), or 'invalid' if any entry is
@@ -130,16 +126,15 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  // TRL: only privileged roles can submit
-  if (league_id === TRL_LEAGUE_ID) {
-    const roles = String(membership.role ?? '').split(',').map((r: string) => r.trim().toLowerCase())
-    const hasAccess = roles.some((r: string) => TRL_PRIVILEGED.includes(r))
-    if (!hasAccess) {
-      return NextResponse.json(
-        { error: 'Only Team Principals or Sporting Directors can submit incident reports in TRL' },
-        { status: 403 }
-      )
-    }
+  // Leagues that restrict submissions require a privileged role.
+  if (!canFileIncidentReport(league_id, membership.role)) {
+    return NextResponse.json(
+      {
+        error:
+          'Only Team Principals, Sporting Directors, Commissioners or Head Stewards can submit incident reports in this league',
+      },
+      { status: 403 }
+    )
   }
 
   // Resolve accused driver — prefer UUID, fall back to Discord username lookup

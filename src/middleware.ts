@@ -98,6 +98,13 @@ export const config = {
     // and, per the timeout risk above, redundant risk — doubly true for
     // routes polled frequently (e.g. live telemetry polling every few
     // seconds).
-    '/((?!_next/static|_next/image|favicon.ico|api|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // PWA plumbing is excluded as well: /manifest.json, the service worker
+    // (/sw.js, plus the /workbox-*.js, /swe-worker-*.js and /fallback-*.js
+    // chunks it importScripts) and the icons all have to be fetchable before
+    // anyone has a session. When they fell through to the redirect above they
+    // 307'd to /login, so the manifest was parsed as HTML ("Manifest: Syntax
+    // error"), the worker was blocked as "behind a redirect", and the app
+    // could never be installed from a signed-out visit.
+    '/((?!_next/static|_next/image|api|favicon\\.ico|manifest\\.json|sw\\.js|workbox-.*\\.js|swe-worker-.*\\.js|fallback-.*\\.js|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|json|webmanifest)$).*)',
   ],
 }
