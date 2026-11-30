@@ -19,6 +19,10 @@ import { announceVerdict } from "../verdict-announcement";
 import { hasDiscordStewardAccess } from "../permissions";
 import { applyPositionDrop } from "@/lib/pitboss/applyResultPenalty";
 import { claimAnalyseRun } from "@/lib/pitboss/analyseCooldown";
+import {
+  formatTimePenaltySeconds,
+  timePenaltySecondsValue,
+} from "@/lib/pitboss/timePenalty";
 import { buildIncidentLedgerRows } from "@/lib/pitboss/incidentPenaltyRows";
 import {
   copyDiscordAttachmentToStorage,
@@ -1469,30 +1473,6 @@ registerCommand(
   { leagueOptional: true }
 );
 
-/**
- * Renders the model's time-penalty suggestion, which mirrors the penalty
- * scale's "Standard penalty" column for the level it applied:
- *   {min_seconds: 5, max_seconds: 5} -> "+5 s"
- *   {min_seconds: 3, max_seconds: 5} -> "+3–5 s"
- *   {min_seconds: 0, max_seconds: 0} -> "none"
- *   missing / null                   -> "not specified"
- * "not specified" is deliberate: an omitted value is not the same as the
- * scale saying there is no time penalty.
- */
-function formatTimePenalty(suggestion: any): string {
-  const raw = suggestion?.time_penalty_suggestion;
-  if (!raw || typeof raw !== "object") return "not specified";
-
-  const min = Number(raw.min_seconds ?? raw.min ?? 0);
-  const max = Number(raw.max_seconds ?? raw.max ?? min);
-  if (!Number.isFinite(min) || !Number.isFinite(max)) return "not specified";
-  if (min <= 0 && max <= 0) return "none";
-
-  const lo = Math.max(0, Math.round(min * 10) / 10);
-  const hi = Math.max(lo, Math.round(max * 10) / 10);
-  return lo === hi ? `+${lo} s` : `+${lo}–${hi} s`;
-}
-
 registerCommand("steward_analyse", async (ctx) => {
   const leagueId = ctx.leagueId;
   if (!leagueId) {
@@ -1645,6 +1625,7 @@ registerCommand("steward_analyse", async (ctx) => {
           ai_verdict: suggestion.verdict ?? null,
           ai_penalty: suggestion.steward_notes ?? null,
           ai_points: pointsMin,
+          ai_time_penalty_seconds: timePenaltySecondsValue(suggestion.time_penalty_seconds),
           ai_reasoning: suggestion.reasoning ?? null,
           ai_confidence: confidenceScore,
           ai_articles: suggestion.cited_articles ?? [],
@@ -1697,7 +1678,7 @@ registerCommand("steward_analyse", async (ctx) => {
         `**AI Steward Analysis**`,
         `Verdict: ${verdict}`,
         `Suggested penalty points: ${pointsRange}`,
-        `Suggested time penalty: ${formatTimePenalty(suggestion)}`,
+        `Suggested time penalty: ${formatTimePenaltySeconds(suggestion.time_penalty_seconds)}`,
         `Confidence: ${confidenceLabel} (${Math.round(confidenceScore * 100)}%)`,
         articles.length ? `Articles: ${articles.join(", ")}` : null,
         totalEvidenceCount > 0 ? `Evidence items considered: ${totalEvidenceCount}` : null,
