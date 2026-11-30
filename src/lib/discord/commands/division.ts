@@ -335,6 +335,7 @@ registerCommand("division_sync", async (ctx) => {
       let touched = 0;
       let skipped = 0;
       let failed = 0;
+      let grantedTotal = 0;
 
       for (const d of divisions) {
         const name = String(d.division_name ?? "").trim() || d.division_code;
@@ -422,6 +423,44 @@ registerCommand("division_sync", async (ctx) => {
           }
         }
 
+        // The database is not enough: a membership row created outside
+        // /division assign never got the role, and the channel's overwrites
+        // deny @everyone and admit only this role, so the driver sees nothing.
+        // Grant it to every active member here — one run repairs a whole
+        // division, and repeating a PUT on someone who already has it is a
+        // no-op.
+        let roleGrants = 0;
+        if (roleId) {
+          const { data: members, error: membersError } = await supabase
+            .schema("pitboss")
+            .from("division_members")
+            .select("driver_id, drivers(discord_id)")
+            .eq("league_id", leagueId)
+            .eq("division_id", d.id)
+            .eq("active", true);
+          if (membersError) {
+            console.error("[division_sync] member lookup failed:", membersError);
+            problems.push(`member roles (${membersError.message})`);
+          } else {
+            for (const m of members ?? []) {
+              const discordId = (m as any).drivers?.discord_id as string | undefined;
+              if (!discordId) continue;
+              const res = await discordRequest(
+                "PUT",
+                `/guilds/${guildId}/members/${discordId}/roles/${roleId}`
+              );
+              if (res.ok) roleGrants += 1;
+              else problems.push(`role for ${discordId} (${res.status || res.error})`);
+            }
+            if (roleGrants > 0) {
+              grantedTotal += roleGrants;
+              lines.push(
+                `**${d.division_code}** — division role granted to ${roleGrants} member${roleGrants === 1 ? "" : "s"}.`
+              );
+            }
+          }
+        }
+
         if (problems.length > 0) {
           failed += 1;
           const createdNote = made.length > 0 ? `created ${made.join(", ")}; ` : "";
@@ -440,10 +479,13 @@ registerCommand("division_sync", async (ctx) => {
           : "Every division already has its channel, category and role.",
       ];
       if (skipped > 0) summary.push(`${skipped} already linked.`);
+      if (grantedTotal > 0) {
+        summary.push(`Granted the division role to ${grantedTotal} member${grantedTotal === 1 ? "" : "s"}.`);
+      }
       if (failed > 0) summary.push(`${failed} need attention — run \`/division sync\` again once fixed.`);
       if (touched > 0) {
         summary.push(
-          "Drivers can't see a check-in channel until they hold its role — \`/division assign\` adds them and grants it."
+          "Drivers can't see a check-in channel until they hold its role — this run grants it to every member; \`/division assign\` does one."
         );
       }
 
@@ -621,7 +663,28 @@ registerCommand("division_assign", async (ctx) => {
     return { content: `Something went wrong: ${currentError.message}`, ephemeral: true };
   }
   if (current && current.division_id === division.id) {
-    return { content: `<@${targetId}> is already in Division ${division.division_code}.`, ephemeral: true };
+    // Already assigned — but the role is what lets them into the division's
+    // check-in channel, and until now it was only granted on the write below.
+    // A membership created any other way (imported, backfilled, or a grant
+    // that failed) left the driver in the division on paper while the channel
+    // denied them, and this branch used to refuse before granting anything, so
+    // there was no way to repair it. Grant on the no-op path too: Discord
+    // treats a repeat PUT as success, so this is safe to run any number of
+    // times.
+    const notes: string[] = [];
+    if (division.discord_checkin_role_id && ctx.guildId) {
+      const granted = await discordRequest(
+        "PUT",
+        `/guilds/${ctx.guildId}/members/${targetId}/roles/${division.discord_checkin_role_id}`
+      );
+      if (!granted.ok) notes.push(`Couldn't grant the ${division.division_code} role (${granted.status}) — is the driver in this server?`);
+    } else if (!division.discord_checkin_role_id) {
+      notes.push(`Division ${division.division_code} has no role linked yet (\`/division link\`), so they can't see its check-in channel.`);
+    }
+    return {
+      content: [`<@${targetId}> is already in Division **${division.division_code}**.`, ...notes].join("\n"),
+      ephemeral: true,
+    };
   }
 
   if (division.max_drivers) {
