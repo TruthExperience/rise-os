@@ -240,9 +240,11 @@ Workers (run inside `pitboss-guardian/` or `pitboss-proxy/`):
 ```
 npm install
 npm run dev          # wrangler dev
-npm run typecheck
 npm run deploy       # wrangler deploy
 ```
+
+`pitboss-proxy` and `ticket-sweep` also have `npm run typecheck`. `pitboss-guardian/src/index.ts` is
+checked in as an untyped bundle, so it has no typecheck script rather than one that always fails.
 
 ## Things worth knowing
 
