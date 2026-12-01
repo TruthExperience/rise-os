@@ -718,9 +718,17 @@ async function insertFixtures(input: {
    * second guess at what the calendar already holds.
    */
   dryRun?: boolean;
-}): Promise<Result<{ inserted: number; existing: number; skipped: RoundGameInput[] }>> {
+}): Promise<
+  Result<{
+    inserted: number;
+    existing: number;
+    skipped: RoundGameInput[];
+    /** The games this wrote — or, on a dry run, would write — in order. */
+    added: RoundGameInput[];
+  }>
+> {
   if (input.games.length === 0) {
-    return { ok: true, value: { inserted: 0, existing: 0, skipped: [] } };
+    return { ok: true, value: { inserted: 0, existing: 0, skipped: [], added: [] } };
   }
 
   let query = db()
@@ -774,10 +782,14 @@ async function insertFixtures(input: {
     accepted.push(game);
   }
 
-  if (accepted.length === 0) return { ok: true, value: { inserted: 0, existing, skipped } };
+  if (accepted.length === 0) {
+    return { ok: true, value: { inserted: 0, existing, skipped, added: [] } };
+  }
   // `inserted` is what *would* be written on a dry run: the same accepted list
   // the insert below would carry, so a preview can't disagree with the write.
-  if (input.dryRun) return { ok: true, value: { inserted: accepted.length, existing, skipped } };
+  if (input.dryRun) {
+    return { ok: true, value: { inserted: accepted.length, existing, skipped, added: accepted } };
+  }
 
   const now = new Date().toISOString();
   const rows = accepted.map((game) => ({
@@ -802,7 +814,7 @@ async function insertFixtures(input: {
     };
   }
 
-  return { ok: true, value: { inserted: rows.length, existing, skipped } };
+  return { ok: true, value: { inserted: rows.length, existing, skipped, added: accepted } };
 }
 
 /**
@@ -817,7 +829,14 @@ export async function openPlayoffRound(input: {
   /** The season these fixtures belong to; every row is written against it. */
   seasonId: string;
   games: RoundGameInput[];
-}): Promise<Result<{ inserted: number; existing: number; skipped: RoundGameInput[] }>> {
+}): Promise<
+  Result<{
+    inserted: number;
+    existing: number;
+    skipped: RoundGameInput[];
+    added: RoundGameInput[];
+  }>
+> {
   return insertFixtures(input);
 }
 
@@ -830,7 +849,15 @@ export async function addWeekFixtures(input: {
   repeatableTeamIds?: string[];
   /** Report what would be added without adding it. */
   dryRun?: boolean;
-}): Promise<Result<{ inserted: number; existing: number; skipped: RoundGameInput[] }>> {
+}): Promise<
+  Result<{
+    inserted: number;
+    existing: number;
+    skipped: RoundGameInput[];
+    /** The games this wrote — or, on a dry run, would write — in order. */
+    added: RoundGameInput[];
+  }>
+> {
   return insertFixtures({ ...input, seasonId: null });
 }
 

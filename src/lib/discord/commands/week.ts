@@ -672,6 +672,8 @@ registerCommand("week_schedule", async (ctx) => {
       let existing = 0;
       const doubled: string[] = [];
       const perWeek: string[] = [];
+      /** The games the picture would add, by week, named as it would write them. */
+      const wouldAdd = new Map<number, string[]>();
       for (const week of [...byWeek.keys()].sort((a, b) => a - b)) {
         const added = await addWeekFixtures({
           leagueId: dynasty.league_id,
@@ -683,6 +685,17 @@ registerCommand("week_schedule", async (ctx) => {
         if (!added.ok) return { content: truncate(added.error) };
         inserted += added.value.inserted;
         existing += added.value.existing;
+        if (added.value.added.length > 0) {
+          wouldAdd.set(
+            week,
+            added.value.added.map(
+              (game) =>
+                `${nameById.get(game.awayTeamId) ?? "Unknown team"} @ ${
+                  nameById.get(game.homeTeamId) ?? "Unknown team"
+                }`
+            )
+          );
+        }
         // A team can only play one game a week, so a game that would double one
         // up is dropped rather than written; name it so the commissioner can
         // see what the picture got wrong. FCS placeholders are the exception and
@@ -706,6 +719,47 @@ registerCommand("week_schedule", async (ctx) => {
       }
 
       const weeks = `${byWeek.size} week${byWeek.size === 1 ? "" : "s"}`;
+
+      // A picture can read the right *number* of games and the wrong teams, and
+      // a count can't tell the difference — so the preview names what it would
+      // write. Capped per week and in total, because a 14-week read would
+      // otherwise push the instruction at the bottom past Discord's limit.
+      const NAMED_PER_WEEK = 10;
+      // Leaves room for the skip/unknown lists below and the instruction at the
+      // bottom inside Discord's 1900-character message, so nothing important is
+      // the part that gets cut.
+      const NAMED_CHARS = 900;
+      const namedLines = (): string[] => {
+        const out: string[] = [];
+        let used = 0;
+        const ordered = [...wouldAdd.keys()].sort((a, b) => a - b);
+        for (let index = 0; index < ordered.length; index += 1) {
+          const week = ordered[index];
+          const names = wouldAdd.get(week) ?? [];
+          const shown = names.slice(0, NAMED_PER_WEEK);
+          const hidden = names.length - shown.length;
+          const line = `• Week ${week} (${names.length}): ${shown.join(" · ")}${
+            hidden > 0 ? ` · …and ${hidden} more` : ""
+          }`;
+          if (used + line.length > NAMED_CHARS) {
+            const rest = ordered.slice(index);
+            const count = rest.reduce(
+              (sum, value) => sum + (wouldAdd.get(value)?.length ?? 0),
+              0
+            );
+            out.push(
+              `…and ${count} more fixture${count === 1 ? "" : "s"} across ${rest.length} week${
+                rest.length === 1 ? "" : "s"
+              }.`
+            );
+            break;
+          }
+          out.push(line);
+          used += line.length;
+        }
+        return out;
+      };
+
       const lines = confirmed
         ? [
             inserted > 0
@@ -720,10 +774,9 @@ registerCommand("week_schedule", async (ctx) => {
             inserted > 0
               ? `**Preview — nothing saved yet.** This picture would add ${inserted} game${
                   inserted === 1 ? "" : "s"
-                } across ${weeks}.`
+                } across ${weeks}:`
               : "**Preview — nothing saved yet.** No game to add: every game the picture showed is already on the calendar.",
-            ...perWeek.slice(0, 15),
-            ...(perWeek.length > 15 ? [`…and ${perWeek.length - 15} more weeks.`] : []),
+            ...namedLines(),
           ];
 
       if (existing > 0) {
