@@ -63,6 +63,7 @@ import {
   type WeekPoint,
 } from "@/lib/dynasty/schedule";
 import {
+  bowlNameFor,
   bowlNamesOf,
   dynastyStateLabel,
   dynastyStateOf,
@@ -796,7 +797,26 @@ async function openRound(
   if (opened.value.existing > 0) parts.push(`${opened.value.existing} already there`);
   if (byes.length > 0) parts.push(`bye: ${byes.join(", ")}`);
   parts.push(`seeded from ${seedSource}`);
-  return { ok: true, note: parts.join(" · ") };
+
+  // The bowls a commissioner named for this round, in front of each game they
+  // named — a label on the announcement and nothing more. The draw, the seeds and
+  // the results that fill it are read exactly as before, so a name can neither
+  // move a game nor stand in for a missing winner.
+  const names = bowlNamesOf(dynasty);
+  let named = 0;
+  const matchups = complete.map((match) => {
+    const bowl = bowlNameFor(names, week, match.home.id, match.away.id);
+    const game = `${match.away.name} @ ${match.home.name}`;
+    if (!bowl) return `• ${game}`;
+    named += 1;
+    return `• **${bowl}** — ${game}`;
+  });
+
+  // No names for this round: the post reads as it always has.
+  return {
+    ok: true,
+    note: named > 0 ? [parts.join(" · "), ...matchups].join("\n") : parts.join(" · "),
+  };
 }
 
 registerCommand("advance", async (ctx) => {
