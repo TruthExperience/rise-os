@@ -706,6 +706,17 @@ export interface RoundGameInput {
  * `seasonId` is the season the rows belong to; the app's own regular-season
  * imports carry none, so a regular week isn't duplicated once per season.
  */
+/** What writing one week's fixtures did — or, on a dry run, would do. */
+export interface FixtureWrite {
+  inserted: number;
+  /** Pairings already on the calendar, in either home/away order. */
+  existing: number;
+  /** Games dropped: they would have put a team in two games that week. */
+  skipped: RoundGameInput[];
+  /** The games this wrote, or on a dry run would write, in order. */
+  added: RoundGameInput[];
+}
+
 async function insertFixtures(input: {
   leagueId: string;
   week: number;
@@ -718,15 +729,7 @@ async function insertFixtures(input: {
    * second guess at what the calendar already holds.
    */
   dryRun?: boolean;
-}): Promise<
-  Result<{
-    inserted: number;
-    existing: number;
-    skipped: RoundGameInput[];
-    /** The games this wrote — or, on a dry run, would write — in order. */
-    added: RoundGameInput[];
-  }>
-> {
+}): Promise<Result<FixtureWrite>> {
   if (input.games.length === 0) {
     return { ok: true, value: { inserted: 0, existing: 0, skipped: [], added: [] } };
   }
@@ -829,14 +832,7 @@ export async function openPlayoffRound(input: {
   /** The season these fixtures belong to; every row is written against it. */
   seasonId: string;
   games: RoundGameInput[];
-}): Promise<
-  Result<{
-    inserted: number;
-    existing: number;
-    skipped: RoundGameInput[];
-    added: RoundGameInput[];
-  }>
-> {
+}): Promise<Result<FixtureWrite>> {
   return insertFixtures(input);
 }
 
@@ -849,15 +845,7 @@ export async function addWeekFixtures(input: {
   repeatableTeamIds?: string[];
   /** Report what would be added without adding it. */
   dryRun?: boolean;
-}): Promise<
-  Result<{
-    inserted: number;
-    existing: number;
-    skipped: RoundGameInput[];
-    /** The games this wrote — or, on a dry run, would write — in order. */
-    added: RoundGameInput[];
-  }>
-> {
+}): Promise<Result<FixtureWrite>> {
   return insertFixtures({ ...input, seasonId: null });
 }
 

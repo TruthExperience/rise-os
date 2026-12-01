@@ -581,10 +581,11 @@ registerCommand("season_bowls", async (ctx) => {
             : []),
         ].join("\n");
 
-        const answer = await readPicture(prompt, image.value, {
-          cutOffHint:
-            'Try a tighter crop of the bowl screen, or send the names as `games:"Team = Bowl"`.',
-        });
+        const answer = await readPicture(
+          prompt,
+          image.value,
+          'Try a tighter crop of the bowl screen, or send the names as `games:"Team = Bowl"`.'
+        );
         if (!answer.ok) return { content: truncate(answer.error) };
 
         const read = pictureBowls(answer.value, fixtures.value);

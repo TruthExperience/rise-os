@@ -453,9 +453,11 @@ registerCommand("week_scores", async (ctx) => {
         ...numberedFixtures(games),
       ].join("\n");
 
-      const answer = await readPicture(prompt, image.value, {
-        cutOffHint: "Try a tighter crop, or one week at a time with `/week scores week:…`.",
-      });
+      const answer = await readPicture(
+        prompt,
+        image.value,
+        "Try a tighter crop, or one week at a time with `/week scores week:…`."
+      );
       if (!answer.ok) return { content: truncate(answer.error) };
 
       const read = pictureScores(answer.value, games);
@@ -497,31 +499,34 @@ registerCommand("week_scores", async (ctx) => {
             ]
           : [];
 
-      // Nothing is written until the same picture comes back with `confirm:true`.
-      // A result the standings and the bracket then believe is worth one more
-      // look from the person who took the screenshot.
-      if (!confirmed) {
-        const preview = [
-          fill.length > 0
-            ? `**Preview — nothing saved yet.** This picture would record ${fill.length} result${
+      // The confirming pass reports what it wrote with the same lines, so the
+      // record can be read against the preview it confirms.
+      const lines = [
+        fill.length > 0
+          ? confirmed
+            ? `**Results recorded from the picture** — ${where}: ${fill.length} game${
+                fill.length === 1 ? "" : "s"
+              } filled.`
+            : `**Preview — nothing saved yet.** This picture would record ${fill.length} result${
                 fill.length === 1 ? "" : "s"
               } for ${where}:`
+          : confirmed
+            ? `**Results** — ${where}: nothing filled — every game the picture scored is already recorded.`
             : `**Preview — nothing saved yet.** ${where}: no result to add — every game the picture scored is already recorded.`,
-          ...fill.slice(0, 12).map(scoreLine),
-          ...(fill.length > 12 ? [`…and ${fill.length - 12} more.`] : []),
-          ...(agreed > 0
-            ? [
-                `_${agreed} already-recorded result${
-                  agreed === 1 ? "" : "s"
-                } matched the picture._`,
-              ]
-            : []),
-          ...conflictsBlock,
-          ...(fill.length > 0
-            ? ["", "Attach the same picture again with `confirm:true` to save these."]
-            : []),
-        ];
-        return { content: truncate(preview.join("\n")) };
+        ...fill.slice(0, 12).map(scoreLine),
+        ...(fill.length > 12 ? [`…and ${fill.length - 12} more.`] : []),
+        ...(agreed > 0
+          ? [`_${agreed} already-recorded result${agreed === 1 ? "" : "s"} matched the picture._`]
+          : []),
+        ...conflictsBlock,
+      ];
+
+      // Nothing is written until the same picture comes back with `confirm:true`.
+      if (!confirmed) {
+        if (fill.length > 0) {
+          lines.push("", "Attach the same picture again with `confirm:true` to save these.");
+        }
+        return { content: truncate(lines.join("\n")) };
       }
 
       let recomputed = true;
@@ -533,29 +538,11 @@ registerCommand("week_scores", async (ctx) => {
         if (!saved.ok) return { content: truncate(saved.error) };
         recomputed = saved.value.recomputed;
       }
-
-      const lines = [
-        fill.length > 0
-          ? `**Results recorded from the picture** — ${where}: ${fill.length} game${
-              fill.length === 1 ? "" : "s"
-            } filled.`
-          : `**Results** — ${where}: nothing filled — every game the picture scored is already recorded.`,
-        ...fill.slice(0, 12).map(scoreLine),
-        ...(fill.length > 12 ? [`…and ${fill.length - 12} more.`] : []),
-      ];
-
-      if (agreed > 0) {
-        lines.push(
-          `_${agreed} already-recorded result${agreed === 1 ? "" : "s"} matched the picture._`
-        );
-      }
       if (!recomputed) {
         lines.push(
           "_Results saved, but the app's win/loss columns didn't recompute — the bracket reads the games._"
         );
       }
-
-      lines.push(...conflictsBlock);
 
       return { content: truncate(lines.join("\n")) };
     },
@@ -612,9 +599,11 @@ registerCommand("week_schedule", async (ctx) => {
         "Rules: away and home are the team names exactly as the picture writes them; week is the week number the picture shows beside the game, or null when it doesn't show one; skip anything that isn't a matchup between two teams; never invent a game.",
       ].join("\n");
 
-      const answer = await readPicture(prompt, image.value, {
-        cutOffHint: "Try a tighter crop — one week per screenshot.",
-      });
+      const answer = await readPicture(
+        prompt,
+        image.value,
+        "Try a tighter crop — one week per screenshot."
+      );
       if (!answer.ok) return { content: truncate(answer.error) };
 
       const read = pictureSchedule(answer.value);
@@ -671,8 +660,7 @@ registerCommand("week_schedule", async (ctx) => {
       let inserted = 0;
       let existing = 0;
       const doubled: string[] = [];
-      const perWeek: string[] = [];
-      /** The games the picture would add, by week, named as it would write them. */
+      /** The games the picture would add, by week, as both passes report them. */
       const wouldAdd = new Map<number, string[]>();
       for (const week of [...byWeek.keys()].sort((a, b) => a - b)) {
         const added = await addWeekFixtures({
@@ -707,77 +695,56 @@ registerCommand("week_schedule", async (ctx) => {
             }`
           );
         }
-        // Tense-neutral: the same line reads correctly in a preview and in the
-        // report of what was written.
-        perWeek.push(
-          `• Week ${week}: ${added.value.inserted} game${
-            added.value.inserted === 1 ? "" : "s"
-          }${added.value.existing > 0 ? `, ${added.value.existing} already there` : ""}${
-            added.value.skipped.length > 0 ? `, ${added.value.skipped.length} skipped` : ""
-          }`
-        );
       }
 
       const weeks = `${byWeek.size} week${byWeek.size === 1 ? "" : "s"}`;
 
       // A picture can read the right *number* of games and the wrong teams, and
-      // a count can't tell the difference — so the preview names what it would
-      // write. Capped per week and in total, because a 14-week read would
-      // otherwise push the instruction at the bottom past Discord's limit.
-      const NAMED_PER_WEEK = 10;
-      // Leaves room for the skip/unknown lists below and the instruction at the
-      // bottom inside Discord's 1900-character message, so nothing important is
-      // the part that gets cut.
-      const NAMED_CHARS = 900;
+      // a count can't tell the difference — so both passes name the fixtures.
+      // Capped per week and by weeks, so a 14-week read can't push the
+      // instruction at the bottom past Discord's message limit.
+      const NAMED_PER_WEEK = 6;
+      const NAMED_WEEKS = 4;
       const namedLines = (): string[] => {
-        const out: string[] = [];
-        let used = 0;
         const ordered = [...wouldAdd.keys()].sort((a, b) => a - b);
-        for (let index = 0; index < ordered.length; index += 1) {
-          const week = ordered[index];
+        const out = ordered.slice(0, NAMED_WEEKS).map((week) => {
           const names = wouldAdd.get(week) ?? [];
-          const shown = names.slice(0, NAMED_PER_WEEK);
-          const hidden = names.length - shown.length;
-          const line = `• Week ${week} (${names.length}): ${shown.join(" · ")}${
-            hidden > 0 ? ` · …and ${hidden} more` : ""
-          }`;
-          if (used + line.length > NAMED_CHARS) {
-            const rest = ordered.slice(index);
-            const count = rest.reduce(
-              (sum, value) => sum + (wouldAdd.get(value)?.length ?? 0),
-              0
-            );
-            out.push(
-              `…and ${count} more fixture${count === 1 ? "" : "s"} across ${rest.length} week${
-                rest.length === 1 ? "" : "s"
-              }.`
-            );
-            break;
-          }
-          out.push(line);
-          used += line.length;
+          const hidden = names.length - NAMED_PER_WEEK;
+          return `• Week ${week} (${names.length}): ${names
+            .slice(0, NAMED_PER_WEEK)
+            .join(" · ")}${hidden > 0 ? ` · …and ${hidden} more` : ""}`;
+        });
+        const rest = ordered.slice(NAMED_WEEKS);
+        if (rest.length > 0) {
+          const count = rest.reduce(
+            (sum, week) => sum + (wouldAdd.get(week)?.length ?? 0),
+            0
+          );
+          out.push(
+            `…and ${count} more fixture${count === 1 ? "" : "s"} across ${rest.length} week${
+              rest.length === 1 ? "" : "s"
+            }.`
+          );
         }
         return out;
       };
 
-      const lines = confirmed
-        ? [
-            inserted > 0
-              ? `**Fixtures added from the picture** — ${inserted} game${
-                  inserted === 1 ? "" : "s"
-                } across ${weeks}.`
-              : "**Fixtures** — nothing added: every game the picture showed is already on the calendar.",
-            ...perWeek.slice(0, 15),
-            ...(perWeek.length > 15 ? [`…and ${perWeek.length - 15} more weeks.`] : []),
-          ]
-        : [
-            inserted > 0
-              ? `**Preview — nothing saved yet.** This picture would add ${inserted} game${
-                  inserted === 1 ? "" : "s"
-                } across ${weeks}:`
-              : "**Preview — nothing saved yet.** No game to add: every game the picture showed is already on the calendar.",
-            ...namedLines(),
-          ];
+      // The confirming pass reports what it wrote with the same lines, so the
+      // record can be read against the preview it confirms.
+      const lines = [
+        inserted > 0
+          ? confirmed
+            ? `**Fixtures added from the picture** — ${inserted} game${
+                inserted === 1 ? "" : "s"
+              } across ${weeks}:`
+            : `**Preview — nothing saved yet.** This picture would add ${inserted} game${
+                inserted === 1 ? "" : "s"
+              } across ${weeks}:`
+          : confirmed
+            ? "**Fixtures** — nothing added: every game the picture showed is already on the calendar."
+            : "**Preview — nothing saved yet.** No game to add: every game the picture showed is already on the calendar.",
+        ...namedLines(),
+      ];
 
       if (existing > 0) {
         lines.push(
@@ -792,7 +759,9 @@ registerCommand("week_schedule", async (ctx) => {
           "",
           `**Skipped** — ${doubled.length} game${
             doubled.length === 1 ? "" : "s"
-          } would have put a team in two games that week:`,
+          } left out because ${
+            doubled.length === 1 ? "it pairs" : "they pair"
+          } a team twice in one week:`,
           ...doubled.slice(0, 8),
           ...(doubled.length > 8 ? [`…and ${doubled.length - 8} more.`] : []),
           "A team plays one game a week, so the first fixture is kept and the second dropped — FCS opponents aside."
