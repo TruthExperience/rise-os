@@ -285,6 +285,9 @@ import "./dynasty";
 // Side-effect import: registers the teams_* commands (setup, list, assign,
 // transfer, emoji).
 import "./dynasty-teams";
+// Side-effect import: registers the season_* commands (start, status) and
+// /advance — the week and season state machine.
+import "./season";
 // Side-effect import: registers the setup command.
 import "./setup";
 // Side-effect import: registers the results command.

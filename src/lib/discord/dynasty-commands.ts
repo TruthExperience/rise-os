@@ -194,9 +194,62 @@ export const TEAMS_COMMAND = {
   ],
 };
 
+// /season — the week and season state machine. Handlers live in
+// src/lib/discord/commands/season.ts. `start` opens the preseason (and can set
+// how long the regular season runs); `status` is the read-only view.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER
+export const SEASON_COMMAND = {
+  name: 'season',
+  description: "Open the season and see where the dynasty is in it",
+  options: [
+    {
+      type: 1,
+      name: 'start',
+      description: 'Open the preseason for this season (commissioner only)',
+      options: [
+        {
+          type: 4,
+          name: 'weeks',
+          description:
+            "Regular-season length in weeks (default: the game title's own)",
+          required: false,
+          min_value: 1,
+          max_value: 40,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'status',
+      description: 'Current season, phase and week, and what /advance does next',
+    },
+  ],
+};
+
+// /advance — one week (or several) of the dynasty's calendar. Handlers live in
+// src/lib/discord/commands/season.ts. It answers publicly: a week turning over
+// is league-wide news.
+// Option types: 4 = INTEGER
+export const ADVANCE_COMMAND = {
+  name: 'advance',
+  description: "Advance the dynasty's week (commissioner only)",
+  options: [
+    {
+      type: 4,
+      name: 'weeks',
+      description: 'How many weeks to advance (default 1)',
+      required: false,
+      min_value: 1,
+      max_value: 20,
+    },
+  ],
+};
+
 export const RISE_DYNASTY_COMMANDS = [
   GAME_COMMAND,
   PACKET_COMMAND,
   DYNASTY_COMMAND,
   TEAMS_COMMAND,
+  SEASON_COMMAND,
+  ADVANCE_COMMAND,
 ];

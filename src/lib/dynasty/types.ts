@@ -107,6 +107,27 @@ export function roleRank(role: DynastyRole): number {
   return ROLE_RANK[role];
 }
 
+/**
+ * Where the dynasty is in its season: which season, which week, which phase.
+ * The week means something different per phase — 0 during the preseason and
+ * the off-season, the regular-season week from 1, and the playoff round during
+ * the post-season — which is why the phase is never optional.
+ */
+export interface DynastyState {
+  season_number: number
+  week: number
+  phase: DynastyPhase
+}
+
+/** The state of a dynasty row, for writers that compare before they write. */
+export function dynastyStateOf(dynasty: Dynasty): DynastyState {
+  return {
+    season_number: dynasty.season_number,
+    week: dynasty.week,
+    phase: dynasty.phase,
+  };
+}
+
 /** "Season 2 · Week 5" or "Preseason" — the one-line state every command shows. */
 export function dynastyStateLabel(dynasty: Dynasty): string {
   const phase = PHASE_LABEL[dynasty.phase] ?? dynasty.phase;

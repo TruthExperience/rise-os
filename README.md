@@ -131,6 +131,27 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
 | `/teams emoji` | same managers | Emoji shown beside a team in lists |
+| `/season start [weeks]` | same managers | Opens the preseason, optionally setting the regular-season length |
+| `/season status` | anyone | Season, phase and week, weeks remaining, and what `/advance` does next |
+| `/advance [weeks]` | same managers | Closes one week (or several) and posts the result publicly |
+
+### Week and season state
+
+`src/lib/dynasty/season.ts` is the state machine behind `/season` and `/advance`. It is pure — it computes the next state and describes it — and `store.applyDynastyState` performs the one write.
+
+```
+setup ──/season start──▶ preseason (week 0) ──/advance──▶ regular week 1
+regular week n ──/advance──▶ regular week n+1        (n < regularWeeks)
+regular week N ──/advance──▶ postseason round 1      (when the title has playoffs)
+postseason round r ──/advance──▶ postseason round r+1
+postseason round R ──/advance──▶ offseason ──/season start──▶ preseason, season n+1
+```
+
+`setup` and `offseason` are the only phases `/advance` cannot leave: the season has to be opened on purpose, so nobody can skip a season by holding down the advance button. Week `0` is reserved for the preseason and the off-season, which means a non-zero week always means "in the regular season or the playoffs", and the phase says which.
+
+Regular-season length and playoff depth come from the game title's season shape (`src/lib/games/titles.ts`) — CFB runs 13 weeks, Madden 18 — so a new dynasty is scheduled without anyone typing the numbers. `settings.regular_weeks` and `settings.playoff_weeks` on the dynasty row override them when a league's rulebook says otherwise, and `/season start weeks:…` writes the first.
+
+Every transition is written with the state it was read from: the update matches `season_number`, `week` and `phase`, so two commissioners running `/advance` at the same moment get one advance and one refusal instead of a skipped week. `/advance` also records `settings.last_advance`, which `/season status` shows.
 
 These commands are registered on the Rise Dynasty bot only (`?bot=rise-dynasty`); PitBoss keeps the racing set.
 

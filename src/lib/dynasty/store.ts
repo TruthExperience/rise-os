@@ -17,6 +17,7 @@ import {
   type Dynasty,
   type DynastyCoach,
   type DynastyRole,
+  type DynastyState,
   type DynastyTeam,
 } from "./types";
 
@@ -102,6 +103,57 @@ export async function createDynasty(input: {
   }
 
   return { ok: true, value: data as Dynasty };
+}
+
+// ─── Season state ───────────────────────────────────────────────────────
+
+/**
+ * Writes a new week/season state, but only while the row still reads the way
+ * the caller saw it.
+ *
+ * Two commissioners running `/advance` at the same moment would otherwise each
+ * compute from the same week and the second write would land on top of the
+ * first — a week silently skipped, or a phase change made twice. Matching the
+ * row's current season, week and phase turns that into a refusal instead, and
+ * the retry then works from the state the first advance left behind.
+ */
+export async function applyDynastyState(input: {
+  dynastyId: string;
+  expected: DynastyState;
+  next: DynastyState;
+  settings?: Record<string, unknown>;
+}): Promise<Result<Dynasty>> {
+  const patch: Record<string, unknown> = {
+    season_number: input.next.season_number,
+    week: input.next.week,
+    phase: input.next.phase,
+  };
+  if (input.settings) patch.settings = input.settings;
+
+  const { data, error } = await db()
+    .from("dynasties")
+    .update(patch)
+    .eq("id", input.dynastyId)
+    .eq("season_number", input.expected.season_number)
+    .eq("week", input.expected.week)
+    .eq("phase", input.expected.phase)
+    .select("*");
+
+  if (error) {
+    console.error("[dynasty] state write failed:", error);
+    return { ok: false, error: error.message };
+  }
+
+  const rows = (data ?? []) as Dynasty[];
+  if (rows.length === 0) {
+    return {
+      ok: false,
+      error:
+        "The dynasty moved while that was running — someone else advanced it. Run `/season status` and try again.",
+    };
+  }
+
+  return { ok: true, value: rows[0] };
 }
 
 // ─── Coaches ────────────────────────────────────────────────────────────
