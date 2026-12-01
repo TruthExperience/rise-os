@@ -17,6 +17,7 @@ import { seasonConfig, type SeasonConfig } from "@/lib/dynasty/season";
 import {
   calendarWeekFor,
   isResolved,
+  labelForWeek,
   listWeekLabels,
   readWeekGames,
   weeksOutsideSeason,
@@ -79,6 +80,8 @@ interface LoadedWeek {
   point: WeekPoint;
   games: ScheduleGame[];
   outside: OutsideWindowWeek[];
+  /** True in the preseason/off-season: the card shows the week that opens next. */
+  upcoming: boolean;
 }
 
 /** The dynasty, its current calendar week, and that week's fixtures. */
@@ -96,14 +99,26 @@ async function loadWeek(
   const labels = await listWeekLabels();
   if (!labels.ok) return { error: labels.error };
 
-  const point = calendarWeekFor(dynastyStateOf(dynasty), config, labels.value);
+  // The preseason and the off-season have no week of their own, so the card
+  // there shows the week that opens next — Week 0 for a CFB season.
+  const current = calendarWeekFor(dynastyStateOf(dynasty), config, labels.value);
+  const point =
+    current ?? { week: config.firstWeek, label: labelForWeek(labels.value, config.firstWeek) };
+
   const games = await readWeekGames(dynasty.league_id, point.week);
   if (!games.ok) return { error: games.error };
 
   const outside = await weeksOutsideSeason(dynasty.league_id, config, labels.value);
   if (!outside.ok) return { error: outside.error };
 
-  return { dynasty, config, point, games: games.value, outside: outside.value };
+  return {
+    dynasty,
+    config,
+    point,
+    games: games.value,
+    outside: outside.value,
+    upcoming: current === null,
+  };
 }
 
 function renderWeek(loaded: LoadedWeek): string {
@@ -113,6 +128,13 @@ function renderWeek(loaded: LoadedWeek): string {
     `**${dynasty.name}** — ${point.label}`,
     `_${dynastyStateLabel(dynasty)}_`,
   ];
+
+  if (loaded.upcoming) {
+    lines.push(
+      "",
+      `_No week is being played yet — this is ${point.label}, the first week of the season._`
+    );
+  }
 
   if (games.length === 0) {
     lines.push(

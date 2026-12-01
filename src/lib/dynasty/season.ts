@@ -2,9 +2,9 @@
 //
 // The week and season state machine for a dynasty.
 //
-//   setup ──/season start──▶ preseason (week 0)
-//   preseason ──/advance──▶ regular week 1
-//   regular week n ──/advance──▶ regular week n+1        (n < regularWeeks)
+//   setup ──/season start──▶ preseason (no week: no games)
+//   preseason ──/advance──▶ regular week 0
+//   regular week n ──/advance──▶ regular week n+1        (n < last week)
 //   regular week N ──/advance──▶ postseason round 1      (playoffRounds > 0)
 //   regular week N ──/advance──▶ offseason               (no playoffs)
 //   postseason round r ──/advance──▶ postseason round r+1 (r < playoffRounds)
@@ -15,9 +15,10 @@
 // season has to be opened first, which is what keeps a dynasty from skipping a
 // season by holding down the advance button.
 //
-// Week 0 is reserved for the preseason and the off-season, so a non-zero week
-// always means "in the regular season or the playoffs" and the phase says
-// which. The numbers come from the game title's season shape
+// A dynasty week is the calendar week the fixtures use, so the regular season
+// starts at the title's first week — 0 for college football, which plays a real
+// Week 0 slate. The preseason is the phase before it, with no week and no games.
+// The numbers come from the game title's season shape
 // (src/lib/games/titles.ts) so CFB runs 15 weeks and Madden 18 without anyone
 // typing them, and `settings.regular_weeks` / `settings.playoff_weeks` override
 // them for a league whose rulebook says otherwise.
@@ -36,6 +37,10 @@ import {
 export interface SeasonConfig {
   /** Regular-season weeks before the post-season. */
   regularWeeks: number;
+  /** First calendar week of the regular season (0 for college football). */
+  firstWeek: number;
+  /** Last calendar week of the regular season, conference championship included. */
+  lastWeek: number;
   /** Teams in the post-season field; 0 when the title crowns a champion instead. */
   playoffTeams: number;
   /** Post-season rounds; 0 when the title crowns a season champion instead. */
@@ -105,8 +110,12 @@ export function seasonConfig(dynasty: Dynasty): SeasonConfig {
     MAX_PLAYOFF_TEAMS
   );
 
+  const firstWeek = clamp(title?.season.firstWeek ?? 1, 0, 1);
+
   return {
     regularWeeks,
+    firstWeek,
+    lastWeek: firstWeek + regularWeeks - 1,
     playoffTeams,
     playoffRounds,
     championship: title?.season.championship ?? "Championship",
@@ -146,16 +155,16 @@ function nextState(
 
   if (current.phase === "preseason") {
     return {
-      to: { season_number: season, phase: "regular", week: 1 },
-      note: "Preseason closed — Week 1 of the regular season is open.",
+      to: { season_number: season, phase: "regular", week: config.firstWeek },
+      note: `Preseason closed — Week ${config.firstWeek} is open.`,
     };
   }
 
   if (current.phase === "regular") {
-    if (current.week < config.regularWeeks) {
+    if (current.week < config.lastWeek) {
       return {
         to: { season_number: season, phase: "regular", week: current.week + 1 },
-        note: `Week ${current.week} → Week ${current.week + 1} of ${config.regularWeeks}.`,
+        note: `Week ${current.week} → Week ${current.week + 1} of ${config.lastWeek}.`,
       };
     }
     if (config.playoffRounds > 0) {

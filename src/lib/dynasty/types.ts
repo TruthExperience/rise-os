@@ -132,6 +132,11 @@ export function dynastyStateOf(dynasty: Dynasty): DynastyState {
 export function dynastyStateLabel(dynasty: Dynasty): string {
   const phase = PHASE_LABEL[dynasty.phase] ?? dynasty.phase;
   if (dynasty.phase === "setup") return phase;
-  const week = dynasty.week > 0 ? ` · Week ${dynasty.week}` : "";
+  // The preseason and the off-season sit outside the calendar, so they carry no
+  // week. A regular week 0 is a real week — college football plays one.
+  const week =
+    dynasty.phase === "regular" || dynasty.phase === "postseason"
+      ? ` · Week ${dynasty.week}`
+      : "";
   return `Season ${dynasty.season_number} · ${phase}${week}`;
 }

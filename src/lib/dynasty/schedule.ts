@@ -11,7 +11,7 @@
 //   regular week n     -> calendar week n
 //   postseason round r -> the r-th playoff week in week_labels ("Playoffs -
 //                         First Round" = 17 for a CFB calendar), falling back to
-//                         regularWeeks + r for a league whose labels don't fit
+//                         lastWeek + r for a league whose labels don't fit
 //
 // Everything else here is derived from results: standings from the regular
 // season's games, seeds from the standings, and each playoff round's matchups
@@ -87,12 +87,12 @@ export function playoffCalendarWeeks(
   const rounds = config.playoffRounds;
   if (rounds <= 0) return [];
 
-  const after = labels.filter((entry) => entry.week > config.regularWeeks);
+  const after = labels.filter((entry) => entry.week > config.lastWeek);
   const playoffs = after
     .filter((entry) => /playoff/i.test(entry.label))
     .sort((a, b) => a.week - b.week)
     .map((entry) => entry.week);
-  const lastPlayoff = playoffs.length > 0 ? playoffs[playoffs.length - 1] : config.regularWeeks;
+  const lastPlayoff = playoffs.length > 0 ? playoffs[playoffs.length - 1] : config.lastWeek;
 
   const finalWeek =
     after
@@ -129,21 +129,27 @@ export interface WeekPoint {
   label: string;
 }
 
-/** The calendar week the dynasty is currently playing, and what it's called. */
+/**
+ * The calendar week the dynasty is currently playing, and what it's called.
+ *
+ * Null in the preseason, in setup and in the off-season: those phases have no
+ * week, which is exactly why the preseason is not "Week 0" — Week 0 is a real
+ * slate that opens when the preseason closes.
+ */
 export function calendarWeekFor(
   state: DynastyState,
   config: SeasonConfig,
   labels: WeekLabel[]
-): WeekPoint {
+): WeekPoint | null {
   if (state.phase === "regular") {
     return { week: state.week, label: labelForWeek(labels, state.week) };
   }
   if (state.phase === "postseason") {
     const weeks = playoffCalendarWeeks(labels, config);
-    const week = weeks[state.week - 1] ?? config.regularWeeks + state.week;
+    const week = weeks[state.week - 1] ?? config.lastWeek + state.week;
     return { week, label: labelForWeek(labels, week) };
   }
-  return { week: 0, label: labelForWeek(labels, 0) };
+  return null;
 }
 
 // ─── Fixtures ───────────────────────────────────────────────────────────
@@ -270,12 +276,12 @@ export async function weeksOutsideSeason(
 ): Promise<Result<OutsideWindowWeek[]>> {
   if (config.playoffRounds <= 0) return { ok: true, value: [] };
 
-  const firstPlayoff = playoffCalendarWeeks(labels, config)[0] ?? config.regularWeeks + 1;
-  if (firstPlayoff <= config.regularWeeks + 1) return { ok: true, value: [] };
+  const firstPlayoff = playoffCalendarWeeks(labels, config)[0] ?? config.lastWeek + 1;
+  if (firstPlayoff <= config.lastWeek + 1) return { ok: true, value: [] };
 
   const candidates = labels.filter(
     (entry) =>
-      entry.week > config.regularWeeks &&
+      entry.week > config.lastWeek &&
       entry.week < firstPlayoff &&
       /week|conference/i.test(entry.label)
   );
@@ -285,7 +291,7 @@ export async function weeksOutsideSeason(
     .from("games")
     .select("week")
     .eq("league_id", leagueId)
-    .gt("week", config.regularWeeks)
+    .gt("week", config.lastWeek)
     .lt("week", firstPlayoff);
   if (error) return failed("calendar gaps", error);
 

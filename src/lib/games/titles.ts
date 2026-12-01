@@ -55,6 +55,11 @@ export interface SeasonShape {
   regularSeasonGames: number
   /** Weeks the commissioner schedules before playoffs. */
   regularSeasonWeeks: number
+  /**
+   * First calendar week of the regular season. 0 where the sport plays a real
+   * Week 0 — college football does, so its weeks run 0–15 rather than 1–16.
+   */
+  firstWeek: number
   /** Teams in the post-season field; 0 when the title crowns a season champion. */
   playoffTeams: number
   /** Post-season rounds, including the final. */
@@ -115,6 +120,7 @@ function racingSeason(rounds: number, championship: string): SeasonShape {
   return {
     regularSeasonGames: rounds,
     regularSeasonWeeks: rounds,
+    firstWeek: 1,
     playoffTeams: 0,
     playoffRounds: 0,
     championship,
@@ -124,11 +130,12 @@ function racingSeason(rounds: number, championship: string): SeasonShape {
 
 const CFB_SEASON: SeasonShape = {
   regularSeasonGames: 12,
-  // 12 games over Week 0 through Week 13, then conference championship week:
-  // 15 weeks a commissioner has to advance through before the playoff opens.
-  // (The dynasty's Week 0 is its preseason, so Week 0's slate is gated by the
-  // preseason advance and these 15 are Weeks 1–14 plus the title game.)
-  regularSeasonWeeks: 15,
+  // Week 0 through Week 14, then conference championship week: 16 playing weeks
+  // a commissioner advances through before the playoff opens. Week 0 is a real
+  // slate in the game, not a preseason label — the preseason is the phase before
+  // it, with no games at all.
+  regularSeasonWeeks: 16,
+  firstWeek: 0,
   playoffTeams: 12,
   playoffRounds: 4,
   championship: 'College Football Playoff National Championship',
@@ -138,6 +145,7 @@ const CFB_SEASON: SeasonShape = {
 const MADDEN_SEASON: SeasonShape = {
   regularSeasonGames: 17,
   regularSeasonWeeks: 18,
+  firstWeek: 1,
   playoffTeams: 14,
   playoffRounds: 4,
   championship: 'Super Bowl',
@@ -147,6 +155,7 @@ const MADDEN_SEASON: SeasonShape = {
 const NBA_SEASON: SeasonShape = {
   regularSeasonGames: 82,
   regularSeasonWeeks: 24,
+  firstWeek: 1,
   playoffTeams: 16,
   playoffRounds: 4,
   championship: 'NBA Finals',
@@ -156,6 +165,7 @@ const NBA_SEASON: SeasonShape = {
 const MLB_SEASON: SeasonShape = {
   regularSeasonGames: 162,
   regularSeasonWeeks: 27,
+  firstWeek: 1,
   playoffTeams: 12,
   playoffRounds: 4,
   championship: 'World Series',
@@ -165,6 +175,7 @@ const MLB_SEASON: SeasonShape = {
 const NHL_SEASON: SeasonShape = {
   regularSeasonGames: 82,
   regularSeasonWeeks: 26,
+  firstWeek: 1,
   playoffTeams: 16,
   playoffRounds: 4,
   championship: 'Stanley Cup Final',
@@ -174,6 +185,7 @@ const NHL_SEASON: SeasonShape = {
 const FC_SEASON: SeasonShape = {
   regularSeasonGames: 38,
   regularSeasonWeeks: 38,
+  firstWeek: 1,
   playoffTeams: 0,
   playoffRounds: 0,
   championship: 'League title',

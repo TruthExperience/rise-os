@@ -104,14 +104,14 @@ async function managerError(ctx: CommandContext, dynasty: Dynasty): Promise<stri
 const NO_DYNASTY =
   "This league doesn't have a dynasty yet. A commissioner can create one with `/dynasty create`.";
 
-/** "Week 5 of 13 · 8 to go" or "playoffs round 2 of 4" — no line unless it applies. */
-function progressSuffix(phase: DynastyPhase, week: number, regularWeeks: number, playoffRounds: number): string {
+/** " · week 5 of 15 (10 to go)" or " · playoffs round 2 of 4" — nothing unless it applies. */
+function progressSuffix(phase: DynastyPhase, week: number, config: SeasonConfig): string {
   if (phase === "regular") {
-    const left = Math.max(regularWeeks - week, 0);
-    return ` · week ${week} of ${regularWeeks}${left > 0 ? ` (${left} to go)` : " (final week)"}`;
+    const left = Math.max(config.lastWeek - week, 0);
+    return ` · week ${week} of ${config.lastWeek}${left > 0 ? ` (${left} to go)` : " (final week)"}`;
   }
   if (phase === "postseason") {
-    return ` · playoffs round ${week} of ${playoffRounds}`;
+    return ` · playoffs round ${week} of ${config.playoffRounds}`;
   }
   return "";
 }
@@ -140,11 +140,10 @@ registerCommand("season_status", async (ctx) => {
   const lines = [
     `**${dynasty.name}** — ${dynastyStateLabel(dynasty)}`,
     `**Game** — ${dynasty.game_title ? sportLabel(dynasty.game_title) : "not set on the league"}`,
-    `**Regular season** — ${config.regularWeeks} weeks${progressSuffix(
+    `**Regular season** — ${config.regularWeeks} weeks, Week ${config.firstWeek}–${config.lastWeek}${progressSuffix(
       dynasty.phase,
       dynasty.week,
-      config.regularWeeks,
-      config.playoffRounds
+      config
     )} (${config.source})`,
     config.playoffRounds > 0
       ? `**Playoffs** — ${config.playoffRounds} rounds · ${config.championship}`
@@ -217,7 +216,7 @@ registerCommand("season_start", async (ctx) => {
     opened.bumped
       ? `**Season ${applied.value.season_number} is open** — ${dynasty.name}, preseason.`
       : `**${dynasty.name}** — the preseason is open for Season ${applied.value.season_number}.`,
-    `**Regular season** — ${config.regularWeeks} weeks (${config.source})`,
+    `**Regular season** — ${config.regularWeeks} weeks, Week ${config.firstWeek}–${config.lastWeek} (${config.source})`,
     config.playoffRounds > 0
       ? `**Playoffs** — ${config.playoffRounds} rounds · ${config.championship}`
       : `**Playoffs** — none · ${config.championship}`,
@@ -250,10 +249,10 @@ async function openRound(
   round: number
 ): Promise<{ ok: true; note: string | null } | { ok: false; error: string }> {
   const weeks = playoffCalendarWeeks(labels, config);
-  const week = weeks[round - 1] ?? config.regularWeeks + round;
+  const week = weeks[round - 1] ?? config.lastWeek + round;
   const label = labelForWeek(labels, week);
 
-  const standings = await readStandings(dynasty.league_id, config.regularWeeks);
+  const standings = await readStandings(dynasty.league_id, config.lastWeek);
   if (!standings.ok) return standings;
 
   const fieldSize =
@@ -277,7 +276,7 @@ async function openRound(
     }));
     byes = bracket.byes.map((team) => team.name);
   } else {
-    const previousWeek = weeks[round - 2] ?? config.regularWeeks + round - 1;
+    const previousWeek = weeks[round - 2] ?? config.lastWeek + round - 1;
     const previous = await readWeekGames(dynasty.league_id, previousWeek);
     if (!previous.ok) return previous;
 
@@ -373,14 +372,18 @@ registerCommand("advance", async (ctx) => {
     const step = preview.steps[0];
     if (!step) break;
 
+    // A week the calendar doesn't name (the preseason, the off-season) has no
+    // games to check, so there is nothing to block on.
     const point = calendarWeekFor(current, config, labels);
-    const fixtures = await readWeekGames(dynasty.league_id, point.week);
-    if (!fixtures.ok) return say(fixtures.error);
+    if (point !== null) {
+      const fixtures = await readWeekGames(dynasty.league_id, point.week);
+      if (!fixtures.ok) return say(fixtures.error);
 
-    const unresolved = fixtures.value.filter((game) => !isResolved(game));
-    if (unresolved.length > 0 && !force) {
-      blocked = { point, unresolved, total: fixtures.value.length };
-      break;
+      const unresolved = fixtures.value.filter((game) => !isResolved(game));
+      if (unresolved.length > 0 && !force) {
+        blocked = { point, unresolved, total: fixtures.value.length };
+        break;
+      }
     }
 
     if (step.to.phase === "postseason") {

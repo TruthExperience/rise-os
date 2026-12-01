@@ -154,7 +154,7 @@ postseason round R ──/advance──▶ offseason ──/season start──�
 
 `setup` and `offseason` are the only phases `/advance` cannot leave: the season has to be opened on purpose, so nobody can skip a season by holding down the advance button. Week `0` is reserved for the preseason and the off-season, which means a non-zero week always means "in the regular season or the playoffs", and the phase says which.
 
-Regular-season length and playoff depth come from the game title's season shape (`src/lib/games/titles.ts`) — CFB runs 15 (Week 0's slate closes with the preseason, then 14 numbered weeks and conference championship week), Madden 18 — so a new dynasty is scheduled without anyone typing the numbers. `settings.regular_weeks` and `settings.playoff_weeks` on the dynasty row override them when a league's rulebook says otherwise, and `/season start weeks:…` writes the first.
+Regular-season length and playoff depth come from the game title's season shape (`src/lib/games/titles.ts`) — CFB runs 16 playing weeks, Week 0 through conference championship week; Madden 18 from Week 1 — so a new dynasty is scheduled without anyone typing the numbers. `settings.regular_weeks` and `settings.playoff_weeks` on the dynasty row override them when a league's rulebook says otherwise, and `/season start weeks:…` writes the first.
 
 Every transition is written with the state it was read from: the update matches `season_number`, `week` and `phase`, so two commissioners running `/advance` at the same moment get one advance and one refusal instead of a skipped week. `/advance` also records `settings.last_advance`, which `/season status` shows.
 
@@ -166,7 +166,7 @@ Reads in `src/lib/dynasty/store.ts` return a `Result` instead of a bare value. A
 
 ### Schedule, results and playoffs
 
-A dynasty's week *is* the league's calendar week in `rise_os.games`: the preseason is CFB's Week 0, regular week *n* is calendar week *n*, and each playoff round lands on the week `rise_os.week_labels` names for it — "Playoffs - First Round" is week 17 on a CFB calendar, the championship week 20. `/week show` reads those fixtures, `/week post` puts the same card in the channel, and nothing is retyped.
+A dynasty's week *is* the league's calendar week in `rise_os.games`, starting at the title's first week — Week 0 for college football, which plays a real Week 0 slate. The preseason is the phase *before* Week 0 and has no week of its own; there is nothing to play and nothing to check. Each playoff round lands on the week `rise_os.week_labels` names for it — "Playoffs - First Round" is week 17 on a CFB calendar, the championship week 20. `/week show` reads those fixtures, `/week post` puts the same card in the channel, and nothing is retyped.
 
 `/advance` refuses to close a week that still has unplayed games on record and lists them; `force:true` moves on anyway. A week with no fixtures at all never blocks, so a league that keeps its schedule somewhere else can still advance.
 
