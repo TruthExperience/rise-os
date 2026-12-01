@@ -258,7 +258,7 @@ export interface OutsideWindowWeek {
  *
  * This exists because the dynasty's season length comes from the game title
  * while the calendar comes from the app, and the two can disagree — a CFB
- * import with weeks 0–15 in a 13-week season leaves two game weeks that
+ * import with weeks 0–14 in a 13-week season leaves a game week that
  * `/advance` never asks about. Saying so is better than silently skipping them.
  * Bowls and other post-season weeks are excluded: they sit after the playoffs
  * begin and aren't part of the bracket.

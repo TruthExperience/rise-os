@@ -152,7 +152,7 @@ postseason round R ──/advance──▶ offseason ──/season start──�
 
 `setup` and `offseason` are the only phases `/advance` cannot leave: the season has to be opened on purpose, so nobody can skip a season by holding down the advance button. Week `0` is reserved for the preseason and the off-season, which means a non-zero week always means "in the regular season or the playoffs", and the phase says which.
 
-Regular-season length and playoff depth come from the game title's season shape (`src/lib/games/titles.ts`) — CFB runs 13 weeks, Madden 18 — so a new dynasty is scheduled without anyone typing the numbers. `settings.regular_weeks` and `settings.playoff_weeks` on the dynasty row override them when a league's rulebook says otherwise, and `/season start weeks:…` writes the first.
+Regular-season length and playoff depth come from the game title's season shape (`src/lib/games/titles.ts`) — CFB runs 15 (Week 0's slate closes with the preseason, then 14 numbered weeks and conference championship week), Madden 18 — so a new dynasty is scheduled without anyone typing the numbers. `settings.regular_weeks` and `settings.playoff_weeks` on the dynasty row override them when a league's rulebook says otherwise, and `/season start weeks:…` writes the first.
 
 Every transition is written with the state it was read from: the update matches `season_number`, `week` and `phase`, so two commissioners running `/advance` at the same moment get one advance and one refusal instead of a skipped week. `/advance` also records `settings.last_advance`, which `/season status` shows.
 

@@ -18,7 +18,7 @@
 // Week 0 is reserved for the preseason and the off-season, so a non-zero week
 // always means "in the regular season or the playoffs" and the phase says
 // which. The numbers come from the game title's season shape
-// (src/lib/games/titles.ts) so CFB runs 13 weeks and Madden 18 without anyone
+// (src/lib/games/titles.ts) so CFB runs 15 weeks and Madden 18 without anyone
 // typing them, and `settings.regular_weeks` / `settings.playoff_weeks` override
 // them for a league whose rulebook says otherwise.
 //
@@ -73,7 +73,7 @@ function intSetting(
  *
  * That fallback matters: every league created before the catalog stores a
  * family id, so without it a CFB dynasty opened a 12-week season with no
- * playoffs instead of 13 weeks and four rounds.
+ * playoffs instead of 15 weeks and four rounds.
  */
 function titleFor(dynasty: Dynasty) {
   return (

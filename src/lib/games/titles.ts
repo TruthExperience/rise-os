@@ -117,7 +117,11 @@ function racingSeason(rounds: number, championship: string): SeasonShape {
 
 const CFB_SEASON: SeasonShape = {
   regularSeasonGames: 12,
-  regularSeasonWeeks: 13,
+  // 12 games over Week 0 through Week 13, then conference championship week:
+  // 15 weeks a commissioner has to advance through before the playoff opens.
+  // (The dynasty's Week 0 is its preseason, so Week 0's slate is gated by the
+  // preseason advance and these 15 are Weeks 1–14 plus the title game.)
+  regularSeasonWeeks: 15,
   playoffTeams: 12,
   playoffRounds: 4,
   championship: 'College Football Playoff National Championship',
