@@ -268,6 +268,12 @@ export const SEASON_COMMAND = {
           description: 'Save the names the preview showed — without it, nothing is saved',
           required: false,
         },
+        {
+          type: 3,
+          name: 'token',
+          description: 'Token a preview gave you — saves exactly what it showed, no second read',
+          required: false,
+        },
       ],
     },
     {
@@ -314,8 +320,8 @@ export const WEEK_COMMAND = {
         {
           type: 11,
           name: 'picture',
-          description: "Screenshot of the week's results",
-          required: true,
+          description: "Screenshot of the week's results — or the token a preview gave you",
+          required: false,
         },
         {
           type: 4,
@@ -332,6 +338,12 @@ export const WEEK_COMMAND = {
           description: 'Write the results the preview showed — without it, nothing is saved',
           required: false,
         },
+        {
+          type: 3,
+          name: 'token',
+          description: 'Token a preview gave you — saves exactly what it showed, no second read',
+          required: false,
+        },
       ],
     },
     {
@@ -342,13 +354,19 @@ export const WEEK_COMMAND = {
         {
           type: 11,
           name: 'picture',
-          description: 'Screenshot of the schedule, with the week numbers showing',
-          required: true,
+          description: 'Screenshot of the schedule, with the week numbers showing — or its token',
+          required: false,
         },
         {
           type: 5,
           name: 'confirm',
           description: 'Add the fixtures the preview showed — without it, nothing is written',
+          required: false,
+        },
+        {
+          type: 3,
+          name: 'token',
+          description: 'Token a preview gave you — saves exactly what it showed, no second read',
           required: false,
         },
       ],

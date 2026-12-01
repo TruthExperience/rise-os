@@ -22,6 +22,7 @@ import { getLeagueMembership, hasAnyFlag } from "../permissions";
 import { getCoach, getDynasty, type Result } from "@/lib/dynasty/store";
 import { seasonConfig, type SeasonConfig } from "@/lib/dynasty/season";
 import { jsonFromAnswer, pictureAsDataUrl, readPicture } from "@/lib/discord/picture";
+import { dropPlan, readPlan, stashPlan, withToken } from "@/lib/dynasty/plans";
 import { sportLabel } from "@/lib/games/titles";
 import {
   addWeekFixtures,
@@ -404,6 +405,40 @@ function pictureScores(
   return out;
 }
 
+/** The plan a scores preview printed, back in the shape `recordScores` takes. */
+function storedScores(payload: Record<string, unknown>): {
+  id: string;
+  awayName: string;
+  homeName: string;
+  away: number;
+  home: number;
+}[] {
+  if (!Array.isArray(payload.games)) return [];
+  const out: {
+    id: string;
+    awayName: string;
+    homeName: string;
+    away: number;
+    home: number;
+  }[] = [];
+  for (const item of payload.games) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const row = item as Record<string, unknown>;
+    if (typeof row.id !== "string") continue;
+    const away = wholeNumber(row.away);
+    const home = wholeNumber(row.home);
+    if (away === null || home === null) continue;
+    out.push({
+      id: row.id,
+      awayName: typeof row.awayName === "string" ? row.awayName : "Away",
+      homeName: typeof row.homeName === "string" ? row.homeName : "Home",
+      away,
+      home,
+    });
+  }
+  return out;
+}
+
 registerCommand("week_scores", async (ctx) => {
   // A named week is any week on the calendar — a past one, or a bowl week the
   // dynasty isn't on — so results can be filled in when the commissioner gets
@@ -417,18 +452,52 @@ registerCommand("week_scores", async (ctx) => {
 
   const attachmentId = typeof ctx.options.picture === "string" ? ctx.options.picture : "";
   const picture = attachmentId ? ctx.resolvedAttachments[attachmentId] : undefined;
-  if (!picture) return say("Attach a `picture:` of the week's results.");
+  const token = typeof ctx.options.token === "string" ? ctx.options.token.trim() : "";
+  const confirmed = ctx.options.confirm === true;
+
+  if (token && !confirmed) {
+    return say("Add `confirm:true` with a token — the token alone saves nothing.");
+  }
+  if (!token && !picture) {
+    return say(
+      "Attach a `picture:` of the week's results, or the `token:` a preview gave you."
+    );
+  }
 
   const { dynasty, point, games } = loaded;
   const where = requested === null ? point.label : `${point.label} (W${point.week})`;
-  const confirmed = ctx.options.confirm === true;
 
-  if (loaded.upcoming) {
+  // The token is the plan a preview printed: confirming replays that plan
+  // instead of reading the picture again, so a re-encoded screenshot or an
+  // answer that varies by a game can't change what is saved. Without a token
+  // the picture is read, which is what an expired token falls back to.
+  const replay = token
+    ? readPlan({
+        dynasty,
+        token,
+        kind: "scores",
+        by: ctx.discordUserId,
+        channel: ctx.channelId ?? "",
+      })
+    : null;
+
+  if (token && !replay && !picture) {
+    return say(
+      `Token **${token.toUpperCase()}** isn't one this channel's previews handed out — it may have been used already, or expired (tokens last 30 minutes). Send the picture again to start over.`
+    );
+  }
+  if (replay && picture) {
+    return say(
+      "Send either a `picture:` or the `token:` a preview gave you, not both — the token already holds what that preview showed."
+    );
+  }
+
+  if (!replay && loaded.upcoming) {
     return say(
       `No week is being played yet — ${point.label} opens when \`/advance\` closes the preseason.`
     );
   }
-  if (games.length === 0) {
+  if (!replay && games.length === 0) {
     return say(
       requested === null
         ? `No fixtures on record for ${point.label}, so there are no results to fill. Add the schedule first with \`/week schedule picture:\`.`
@@ -440,6 +509,53 @@ registerCommand("week_scores", async (ctx) => {
     defer: true,
     ephemeral: true,
     background: async () => {
+      // Confirming a token writes the plan it stands for — the ids and the
+      // scores the preview printed — and never reads the picture again.
+      if (replay) {
+        const stored = storedScores(replay.payload);
+        if (stored.length === 0) {
+          return {
+            content: truncate(
+              `Token **${token.toUpperCase()}** has no results in it — send the picture again to read them.`
+            ),
+          };
+        }
+
+        const saved = await recordScores(
+          dynasty.league_id,
+          stored.map((entry) => ({
+            id: entry.id,
+            awayScore: entry.away,
+            homeScore: entry.home,
+          }))
+        );
+        if (!saved.ok) return { content: truncate(saved.error) };
+        await dropPlan({ dynasty, token });
+
+        const resultWhere =
+          typeof replay.payload.where === "string" ? replay.payload.where : where;
+        const lines = [
+          `**Results recorded — the plan from token ${token.toUpperCase()}** — ${resultWhere}: ${stored.length} game${
+            stored.length === 1 ? "" : "s"
+          } filled.`,
+          ...stored
+            .slice(0, 12)
+            .map((entry) => `• ${entry.awayName} ${entry.away}–${entry.home} ${entry.homeName}`),
+          ...(stored.length > 12 ? [`…and ${stored.length - 12} more.`] : []),
+        ];
+        if (!saved.value.recomputed) {
+          lines.push(
+            "_Results saved, but the app's win/loss columns didn't recompute — the bracket reads the games._"
+          );
+        }
+        return { content: truncate(lines.join("\n")) };
+      }
+
+      if (!picture) {
+        return {
+          content: "Nothing to read: attach a `picture:` or the `token:` a preview gave you.",
+        };
+      }
       const image = await pictureAsDataUrl(picture);
       if (!image.ok) return { content: truncate(image.error) };
 
@@ -502,6 +618,12 @@ registerCommand("week_scores", async (ctx) => {
       // The confirming pass reports what it wrote with the same lines, so the
       // record can be read against the preview it confirms.
       const lines = [
+        ...(token && !replay
+          ? [
+              `_Token **${token.toUpperCase()}** has expired or was already used, so I read the picture again._`,
+              "",
+            ]
+          : []),
         fill.length > 0
           ? confirmed
             ? `**Results recorded from the picture** — ${where}: ${fill.length} game${
@@ -521,9 +643,30 @@ registerCommand("week_scores", async (ctx) => {
         ...conflictsBlock,
       ];
 
-      // Nothing is written until the same picture comes back with `confirm:true`.
+      // Nothing is written until the preview's token comes back with
+      // `confirm:true` — or, without a token, the same picture.
       if (!confirmed) {
         if (fill.length > 0) {
+          const kept = await stashPlan({
+            dynasty,
+            kind: "scores",
+            by: ctx.discordUserId,
+            channel: ctx.channelId ?? "",
+            week: point.week,
+            payload: {
+              where,
+              games: fill.map((entry) => ({
+                id: entry.game.id,
+                awayName: entry.game.awayName,
+                homeName: entry.game.homeName,
+                away: entry.away,
+                home: entry.home,
+              })),
+            },
+          });
+          if (kept.ok) {
+            return { content: withToken(lines.join("\n"), kept.value.token) };
+          }
           lines.push("", "Attach the same picture again with `confirm:true` to save these.");
         }
         return { content: truncate(lines.join("\n")) };
@@ -571,6 +714,31 @@ function pictureSchedule(raw: string): { week: number | null; away: string; home
   return out;
 }
 
+/** The plan a schedule preview printed, as the fixture writer takes it. */
+function storedWeeks(payload: Record<string, unknown>): {
+  week: number;
+  games: { homeTeamId: string; awayTeamId: string }[];
+}[] {
+  if (!Array.isArray(payload.weeks)) return [];
+  const out: { week: number; games: { homeTeamId: string; awayTeamId: string }[] }[] = [];
+  for (const item of payload.weeks) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const row = item as Record<string, unknown>;
+    const week = wholeNumber(row.week);
+    if (week === null || !Array.isArray(row.games)) continue;
+
+    const games: { homeTeamId: string; awayTeamId: string }[] = [];
+    for (const game of row.games) {
+      if (!game || typeof game !== "object" || Array.isArray(game)) continue;
+      const pair = game as Record<string, unknown>;
+      if (typeof pair.homeTeamId !== "string" || typeof pair.awayTeamId !== "string") continue;
+      games.push({ homeTeamId: pair.homeTeamId, awayTeamId: pair.awayTeamId });
+    }
+    if (games.length > 0) out.push({ week, games });
+  }
+  return out;
+}
+
 registerCommand("week_schedule", async (ctx) => {
   const loaded = await loadWeek(ctx);
   if ("error" in loaded) return say(loaded.error);
@@ -580,40 +748,45 @@ registerCommand("week_schedule", async (ctx) => {
 
   const attachmentId = typeof ctx.options.picture === "string" ? ctx.options.picture : "";
   const picture = attachmentId ? ctx.resolvedAttachments[attachmentId] : undefined;
-  if (!picture) return say("Attach a `picture:` of the schedule.");
+  const token = typeof ctx.options.token === "string" ? ctx.options.token.trim() : "";
+  const confirmed = ctx.options.confirm === true;
+
+  if (token && !confirmed) {
+    return say("Add `confirm:true` with a token — the token alone saves nothing.");
+  }
+  if (!token && !picture) {
+    return say("Attach a `picture:` of the schedule, or the `token:` a preview gave you.");
+  }
 
   const { dynasty, config } = loaded;
-  const confirmed = ctx.options.confirm === true;
+
+  // Confirming a token writes the fixtures its preview named, instead of
+  // reading the picture again.
+  const replay = token
+    ? readPlan({
+        dynasty,
+        token,
+        kind: "schedule",
+        by: ctx.discordUserId,
+        channel: ctx.channelId ?? "",
+      })
+    : null;
+
+  if (token && !replay && !picture) {
+    return say(
+      `Token **${token.toUpperCase()}** isn't one this channel's previews handed out — it may have been used already, or expired (tokens last 30 minutes). Send the picture again to start over.`
+    );
+  }
+  if (replay && picture) {
+    return say(
+      "Send either a `picture:` or the `token:` a preview gave you, not both — the token already holds what that preview showed."
+    );
+  }
 
   return {
     defer: true,
     ephemeral: true,
     background: async () => {
-      const image = await pictureAsDataUrl(picture);
-      if (!image.ok) return { content: truncate(image.error) };
-
-      const prompt = [
-        `This is a screenshot of a college football schedule in ${sportLabel(dynasty.game_title)}.`,
-        "Read every matchup it shows.",
-        'Answer with JSON only, no prose: {"games":[{"week":1,"away":"Miami","home":"Florida"}]}',
-        "Rules: away and home are the team names exactly as the picture writes them; week is the week number the picture shows beside the game, or null when it doesn't show one; skip anything that isn't a matchup between two teams; never invent a game.",
-      ].join("\n");
-
-      const answer = await readPicture(
-        prompt,
-        image.value,
-        "Try a tighter crop — one week per screenshot."
-      );
-      if (!answer.ok) return { content: truncate(answer.error) };
-
-      const read = pictureSchedule(answer.value);
-      if (read.length === 0) {
-        return {
-          content:
-            "The picture didn't give me a matchup I could read. Nothing was saved — try a tighter crop of the schedule.",
-        };
-      }
-
       const franchises = await listFranchises(dynasty.league_id);
       if (!franchises.ok) return { content: truncate(franchises.error) };
       const lookup = indexFranchises(franchises.value);
@@ -624,33 +797,79 @@ registerCommand("week_schedule", async (ctx) => {
         .filter((team) => isPlaceholderTeam(team.name))
         .map((team) => team.id);
 
+      const byWeek = new Map<number, { homeTeamId: string; awayTeamId: string }[]>();
       const unknown = new Set<string>();
       const noWeek: string[] = [];
       const outside = new Set<number>();
-      const byWeek = new Map<number, { homeTeamId: string; awayTeamId: string }[]>();
 
-      for (const entry of read) {
-        const away = lookup.get(entry.away.toLowerCase());
-        const home = lookup.get(entry.home.toLowerCase());
-        if (!away) unknown.add(entry.away);
-        if (!home) unknown.add(entry.home);
-        if (!away || !home) continue;
-
-        // The regular season is the only stretch the app's schedule owns: a round
-        // is the bracket's own draw and bowl weeks are the app's imports, so a
-        // picture can't add a fixture to either.
-        if (entry.week === null) {
-          noWeek.push(`${entry.away} @ ${entry.home}`);
-          continue;
+      if (replay) {
+        // The plan the preview printed: the same weeks and pairings, with no
+        // second reading of the screenshot.
+        for (const entry of storedWeeks(replay.payload)) {
+          byWeek.set(entry.week, entry.games);
         }
-        if (entry.week < config.firstWeek || entry.week > config.lastWeek) {
-          outside.add(entry.week);
-          continue;
+      } else {
+        if (!picture) {
+          return {
+            content: "Nothing to read: attach a `picture:` or the `token:` a preview gave you.",
+          };
+        }
+        const image = await pictureAsDataUrl(picture);
+        if (!image.ok) return { content: truncate(image.error) };
+
+        const prompt = [
+          `This is a screenshot of a college football schedule in ${sportLabel(dynasty.game_title)}.`,
+          "Read every matchup it shows.",
+          'Answer with JSON only, no prose: {"games":[{"week":1,"away":"Miami","home":"Florida"}]}',
+          "Rules: away and home are the team names exactly as the picture writes them; week is the week number the picture shows beside the game, or null when it doesn't show one; skip anything that isn't a matchup between two teams; never invent a game.",
+        ].join("\n");
+
+        const answer = await readPicture(
+          prompt,
+          image.value,
+          "Try a tighter crop — one week per screenshot."
+        );
+        if (!answer.ok) return { content: truncate(answer.error) };
+
+        const read = pictureSchedule(answer.value);
+        if (read.length === 0) {
+          return {
+            content:
+              "The picture didn't give me a matchup I could read. Nothing was saved — try a tighter crop of the schedule.",
+          };
         }
 
-        const fixtures = byWeek.get(entry.week) ?? [];
-        fixtures.push({ homeTeamId: home.id, awayTeamId: away.id });
-        byWeek.set(entry.week, fixtures);
+        for (const entry of read) {
+          const away = lookup.get(entry.away.toLowerCase());
+          const home = lookup.get(entry.home.toLowerCase());
+          if (!away) unknown.add(entry.away);
+          if (!home) unknown.add(entry.home);
+          if (!away || !home) continue;
+
+          // The regular season is the only stretch the app's schedule owns: a round
+          // is the bracket's own draw and bowl weeks are the app's imports, so a
+          // picture can't add a fixture to either.
+          if (entry.week === null) {
+            noWeek.push(`${entry.away} @ ${entry.home}`);
+            continue;
+          }
+          if (entry.week < config.firstWeek || entry.week > config.lastWeek) {
+            outside.add(entry.week);
+            continue;
+          }
+
+          const fixtures = byWeek.get(entry.week) ?? [];
+          fixtures.push({ homeTeamId: home.id, awayTeamId: away.id });
+          byWeek.set(entry.week, fixtures);
+        }
+      }
+
+      if (replay && byWeek.size === 0) {
+        return {
+          content: truncate(
+            `Token **${token.toUpperCase()}** has no fixtures in it — send the picture again to read the schedule.`
+          ),
+        };
       }
 
       // Without `confirm:true` this is the same walk with `dryRun` set: the
@@ -660,7 +879,7 @@ registerCommand("week_schedule", async (ctx) => {
       let inserted = 0;
       let existing = 0;
       const doubled: string[] = [];
-      /** The games the picture would add, by week, as both passes report them. */
+      /** The games the write would add, by week, as both passes report them. */
       const wouldAdd = new Map<number, string[]>();
       for (const week of [...byWeek.keys()].sort((a, b) => a - b)) {
         const added = await addWeekFixtures({
@@ -698,6 +917,7 @@ registerCommand("week_schedule", async (ctx) => {
       }
 
       const weeks = `${byWeek.size} week${byWeek.size === 1 ? "" : "s"}`;
+      const source = replay ? `the plan from token ${token.toUpperCase()}` : "the picture";
 
       // A picture can read the right *number* of games and the wrong teams, and
       // a count can't tell the difference — so both passes name the fixtures.
@@ -734,14 +954,14 @@ registerCommand("week_schedule", async (ctx) => {
       const lines = [
         inserted > 0
           ? confirmed
-            ? `**Fixtures added from the picture** — ${inserted} game${
+            ? `**Fixtures added from ${source}** — ${inserted} game${
                 inserted === 1 ? "" : "s"
               } across ${weeks}:`
             : `**Preview — nothing saved yet.** This picture would add ${inserted} game${
                 inserted === 1 ? "" : "s"
               } across ${weeks}:`
           : confirmed
-            ? "**Fixtures** — nothing added: every game the picture showed is already on the calendar."
+            ? `**Fixtures from ${source}** — nothing added: every game it showed is already on the calendar.`
             : "**Preview — nothing saved yet.** No game to add: every game the picture showed is already on the calendar.",
         ...namedLines(),
       ];
@@ -791,12 +1011,32 @@ registerCommand("week_schedule", async (ctx) => {
           }. Run \`/teams sync\` if the app has them.`
         );
       }
+
+      // A preview hands back a token that stands for exactly these fixtures, so
+      // the confirming pass writes this plan instead of reading the picture
+      // again — a re-encoded screenshot can't add a game the preview never
+      // showed.
       if (!confirmed && inserted > 0) {
+        const kept = await stashPlan({
+          dynasty,
+          kind: "schedule",
+          by: ctx.discordUserId,
+          channel: ctx.channelId ?? "",
+          payload: {
+            weeks: [...byWeek.entries()].map(([week, games]) => ({ week, games })),
+          },
+        });
+        if (kept.ok) {
+          return { content: withToken(lines.join("\n"), kept.value.token) };
+        }
         lines.push(
           "",
           "Nothing has been written. Attach the same picture again with `confirm:true` to add these."
         );
+        return { content: truncate(lines.join("\n")) };
       }
+
+      if (replay) await dropPlan({ dynasty, token });
 
       return { content: truncate(lines.join("\n")) };
     },

@@ -63,6 +63,7 @@ import {
   type WeekPoint,
 } from "@/lib/dynasty/schedule";
 import { jsonFromAnswer, pictureAsDataUrl, readPicture } from "@/lib/discord/picture";
+import { readPlan, stashPlan, withToken, withoutPlan } from "@/lib/dynasty/plans";
 import {
   bowlNameFor,
   bowlNamesOf,
@@ -452,6 +453,26 @@ function pictureBowls(
   return found.filter((entry) => counts.get(entry.bowl.toLowerCase()) === 1);
 }
 
+/** The plan a bowls preview printed, as the week's names map takes it. */
+function storedBowls(
+  payload: Record<string, unknown>
+): { teamId: string; bowl: string; game: string }[] {
+  if (!Array.isArray(payload.names)) return [];
+  const out: { teamId: string; bowl: string; game: string }[] = [];
+  for (const item of payload.names) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const row = item as Record<string, unknown>;
+    if (typeof row.teamId !== "string" || typeof row.bowl !== "string") continue;
+    if (row.bowl.trim() === "") continue;
+    out.push({
+      teamId: row.teamId,
+      bowl: row.bowl,
+      game: typeof row.game === "string" ? row.game : row.teamId,
+    });
+  }
+  return out;
+}
+
 registerCommand("season_bowls", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
@@ -507,8 +528,8 @@ registerCommand("season_bowls", async (ctx) => {
     }
   }
 
-  const save = async () => {
-    const settings = { ...(dynasty.settings ?? {}) };
+  const save = async (base?: Record<string, unknown>) => {
+    const settings = { ...(base ?? dynasty.settings ?? {}) };
     if (Object.keys(weeksNamed).length === 0) {
       delete settings.bowl_names;
     } else {
@@ -532,6 +553,74 @@ registerCommand("season_bowls", async (ctx) => {
     isBowlWeek
       ? readWeekGames(dynasty.league_id, week)
       : readSeasonWeek(dynasty.league_id, dynasty.season_number, "postseason", week);
+
+  // The token a picture preview handed back: its plan is replayed instead of
+  // the picture being read again. Hand-typed `games:` is already an explicit
+  // instruction, so the two don't mix: a token stands for a picture.
+  const token = typeof ctx.options.token === "string" ? ctx.options.token.trim() : "";
+  if (token && !confirmed) {
+    return say("Add `confirm:true` with a token — the token alone saves nothing.");
+  }
+  if (token && raw !== "") {
+    return say(
+      "Send either `games:` or the `token:` a preview gave you, not both — the token already holds the names that picture showed."
+    );
+  }
+
+  const replay = token
+    ? readPlan({
+        dynasty,
+        token,
+        kind: "bowls",
+        by: ctx.discordUserId,
+        channel: ctx.channelId ?? "",
+      })
+    : null;
+  if (token && !replay) {
+    return say(
+      `Token **${token.toUpperCase()}** isn't one this channel's previews handed out — it may have been used already, or expired (tokens last 30 minutes). Send the picture again to start over.`
+    );
+  }
+  if (replay) {
+    if (replay.week !== null && replay.week !== week) {
+      return say(
+        `That token is for ${labelForWeek(labels, replay.week)} (W${replay.week}) — run it with \`week:${replay.week}\`.`
+      );
+    }
+
+    const stored = storedBowls(replay.payload);
+    if (stored.length === 0) {
+      return say(
+        `Token **${token.toUpperCase()}** has no bowl names in it — send the picture again to read them.`
+      );
+    }
+
+    const weekNames = new Map<string, string>(
+      Object.entries(weeksNamed[String(week)] ?? {})
+    );
+    for (const entry of stored) weekNames.set(entry.teamId, entry.bowl);
+    weeksNamed[String(week)] = Object.fromEntries(weekNames);
+
+    // The token is cleared in the same write as the names: a second write
+    // would put back the settings this one just read.
+    const saved = await save(withoutPlan(dynasty.settings ?? {}, token));
+    if (!saved.ok) return say(saved.error);
+
+    const listed = stored
+      .slice(0, 8)
+      .map((entry) => `${entry.bowl} — ${entry.game}`)
+      .join(" · ");
+    return say(
+      [
+        `**Bowl names set — the plan from token ${token.toUpperCase()}** — Season ${dynasty.season_number}, ${label} (W${week}): ${stored.length} game${
+          stored.length === 1 ? "" : "s"
+        } named.`,
+        `${listed}${stored.length > 8 ? ", …" : ""}`,
+        "",
+        "`/week show` and `/week post` put these on the card. Sending a team again replaces its bowl; `games:clear` removes the whole week.",
+      ].join("\n")
+    );
+  }
 
   // A picture of the bowl screen, read for the names. Deferred rather than
   // answered inline: the vision call takes longer than Discord's 3-second ACK.
@@ -659,7 +748,27 @@ registerCommand("season_bowls", async (ctx) => {
         } else if (filled.length > 0 && confirmed) {
           lines.push("", "_Filled only where nothing was set. `/week show` labels them._");
         }
+        // A preview hands back a token that stands for exactly these names, so
+        // the confirming pass writes this plan instead of reading the picture
+        // again — a re-encoded screenshot can't rename a bowl it never read.
         if (!confirmed && filled.length > 0) {
+          const kept = await stashPlan({
+            dynasty,
+            kind: "bowls",
+            by: ctx.discordUserId,
+            channel: ctx.channelId ?? "",
+            week,
+            payload: {
+              names: filled.map((entry) => ({
+                teamId: entry.game.homeTeamId,
+                bowl: entry.bowl,
+                game: describe(entry.game),
+              })),
+            },
+          });
+          if (kept.ok) {
+            return { content: withToken(lines.join("\n"), kept.value.token) };
+          }
           lines.push(
             "",
             "Nothing has been written. Send the same picture again with `confirm:true` to save these."
