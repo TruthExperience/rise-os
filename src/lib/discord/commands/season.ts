@@ -35,9 +35,11 @@ import {
   type StateStep,
 } from "@/lib/dynasty/season";
 import {
+  bowlCalendarWeeks,
   bracketRound,
   calendarWeekFor,
   ensureSeasonId,
+  indexFranchises,
   isResolved,
   labelForWeek,
   listFranchises,
@@ -59,9 +61,11 @@ import {
   type WeekPoint,
 } from "@/lib/dynasty/schedule";
 import {
+  bowlNamesOf,
   dynastyStateLabel,
   dynastyStateOf,
   isDynastyManager,
+  parseBowlAssignments,
   playoffFieldOf,
   type Dynasty,
   type DynastyPhase,
@@ -313,14 +317,7 @@ registerCommand("season_playoffs", async (ctx) => {
   if (!franchises.ok) return say(franchises.error);
 
   // A full name always wins over an abbreviation.
-  const byKey = new Map<string, FranchiseRef>();
-  for (const franchise of franchises.value) {
-    byKey.set(franchise.name.toLowerCase(), franchise);
-  }
-  for (const franchise of franchises.value) {
-    const abbr = franchise.abbreviation?.trim().toLowerCase();
-    if (abbr && !byKey.has(abbr)) byKey.set(abbr, franchise);
-  }
+  const byKey = indexFranchises(franchises.value);
 
   const field: PlayoffFieldEntry[] = [];
   const missing: string[] = [];
@@ -367,6 +364,160 @@ registerCommand("season_playoffs", async (ctx) => {
       `The title's field is ${config.playoffTeams}, so the bracket uses the top ${config.playoffTeams} of these.`
     );
   }
+  return say(lines.join("\n"));
+});
+
+// ─── /season bowls ──────────────────────────────────────────────────────
+//
+// The game names its bowls; nothing in `rise_os.games` carries that name, so a
+// commissioner types them once per post-season week as `Team = Bowl`. Names are
+// stored against the team, so a name follows its game whichever side of it that
+// team ends up on, and they belong to the season they were named for. Purely a
+// label: naming a bowl changes no result, no seed and no advance.
+
+registerCommand("season_bowls", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  const denied = await managerError(ctx, dynasty);
+  if (denied) return say(denied);
+
+  const config = seasonConfig(dynasty);
+  const labelsResult = await listWeekLabels();
+  if (!labelsResult.ok) return say(labelsResult.error);
+  const labels = labelsResult.value;
+
+  // The weeks a bowl name can belong to: the bowl weeks and the bracket's own.
+  const weeks = Array.from(
+    new Set([
+      ...bowlCalendarWeeks(labels, config),
+      ...playoffCalendarWeeks(labels, config),
+    ])
+  ).sort((a, b) => a - b);
+
+  const week = intOption(ctx, "week");
+  const raw = typeof ctx.options.games === "string" ? ctx.options.games.trim() : "";
+
+  if (week === null || !weeks.includes(week)) {
+    if (weeks.length === 0) {
+      return say(
+        "This calendar has no bowl or playoff weeks to name. Check `rise_os.week_labels` in the app."
+      );
+    }
+    return say(
+      `Name a post-season week. This calendar's are: ${weeks
+        .map((value) => `${labelForWeek(labels, value)} (W${value})`)
+        .join(" · ")}.`
+    );
+  }
+
+  const label = labelForWeek(labels, week);
+
+  // Everything named so far this season, so setting one week's bowls doesn't
+  // drop another's.
+  const weeksNamed: Record<string, Record<string, string>> = {};
+  const existing = bowlNamesOf(dynasty);
+  if (existing) {
+    for (const [namedWeek, names] of existing) {
+      weeksNamed[String(namedWeek)] = Object.fromEntries(names);
+    }
+  }
+
+  const save = async () => {
+    const settings = { ...(dynasty.settings ?? {}) };
+    if (Object.keys(weeksNamed).length === 0) {
+      delete settings.bowl_names;
+    } else {
+      settings.bowl_names = {
+        season_number: dynasty.season_number,
+        weeks: weeksNamed,
+      };
+    }
+    return applyDynastyState({
+      dynastyId: dynasty.id,
+      expected: dynastyStateOf(dynasty),
+      next: dynastyStateOf(dynasty),
+      settings,
+    });
+  };
+
+  if (raw.toLowerCase() === "clear") {
+    delete weeksNamed[String(week)];
+    const cleared = await save();
+    if (!cleared.ok) return say(cleared.error);
+    return say(
+      `**Bowl names cleared** — ${label} (W${week}) has none set, so the card shows the matchups alone.`
+    );
+  }
+
+  const parsed = parseBowlAssignments(raw);
+  if (parsed.entries.length === 0) {
+    return say(
+      "Name at least one game as `Team = Bowl`, e.g. `Memphis = Citrus Bowl, Toledo = Las Vegas Bowl` (or `clear` to remove the week's names)."
+    );
+  }
+
+  const franchises = await listFranchises(dynasty.league_id);
+  if (!franchises.ok) return say(franchises.error);
+  const lookup = indexFranchises(franchises.value);
+
+  // Named by team: whichever side of the fixture that team is on, the name lands
+  // on that game, and the fixture order on the card can't move names around.
+  const weekNames = new Map<string, string>(
+    Object.entries(weeksNamed[String(week)] ?? {})
+  );
+  const unknown: string[] = [];
+  const applied: { bowl: string; team: string }[] = [];
+
+  for (const entry of parsed.entries) {
+    const hit = lookup.get(entry.team.toLowerCase());
+    if (!hit) {
+      unknown.push(entry.team);
+      continue;
+    }
+    weekNames.set(hit.id, entry.bowl);
+    applied.push({ bowl: entry.bowl, team: hit.name });
+  }
+
+  if (unknown.length > 0) {
+    return say(
+      `These aren't franchises in this league's Rise OS data: ${unknown.join(", ")}. ` +
+        "Nothing was saved — check the spelling, or run `/teams sync` if the app has them."
+    );
+  }
+  if (weekNames.size === 0 || applied.length === 0) {
+    return say(`No bowl names to set for ${label} (W${week}).`);
+  }
+
+  weeksNamed[String(week)] = Object.fromEntries(weekNames);
+  const saved = await save();
+  if (!saved.ok) return say(saved.error);
+
+  const listed = applied
+    .slice(0, 8)
+    .map((entry) => `${entry.bowl} — ${entry.team}`)
+    .join(" · ");
+  const lines = [
+    `**Bowl names set** — Season ${dynasty.season_number}, ${label} (W${week}): ${weekNames.size} game${
+      weekNames.size === 1 ? "" : "s"
+    } named.`,
+    `${listed}${applied.length > 8 ? ", …" : ""}`,
+    "",
+    "`/week show` and `/week post` put these on the card. Sending a team again replaces its bowl; `games:clear` removes the whole week.",
+  ];
+  if (parsed.problems.length > 0) {
+    lines.push(
+      "",
+      `Ignored ${parsed.problems.length} item${
+        parsed.problems.length === 1 ? "" : "s"
+      } with no bowl name: ${parsed.problems.slice(0, 4).join(" · ")}.`
+    );
+  }
+
   return say(lines.join("\n"));
 });
 

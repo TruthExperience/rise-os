@@ -33,9 +33,12 @@ import {
   type WeekPoint,
 } from "@/lib/dynasty/schedule";
 import {
+  bowlNameFor,
+  bowlNamesOf,
   dynastyStateLabel,
   dynastyStateOf,
   isDynastyManager,
+  type BowlNames,
   type Dynasty,
 } from "@/lib/dynasty/types";
 
@@ -100,6 +103,8 @@ interface LoadedWeek {
    * occupy but no round lands on. Never read for the bracket.
    */
   bowls: BowlWeek[];
+  /** Bowl names the commissioner set for this season, by week and team. */
+  bowlNames: BowlNames | null;
 }
 
 /** The dynasty, its current calendar week, and that week's fixtures. */
@@ -157,7 +162,20 @@ async function loadWeek(
     games: games.value,
     upcoming: current === null,
     bowls,
+    bowlNames: bowlNamesOf(dynasty),
   };
+}
+
+/** One fixture line, with the bowl's name in front when one is set. */
+function fixtureLine(
+  game: ScheduleGame,
+  week: number,
+  names: BowlNames | null
+): string {
+  const bowl = bowlNameFor(names, week, game.homeTeamId, game.awayTeamId);
+  const score = isResolved(game) ? `${game.awayScore}–${game.homeScore}` : "not played";
+  const prefix = bowl ? `**${bowl}** — ` : "";
+  return `• ${prefix}${game.awayName} @ ${game.homeName} — ${score}`;
 }
 
 /**
@@ -166,7 +184,7 @@ async function loadWeek(
  * says so, because a commissioner who sees 30 unplayed bowls expects them to
  * hold the playoffs up and they never do.
  */
-function renderBowlWeek(bowl: BowlWeek): string[] {
+function renderBowlWeek(bowl: BowlWeek, names: BowlNames | null): string[] {
   const unplayed = bowl.games.filter((game) => !isResolved(game));
   const header = `**${bowl.point.label}** (W${bowl.point.week}) — ${bowl.games.length} game${
     bowl.games.length === 1 ? "" : "s"
@@ -189,8 +207,7 @@ function renderBowlWeek(bowl: BowlWeek): string[] {
     "",
   ];
   for (const game of shown) {
-    const score = isResolved(game) ? `${game.awayScore}–${game.homeScore}` : "not played";
-    lines.push(`• ${game.awayName} @ ${game.homeName} — ${score}`);
+    lines.push(fixtureLine(game, bowl.point.week, names));
   }
   if (ordered.length > shown.length) {
     lines.push(`…and ${ordered.length - shown.length} more.`);
@@ -220,7 +237,7 @@ function renderWeek(loaded: LoadedWeek): string {
       "No fixtures in Rise OS for this week.",
       "Add them in the app and they appear here. A week with no fixtures on record doesn't block `/advance`."
     );
-    for (const bowl of loaded.bowls) lines.push(...renderBowlWeek(bowl));
+    for (const bowl of loaded.bowls) lines.push(...renderBowlWeek(bowl, loaded.bowlNames));
     return lines.join("\n");
   }
 
@@ -237,17 +254,16 @@ function renderWeek(loaded: LoadedWeek): string {
 
   lines.push("");
   for (const game of shown) {
-    const score = isResolved(game)
-      ? `${game.awayScore}–${game.homeScore}`
-      : "not played";
-    lines.push(`• ${game.awayName} @ ${game.homeName} — ${score}`);
+    lines.push(fixtureLine(game, point.week, loaded.bowlNames));
   }
 
   if (ordered.length > shown.length) {
     lines.push(`…and ${ordered.length - shown.length} more.`);
   }
 
-  for (const bowl of loaded.bowls) lines.push(...renderBowlWeek(bowl));
+  for (const bowl of loaded.bowls) {
+    lines.push(...renderBowlWeek(bowl, loaded.bowlNames));
+  }
 
   return lines.join("\n");
 }

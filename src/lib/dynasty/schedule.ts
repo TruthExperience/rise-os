@@ -403,6 +403,23 @@ export async function listFranchises(leagueId: string): Promise<Result<Franchise
   };
 }
 
+/**
+ * Franchises keyed by lowercased name and abbreviation, for turning the names a
+ * commissioner types into the ids games point at. A full name always wins over
+ * an abbreviation.
+ */
+export function indexFranchises(franchises: FranchiseRef[]): Map<string, FranchiseRef> {
+  const byKey = new Map<string, FranchiseRef>();
+  for (const franchise of franchises) {
+    byKey.set(franchise.name.toLowerCase(), franchise);
+  }
+  for (const franchise of franchises) {
+    const abbr = franchise.abbreviation?.trim().toLowerCase();
+    if (abbr && !byKey.has(abbr)) byKey.set(abbr, franchise);
+  }
+  return byKey;
+}
+
 // ─── Standings ──────────────────────────────────────────────────────────
 
 export interface TeamRecord {

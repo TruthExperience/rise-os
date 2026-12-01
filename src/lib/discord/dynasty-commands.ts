@@ -203,6 +203,8 @@ export const TEAMS_COMMAND = {
 // /season — the week and season state machine. Handlers live in
 // src/lib/discord/commands/season.ts. `start` opens the preseason (and can set
 // how long the regular season runs); `status` is the read-only view.
+// `playoffs` names the field by hand; `bowls` names the bowl games on a
+// post-season week, which the app's fixtures don't carry.
 // Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER
 export const SEASON_COMMAND = {
   name: 'season',
@@ -228,6 +230,29 @@ export const SEASON_COMMAND = {
       type: 1,
       name: 'status',
       description: 'Current season, phase and week, and what /advance does next',
+    },
+    {
+      type: 1,
+      name: 'bowls',
+      description: 'Name the bowl games for a post-season week (commissioner only)',
+      options: [
+        {
+          type: 4,
+          name: 'week',
+          description:
+            'Calendar week the names belong to, e.g. 16 — `/season status` lists them',
+          required: true,
+          min_value: 0,
+          max_value: 60,
+        },
+        {
+          type: 3,
+          name: 'games',
+          description:
+            'Team = Bowl pairs, e.g. "Memphis = Citrus Bowl, Toledo = Las Vegas Bowl" — or "clear"',
+          required: true,
+        },
+      ],
     },
     {
       type: 1,

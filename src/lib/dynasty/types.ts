@@ -151,6 +151,106 @@ export function playoffFieldOf(dynasty: Dynasty): PlayoffFieldEntry[] | null {
   return entries.length >= 2 ? entries : null;
 }
 
+/**
+ * Bowl names for one season, keyed by calendar week and then by either team in
+ * the game — `Map<week, Map<franchiseId, bowl name>>`.
+ *
+ * The game shows a bowl's name and nothing in `rise_os.games` carries it, so a
+ * commissioner names them once and the cards read them back. Keying by team
+ * rather than by position means the name stays on the game however the fixtures
+ * are ordered, and naming either side is enough.
+ */
+export type BowlNames = Map<number, Map<string, string>>;
+
+/**
+ * The bowl names named for this season, or null when none are.
+ *
+ * Like the hand-set playoff field, they belong to the season they were named
+ * for: last season's bowl names are not reused, because the same week is a
+ * different set of games.
+ */
+export function bowlNamesOf(dynasty: Dynasty): BowlNames | null {
+  const raw = dynasty.settings?.bowl_names;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+
+  const stored = raw as Record<string, unknown>;
+  if (stored.season_number !== dynasty.season_number) return null;
+
+  const weeks = stored.weeks;
+  if (typeof weeks !== "object" || weeks === null || Array.isArray(weeks)) return null;
+
+  const names: BowlNames = new Map();
+  for (const [key, value] of Object.entries(weeks as Record<string, unknown>)) {
+    const week = Number(key);
+    if (!Number.isInteger(week)) continue;
+    if (typeof value !== "object" || value === null || Array.isArray(value)) continue;
+
+    const weekNames = new Map<string, string>();
+    for (const [franchiseId, name] of Object.entries(value as Record<string, unknown>)) {
+      if (typeof name === "string" && name.trim() !== "") {
+        weekNames.set(franchiseId, name.trim());
+      }
+    }
+    if (weekNames.size > 0) names.set(week, weekNames);
+  }
+
+  return names.size > 0 ? names : null;
+}
+
+/** The bowl named for a game, matched on either side of it. */
+export function bowlNameFor(
+  names: BowlNames | null,
+  week: number,
+  homeTeamId: string,
+  awayTeamId: string
+): string | null {
+  const weekNames = names?.get(week);
+  if (!weekNames) return null;
+  return weekNames.get(homeTeamId) ?? weekNames.get(awayTeamId) ?? null;
+}
+
+export interface BowlAssignment {
+  team: string;
+  bowl: string;
+}
+
+/**
+ * `Memphis = Citrus Bowl, Toledo = Las Vegas Bowl` into pairs.
+ *
+ * Commas and semicolons separate the games; the first `=` in each separates the
+ * team from the bowl, so a bowl called "Rose Bowl = presented by …" keeps its
+ * punctuation. Items with no bowl name come back as problems instead of being
+ * silently dropped.
+ */
+export function parseBowlAssignments(raw: string): {
+  entries: BowlAssignment[];
+  problems: string[];
+} {
+  const entries: BowlAssignment[] = [];
+  const problems: string[] = [];
+
+  for (const item of raw.split(/[,;\n]/)) {
+    const piece = item.trim();
+    if (piece === "") continue;
+
+    const split = piece.indexOf("=");
+    if (split < 0) {
+      problems.push(piece);
+      continue;
+    }
+
+    const team = piece.slice(0, split).trim();
+    const bowl = piece.slice(split + 1).trim().slice(0, 80);
+    if (team === "" || bowl === "") {
+      problems.push(piece);
+      continue;
+    }
+    entries.push({ team, bowl });
+  }
+
+  return { entries, problems };
+}
+
 /** The state of a dynasty row, for writers that compare before they write. */
 export function dynastyStateOf(dynasty: Dynasty): DynastyState {
   return {
