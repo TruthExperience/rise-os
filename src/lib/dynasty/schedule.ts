@@ -133,6 +133,25 @@ export function playoffCalendarWeeks(
     .sort((a, b) => a - b);
 }
 
+/**
+ * The calendar weeks that carry bowls but no bracket round.
+ *
+ * Bowls run through the post-season — the quarterfinals and semifinals are bowl
+ * games themselves — so this is not "the week before the playoffs". It is the
+ * weeks a bowl label names that no round lands on: CFB's week 16 is one, which
+ * is why it would otherwise be a week nobody ever shows. `/week` reads these to
+ * put the bowl card up without touching the bracket.
+ */
+export function bowlCalendarWeeks(labels: WeekLabel[], config: SeasonConfig): number[] {
+  const rounds = new Set(playoffCalendarWeeks(labels, config));
+  return labels
+    .filter((entry) => entry.week > config.lastWeek)
+    .filter((entry) => /bowl/i.test(entry.label))
+    .map((entry) => entry.week)
+    .filter((week) => !rounds.has(week))
+    .sort((a, b) => a - b);
+}
+
 export interface WeekPoint {
   week: number;
   label: string;
