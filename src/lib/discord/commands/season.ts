@@ -62,6 +62,7 @@ import {
   type WeekLabel,
   type WeekPoint,
 } from "@/lib/dynasty/schedule";
+import { pbInfer } from "@/lib/pitboss-llm";
 import {
   bowlNameFor,
   bowlNamesOf,
@@ -402,6 +403,122 @@ registerCommand("season_playoffs", async (ctx) => {
 // team ends up on, and they belong to the season they were named for. Purely a
 // label: naming a bowl changes no result, no seed and no advance.
 
+// ─── Reading bowl names off a picture ───────────────────────────────────
+//
+// The bowl screen is the one place the names actually are, and typing four or
+// forty of them is the part a commissioner skips. The same command takes a
+// screenshot of that screen and reads the names off it through the vision
+// gateway `/steward` already uses, then fills the week the way `games:` would.
+// It only ever produces the pairs the text form takes, and prints them back, so
+// nothing is trusted without being seen.
+
+const PICTURE_MAX_BYTES = 8 * 1024 * 1024;
+const PICTURE_TYPE = /^image\/(png|jpe?g|webp)$/i;
+/** Only fetch attachments from Discord's own CDN. */
+const PICTURE_FETCH_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
+
+/** The picture as a data URL the vision call can carry, or why it can't be one. */
+async function pictureAsDataUrl(attachment: {
+  url: string;
+  filename?: string;
+  contentType?: string;
+}): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
+  let host: string;
+  try {
+    host = new URL(attachment.url).hostname;
+  } catch {
+    return { ok: false, error: "Couldn't read that attachment's address." };
+  }
+  if (!PICTURE_FETCH_HOSTS.has(host)) {
+    return { ok: false, error: "Attachments can only be read from Discord." };
+  }
+
+  // Discord normally sends a content type; the extension covers a missing one so
+  // a perfectly good screenshot isn't rejected over it.
+  const declared = (attachment.contentType ?? "").split(";")[0].trim();
+  const extension = attachment.filename?.split(".").pop()?.toLowerCase();
+  const type = PICTURE_TYPE.test(declared)
+    ? declared
+    : extension === "png"
+      ? "image/png"
+      : extension === "jpg" || extension === "jpeg"
+        ? "image/jpeg"
+        : extension === "webp"
+          ? "image/webp"
+          : "";
+  if (!type) {
+    return { ok: false, error: "That file isn't a picture — attach a png, jpg or webp screenshot." };
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(attachment.url);
+  } catch {
+    return { ok: false, error: "Couldn't download the picture from Discord." };
+  }
+  if (!res.ok) return { ok: false, error: "Couldn't download the picture from Discord." };
+
+  if (Number(res.headers.get("content-length") ?? 0) > PICTURE_MAX_BYTES) {
+    return { ok: false, error: "That picture is over 8 MB — attach a smaller screenshot." };
+  }
+  const bytes = Buffer.from(await res.arrayBuffer());
+  if (bytes.byteLength > PICTURE_MAX_BYTES) {
+    return { ok: false, error: "That picture is over 8 MB — attach a smaller screenshot." };
+  }
+
+  return { ok: true, value: `data:${type};base64,${bytes.toString("base64")}` };
+}
+
+/**
+ * The model's answer — `{"games":[{"matchup":1,"bowl":"Rose Bowl"}]}` — placed
+ * back on the fixtures it names.
+ *
+ * A matchup number outside the list we sent is dropped: a model that invents
+ * game 9 of 4 cannot name a game that isn't there. A name it gives to more than
+ * one game is dropped too, because one of them is certainly wrong and nothing in
+ * the answer says which, so neither is worth saving.
+ */
+function pictureBowls(
+  raw: string,
+  fixtures: ScheduleGame[]
+): { bowl: string; game: ScheduleGame }[] {
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start < 0 || end <= start) return [];
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    return [];
+  }
+  const list = (parsed as { games?: unknown } | null)?.games;
+  if (!Array.isArray(list)) return [];
+
+  const found: { bowl: string; game: ScheduleGame }[] = [];
+  const games = new Set<string>();
+  for (const item of list) {
+    if (typeof item !== "object" || item === null) continue;
+    const { matchup, bowl } = item as Record<string, unknown>;
+    const index = Number(matchup);
+    if (!Number.isInteger(index)) continue;
+    const game = fixtures[index - 1];
+    if (!game || games.has(game.homeTeamId)) continue;
+    if (typeof bowl !== "string") continue;
+    const name = bowl.trim().slice(0, 80);
+    if (name === "" || /^null$/i.test(name)) continue;
+    games.add(game.homeTeamId);
+    found.push({ bowl: name, game });
+  }
+
+  const counts = new Map<string, number>();
+  for (const entry of found) {
+    const key = entry.bowl.toLowerCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return found.filter((entry) => counts.get(entry.bowl.toLowerCase()) === 1);
+}
+
 registerCommand("season_bowls", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
@@ -472,6 +589,121 @@ registerCommand("season_bowls", async (ctx) => {
     });
   };
 
+  // A bowl week's games are the app's own imports, read by league and week; a
+  // round's are the bracket's, read for this season alone.
+  const isBowlWeek = bowlCalendarWeeks(labels, config).includes(week);
+  const weekFixtures = () =>
+    isBowlWeek
+      ? readWeekGames(dynasty.league_id, week)
+      : readSeasonWeek(dynasty.league_id, dynasty.season_number, "postseason", week);
+
+  // A picture of the bowl screen, read for the names. Deferred rather than
+  // answered inline: the vision call takes longer than Discord's 3-second ACK.
+  const pictureId = typeof ctx.options.picture === "string" ? ctx.options.picture : "";
+  const picture = pictureId ? ctx.resolvedAttachments[pictureId] : undefined;
+
+  if (picture) {
+    if (raw !== "") {
+      return say(
+        "Send either `games:` or a `picture:`, not both — a picture fills the week it's attached to."
+      );
+    }
+
+    return {
+      defer: true,
+      ephemeral: true,
+      background: async () => {
+        const fixtures = await weekFixtures();
+        if (!fixtures.ok) return { content: truncate(fixtures.error) };
+        if (fixtures.value.length === 0) {
+          return {
+            content: truncate(
+              `No ${label} fixtures on record yet, so there is nothing to name. They appear once the app has the games — or, for a round, once \`/advance\` writes it.`
+            ),
+          };
+        }
+
+        const image = await pictureAsDataUrl(picture);
+        if (!image.ok) return { content: truncate(image.error) };
+
+        // The week's own matchups and the bowls the game lists for it are the
+        // vocabulary: a name the picture doesn't show is not one to guess at,
+        // and a game that isn't in the list is not one to answer.
+        const catalogue = gameBowlsForWeek(dynasty.game_title, config, labels, week);
+        const prompt = [
+          `This is a screenshot of the post-season bowl screen in ${sportLabel(dynasty.game_title)}.`,
+          `For each matchup below, read the bowl name the screenshot shows for that game.`,
+          'Answer with JSON only, no prose: {"games":[{"matchup":1,"bowl":"Rose Bowl"}]}',
+          "Rules: matchup is the number below; bowl is the name exactly as the screenshot writes it; use null when the screenshot shows no bowl for that game; never invent a name.",
+          "",
+          "Matchups:",
+          ...fixtures.value.map(
+            (game, index) => `${index + 1}. ${game.awayName} @ ${game.homeName}`
+          ),
+          ...(catalogue.length > 0
+            ? ["", `The bowls this week can carry: ${catalogue.join(", ")}`]
+            : []),
+        ].join("\n");
+
+        let answer = "";
+        try {
+          const read = await pbInfer({
+            mode: "vision",
+            temperature: 0,
+            max_tokens: 800,
+            messages: [
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: prompt },
+                  { type: "image_url", image_url: { url: image.value } },
+                ],
+              },
+            ],
+          });
+          answer = read.response ?? "";
+        } catch (error) {
+          console.error("[season_bowls] reading the picture failed:", error);
+          return {
+            content:
+              "Couldn't read the picture — the vision model isn't available on this deployment. Send the names as `games:\"Team = Bowl\"` instead.",
+          };
+        }
+
+        const read = pictureBowls(answer, fixtures.value);
+        if (read.length === 0) {
+          return {
+            content: [
+              "The picture didn't give me any bowl name I could place on a game.",
+              "Nothing was saved. A tighter crop of the bowl screen works better — or send the names as `games:\"Team = Bowl\"`.",
+            ].join("\n"),
+          };
+        }
+
+        const weekNames = new Map<string, string>(
+          Object.entries(weeksNamed[String(week)] ?? {})
+        );
+        for (const entry of read) weekNames.set(entry.game.homeTeamId, entry.bowl);
+        weeksNamed[String(week)] = Object.fromEntries(weekNames);
+        const saved = await save();
+        if (!saved.ok) return { content: truncate(saved.error) };
+
+        const lines = [
+          `**Bowl names read from the picture** — Season ${dynasty.season_number}, ${label} (W${week}): ${read.length} of ${fixtures.value.length} game${
+            fixtures.value.length === 1 ? "" : "s"
+          } named.`,
+          ...read
+            .slice(0, 12)
+            .map((entry) => `• **${entry.bowl}** — ${entry.game.awayName} @ ${entry.game.homeName}`),
+          ...(read.length > 12 ? [`…and ${read.length - 12} more.`] : []),
+          "",
+          "_Read off the screenshot with the vision model `/steward` uses. `/week show` labels the games the way this saved them — rename any that landed on the wrong game with `games:\"Team = Bowl\"`._",
+        ];
+        return { content: truncate(lines.join("\n")) };
+      },
+    };
+  }
+
   // No names given: show the game's own bowl list for the week, so naming them is
   // a copying job rather than a spelling test.
   if (raw === "") {
@@ -503,10 +735,7 @@ registerCommand("season_bowls", async (ctx) => {
       );
     }
 
-    const isBowlWeek = bowlCalendarWeeks(labels, config).includes(week);
-    const fixtures = isBowlWeek
-      ? await readWeekGames(dynasty.league_id, week)
-      : await readSeasonWeek(dynasty.league_id, dynasty.season_number, "postseason", week);
+    const fixtures = await weekFixtures();
     if (!fixtures.ok) return say(fixtures.error);
     if (fixtures.value.length === 0) {
       return say(

@@ -205,7 +205,7 @@ export const TEAMS_COMMAND = {
 // how long the regular season runs); `status` is the read-only view.
 // `playoffs` names the field by hand; `bowls` names the bowl games on a
 // post-season week, which the app's fixtures don't carry.
-// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 11 = ATTACHMENT
 export const SEASON_COMMAND = {
   name: 'season',
   description: "Open the season and see where the dynasty is in it",
@@ -250,6 +250,13 @@ export const SEASON_COMMAND = {
           name: 'games',
           description:
             'Team = Bowl pairs, e.g. "Memphis = Citrus Bowl"; "auto" fills from the game\'s list, "clear" removes the week, empty lists them',
+          required: false,
+        },
+        {
+          type: 11,
+          name: 'picture',
+          description:
+            "Screenshot of the game's bowl screen — the bowl names are read off it instead",
           required: false,
         },
       ],
