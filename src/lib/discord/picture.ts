@@ -72,13 +72,29 @@ export async function pictureAsDataUrl(attachment: {
   return { ok: true, value: `data:${type};base64,${bytes.toString("base64")}` };
 }
 
+/**
+ * How many tokens a read's answer may take.
+ *
+ * The answer is a short JSON object per line, but there are a lot of lines: the
+ * bowl week is 37 games, and a picture of a whole season's schedule is several
+ * hundred. At 800 the answer ran out mid-object, and a truncated object parses
+ * as nothing — which the commands report as "the picture didn't say", the one
+ * thing it did do. This is a ceiling, not a target: a short answer still stops
+ * when it's done, so the only cost is room for the long ones.
+ */
+export const PICTURE_MAX_TOKENS = 4000;
+
 /** The model's answer about the picture, or the reason there isn't one. */
-export async function readPicture(prompt: string, image: string): Promise<PictureResult> {
+export async function readPicture(
+  prompt: string,
+  image: string,
+  maxTokens: number = PICTURE_MAX_TOKENS
+): Promise<PictureResult> {
   try {
     const read = await pbInfer({
       mode: "vision",
       temperature: 0,
-      max_tokens: 800,
+      max_tokens: maxTokens,
       messages: [
         {
           role: "user",
