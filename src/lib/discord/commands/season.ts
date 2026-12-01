@@ -43,6 +43,7 @@ import {
   listWeekLabels,
   openPlayoffRound,
   playoffCalendarWeeks,
+  readGamesForWeeks,
   readStandings,
   readWeekGames,
   seedTeams,
@@ -60,8 +61,10 @@ import {
   dynastyStateLabel,
   dynastyStateOf,
   isDynastyManager,
+  playoffFieldOf,
   type Dynasty,
   type DynastyPhase,
+  type PlayoffFieldEntry,
 } from "@/lib/dynasty/types";
 
 const ADMINISTRATOR = BigInt(1) << BigInt(3);
@@ -149,7 +152,7 @@ registerCommand("season_status", async (ctx) => {
   const teams = teamsResult.value;
   const coaches = coachesResult.value;
 
-  const field = readPlayoffField(dynasty);
+  const field = playoffFieldOf(dynasty);
 
   const lines = [
     `**${dynasty.name}** — ${dynastyStateLabel(dynasty)}`,
@@ -294,10 +297,6 @@ registerCommand("season_playoffs", async (ctx) => {
       "Name the field in seed order, e.g. `teams:Miami, Oklahoma, LSU, Penn State, …` (at least two teams), or `teams:clear` to seed from the standings."
     );
   }
-  if (names.length > 64) {
-    return say("That's more teams than a bracket holds — name at most 64.");
-  }
-
   const franchises = await listFranchises(dynasty.league_id);
   if (!franchises.ok) return say(franchises.error);
 
@@ -359,42 +358,6 @@ registerCommand("season_playoffs", async (ctx) => {
   return say(lines.join("\n"));
 });
 
-// ─── The playoff field ──────────────────────────────────────────────────
-
-interface PlayoffFieldEntry {
-  id: string;
-  name: string;
-}
-
-/**
- * The field a commissioner named by hand, in seed order, or null when the
- * bracket should seed itself from the standings.
- */
-function readPlayoffField(dynasty: Dynasty): PlayoffFieldEntry[] | null {
-  const raw = dynasty.settings?.playoff_field;
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-
-  const stored = raw as Record<string, unknown>;
-  const season = typeof stored.season_number === "number" ? stored.season_number : null;
-
-  // A field belongs to the season it was named for. One carried over from last
-  // season is ignored — and stops being advertised by `/season status` — so the
-  // next bracket seeds from the next season's results or gets its own field.
-  if (season === null || season !== dynasty.season_number) return null;
-
-  const teams = Array.isArray(stored.teams) ? stored.teams : [];
-  const entries: PlayoffFieldEntry[] = [];
-  for (const item of teams) {
-    if (typeof item !== "object" || item === null) continue;
-    const record = item as Record<string, unknown>;
-    const id = typeof record.id === "string" ? record.id : null;
-    const name = typeof record.name === "string" ? record.name : null;
-    if (id && name) entries.push({ id, name });
-  }
-
-  return entries.length >= 2 ? entries : null;
-}
-
 // ─── /advance ───────────────────────────────────────────────────────────
 //
 // The calendar is checked one week at a time even when the commissioner asks for
@@ -422,7 +385,7 @@ async function openRound(
   const week = weeks[round - 1] ?? config.lastWeek + round;
   const label = labelForWeek(labels, week);
 
-  const manual = readPlayoffField(dynasty);
+  const manual = playoffFieldOf(dynasty);
   let seeds: TeamRecord[];
   let seedSource: string;
 
@@ -488,28 +451,33 @@ async function openRound(
 
   // The draw is fixed from the seeds; survivors come from the recorded results,
   // round by round. Nothing is reseeded, so a 5 that beats the 12 goes to the 4.
+  // Every earlier round's fixtures arrive in one read rather than one per round.
+  const earlierWeeks = weeks.slice(0, Math.max(round - 1, 0));
+  const roundOfWeek = new Map(weeks.map((week, index) => [week, index + 1]));
   const results = new Map<number, RoundResult[]>();
-  for (let earlier = 1; earlier < round; earlier += 1) {
-    const earlierWeek = weeks[earlier - 1] ?? config.lastWeek + earlier;
-    const played = await readWeekGames(dynasty.league_id, earlierWeek);
+
+  if (earlierWeeks.length > 0) {
+    const played = await readGamesForWeeks(dynasty.league_id, earlierWeeks);
     if (!played.ok) return played;
 
-    results.set(
-      earlier,
-      played.value.map((game) => {
-        const winner = winnerOf(game);
-        return {
-          homeId: game.homeTeamId,
-          awayId: game.awayTeamId,
-          winnerId:
-            winner === "home"
-              ? game.homeTeamId
-              : winner === "away"
-                ? game.awayTeamId
-                : null,
-        };
-      })
-    );
+    for (const game of played.value) {
+      const earlier = roundOfWeek.get(game.week);
+      if (earlier === undefined || earlier >= round) continue;
+
+      const winner = winnerOf(game);
+      const recorded = results.get(earlier) ?? [];
+      recorded.push({
+        homeId: game.homeTeamId,
+        awayId: game.awayTeamId,
+        winnerId:
+          winner === "home"
+            ? game.homeTeamId
+            : winner === "away"
+              ? game.awayTeamId
+              : null,
+      });
+      results.set(earlier, recorded);
+    }
   }
 
   const bracket = bracketRound({

@@ -37,7 +37,7 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Result } from "./store";
 import type { SeasonConfig } from "./season";
-import type { DynastyState } from "./types";
+import type { DynastyState, PlayoffFieldEntry } from "./types";
 
 function db() {
   return (createAdminClient() as any).schema("rise_os");
@@ -212,11 +212,25 @@ export async function readWeekGames(
   leagueId: string,
   week: number
 ): Promise<Result<ScheduleGame[]>> {
+  return readGamesForWeeks(leagueId, [week]);
+}
+
+/**
+ * Fixtures for one or more calendar weeks, with team names resolved — the whole
+ * post-season's rounds arrive in one read instead of one per round.
+ */
+export async function readGamesForWeeks(
+  leagueId: string,
+  weeks: number[]
+): Promise<Result<ScheduleGame[]>> {
+  if (weeks.length === 0) return { ok: true, value: [] };
+
   const { data, error } = await db()
     .from("games")
     .select("id, week, home_franchise_id, away_franchise_id, home_score, away_score, played_at")
     .eq("league_id", leagueId)
-    .eq("week", week)
+    .in("week", weeks)
+    .order("week", { ascending: true })
     .order("home_franchise_id", { ascending: true });
 
   if (error) return failed("week fixtures", error);
@@ -404,10 +418,8 @@ export function seedsShortOfSample(seeds: TeamRecord[], floor: number): TeamReco
 
 // ─── Bracket ────────────────────────────────────────────────────────────
 
-export interface BracketSide {
-  id: string;
-  name: string;
-}
+/** A team on one line of the bracket — the same shape as a hand-set field. */
+export type BracketSide = PlayoffFieldEntry;
 
 /** A game recorded in a post-season round: who played, and who won (null = level). */
 export interface RoundResult {
@@ -457,8 +469,7 @@ export function bracketRound(input: {
   matchups: { home: BracketSide | null; away: BracketSide | null }[];
   byes: BracketSide[];
 } {
-  const slots = Math.max(2, 2 ** Math.max(input.rounds, 1));
-  const order = seedOrder(slots);
+  const order = seedOrder(2 ** Math.max(input.rounds, 1));
   const byes: BracketSide[] = [];
   const target = Math.max(input.round, 1);
 

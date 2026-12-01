@@ -119,6 +119,38 @@ export interface DynastyState {
   phase: DynastyPhase
 }
 
+/** A team on one line of the bracket. Sets the shape of a hand-set field. */
+export interface PlayoffFieldEntry {
+  id: string;
+  name: string;
+}
+
+/**
+ * The post-season field a commissioner named by hand, in seed order, or null
+ * when the bracket should seed itself from the standings.
+ *
+ * The field belongs to the season it was named for. One carried over from last
+ * season is ignored rather than reused: a field is a judgement about one season's
+ * results, and nobody re-confirmed it for the next one.
+ */
+export function playoffFieldOf(dynasty: Dynasty): PlayoffFieldEntry[] | null {
+  const raw = dynasty.settings?.playoff_field;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+
+  const stored = raw as Record<string, unknown>;
+  if (stored.season_number !== dynasty.season_number) return null;
+
+  const teams = Array.isArray(stored.teams) ? stored.teams : [];
+  const entries: PlayoffFieldEntry[] = [];
+  for (const item of teams) {
+    if (typeof item !== "object" || item === null) continue;
+    const { id, name } = item as Record<string, unknown>;
+    if (typeof id === "string" && typeof name === "string") entries.push({ id, name });
+  }
+
+  return entries.length >= 2 ? entries : null;
+}
+
 /** The state of a dynasty row, for writers that compare before they write. */
 export function dynastyStateOf(dynasty: Dynasty): DynastyState {
   return {
