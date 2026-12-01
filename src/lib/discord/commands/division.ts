@@ -402,7 +402,17 @@ registerCommand("division_sync", async (ctx) => {
       let failed = 0;
       let grantedTotal = 0;
       let driverGrantedTotal = 0;
-      let driverGrantsFailed = 0;
+      // A single broken permission fails every grant in a division — one 403
+      // per member, per role — and Discord rejects a message over 2000
+      // characters. So the first few failures are named and the rest are only
+      // counted; the count is exact, only the detail is capped.
+      const MAX_GRANT_FAILURES_SHOWN = 4;
+      const grantFailures: string[] = [];
+      let grantFailuresTotal = 0;
+      const noteGrantFailure = (line: string) => {
+        grantFailuresTotal += 1;
+        if (grantFailures.length < MAX_GRANT_FAILURES_SHOWN) grantFailures.push(line);
+      };
 
       for (const d of divisions) {
         const name = String(d.division_name ?? "").trim() || d.division_code;
@@ -505,6 +515,7 @@ registerCommand("division_sync", async (ctx) => {
         // command that failed.
         let roleGrants = 0;
         let driverGrants = 0;
+        let grantFailuresHere = 0;
         {
           const { data: members, error: membersError } = await supabase
             .schema("pitboss")
@@ -526,7 +537,10 @@ registerCommand("division_sync", async (ctx) => {
                   `/guilds/${guildId}/members/${discordId}/roles/${roleId}`
                 );
                 if (res.ok) roleGrants += 1;
-                else problems.push(`division role for ${discordId} (${res.status || res.error})`);
+                else {
+                  grantFailuresHere += 1;
+                  noteGrantFailure(`division role for ${discordId} (${res.status || res.error})`);
+                }
               }
               if (driverRole.roleId) {
                 const res = await discordRequest(
@@ -535,10 +549,8 @@ registerCommand("division_sync", async (ctx) => {
                 );
                 if (res.ok) driverGrants += 1;
                 else {
-                  driverGrantsFailed += 1;
-                  problems.push(
-                    `driver role for ${discordId} (${res.status || res.error})`
-                  );
+                  grantFailuresHere += 1;
+                  noteGrantFailure(`driver role for ${discordId} (${res.status || res.error})`);
                 }
               }
             }
@@ -555,6 +567,14 @@ registerCommand("division_sync", async (ctx) => {
               );
             }
           }
+        }
+
+        if (grantFailuresHere > 0) {
+          failed += 1;
+          const createdNote = made.length > 0 ? `created ${made.join(", ")}; ` : "";
+          lines.push(
+            `**${d.division_code}** — ${createdNote}${grantFailuresHere} member role grant${grantFailuresHere === 1 ? "" : "s"} failed.`
+          );
         }
 
         if (problems.length > 0) {
@@ -583,9 +603,9 @@ registerCommand("division_sync", async (ctx) => {
           `Granted the league driver role to ${driverGrantedTotal} member${driverGrantedTotal === 1 ? "" : "s"}.`
         );
       }
-      if (driverGrantsFailed > 0) {
+      if (grantFailuresTotal > 0) {
         summary.push(
-          `${driverGrantsFailed} driver role grant${driverGrantsFailed === 1 ? "" : "s"} failed — the bot needs Manage Roles, with its own role above <@&${driverRole.roleId}>.`
+          `${grantFailuresTotal} member role grant${grantFailuresTotal === 1 ? "" : "s"} failed — the bot needs Manage Roles, with its own role above the roles it grants.`
         );
       }
       if (!driverRole.roleId) {
@@ -600,7 +620,29 @@ registerCommand("division_sync", async (ctx) => {
         );
       }
 
-      return { content: [summary.join(" "), "", ...lines].join("\n").trim() };
+      // Names the first few failed grants and counts all of them. Nothing here
+      // scales with the roster: the cap keeps a run where every member fails
+      // inside Discord's 2000-character message limit.
+      const failureNote =
+        grantFailures.length === 0
+          ? ""
+          : [
+              `First ${grantFailures.length} of ${grantFailuresTotal} failed grants:`,
+              ...grantFailures.map((f) => `· ${f}`),
+              grantFailuresTotal > grantFailures.length
+                ? `· …and ${grantFailuresTotal - grantFailures.length} more.`
+                : "",
+            ]
+              .filter(Boolean)
+              .join("\n");
+
+      const content = [summary.join(" "), failureNote, "", ...lines].join("\n").trim();
+      // Last resort: many divisions can still add up, and a rejected message
+      // would report nothing at all.
+      return {
+        content:
+          content.length > 1980 ? `${content.slice(0, 1960).trimEnd()}\n… (truncated)` : content,
+      };
     },
   };
 });
