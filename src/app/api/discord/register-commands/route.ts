@@ -88,6 +88,13 @@ const REGISTER_CONCURRENCY = 6;
 const REGISTER_BUDGET_MS = 45_000;
 const DISCORD_TIMEOUT_MS = 10_000;
 
+// Discord's caps for a name and a description anywhere in a command
+// definition (commands, subcommands, subcommand groups and their options).
+// A field outside these is refused with 50035 "Invalid Form Body", which is
+// why every definition is checked before anything is written.
+const NAME_MAX = 32;
+const DESCRIPTION_MAX = 100;
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** fetch with a timeout, so one stalled Discord request can't eat the budget. */
@@ -129,6 +136,45 @@ function matchesRegistered(want: unknown, have: unknown): boolean {
     });
   }
   return want === have;
+}
+
+/**
+ * Every name or description in one command definition that Discord would
+ * reject, each with its path from the command root (`options[2].options[1]
+ * .description` — the form Discord's own 50035 error uses, so the two can be
+ * read side by side).
+ *
+ * Discord only says so on the write, and it refuses the whole definition: a
+ * 126-character description spent the 45s write budget on the other commands
+ * and left /season pending until a second call. Checking first costs nothing
+ * and names every offender in one answer.
+ */
+function definitionProblems(command: any): {
+  path: string;
+  length: number;
+  limit: number;
+  text: string;
+}[] {
+  const problems: { path: string; length: number; limit: number; text: string }[] = [];
+  const check = (path: string, value: unknown, limit: number) => {
+    if (typeof value !== "string") return;
+    if (value.length >= 1 && value.length <= limit) return;
+    problems.push({ path, length: value.length, limit, text: value });
+  };
+  // Subcommands (1) and subcommand groups (2) are the only options that hold
+  // options of their own; the numbered path is Discord's.
+  const walk = (options: any[] | undefined, prefix: string) => {
+    (options ?? []).forEach((option: any, i: number) => {
+      const path = `${prefix}options[${i}]`;
+      check(`${path}.name`, option.name, NAME_MAX);
+      check(`${path}.description`, option.description, DESCRIPTION_MAX);
+      walk(option.options, `${path}.`);
+    });
+  };
+  check("name", command.name, NAME_MAX);
+  check("description", command.description, DESCRIPTION_MAX);
+  walk(command.options, "");
+  return problems;
 }
 
 /** Commands Discord already has, by name. null when the lookup itself failed. */
@@ -1452,6 +1498,26 @@ async function register(botId: BotId): Promise<NextResponse> {
   // Each bot advertises what its handlers can actually serve: the racing set on
   // PitBoss, the dynasty set on Rise Dynasty.
   const commands = botId === "rise-dynasty" ? [...RISE_DYNASTY_COMMANDS] : pitbossCommands;
+
+  // Before any request goes out: Discord rejects a command whose definition is
+  // out of range, and refusing here names every offender at once instead of
+  // spending the write budget to hear about them one at a time.
+  const invalid = commands.flatMap((command) =>
+    definitionProblems(command).map((problem) => ({ command: command.name, ...problem }))
+  );
+  if (invalid.length) {
+    return NextResponse.json(
+      {
+        ok: false,
+        bot: botId,
+        botLabel: BOTS[botId].label,
+        error: "Registration refused before writing",
+        invalid,
+        hint: "Discord allows a name of 1–32 characters and a description of 1–100. Shorten the fields above in the command definition, then call this URL again — nothing was sent to Discord.",
+      },
+      { status: 400 }
+    );
+  }
 
   const deadline = Date.now() + REGISTER_BUDGET_MS;
 
