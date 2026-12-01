@@ -89,7 +89,9 @@ function validTimezone(value: string): boolean {
 async function managerError(ctx: CommandContext, dynasty: Dynasty): Promise<string | null> {
   if (isGuildAdmin(ctx.memberPermissions)) return null;
 
-  const coach = await getCoach(dynasty.id, ctx.discordUserId);
+  const coachResult = await getCoach(dynasty.id, ctx.discordUserId);
+  if (!coachResult.ok) return coachResult.error;
+  const coach = coachResult.value;
   if (coach && coach.status === "active" && isDynastyManager(coach.role)) return null;
 
   const membership = await getLeagueMembership(ctx.discordUserId, dynasty.league_id);
@@ -106,7 +108,9 @@ const NO_DYNASTY =
 registerCommand("dynasty_create", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const existing = await getDynasty(ctx.leagueId);
+  const existingResult = await getDynasty(ctx.leagueId);
+  if (!existingResult.ok) return say(existingResult.error);
+  const existing = existingResult.value;
   if (existing) {
     return say(
       `This league already has a dynasty: **${existing.name}** — ${dynastyStateLabel(existing)}.`
@@ -138,7 +142,9 @@ registerCommand("dynasty_create", async (ctx) => {
     );
   }
 
-  const league = await getLeague(ctx.leagueId);
+  const leagueResult = await getLeague(ctx.leagueId);
+  if (!leagueResult.ok) return say(leagueResult.error);
+  const league = leagueResult.value;
   const created = await createDynasty({
     leagueId: ctx.leagueId,
     name: name || `${league?.name ?? "League"} Dynasty`,
@@ -168,7 +174,9 @@ registerCommand("dynasty_create", async (ctx) => {
 registerCommand("dynasty_join", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
   const joined = await joinDynasty({
@@ -195,7 +203,9 @@ registerCommand("dynasty_join", async (ctx) => {
 registerCommand("dynasty_leave", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
   const left = await leaveDynasty(dynasty.id, ctx.discordUserId);
@@ -211,14 +221,23 @@ registerCommand("dynasty_leave", async (ctx) => {
 registerCommand("dynasty_info", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
-  const [coaches, teams, mine] = await Promise.all([
+  const [coachesResult, teamsResult, mineResult] = await Promise.all([
     listCoaches(dynasty.id),
     listTeams(dynasty.id),
     getCoach(dynasty.id, ctx.discordUserId),
   ]);
+  if (!coachesResult.ok) return say(coachesResult.error);
+  if (!teamsResult.ok) return say(teamsResult.error);
+  if (!mineResult.ok) return say(mineResult.error);
+
+  const coaches = coachesResult.value;
+  const teams = teamsResult.value;
+  const mine = mineResult.value;
 
   const commissioners = coaches
     .filter((c) => c.role === "commissioner")
@@ -255,10 +274,14 @@ registerCommand("dynasty_info", async (ctx) => {
 registerCommand("dynasty_members", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
-  const coaches = await listCoaches(dynasty.id);
+  const coachesResult = await listCoaches(dynasty.id);
+  if (!coachesResult.ok) return say(coachesResult.error);
+  const coaches = coachesResult.value;
   if (coaches.length === 0) {
     return say(`**${dynasty.name}** has no coaches yet. Run \`/dynasty join\` to be the first.`);
   }
@@ -279,7 +302,9 @@ registerCommand("dynasty_members", async (ctx) => {
 registerCommand("dynasty_add", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
   const denied = await managerError(ctx, dynasty);
@@ -311,7 +336,9 @@ registerCommand("dynasty_add", async (ctx) => {
 registerCommand("dynasty_remove", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
   const denied = await managerError(ctx, dynasty);
@@ -333,7 +360,9 @@ registerCommand("dynasty_remove", async (ctx) => {
 registerCommand("dynasty_role", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
   const denied = await managerError(ctx, dynasty);

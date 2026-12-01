@@ -70,7 +70,9 @@ function intOption(ctx: CommandContext, name: string): number | null {
 async function managerError(ctx: CommandContext, dynasty: Dynasty): Promise<string | null> {
   if (isGuildAdmin(ctx.memberPermissions)) return null;
 
-  const coach = await getCoach(dynasty.id, ctx.discordUserId);
+  const coachResult = await getCoach(dynasty.id, ctx.discordUserId);
+  if (!coachResult.ok) return coachResult.error;
+  const coach = coachResult.value;
   if (coach && coach.status === "active" && isDynastyManager(coach.role)) return null;
 
   const membership = await getLeagueMembership(ctx.discordUserId, dynasty.league_id);
@@ -99,14 +101,21 @@ function progressSuffix(phase: DynastyPhase, week: number, regularWeeks: number,
 registerCommand("season_status", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
   const config = seasonConfig(dynasty);
-  const [teams, coaches] = await Promise.all([
+  const [teamsResult, coachesResult] = await Promise.all([
     listTeams(dynasty.id),
     listCoaches(dynasty.id),
   ]);
+  if (!teamsResult.ok) return say(teamsResult.error);
+  if (!coachesResult.ok) return say(coachesResult.error);
+
+  const teams = teamsResult.value;
+  const coaches = coachesResult.value;
 
   const lines = [
     `**${dynasty.name}** — ${dynastyStateLabel(dynasty)}`,
@@ -148,7 +157,9 @@ registerCommand("season_status", async (ctx) => {
 registerCommand("season_start", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
   const denied = await managerError(ctx, dynasty);
@@ -160,7 +171,9 @@ registerCommand("season_start", async (ctx) => {
 
   // A season with one team has nothing to play, and finding that out at Week 1
   // costs a week of the calendar.
-  const teams = await listTeams(dynasty.id);
+  const teamsResult = await listTeams(dynasty.id);
+  if (!teamsResult.ok) return say(teamsResult.error);
+  const teams = teamsResult.value;
   if (teams.length < 2) {
     return say(
       `**${dynasty.name}** has ${teams.length} team${teams.length === 1 ? "" : "s"}. ` +
@@ -199,7 +212,9 @@ registerCommand("season_start", async (ctx) => {
 registerCommand("advance", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
   const denied = await managerError(ctx, dynasty);

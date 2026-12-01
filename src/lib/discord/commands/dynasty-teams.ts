@@ -25,6 +25,7 @@ import {
   resolveTeam,
   setTeamEmoji,
   setupTeams,
+  syncTeamsFromFranchises,
 } from "@/lib/dynasty/store";
 import { isDynastyManager, type Dynasty } from "@/lib/dynasty/types";
 
@@ -60,7 +61,9 @@ function displayNameFor(ctx: CommandContext, discordId: string): string {
 async function managerError(ctx: CommandContext, dynasty: Dynasty): Promise<string | null> {
   if (isGuildAdmin(ctx.memberPermissions)) return null;
 
-  const coach = await getCoach(dynasty.id, ctx.discordUserId);
+  const coachResult = await getCoach(dynasty.id, ctx.discordUserId);
+  if (!coachResult.ok) return coachResult.error;
+  const coach = coachResult.value;
   if (coach && coach.status === "active" && isDynastyManager(coach.role)) return null;
 
   const membership = await getLeagueMembership(ctx.discordUserId, dynasty.league_id);
@@ -77,7 +80,9 @@ const NO_DYNASTY =
 registerCommand("teams_setup", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
   const denied = await managerError(ctx, dynasty);
@@ -121,10 +126,20 @@ registerCommand("teams_setup", async (ctx) => {
 registerCommand("teams_list", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
-  const [teams, coaches] = await Promise.all([listTeams(dynasty.id), listCoaches(dynasty.id)]);
+  const [teamsResult, coachesResult] = await Promise.all([
+    listTeams(dynasty.id),
+    listCoaches(dynasty.id),
+  ]);
+  if (!teamsResult.ok) return say(teamsResult.error);
+  if (!coachesResult.ok) return say(coachesResult.error);
+
+  const teams = teamsResult.value;
+  const coaches = coachesResult.value;
   if (teams.length === 0) {
     return say(
       `**${dynasty.name}** has no teams yet. A commissioner can add them with \`/teams setup\`.`
@@ -156,7 +171,9 @@ registerCommand("teams_list", async (ctx) => {
 registerCommand("teams_assign", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
   const denied = await managerError(ctx, dynasty);
@@ -187,7 +204,9 @@ registerCommand("teams_assign", async (ctx) => {
 registerCommand("teams_transfer", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
   const denied = await managerError(ctx, dynasty);
@@ -198,7 +217,9 @@ registerCommand("teams_transfer", async (ctx) => {
   if (!target) return say("Pick the coach to transfer.");
   if (!teamQuery) return say("Which team are they moving to?");
 
-  const coach = await getCoach(dynasty.id, target);
+  const coachResult = await getCoach(dynasty.id, target);
+  if (!coachResult.ok) return say(coachResult.error);
+  const coach = coachResult.value;
   if (!coach || coach.status !== "active") {
     return say("That person isn't an active coach in this dynasty.");
   }
@@ -208,7 +229,9 @@ registerCommand("teams_transfer", async (ctx) => {
     );
   }
 
-  const teams = await listTeams(dynasty.id);
+  const teamsResult = await listTeams(dynasty.id);
+  if (!teamsResult.ok) return say(teamsResult.error);
+  const teams = teamsResult.value;
   const from = teams.find((t) => t.id === coach.team_id) ?? null;
 
   const team = await resolveTeam(dynasty.id, teamQuery);
@@ -234,7 +257,9 @@ registerCommand("teams_transfer", async (ctx) => {
 registerCommand("teams_emoji", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
 
-  const dynasty = await getDynasty(ctx.leagueId);
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
   if (!dynasty) return say(NO_DYNASTY);
 
   const denied = await managerError(ctx, dynasty);
@@ -252,4 +277,59 @@ registerCommand("teams_emoji", async (ctx) => {
   if (!saved.ok) return say(saved.error);
 
   return say(`**${team.value.name}** now shows as ${emoji} **${team.value.name}** in team lists.`);
+});
+
+// ─── /teams sync ────────────────────────────────────────────────────────
+// Reads the league's rise_os.franchises — the rows the Rise OS app shows as
+// Franchises — so a school added, renamed or given a GM in the app reaches the
+// bot without anyone retyping the list. Never deletes: a team added with
+// `/teams setup` that no franchise matches is reported, not removed.
+
+registerCommand("teams_sync", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  const denied = await managerError(ctx, dynasty);
+  if (denied) return say(denied);
+
+  const synced = await syncTeamsFromFranchises(dynasty.id, dynasty.league_id);
+  if (!synced.ok) return say(synced.error);
+
+  const report = synced.value;
+  const lines = [
+    `**${dynasty.name}** — synced with the Rise OS franchise list`,
+    `**Franchises** — ${report.franchises} · **Teams now** — ${report.maxTeams}`,
+    `**Added** ${report.added.length} · **updated** ${report.updated.length} · **unchanged** ${report.unchanged}`,
+  ];
+
+  if (report.added.length > 0) {
+    lines.push(
+      "",
+      `New: ${report.added.slice(0, 20).join(", ")}${report.added.length > 20 ? `, …(${report.added.length} total)` : ""}`
+    );
+  }
+  if (report.updated.length > 0) {
+    lines.push(
+      "",
+      `Changed: ${report.updated.slice(0, 20).join(", ")}${report.updated.length > 20 ? `, …(${report.updated.length} total)` : ""}`
+    );
+  }
+  if (report.coachesLinked > 0) {
+    lines.push(
+      "",
+      `Put ${report.coachesLinked} coach${report.coachesLinked === 1 ? "" : "es"} on the team their franchise names them GM of.`
+    );
+  }
+  if (report.notInFranchises.length > 0) {
+    lines.push(
+      "",
+      `Kept, but not in the app's franchise list: ${report.notInFranchises.slice(0, 10).join(", ")}${report.notInFranchises.length > 10 ? ", …" : ""}`
+    );
+  }
+
+  return say(lines.join("\n"));
 });

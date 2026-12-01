@@ -156,6 +156,12 @@ export const TEAMS_COMMAND = {
     },
     {
       type: 1,
+      name: 'sync',
+      description:
+        "Pull the team list from this league's Rise OS franchises (commissioner only)",
+    },
+    {
+      type: 1,
       name: 'list',
       description: 'Every team and the coach who holds it',
     },

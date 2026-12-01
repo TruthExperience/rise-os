@@ -25,6 +25,25 @@ function db() {
   return (createAdminClient() as any).schema("rise_os");
 }
 
+/**
+ * Why reads return a Result instead of a bare value: every command below asks
+ * "does this league have a dynasty?", and a swallowed query error used to answer
+ * "no" — so a 42501 or a timeout told the commissioner their league had no
+ * dynasty and sent them to `/dynasty create`. A failure now carries the
+ * database's own message and is never confused with an empty result.
+ */
+function readFailed(
+  what: string,
+  error: { message?: string; code?: string } | null
+): { ok: false; error: string } {
+  console.error(`[dynasty] ${what} failed:`, error);
+  const detail = error?.message ?? "unknown database error";
+  return {
+    ok: false,
+    error: `Couldn't read the dynasty database (${detail}). Try again; if it keeps failing, this is a permissions or connection problem, not a missing league.`,
+  };
+}
+
 export interface LeagueRow {
   id: string;
   name: string;
@@ -33,22 +52,24 @@ export interface LeagueRow {
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
-export async function getLeague(leagueId: string): Promise<LeagueRow | null> {
-  const { data } = await db()
+export async function getLeague(leagueId: string): Promise<Result<LeagueRow | null>> {
+  const { data, error } = await db()
     .from("leagues")
     .select("id, name, sport")
     .eq("id", leagueId)
     .maybeSingle();
-  return (data as LeagueRow | null) ?? null;
+  if (error) return readFailed("league read", error);
+  return { ok: true, value: (data as LeagueRow | null) ?? null };
 }
 
-export async function getDynasty(leagueId: string): Promise<Dynasty | null> {
-  const { data } = await db()
+export async function getDynasty(leagueId: string): Promise<Result<Dynasty | null>> {
+  const { data, error } = await db()
     .from("dynasties")
     .select("*")
     .eq("league_id", leagueId)
     .maybeSingle();
-  return (data as Dynasty | null) ?? null;
+  if (error) return readFailed("dynasty read", error);
+  return { ok: true, value: (data as Dynasty | null) ?? null };
 }
 
 // ─── Dynasty ────────────────────────────────────────────────────────────
@@ -161,43 +182,42 @@ export async function applyDynastyState(input: {
 export async function getCoach(
   dynastyId: string,
   discordId: string
-): Promise<DynastyCoach | null> {
-  const { data } = await db()
+): Promise<Result<DynastyCoach | null>> {
+  const { data, error } = await db()
     .from("dynasty_coaches")
     .select("*")
     .eq("dynasty_id", dynastyId)
     .eq("discord_id", discordId)
     .maybeSingle();
-  return (data as DynastyCoach | null) ?? null;
+  if (error) return readFailed("coach read", error);
+  return { ok: true, value: (data as DynastyCoach | null) ?? null };
 }
 
 export async function countActiveCoaches(
   dynastyId: string,
   role?: DynastyRole
-): Promise<number> {
+): Promise<Result<number>> {
   let query = db()
     .from("dynasty_coaches")
     .select("id", { count: "exact", head: true })
     .eq("dynasty_id", dynastyId)
     .eq("status", "active");
   if (role) query = query.eq("role", role);
-  const { count } = await query;
-  return count ?? 0;
+  const { count, error } = await query;
+  if (error) return readFailed("coach count", error);
+  return { ok: true, value: count ?? 0 };
 }
 
-export async function listCoaches(dynastyId: string): Promise<CoachWithTeam[]> {
+export async function listCoaches(dynastyId: string): Promise<Result<CoachWithTeam[]>> {
   const { data, error } = await db()
     .from("dynasty_coaches")
     .select("*, team:dynasty_teams(id, name, emoji)")
     .eq("dynasty_id", dynastyId)
     .eq("status", "active");
 
-  if (error) {
-    console.error("[dynasty] list coaches failed:", error);
-    return [];
-  }
+  if (error) return readFailed("coach list", error);
 
-  return ((data ?? []) as any[])
+  const coaches = ((data ?? []) as any[])
     .map((row) => {
       const team = Array.isArray(row.team) ? row.team[0] : row.team;
       return {
@@ -210,6 +230,8 @@ export async function listCoaches(dynastyId: string): Promise<CoachWithTeam[]> {
         roleRank(a.role) - roleRank(b.role) ||
         (a.display_name ?? a.discord_id).localeCompare(b.display_name ?? b.discord_id)
     );
+
+  return { ok: true, value: coaches };
 }
 
 /**
@@ -222,7 +244,9 @@ export async function joinDynasty(input: {
   discordId: string;
   displayName?: string | null;
 }): Promise<Result<{ coach: DynastyCoach; restored: boolean }>> {
-  const existing = await getCoach(input.dynastyId, input.discordId);
+  const existingResult = await getCoach(input.dynastyId, input.discordId);
+  if (!existingResult.ok) return existingResult;
+  const existing = existingResult.value;
 
   if (existing?.status === "active") {
     return { ok: false, error: "You're already a coach in this dynasty." };
@@ -273,7 +297,9 @@ export async function addCoach(input: {
   displayName?: string | null;
   role?: DynastyRole;
 }): Promise<Result<DynastyCoach>> {
-  const existing = await getCoach(input.dynastyId, input.discordId);
+  const existingResult = await getCoach(input.dynastyId, input.discordId);
+  if (!existingResult.ok) return existingResult;
+  const existing = existingResult.value;
   if (existing?.status === "active") {
     return { ok: false, error: "That person is already a coach in this dynasty." };
   }
@@ -327,14 +353,17 @@ export async function setCoachRole(
   discordId: string,
   role: DynastyRole
 ): Promise<Result<DynastyCoach>> {
-  const coach = await getCoach(dynastyId, discordId);
+  const found = await getCoach(dynastyId, discordId);
+  if (!found.ok) return found;
+  const coach = found.value;
   if (!coach || coach.status !== "active") {
     return { ok: false, error: "That person isn't an active coach in this dynasty." };
   }
 
   if (coach.role === "commissioner" && role !== "commissioner") {
     const commissioners = await countActiveCoaches(dynastyId, "commissioner");
-    if (commissioners <= 1) return { ok: false, error: LAST_COMMISSIONER };
+    if (!commissioners.ok) return commissioners;
+    if (commissioners.value <= 1) return { ok: false, error: LAST_COMMISSIONER };
   }
 
   const { data, error } = await db()
@@ -360,14 +389,17 @@ export async function removeCoach(
   dynastyId: string,
   discordId: string
 ): Promise<Result<DynastyCoach>> {
-  const coach = await getCoach(dynastyId, discordId);
+  const found = await getCoach(dynastyId, discordId);
+  if (!found.ok) return found;
+  const coach = found.value;
   if (!coach || coach.status !== "active") {
     return { ok: false, error: "That person isn't an active coach in this dynasty." };
   }
 
   if (coach.role === "commissioner") {
     const commissioners = await countActiveCoaches(dynastyId, "commissioner");
-    if (commissioners <= 1) return { ok: false, error: LAST_COMMISSIONER };
+    if (!commissioners.ok) return commissioners;
+    if (commissioners.value <= 1) return { ok: false, error: LAST_COMMISSIONER };
   }
 
   const { data, error } = await db()
@@ -388,14 +420,17 @@ export async function leaveDynasty(
   dynastyId: string,
   discordId: string
 ): Promise<Result<DynastyCoach>> {
-  const coach = await getCoach(dynastyId, discordId);
+  const found = await getCoach(dynastyId, discordId);
+  if (!found.ok) return found;
+  const coach = found.value;
   if (!coach || coach.status !== "active") {
     return { ok: false, error: "You're not an active coach in this dynasty." };
   }
 
   if (coach.role === "commissioner") {
     const commissioners = await countActiveCoaches(dynastyId, "commissioner");
-    if (commissioners <= 1) return { ok: false, error: LAST_COMMISSIONER };
+    if (!commissioners.ok) return commissioners;
+    if (commissioners.value <= 1) return { ok: false, error: LAST_COMMISSIONER };
   }
 
   const { data, error } = await db()
@@ -414,7 +449,7 @@ export async function leaveDynasty(
 
 // ─── Teams ──────────────────────────────────────────────────────────────
 
-export async function listTeams(dynastyId: string): Promise<DynastyTeam[]> {
+export async function listTeams(dynastyId: string): Promise<Result<DynastyTeam[]>> {
   const { data, error } = await db()
     .from("dynasty_teams")
     .select("*")
@@ -422,11 +457,229 @@ export async function listTeams(dynastyId: string): Promise<DynastyTeam[]> {
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
 
-  if (error) {
-    console.error("[dynasty] list teams failed:", error);
-    return [];
+  if (error) return readFailed("team list", error);
+  return { ok: true, value: (data ?? []) as DynastyTeam[] };
+}
+
+export interface TeamSyncReport {
+  franchises: number;
+  added: string[];
+  updated: string[];
+  unchanged: number;
+  /** Teams in the dynasty that no franchise in the league matches. Never deleted. */
+  notInFranchises: string[];
+  coachesLinked: number;
+  maxTeams: number;
+}
+
+/**
+ * Pulls the dynasty's team list from the league's rise_os.franchises — the same
+ * rows the Rise OS app shows as Franchises.
+ *
+ * Adds franchises that have no team yet, updates the abbreviation, division,
+ * colour and GM flag when the app's copy differs, and puts a coach on the team
+ * whose franchise names them as GM. It never deletes a team: a dynasty team
+ * added with `/teams setup` is not a franchise, and deleting it would silently
+ * release somebody's team. Teams that no franchise matches are reported instead.
+ *
+ * Safe to run repeatedly: unchanged rows are left untouched and reported as
+ * such, so the message says how much actually moved.
+ */
+export async function syncTeamsFromFranchises(
+  dynastyId: string,
+  leagueId: string
+): Promise<Result<TeamSyncReport>> {
+  const { data: franchiseRows, error: franchiseError } = await db()
+    .from("franchises")
+    .select("id, name, abbreviation, division, primary_color, gm_id")
+    .eq("league_id", leagueId)
+    .order("name", { ascending: true });
+
+  if (franchiseError) return readFailed("franchise list", franchiseError);
+
+  const franchises = ((franchiseRows ?? []) as {
+    id: string;
+    name: string | null;
+    abbreviation: string | null;
+    division: string | null;
+    primary_color: string | null;
+    gm_id: string | null;
+  }[]).filter((f): f is typeof f & { name: string } => !!f.name && f.name.trim() !== "");
+
+  if (franchises.length === 0) {
+    return {
+      ok: false,
+      error:
+        "This league has no franchises in Rise OS yet. Add them in the app, then run `/teams sync` again.",
+    };
   }
-  return (data ?? []) as DynastyTeam[];
+
+  const existingResult = await listTeams(dynastyId);
+  if (!existingResult.ok) return existingResult;
+  const existing = existingResult.value;
+  const byName = new Map(existing.map((team) => [team.name.trim().toLowerCase(), team]));
+  const startOrder = existing.reduce((max, team) => Math.max(max, team.sort_order ?? 0), 0);
+
+  const added: string[] = [];
+  const updated: string[] = [];
+  const unchanged: string[] = [];
+  const toInsert: Record<string, unknown>[] = [];
+  const changes: { id: string; name: string; patch: Record<string, unknown> }[] = [];
+
+  franchises.forEach((franchise, index) => {
+    const name = franchise.name.trim();
+    const key = name.toLowerCase();
+    const current = byName.get(key);
+
+    if (!current) {
+      toInsert.push({
+        dynasty_id: dynastyId,
+        name,
+        abbreviation: franchise.abbreviation,
+        division: franchise.division,
+        color: franchise.primary_color,
+        is_user_controlled: !!franchise.gm_id,
+        sort_order: startOrder + index + 1,
+      });
+      return;
+    }
+
+    const patch: Record<string, unknown> = {};
+    if ((current.abbreviation ?? null) !== (franchise.abbreviation ?? null)) {
+      patch.abbreviation = franchise.abbreviation;
+    }
+    if ((current.division ?? null) !== (franchise.division ?? null)) {
+      patch.division = franchise.division;
+    }
+    if ((current.color ?? null) !== (franchise.primary_color ?? null)) {
+      patch.color = franchise.primary_color;
+    }
+    if (current.is_user_controlled !== !!franchise.gm_id) {
+      patch.is_user_controlled = !!franchise.gm_id;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      changes.push({ id: current.id, name: current.name, patch });
+    } else {
+      unchanged.push(current.name);
+    }
+  });
+
+  if (toInsert.length > 0) {
+    const { data, error } = await db()
+      .from("dynasty_teams")
+      .insert(toInsert)
+      .select("name");
+    if (error) {
+      console.error("[dynasty] team sync insert failed:", error);
+      return { ok: false, error: `Couldn't add the new teams: ${error.message}` };
+    }
+    added.push(...((data ?? []) as { name: string }[]).map((row) => row.name));
+  }
+
+  for (const change of changes) {
+    const { error } = await db()
+      .from("dynasty_teams")
+      .update(change.patch)
+      .eq("id", change.id);
+    if (error) {
+      console.error("[dynasty] team sync update failed:", error);
+      return { ok: false, error: `Couldn't update ${change.name}: ${error.message}` };
+    }
+    updated.push(change.name);
+  }
+
+  const maxTeams = existing.length + added.length;
+  if (maxTeams > 0) {
+    const { error } = await db()
+      .from("dynasties")
+      .update({ max_teams: maxTeams })
+      .eq("id", dynastyId);
+    if (error) {
+      console.error("[dynasty] team sync max_teams failed:", error);
+      return { ok: false, error: `Couldn't update the team limit: ${error.message}` };
+    }
+  }
+
+  // Which franchises name a GM, and which Discord account that GM is. users
+  // lives in public, so this goes through the client rather than the rise_os
+  // schema this module's db() is pinned to.
+  const gmIds = franchises
+    .map((franchise) => franchise.gm_id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  const discordByUser = new Map<string, string>();
+  if (gmIds.length > 0) {
+    const { data: gmUsers, error: gmError } = await (createAdminClient() as any)
+      .from("users")
+      .select("id, discord_id")
+      .in("id", gmIds);
+    if (gmError) {
+      console.error("[dynasty] team sync gm read failed:", gmError);
+    } else {
+      for (const user of (gmUsers ?? []) as { id: string; discord_id: string | null }[]) {
+        if (user.discord_id) discordByUser.set(user.id, user.discord_id);
+      }
+    }
+  }
+
+  const [teamsAfter, coachesAfter] = await Promise.all([
+    listTeams(dynastyId),
+    listCoaches(dynastyId),
+  ]);
+  if (!teamsAfter.ok) return teamsAfter;
+  if (!coachesAfter.ok) return coachesAfter;
+
+  const teamByName = new Map(
+    teamsAfter.value.map((team) => [team.name.trim().toLowerCase(), team])
+  );
+  const coachByDiscord = new Map(coachesAfter.value.map((coach) => [coach.discord_id, coach]));
+  const claimed = new Set(
+    coachesAfter.value
+      .map((coach) => coach.team_id)
+      .filter((id): id is string => typeof id === "string")
+  );
+
+  let coachesLinked = 0;
+  for (const franchise of franchises) {
+    if (!franchise.gm_id) continue;
+    const discordId = discordByUser.get(franchise.gm_id);
+    if (!discordId) continue;
+
+    const coach = coachByDiscord.get(discordId);
+    if (!coach || coach.team_id) continue;
+
+    const team = teamByName.get(franchise.name.trim().toLowerCase());
+    if (!team || claimed.has(team.id)) continue;
+
+    const { error } = await db()
+      .from("dynasty_coaches")
+      .update({ team_id: team.id })
+      .eq("id", coach.id);
+    if (error) {
+      console.error("[dynasty] team sync coach link failed:", error);
+      continue;
+    }
+    claimed.add(team.id);
+    coachesLinked += 1;
+  }
+
+  const franchiseNames = new Set(franchises.map((f) => f.name.trim().toLowerCase()));
+  const notInFranchises = teamsAfter.value
+    .filter((team) => !franchiseNames.has(team.name.trim().toLowerCase()))
+    .map((team) => team.name);
+
+  return {
+    ok: true,
+    value: {
+      franchises: franchises.length,
+      added,
+      updated,
+      unchanged: unchanged.length,
+      notInFranchises,
+      coachesLinked,
+      maxTeams,
+    },
+  };
 }
 
 /** Splits "Alabama, Georgia; Ohio State\nOregon" into clean names. */
@@ -515,7 +768,9 @@ export async function resolveTeam(
   dynastyId: string,
   query: string
 ): Promise<Result<DynastyTeam>> {
-  const teams = await listTeams(dynastyId);
+  const teamsResult = await listTeams(dynastyId);
+  if (!teamsResult.ok) return teamsResult;
+  const teams = teamsResult.value;
   if (teams.length === 0) {
     return {
       ok: false,
@@ -575,7 +830,9 @@ export async function assignTeam(
   discordId: string,
   team: DynastyTeam
 ): Promise<Result<{ coach: DynastyCoach; released: string | null }>> {
-  const coach = await getCoach(dynastyId, discordId);
+  const foundCoach = await getCoach(dynastyId, discordId);
+  if (!foundCoach.ok) return foundCoach;
+  const coach = foundCoach.value;
   if (!coach || coach.status !== "active") {
     return {
       ok: false,
@@ -583,12 +840,13 @@ export async function assignTeam(
     };
   }
 
-  const { data: holders } = await db()
+  const { data: holders, error: holdersError } = await db()
     .from("dynasty_coaches")
     .select("id, discord_id, display_name")
     .eq("dynasty_id", dynastyId)
     .eq("team_id", team.id)
     .eq("status", "active");
+  if (holdersError) return readFailed("team holder read", holdersError);
 
   const others = ((holders ?? []) as { id: string; discord_id: string; display_name: string | null }[])
     .filter((h) => h.discord_id !== discordId);

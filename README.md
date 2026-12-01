@@ -131,6 +131,7 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
 | `/teams emoji` | same managers | Emoji shown beside a team in lists |
+| `/teams sync` | same managers | Pulls the team list from the league's Rise OS franchises |
 | `/season start [weeks]` | same managers | Opens the preseason, optionally setting the regular-season length |
 | `/season status` | anyone | Season, phase and week, weeks remaining, and what `/advance` does next |
 | `/advance [weeks]` | same managers | Closes one week (or several) and posts the result publicly |
@@ -152,6 +153,12 @@ postseason round R ──/advance──▶ offseason ──/season start──�
 Regular-season length and playoff depth come from the game title's season shape (`src/lib/games/titles.ts`) — CFB runs 13 weeks, Madden 18 — so a new dynasty is scheduled without anyone typing the numbers. `settings.regular_weeks` and `settings.playoff_weeks` on the dynasty row override them when a league's rulebook says otherwise, and `/season start weeks:…` writes the first.
 
 Every transition is written with the state it was read from: the update matches `season_number`, `week` and `phase`, so two commissioners running `/advance` at the same moment get one advance and one refusal instead of a skipped week. `/advance` also records `settings.last_advance`, which `/season status` shows.
+
+### Teams come from the app
+
+`/teams sync` is the bridge between the PWA and the bot. It reads the league's `rise_os.franchises` — the rows the Rise OS Franchises screen lists — adds any franchise the dynasty is missing, updates abbreviation, division, colour and the GM flag where the app's copy differs, and puts a coach on the team their franchise names them GM of. It never deletes: a team added with `/teams setup` that no franchise matches is reported back and left alone, so re-running it is safe and says how much actually moved.
+
+Reads in `src/lib/dynasty/store.ts` return a `Result` instead of a bare value. A failed query used to be indistinguishable from an empty one, which is how a missing table `GRANT` surfaced as "this league doesn't have a dynasty yet" and sent a commissioner to `/dynasty create`; a failure now carries the database's own message and every command shows it.
 
 These commands are registered on the Rise Dynasty bot only (`?bot=rise-dynasty`); PitBoss keeps the racing set.
 
