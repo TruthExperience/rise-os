@@ -16,7 +16,7 @@
 // names) has to clear the token in that same write: a second write would put
 // the settings it read back over the ones just saved.
 
-import { applyDynastyState, type Result } from "./store";
+import { applyDynastyState, getDynasty, type Result } from "./store";
 import { dynastyStateOf, type Dynasty } from "./types";
 
 /** The picture imports whose preview hands back a token to confirm with. */
@@ -28,6 +28,8 @@ const DISCORD_MAX = 2000;
 const PLAN_TTL_MS = 30 * 60 * 1000;
 /** The most plans one dynasty keeps; the oldest is dropped first. */
 const MAX_PLANS = 6;
+/** How many times a stashed plan re-merges before giving up on a busy row. */
+const STASH_ATTEMPTS = 3;
 /** No 0/O or 1/I: the token is read off a message and typed back. */
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -92,43 +94,60 @@ export async function stashPlan(input: {
   week?: number | null;
   payload: Record<string, unknown>;
 }): Promise<Result<{ token: string }>> {
-  const settings: Record<string, unknown> = { ...(input.dynasty.settings ?? {}) };
-  const plans = livePlans(settings);
-
-  // One plan per kind, person and channel: a new preview replaces the one it
-  // supersedes, so a confirm can never replay the week before it.
-  for (const [token, plan] of Object.entries(plans)) {
-    if (plan.kind === input.kind && plan.by === input.by && plan.channel === input.channel) {
-      delete plans[token];
+  // The settings bag is shared with the bowl names, the playoff field and the
+  // season length, and a write replaces all of it — so the plan is merged onto
+  // the row as it reads right now, and the write only lands if that is still
+  // what the row holds. A name or a field written between the preview's first
+  // read and its token is therefore re-merged, never dropped.
+  for (let attempt = 0; attempt < STASH_ATTEMPTS; attempt += 1) {
+    const fresh = await getDynasty(input.dynasty.league_id);
+    if (!fresh.ok) return { ok: false, error: fresh.error };
+    if (!fresh.value) {
+      return { ok: false, error: "This league has no dynasty to keep the plan on." };
     }
+
+    const dynasty = fresh.value;
+    const settings: Record<string, unknown> = { ...(dynasty.settings ?? {}) };
+    const plans = livePlans(settings);
+
+    // One plan per kind, person and channel: a new preview replaces the one it
+    // supersedes, so a confirm can never replay the week before it.
+    for (const [token, plan] of Object.entries(plans)) {
+      if (plan.kind === input.kind && plan.by === input.by && plan.channel === input.channel) {
+        delete plans[token];
+      }
+    }
+
+    let token = newToken();
+    while (plans[token]) token = newToken();
+    plans[token] = {
+      kind: input.kind,
+      by: input.by,
+      channel: input.channel,
+      at: new Date().toISOString(),
+      week: input.week ?? null,
+      payload: input.payload,
+    };
+
+    // Oldest first, so a league that leaves previews lying around keeps the newest.
+    const kept = Object.entries(plans)
+      .sort((a, b) => a[1].at.localeCompare(b[1].at))
+      .slice(-MAX_PLANS);
+
+    settings.pending_imports = Object.fromEntries(kept);
+
+    const written = await applyDynastyState({
+      dynastyId: dynasty.id,
+      expected: dynastyStateOf(dynasty),
+      expectedSettings: dynasty.settings ?? {},
+      next: dynastyStateOf(dynasty),
+      settings,
+    });
+    if (written.ok) return { ok: true, value: { token } };
+    if (attempt === STASH_ATTEMPTS - 1) return { ok: false, error: written.error };
   }
 
-  let token = newToken();
-  while (plans[token]) token = newToken();
-  plans[token] = {
-    kind: input.kind,
-    by: input.by,
-    channel: input.channel,
-    at: new Date().toISOString(),
-    week: input.week ?? null,
-    payload: input.payload,
-  };
-
-  // Oldest first, so a league that leaves previews lying around keeps the newest.
-  const kept = Object.entries(plans)
-    .sort((a, b) => a[1].at.localeCompare(b[1].at))
-    .slice(-MAX_PLANS);
-
-  settings.pending_imports = Object.fromEntries(kept);
-
-  const written = await applyDynastyState({
-    dynastyId: input.dynasty.id,
-    expected: dynastyStateOf(input.dynasty),
-    next: dynastyStateOf(input.dynasty),
-    settings,
-  });
-  if (!written.ok) return { ok: false, error: written.error };
-  return { ok: true, value: { token } };
+  return { ok: false, error: "Couldn't keep the plan for this preview." };
 }
 
 /** The plan a token names, or null when it is another's, expired or used. */
@@ -161,13 +180,20 @@ export function withoutPlan(
 
 /** Drops the plan a confirm just replayed, so the token can't be used twice. */
 export async function dropPlan(input: { dynasty: Dynasty; token: string }): Promise<void> {
-  const settings: Record<string, unknown> = { ...(input.dynasty.settings ?? {}) };
+  // Read fresh, like the stash: the clear rewrites the whole settings bag, and
+  // it must not put back a bag the confirm read before its own writes.
+  const fresh = await getDynasty(input.dynasty.league_id);
+  if (!fresh.ok || !fresh.value) return;
+
+  const dynasty = fresh.value;
+  const settings: Record<string, unknown> = { ...(dynasty.settings ?? {}) };
   if (!livePlans(settings)[input.token.trim().toUpperCase()]) return;
 
   const written = await applyDynastyState({
-    dynastyId: input.dynasty.id,
-    expected: dynastyStateOf(input.dynasty),
-    next: dynastyStateOf(input.dynasty),
+    dynastyId: dynasty.id,
+    expected: dynastyStateOf(dynasty),
+    expectedSettings: dynasty.settings ?? {},
+    next: dynastyStateOf(dynasty),
     settings: withoutPlan(settings, input.token),
   });
   // The plan expires on its own: a failed clear only means the token can be

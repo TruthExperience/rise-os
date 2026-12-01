@@ -405,6 +405,45 @@ export async function readGamesForWeeks(
   };
 }
 
+/**
+ * What is on record right now for a set of fixtures, by id.
+ *
+ * A planned score is checked against this before it is written: a result
+ * recorded after the preview is the newer decision, and a plan must report it
+ * rather than put its own reading over it.
+ */
+export async function readRecordedResults(
+  leagueId: string,
+  ids: string[]
+): Promise<Result<Map<string, { homeScore: number; awayScore: number; playedAt: string | null }>>> {
+  if (ids.length === 0) return { ok: true, value: new Map() };
+
+  const { data, error } = await db()
+    .from("games")
+    .select("id, home_score, away_score, played_at")
+    .eq("league_id", leagueId)
+    .in("id", ids);
+  if (error) return failed("recorded results", error);
+
+  const results = new Map<
+    string,
+    { homeScore: number; awayScore: number; playedAt: string | null }
+  >();
+  for (const row of (data ?? []) as {
+    id: string;
+    home_score: number;
+    away_score: number;
+    played_at: string | null;
+  }[]) {
+    results.set(row.id, {
+      homeScore: row.home_score,
+      awayScore: row.away_score,
+      playedAt: row.played_at,
+    });
+  }
+  return { ok: true, value: results };
+}
+
 export interface FranchiseRef {
   id: string;
   name: string;

@@ -35,6 +35,7 @@ import {
   listFranchises,
   listWeekLabels,
   playoffCalendarWeeks,
+  readRecordedResults,
   readSeasonWeek,
   readWeekGames,
   recordScores,
@@ -512,8 +513,8 @@ registerCommand("week_scores", async (ctx) => {
       // Confirming a token writes the plan it stands for — the ids and the
       // scores the preview printed — and never reads the picture again.
       if (replay) {
-        const stored = storedScores(replay.payload);
-        if (stored.length === 0) {
+        const planned = storedScores(replay.payload);
+        if (planned.length === 0) {
           return {
             content: truncate(
               `Token **${token.toUpperCase()}** has no results in it — send the picture again to read them.`
@@ -521,29 +522,110 @@ registerCommand("week_scores", async (ctx) => {
           };
         }
 
-        const saved = await recordScores(
+        // What is on record now decides what the plan may write. A result
+        // recorded after the preview was read is the newer decision, so the
+        // replay names it and leaves it alone instead of putting the preview's
+        // reading over it.
+        const current = await readRecordedResults(
           dynasty.league_id,
-          stored.map((entry) => ({
-            id: entry.id,
-            awayScore: entry.away,
-            homeScore: entry.home,
-          }))
+          planned.map((entry) => entry.id)
         );
-        if (!saved.ok) return { content: truncate(saved.error) };
+        if (!current.ok) return { content: truncate(current.error) };
+
+        const write: typeof planned = [];
+        const agreed: typeof planned = [];
+        const changed: {
+          entry: (typeof planned)[number];
+          recorded: { homeScore: number; awayScore: number; playedAt: string | null };
+        }[] = [];
+        const missing: string[] = [];
+
+        for (const entry of planned) {
+          const recorded = current.value.get(entry.id);
+          if (!recorded) {
+            missing.push(`${entry.awayName} @ ${entry.homeName}`);
+            continue;
+          }
+          const resolved =
+            recorded.playedAt !== null || recorded.homeScore > 0 || recorded.awayScore > 0;
+          if (!resolved) {
+            write.push(entry);
+            continue;
+          }
+          if (recorded.homeScore === entry.home && recorded.awayScore === entry.away) {
+            agreed.push(entry);
+            continue;
+          }
+          changed.push({ entry, recorded });
+        }
+
+        let recomputed = true;
+        if (write.length > 0) {
+          const saved = await recordScores(
+            dynasty.league_id,
+            write.map((entry) => ({
+              id: entry.id,
+              awayScore: entry.away,
+              homeScore: entry.home,
+            }))
+          );
+          if (!saved.ok) return { content: truncate(saved.error) };
+          recomputed = saved.value.recomputed;
+        }
         await dropPlan({ dynasty, token });
 
         const resultWhere =
           typeof replay.payload.where === "string" ? replay.payload.where : where;
+        const count = (value: number, word: string) =>
+          `${value} ${word}${value === 1 ? "" : "s"}`;
         const lines = [
-          `**Results recorded — the plan from token ${token.toUpperCase()}** — ${resultWhere}: ${stored.length} game${
-            stored.length === 1 ? "" : "s"
-          } filled.`,
-          ...stored
+          write.length > 0
+            ? `**Results recorded — the plan from token ${token.toUpperCase()}** — ${resultWhere}: ${count(
+                write.length,
+                "game"
+              )} filled.`
+            : `**Results** — ${resultWhere}: nothing filled — ${
+                changed.length > 0
+                  ? "every result the plan would write is already recorded differently"
+                  : "every result in the plan is already recorded"
+              }.`,
+          ...write
             .slice(0, 12)
             .map((entry) => `• ${entry.awayName} ${entry.away}–${entry.home} ${entry.homeName}`),
-          ...(stored.length > 12 ? [`…and ${stored.length - 12} more.`] : []),
+          ...(write.length > 12 ? [`…and ${write.length - 12} more.`] : []),
         ];
-        if (!saved.value.recomputed) {
+        if (agreed.length > 0) {
+          lines.push(
+            `_${count(agreed.length, "result")} already recorded — the plan agreed with ${
+              agreed.length === 1 ? "it" : "them"
+            }._`
+          );
+        }
+        if (changed.length > 0) {
+          lines.push(
+            "",
+            `**Left alone** — ${count(changed.length, "result")} recorded after the preview:`,
+            ...changed
+              .slice(0, 8)
+              .map(
+                ({ entry, recorded }) =>
+                  `• ${entry.awayName} @ ${entry.homeName} — recorded ${recorded.awayScore}–${recorded.homeScore}, plan ${entry.away}–${entry.home}`
+              ),
+            ...(changed.length > 8 ? [`…and ${changed.length - 8} more.`] : []),
+            "Recorded results are left as they are — the newer result stands. Fix it in the app if the plan was right."
+          );
+        }
+        if (missing.length > 0) {
+          lines.push(
+            "",
+            `${count(missing.length, "game")} in the plan ${
+              missing.length === 1 ? "is" : "are"
+            } no longer on the calendar, so nothing was written for ${
+              missing.length === 1 ? "it" : "them"
+            }: ${missing.slice(0, 5).join(" · ")}${missing.length > 5 ? ", …" : ""}.`
+          );
+        }
+        if (write.length > 0 && !recomputed) {
           lines.push(
             "_Results saved, but the app's win/loss columns didn't recompute — the bracket reads the games._"
           );

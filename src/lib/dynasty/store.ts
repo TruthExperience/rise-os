@@ -143,6 +143,15 @@ export async function applyDynastyState(input: {
   expected: DynastyState;
   next: DynastyState;
   settings?: Record<string, unknown>;
+  /**
+   * Only write while the row's settings still read the way the caller saw them.
+   *
+   * A settings write replaces the whole bag, so a caller that computed one from
+   * a read — the token a preview keeps, say — would otherwise put back the bowl
+   * names, the playoff field or the season length someone else wrote in the
+   * meantime. Compared as jsonb, so key order doesn't matter.
+   */
+  expectedSettings?: Record<string, unknown>;
 }): Promise<Result<Dynasty>> {
   const patch: Record<string, unknown> = {
     season_number: input.next.season_number,
@@ -151,14 +160,19 @@ export async function applyDynastyState(input: {
   };
   if (input.settings) patch.settings = input.settings;
 
-  const { data, error } = await db()
+  let write = db()
     .from("dynasties")
     .update(patch)
     .eq("id", input.dynastyId)
     .eq("season_number", input.expected.season_number)
     .eq("week", input.expected.week)
-    .eq("phase", input.expected.phase)
-    .select("*");
+    .eq("phase", input.expected.phase);
+
+  if (input.expectedSettings) {
+    write = write.eq("settings", JSON.stringify(input.expectedSettings));
+  }
+
+  const { data, error } = await write.select("*");
 
   if (error) {
     console.error("[dynasty] state write failed:", error);
@@ -169,8 +183,9 @@ export async function applyDynastyState(input: {
   if (rows.length === 0) {
     return {
       ok: false,
-      error:
-        "The dynasty moved while that was running — someone else advanced it. Run `/season status` and try again.",
+      error: input.expectedSettings
+        ? "The dynasty's settings changed while that was running — try again."
+        : "The dynasty moved while that was running — someone else advanced it. Run `/season status` and try again.",
     };
   }
 
