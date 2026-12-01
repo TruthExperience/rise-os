@@ -25,7 +25,7 @@
 // This module is pure: it computes the next state and describes it. The write
 // is store.applyDynastyState, which refuses if the row moved underneath it.
 
-import { getGameTitle } from "@/lib/games/titles";
+import { getGameTitle, latestGameTitle, sportFamilyOf } from "@/lib/games/titles";
 import {
   PHASE_LABEL,
   type Dynasty,
@@ -63,9 +63,25 @@ function intSetting(
   return Number.isFinite(value) ? Math.trunc(value) : null;
 }
 
+/**
+ * The title whose season shape applies: the edition itself when the league
+ * names one (`cfb27`), otherwise the family's newest edition (`cfb` -> the
+ * latest College Football in the catalog).
+ *
+ * That fallback matters: every league created before the catalog stores a
+ * family id, so without it a CFB dynasty opened a 12-week season with no
+ * playoffs instead of 13 weeks and four rounds.
+ */
+function titleFor(dynasty: Dynasty) {
+  return (
+    getGameTitle(dynasty.game_title) ??
+    latestGameTitle(sportFamilyOf(dynasty.game_title))
+  );
+}
+
 /** Regular-season length and playoff depth for this dynasty. */
 export function seasonConfig(dynasty: Dynasty): SeasonConfig {
-  const title = getGameTitle(dynasty.game_title);
+  const title = titleFor(dynasty);
   const overrideWeeks = intSetting(dynasty.settings, "regular_weeks");
   const overridePlayoffs = intSetting(dynasty.settings, "playoff_weeks");
 
