@@ -282,7 +282,7 @@ export const SEASON_COMMAND = {
 // live in src/lib/discord/commands/week.ts. `show` is a lookup, `post` is the
 // same card said in the channel; `scores` and `schedule` read a picture of the
 // game's own screens and write what's missing.
-// Option types: 1 = SUB_COMMAND, 11 = ATTACHMENT
+// Option types: 1 = SUB_COMMAND, 4 = INTEGER, 11 = ATTACHMENT
 export const WEEK_COMMAND = {
   name: 'week',
   description: "This week's matchups from the league's Rise OS schedule",
@@ -300,13 +300,22 @@ export const WEEK_COMMAND = {
     {
       type: 1,
       name: 'scores',
-      description: "Record this week's results from a picture (commissioner only)",
+      description: "Record a week's results from a picture (commissioner only)",
       options: [
         {
           type: 11,
           name: 'picture',
           description: "Screenshot of the week's results",
           required: true,
+        },
+        {
+          type: 4,
+          name: 'week',
+          description:
+            'Week to record results for — a past week or a bowl week; defaults to the week being played',
+          required: false,
+          min_value: 0,
+          max_value: 30,
         },
       ],
     },

@@ -19,7 +19,7 @@
 
 import { registerCommand, type CommandContext } from "./registry";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
-import { getCoach, getDynasty } from "@/lib/dynasty/store";
+import { getCoach, getDynasty, type Result } from "@/lib/dynasty/store";
 import { seasonConfig, type SeasonConfig } from "@/lib/dynasty/season";
 import { jsonFromAnswer, pictureAsDataUrl, readPicture } from "@/lib/discord/picture";
 import { sportLabel } from "@/lib/games/titles";
@@ -33,10 +33,12 @@ import {
   labelForWeek,
   listFranchises,
   listWeekLabels,
+  playoffCalendarWeeks,
   readSeasonWeek,
   readWeekGames,
   recordScores,
   type ScheduleGame,
+  type WeekLabel,
   type WeekPoint,
 } from "@/lib/dynasty/schedule";
 import {
@@ -78,6 +80,14 @@ function announce(content: string) {
   return { content: truncate(content), ephemeral: false };
 }
 
+/** An integer option, or null when it wasn't given (or wasn't a whole number). */
+function intOption(ctx: CommandContext, name: string): number | null {
+  const raw = ctx.options[name];
+  const value =
+    typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : NaN;
+  return Number.isInteger(value) ? value : null;
+}
+
 async function managerError(ctx: CommandContext, dynasty: Dynasty): Promise<string | null> {
   if (isGuildAdmin(ctx.memberPermissions)) return null;
 
@@ -116,9 +126,38 @@ interface LoadedWeek {
   bowlNames: BowlNames | null;
 }
 
-/** The dynasty, its current calendar week, and that week's fixtures. */
+/**
+ * One named calendar week's fixtures.
+ *
+ * A post-season round is the bot's own draw and is read for this season alone;
+ * everything else — a regular week, the bowl week the app imports — carries no
+ * season, so it's read by league and week. That's what lets a commissioner fill
+ * week 16's bowls or a week from last month while the dynasty is sitting
+ * somewhere else on the calendar.
+ */
+async function readCalendarWeek(
+  dynasty: Dynasty,
+  config: SeasonConfig,
+  labels: WeekLabel[],
+  week: number
+): Promise<Result<ScheduleGame[]>> {
+  const round =
+    dynasty.phase === "postseason" && playoffCalendarWeeks(labels, config).includes(week);
+  return round
+    ? readSeasonWeek(dynasty.league_id, dynasty.season_number, dynasty.phase, week)
+    : readWeekGames(dynasty.league_id, week);
+}
+
+/**
+ * The dynasty, the calendar week being asked about, and that week's fixtures.
+ *
+ * `week` names a calendar week — a past one, or a bowl week the dynasty isn't
+ * on — instead of the week it's playing; leaving it out is the week being
+ * played, which is what the card shows.
+ */
 async function loadWeek(
-  ctx: CommandContext
+  ctx: CommandContext,
+  week?: number
 ): Promise<LoadedWeek | { error: string }> {
   if (!ctx.leagueId) return { error: "Run this inside the league's Discord server." };
 
@@ -135,30 +174,34 @@ async function loadWeek(
   // there shows the week that opens next — Week 0 for a CFB season.
   const current = calendarWeekFor(dynastyStateOf(dynasty), config, labels.value);
   const point =
-    current ?? { week: config.firstWeek, label: labelForWeek(labels.value, config.firstWeek) };
+    week !== undefined
+      ? { week, label: labelForWeek(labels.value, week) }
+      : (current ?? {
+          week: config.firstWeek,
+          label: labelForWeek(labels.value, config.firstWeek),
+        });
 
   // Regular weeks come from the app; post-season weeks are the bot's own and are
   // read for this season alone, so the card never shows last season's games.
-  const games = await readSeasonWeek(
-    dynasty.league_id,
-    dynasty.season_number,
-    dynasty.phase,
-    point.week
-  );
+  const games =
+    week !== undefined
+      ? await readCalendarWeek(dynasty, config, labels.value, week)
+      : await readSeasonWeek(dynasty.league_id, dynasty.season_number, dynasty.phase, point.week);
   if (!games.ok) return { error: games.error };
 
   // Bowls are the app's own imports, read the way a regular-season week is — by
   // league and week, with no season row — so their card needs no bracket write
   // and their results never reach the standings the bracket seeds from. A bowl
   // week with nothing on record stays quiet rather than showing an empty card.
+  // Only the card shows the bowl weeks, so a named week skips them.
   const bowls: BowlWeek[] = [];
-  if (dynasty.phase === "postseason") {
-    for (const week of bowlCalendarWeeks(labels.value, config)) {
-      const bowlGames = await readWeekGames(dynasty.league_id, week);
+  if (week === undefined && dynasty.phase === "postseason") {
+    for (const bowlWeek of bowlCalendarWeeks(labels.value, config)) {
+      const bowlGames = await readWeekGames(dynasty.league_id, bowlWeek);
       if (!bowlGames.ok) return { error: bowlGames.error };
       if (bowlGames.value.length === 0) continue;
       bowls.push({
-        point: { week, label: labelForWeek(labels.value, week) },
+        point: { week: bowlWeek, label: labelForWeek(labels.value, bowlWeek) },
         games: bowlGames.value,
       });
     }
@@ -169,7 +212,7 @@ async function loadWeek(
     config,
     point,
     games: games.value,
-    upcoming: current === null,
+    upcoming: week === undefined && current === null,
     bowls,
     bowlNames: bowlNamesOf(dynasty),
   };
@@ -362,7 +405,11 @@ function pictureScores(
 }
 
 registerCommand("week_scores", async (ctx) => {
-  const loaded = await loadWeek(ctx);
+  // A named week is any week on the calendar — a past one, or a bowl week the
+  // dynasty isn't on — so results can be filled in when the commissioner gets
+  // to them instead of only while the week is being played.
+  const requested = intOption(ctx, "week");
+  const loaded = await loadWeek(ctx, requested ?? undefined);
   if ("error" in loaded) return say(loaded.error);
 
   const denied = await managerError(ctx, loaded.dynasty);
@@ -373,6 +420,8 @@ registerCommand("week_scores", async (ctx) => {
   if (!picture) return say("Attach a `picture:` of the week's results.");
 
   const { dynasty, point, games } = loaded;
+  const where = requested === null ? point.label : `${point.label} (W${point.week})`;
+
   if (loaded.upcoming) {
     return say(
       `No week is being played yet — ${point.label} opens when \`/advance\` closes the preseason.`
@@ -380,7 +429,9 @@ registerCommand("week_scores", async (ctx) => {
   }
   if (games.length === 0) {
     return say(
-      `No fixtures on record for ${point.label}, so there are no results to fill. Add the schedule first with \`/week schedule picture:\`.`
+      requested === null
+        ? `No fixtures on record for ${point.label}, so there are no results to fill. Add the schedule first with \`/week schedule picture:\`.`
+        : `No fixtures on record for ${where}, so there are no results to fill. Bowl weeks are the app's own imports; a regular week can be added with \`/week schedule picture:\`.`
     );
   }
 
@@ -435,10 +486,10 @@ registerCommand("week_scores", async (ctx) => {
 
       const lines = [
         fill.length > 0
-          ? `**Results recorded from the picture** — ${point.label}: ${fill.length} game${
+          ? `**Results recorded from the picture** — ${where}: ${fill.length} game${
               fill.length === 1 ? "" : "s"
             } filled.`
-          : `**Results** — ${point.label}: nothing filled — every game the picture scored is already recorded.`,
+          : `**Results** — ${where}: nothing filled — every game the picture scored is already recorded.`,
         ...fill
           .slice(0, 12)
           .map(
