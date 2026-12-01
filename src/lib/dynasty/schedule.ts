@@ -24,15 +24,16 @@
 //
 //   - It never invents results. A game counts as resolved when it has a
 //     played_at or any score; anything else is unplayed.
-//   - It reseeds each playoff round (best surviving seed vs worst) instead of
-//     following a fixed bracket. There is no bracket state to store: reseeding
-//     is fully derivable from the standings, which is what keeps this module
-//     honest about where its numbers come from. A league that wants a fixed
-//     bracket needs bracket slots in the schema first.
+//   - It reseeds nothing. The draw is fixed once the seeds are known (see
+//     bracketRound), and every later round's survivors are read back from the
+//     results, so the bot runs the game's bracket rather than a running
+//     re-ranking of whoever is left.
 //
-// Note on seasons: rise_os.games row carries an optional season_id, but this
-// league's fixtures are imported without one, so reads scope by league and week
-// only. When the app starts writing season_id, scope readWeekGames by it.
+// Seasons: the regular season's fixtures belong to the app, which imports them
+// without a season_id, so those reads scope by league and week. Post-season
+// fixtures are the bot's own and are written against the league's
+// rise_os.seasons row for the season that opened them, so week 17 of one season
+// can't be read as week 17 of the next.
 
 import { createAdminClient } from "@/lib/supabase/server";
 import type { Result } from "./store";
@@ -104,13 +105,21 @@ export function playoffCalendarWeeks(
       )
       .sort((a, b) => a.week - b.week)[0]?.week ?? null;
 
+  // When the calendar names more playoff weeks than the bracket needs — a bowl
+  // week that also carries the first round, say — take the ones immediately
+  // before the championship, so no round is skipped and the final still follows
+  // its semifinal.
+  const needed = Math.max(rounds - 1, 0);
+  const roundWeeks =
+    playoffs.length > needed ? playoffs.slice(playoffs.length - needed) : playoffs;
+
   const weeks: number[] = [];
   for (let round = 0; round < rounds; round += 1) {
     const isFinal = round === rounds - 1;
     if (isFinal && finalWeek !== null) {
       weeks.push(finalWeek);
-    } else if (playoffs[round] !== undefined) {
-      weeks.push(playoffs[round]);
+    } else if (roundWeeks[round] !== undefined) {
+      weeks.push(roundWeeks[round]);
     } else {
       weeks.push((weeks[round - 1] ?? lastPlayoff) + 1);
     }
@@ -150,6 +159,62 @@ export function calendarWeekFor(
     return { week, label: labelForWeek(labels, week) };
   }
   return null;
+}
+
+// ─── Seasons ────────────────────────────────────────────────────────────
+
+/**
+ * The `rise_os.seasons` row for one of this league's seasons, or null when the
+ * app has never recorded one. `games.season_id` points here.
+ */
+export async function findSeasonId(
+  leagueId: string,
+  seasonNumber: number
+): Promise<Result<string | null>> {
+  const { data, error } = await db()
+    .from("seasons")
+    .select("id")
+    .eq("league_id", leagueId)
+    .eq("season_number", seasonNumber)
+    .order("created_at", { ascending: true })
+    .limit(1);
+
+  if (error) return failed("season", error);
+  return { ok: true, value: ((data ?? []) as { id: string }[])[0]?.id ?? null };
+}
+
+/**
+ * The same row, created when the league has none — a dynasty opened straight from
+ * Discord may never have had one written by the app.
+ */
+export async function ensureSeasonId(
+  leagueId: string,
+  seasonNumber: number
+): Promise<Result<string>> {
+  const found = await findSeasonId(leagueId, seasonNumber);
+  if (!found.ok) return found;
+  if (found.value !== null) return { ok: true, value: found.value };
+
+  const { data, error } = await db()
+    .from("seasons")
+    .insert({
+      league_id: leagueId,
+      season_number: seasonNumber,
+      name: `Season ${seasonNumber}`,
+      status: "active",
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] season insert failed:", error);
+    return {
+      ok: false,
+      error: `Couldn't open Season ${seasonNumber} for the league (${error?.message ?? "no row returned"}). The bracket needs that season row before it can write fixtures.`,
+    };
+  }
+
+  return { ok: true, value: (data as { id: string }).id };
 }
 
 // ─── Fixtures ───────────────────────────────────────────────────────────
@@ -210,26 +275,57 @@ function nameMap(rows: { id: string; name: string | null; abbreviation: string |
 /** One calendar week's fixtures, with team names resolved. */
 export async function readWeekGames(
   leagueId: string,
+  week: number,
+  seasonId?: string
+): Promise<Result<ScheduleGame[]>> {
+  return readGamesForWeeks(leagueId, [week], seasonId);
+}
+
+/**
+ * A calendar week's fixtures for whichever phase owns them.
+ *
+ * Regular-season games belong to the app, so they're read by league and week.
+ * Post-season weeks are the bot's own and read for this season alone, so last
+ * season's first round can't answer for this one. A season with no row yet has no
+ * post-season fixtures of its own, so the week is empty rather than somebody
+ * else's.
+ */
+export async function readSeasonWeek(
+  leagueId: string,
+  seasonNumber: number,
+  phase: DynastyState["phase"],
   week: number
 ): Promise<Result<ScheduleGame[]>> {
-  return readGamesForWeeks(leagueId, [week]);
+  if (phase !== "postseason") return readWeekGames(leagueId, week);
+
+  const season = await findSeasonId(leagueId, seasonNumber);
+  if (!season.ok) return season;
+  if (season.value === null) return { ok: true, value: [] };
+
+  return readWeekGames(leagueId, week, season.value);
 }
 
 /**
  * Fixtures for one or more calendar weeks, with team names resolved — the whole
- * post-season's rounds arrive in one read instead of one per round.
+ * post-season's rounds arrive in one read instead of one per round. Pass
+ * `seasonId` to read one season's fixtures only.
  */
 export async function readGamesForWeeks(
   leagueId: string,
-  weeks: number[]
+  weeks: number[],
+  seasonId?: string
 ): Promise<Result<ScheduleGame[]>> {
   if (weeks.length === 0) return { ok: true, value: [] };
 
-  const { data, error } = await db()
+  let query = db()
     .from("games")
     .select("id, week, home_franchise_id, away_franchise_id, home_score, away_score, played_at")
     .eq("league_id", leagueId)
-    .in("week", weeks)
+    .in("week", weeks);
+
+  if (seasonId) query = query.eq("season_id", seasonId);
+
+  const { data, error } = await query
     .order("week", { ascending: true })
     .order("home_franchise_id", { ascending: true });
 
@@ -527,20 +623,25 @@ export interface RoundGameInput {
  * Records a playoff round's matchups as real fixtures in the calendar, so the
  * app shows them and `/advance` refuses to close the round until they're
  * played. Re-running is safe: a pairing already on the calendar for that week
- * is skipped, in either home/away order.
+ * and season is skipped, in either home/away order.
  */
 export async function openPlayoffRound(input: {
   leagueId: string;
   week: number;
+  /** The season these fixtures belong to; every row is written against it. */
+  seasonId: string;
   games: RoundGameInput[];
 }): Promise<Result<{ inserted: number; existing: number }>> {
   if (input.games.length === 0) return { ok: true, value: { inserted: 0, existing: 0 } };
 
+  // Scoped to the season: last season's pairing on the same week is a different
+  // game, so it neither counts as "already there" nor blocks this one.
   const { data, error } = await db()
     .from("games")
     .select("home_franchise_id, away_franchise_id")
     .eq("league_id", input.leagueId)
-    .eq("week", input.week);
+    .eq("week", input.week)
+    .eq("season_id", input.seasonId);
 
   if (error) return failed("existing fixtures", error);
 
@@ -563,6 +664,7 @@ export async function openPlayoffRound(input: {
     })
     .map((game) => ({
       league_id: input.leagueId,
+      season_id: input.seasonId,
       week: input.week,
       home_franchise_id: game.homeTeamId,
       away_franchise_id: game.awayTeamId,

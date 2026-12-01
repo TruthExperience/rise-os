@@ -37,6 +37,7 @@ import {
 import {
   bracketRound,
   calendarWeekFor,
+  ensureSeasonId,
   isResolved,
   labelForWeek,
   listFranchises,
@@ -44,8 +45,8 @@ import {
   openPlayoffRound,
   playoffCalendarWeeks,
   readGamesForWeeks,
+  readSeasonWeek,
   readStandings,
-  readWeekGames,
   seedTeams,
   seedsShortOfSample,
   winnerOf,
@@ -142,12 +143,14 @@ registerCommand("season_status", async (ctx) => {
   if (!dynasty) return say(NO_DYNASTY);
 
   const config = seasonConfig(dynasty);
-  const [teamsResult, coachesResult] = await Promise.all([
+  const [teamsResult, coachesResult, labelsResult] = await Promise.all([
     listTeams(dynasty.id),
     listCoaches(dynasty.id),
+    listWeekLabels(),
   ]);
   if (!teamsResult.ok) return say(teamsResult.error);
   if (!coachesResult.ok) return say(coachesResult.error);
+  if (!labelsResult.ok) return say(labelsResult.error);
 
   const teams = teamsResult.value;
   const coaches = coachesResult.value;
@@ -165,6 +168,15 @@ registerCommand("season_status", async (ctx) => {
     config.playoffRounds > 0
       ? `**Playoffs** — ${config.playoffRounds} rounds · ${config.championship}`
       : `**Playoffs** — none · ${config.championship}`,
+    // The weeks the bracket will actually write to, so a commissioner can check
+    // them against the game's own calendar instead of trusting a label list.
+    ...(config.playoffRounds > 0
+      ? [
+          `**Playoff weeks** — ${playoffCalendarWeeks(labelsResult.value, config)
+            .map((week) => `${labelForWeek(labelsResult.value, week)} (W${week})`)
+            .join(" · ")}`,
+        ]
+      : []),
     `**Next \`/advance\`** — ${nextAdvanceLabel(dynasty, config)}`,
     ...(field
       ? [
@@ -369,10 +381,9 @@ registerCommand("season_playoffs", async (ctx) => {
 /**
  * Puts one playoff round on the calendar.
  *
- * Round one comes from the standings; later rounds come from the previous
- * round's winners, reseeded by where they finished the regular season. Nothing
- * is invented: a round with no results behind it produces a note, not fixtures,
- * so a league that records results outside Rise OS still advances.
+ * Round one comes from the seeds; later rounds follow the fixed draw and each
+ * line's winner is read back from the round before. Nothing is invented: a round
+ * with a result missing behind it is refused, not guessed.
  */
 async function openRound(
   dynasty: Dynasty,
@@ -449,6 +460,12 @@ async function openRound(
         : `the standings — every seed has played ${config.regularGames}`;
   }
 
+  // These fixtures are written against the season that opened this bracket, so
+  // this season's week 17 is never read as last season's. The row is created if
+  // the app never wrote one.
+  const season = await ensureSeasonId(dynasty.league_id, dynasty.season_number);
+  if (!season.ok) return season;
+
   // The draw is fixed from the seeds; survivors come from the recorded results,
   // round by round. Nothing is reseeded, so a 5 that beats the 12 goes to the 4.
   // Every earlier round's fixtures arrive in one read rather than one per round.
@@ -457,7 +474,7 @@ async function openRound(
   const results = new Map<number, RoundResult[]>();
 
   if (earlierWeeks.length > 0) {
-    const played = await readGamesForWeeks(dynasty.league_id, earlierWeeks);
+    const played = await readGamesForWeeks(dynasty.league_id, earlierWeeks, season.value);
     if (!played.ok) return played;
 
     for (const game of played.value) {
@@ -514,6 +531,7 @@ async function openRound(
   const opened = await openPlayoffRound({
     leagueId: dynasty.league_id,
     week,
+    seasonId: season.value,
     games,
   });
   if (!opened.ok) return opened;
@@ -568,7 +586,14 @@ registerCommand("advance", async (ctx) => {
     // games to check, so there is nothing to block on.
     const point = calendarWeekFor(current, config, labels);
     if (point !== null) {
-      const fixtures = await readWeekGames(dynasty.league_id, point.week);
+      // Post-season weeks are read for this season only: last season's first
+      // round must not answer for this one.
+      const fixtures = await readSeasonWeek(
+        dynasty.league_id,
+        current.season_number,
+        current.phase,
+        point.week
+      );
       if (!fixtures.ok) return say(fixtures.error);
 
       const unresolved = fixtures.value.filter((game) => !isResolved(game));

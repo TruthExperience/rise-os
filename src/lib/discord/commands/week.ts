@@ -19,7 +19,7 @@ import {
   isResolved,
   labelForWeek,
   listWeekLabels,
-  readWeekGames,
+  readSeasonWeek,
   type ScheduleGame,
   type WeekPoint,
 } from "@/lib/dynasty/schedule";
@@ -102,7 +102,14 @@ async function loadWeek(
   const point =
     current ?? { week: config.firstWeek, label: labelForWeek(labels.value, config.firstWeek) };
 
-  const games = await readWeekGames(dynasty.league_id, point.week);
+  // Regular weeks come from the app; post-season weeks are the bot's own and are
+  // read for this season alone, so the card never shows last season's games.
+  const games = await readSeasonWeek(
+    dynasty.league_id,
+    dynasty.season_number,
+    dynasty.phase,
+    point.week
+  );
   if (!games.ok) return { error: games.error };
 
   return {
