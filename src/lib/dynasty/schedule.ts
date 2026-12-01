@@ -1,0 +1,560 @@
+// src/lib/dynasty/schedule.ts
+//
+// The dynasty's schedule, read from the league's own fixtures.
+//
+// rise_os.games holds the matchups (week, home/away franchise, scores,
+// played_at) and rise_os.week_labels holds the calendar's names — the same rows
+// the Rise OS app renders. This module maps the dynasty's state machine onto
+// that calendar rather than keeping a second copy of it:
+//
+//   preseason          -> the league's Week 0 (CFB plays one)
+//   regular week n     -> calendar week n
+//   postseason round r -> the r-th playoff week in week_labels ("Playoffs -
+//                         First Round" = 17 for a CFB calendar), falling back to
+//                         regularWeeks + r for a league whose labels don't fit
+//
+// Everything else here is derived from results: standings from the regular
+// season's games, seeds from the standings, and each playoff round's matchups
+// from the seeds (round 1) or from the previous round's winners (after that).
+// The pairings are written back into rise_os.games, so the app shows the
+// bracket the bot is running and an unplayed playoff game blocks `/advance`
+// exactly like a regular-season one.
+//
+// Two things this deliberately does *not* do:
+//
+//   - It never invents results. A game counts as resolved when it has a
+//     played_at or any score; anything else is unplayed.
+//   - It reseeds each playoff round (best surviving seed vs worst) instead of
+//     following a fixed bracket. There is no bracket state to store: reseeding
+//     is fully derivable from the standings, which is what keeps this module
+//     honest about where its numbers come from. A league that wants a fixed
+//     bracket needs bracket slots in the schema first.
+//
+// Note on seasons: rise_os.games row carries an optional season_id, but this
+// league's fixtures are imported without one, so reads scope by league and week
+// only. When the app starts writing season_id, scope readWeekGames by it.
+
+import { createAdminClient } from "@/lib/supabase/server";
+import type { Result } from "./store";
+import type { SeasonConfig } from "./season";
+import type { DynastyState } from "./types";
+
+function db() {
+  return (createAdminClient() as any).schema("rise_os");
+}
+
+function failed(what: string, error: { message?: string } | null) {
+  console.error(`[dynasty] ${what} failed:`, error);
+  return {
+    ok: false as const,
+    error: `Couldn't read the league schedule (${error?.message ?? "unknown database error"}). Try again; if it keeps failing, this is a permissions or connection problem, not an empty calendar.`,
+  };
+}
+
+// ─── Calendar labels ────────────────────────────────────────────────────
+
+export interface WeekLabel {
+  week: number;
+  label: string;
+}
+
+/** rise_os.week_labels, ordered by week. */
+export async function listWeekLabels(): Promise<Result<WeekLabel[]>> {
+  const { data, error } = await db()
+    .from("week_labels")
+    .select("week, label")
+    .order("week", { ascending: true });
+  if (error) return failed("calendar labels", error);
+  return { ok: true, value: (data ?? []) as WeekLabel[] };
+}
+
+export function labelForWeek(labels: WeekLabel[], week: number): string {
+  return labels.find((entry) => entry.week === week)?.label ?? `Week ${week}`;
+}
+
+/**
+ * The calendar weeks the post-season rounds land on.
+ *
+ * Labels that name a playoff round, plus the championship that follows them,
+ * limited to weeks *after* this season's regular season so a CFB-shaped global
+ * calendar can't collide with an 18-week Madden season. Where the labels can't
+ * supply a round, the weeks simply continue from the previous one.
+ */
+export function playoffCalendarWeeks(
+  labels: WeekLabel[],
+  config: SeasonConfig
+): number[] {
+  const rounds = config.playoffRounds;
+  if (rounds <= 0) return [];
+
+  const after = labels.filter((entry) => entry.week > config.regularWeeks);
+  const playoffs = after
+    .filter((entry) => /playoff/i.test(entry.label))
+    .sort((a, b) => a.week - b.week)
+    .map((entry) => entry.week);
+  const lastPlayoff = playoffs.length > 0 ? playoffs[playoffs.length - 1] : config.regularWeeks;
+
+  const finalWeek =
+    after
+      .filter(
+        (entry) =>
+          /championship|final/i.test(entry.label) &&
+          !/conference/i.test(entry.label) &&
+          entry.week > lastPlayoff
+      )
+      .sort((a, b) => a.week - b.week)[0]?.week ?? null;
+
+  const weeks: number[] = [];
+  for (let round = 0; round < rounds; round += 1) {
+    const isFinal = round === rounds - 1;
+    if (isFinal && finalWeek !== null) {
+      weeks.push(finalWeek);
+    } else if (playoffs[round] !== undefined) {
+      weeks.push(playoffs[round]);
+    } else {
+      weeks.push((weeks[round - 1] ?? lastPlayoff) + 1);
+    }
+  }
+
+  // A championship label that lands before the rounds it should follow is
+  // ignored above, which can leave the list out of order; sort it so a round's
+  // week is never earlier than the one before it.
+  return weeks
+    .map((week, index) => (index === 0 ? week : Math.max(week, weeks[index - 1] + 1)))
+    .sort((a, b) => a - b);
+}
+
+export interface WeekPoint {
+  week: number;
+  label: string;
+}
+
+/** The calendar week the dynasty is currently playing, and what it's called. */
+export function calendarWeekFor(
+  state: DynastyState,
+  config: SeasonConfig,
+  labels: WeekLabel[]
+): WeekPoint {
+  if (state.phase === "regular") {
+    return { week: state.week, label: labelForWeek(labels, state.week) };
+  }
+  if (state.phase === "postseason") {
+    const weeks = playoffCalendarWeeks(labels, config);
+    const week = weeks[state.week - 1] ?? config.regularWeeks + state.week;
+    return { week, label: labelForWeek(labels, week) };
+  }
+  return { week: 0, label: labelForWeek(labels, 0) };
+}
+
+// ─── Fixtures ───────────────────────────────────────────────────────────
+
+interface GameRow {
+  id: string;
+  week: number;
+  home_franchise_id: string;
+  away_franchise_id: string;
+  home_score: number;
+  away_score: number;
+  played_at: string | null;
+}
+
+export interface ScheduleGame {
+  id: string;
+  week: number;
+  homeTeamId: string;
+  awayTeamId: string;
+  homeName: string;
+  awayName: string;
+  homeScore: number;
+  awayScore: number;
+  playedAt: string | null;
+}
+
+/**
+ * A game is resolved when somebody recorded it: a played_at date, or any score.
+ * rise_os.games stores scores as NOT NULL, so an unplayed fixture is the one
+ * still sitting at 0–0 with no date — the same signal the app's schedule uses.
+ */
+export function isResolved(game: ScheduleGame): boolean {
+  return game.playedAt !== null || game.homeScore > 0 || game.awayScore > 0;
+}
+
+/** "27–24" for a played game, "not played" otherwise. */
+export function scoreLine(game: ScheduleGame): string {
+  return isResolved(game) ? `${game.homeScore}–${game.awayScore}` : "not played";
+}
+
+/** Which side won, or null for a game nobody has won yet (including a tie). */
+export function winnerOf(game: ScheduleGame): "home" | "away" | null {
+  if (!isResolved(game)) return null;
+  if (game.homeScore > game.awayScore) return "home";
+  if (game.awayScore > game.homeScore) return "away";
+  return null;
+}
+
+function nameMap(rows: { id: string; name: string | null; abbreviation: string | null }[]) {
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      (row.name ?? "").trim() || row.abbreviation || "Unknown team",
+    ])
+  );
+}
+
+/** One calendar week's fixtures, with team names resolved. */
+export async function readWeekGames(
+  leagueId: string,
+  week: number
+): Promise<Result<ScheduleGame[]>> {
+  const { data, error } = await db()
+    .from("games")
+    .select("id, week, home_franchise_id, away_franchise_id, home_score, away_score, played_at")
+    .eq("league_id", leagueId)
+    .eq("week", week)
+    .order("home_franchise_id", { ascending: true });
+
+  if (error) return failed("week fixtures", error);
+  const rows = (data ?? []) as GameRow[];
+  if (rows.length === 0) return { ok: true, value: [] };
+
+  const ids = Array.from(
+    new Set(rows.flatMap((row) => [row.home_franchise_id, row.away_franchise_id]))
+  );
+  const { data: teams, error: teamError } = await db()
+    .from("franchises")
+    .select("id, name, abbreviation")
+    .in("id", ids);
+  if (teamError) return failed("franchise names", teamError);
+
+  const names = nameMap(
+    (teams ?? []) as { id: string; name: string | null; abbreviation: string | null }[]
+  );
+
+  return {
+    ok: true,
+    value: rows.map((row) => ({
+      id: row.id,
+      week: row.week,
+      homeTeamId: row.home_franchise_id,
+      awayTeamId: row.away_franchise_id,
+      homeName: names.get(row.home_franchise_id) ?? "Unknown team",
+      awayName: names.get(row.away_franchise_id) ?? "Unknown team",
+      homeScore: row.home_score,
+      awayScore: row.away_score,
+      playedAt: row.played_at,
+    })),
+  };
+}
+
+export interface OutsideWindowWeek {
+  week: number;
+  label: string;
+  games: number;
+}
+
+/**
+ * Fixtures on the calendar that this season's window doesn't cover: regular
+ * weeks past the season's last one, but before the first playoff week.
+ *
+ * This exists because the dynasty's season length comes from the game title
+ * while the calendar comes from the app, and the two can disagree — a CFB
+ * import with weeks 0–15 in a 13-week season leaves two game weeks that
+ * `/advance` never asks about. Saying so is better than silently skipping them.
+ * Bowls and other post-season weeks are excluded: they sit after the playoffs
+ * begin and aren't part of the bracket.
+ */
+export async function weeksOutsideSeason(
+  leagueId: string,
+  config: SeasonConfig,
+  labels: WeekLabel[]
+): Promise<Result<OutsideWindowWeek[]>> {
+  if (config.playoffRounds <= 0) return { ok: true, value: [] };
+
+  const firstPlayoff = playoffCalendarWeeks(labels, config)[0] ?? config.regularWeeks + 1;
+  if (firstPlayoff <= config.regularWeeks + 1) return { ok: true, value: [] };
+
+  const candidates = labels.filter(
+    (entry) =>
+      entry.week > config.regularWeeks &&
+      entry.week < firstPlayoff &&
+      /week|conference/i.test(entry.label)
+  );
+  if (candidates.length === 0) return { ok: true, value: [] };
+
+  const { data, error } = await db()
+    .from("games")
+    .select("week")
+    .eq("league_id", leagueId)
+    .gt("week", config.regularWeeks)
+    .lt("week", firstPlayoff);
+  if (error) return failed("calendar gaps", error);
+
+  const counts = new Map<number, number>();
+  for (const row of (data ?? []) as { week: number }[]) {
+    counts.set(row.week, (counts.get(row.week) ?? 0) + 1);
+  }
+
+  return {
+    ok: true,
+    value: candidates
+      .map((entry) => ({
+        week: entry.week,
+        label: entry.label,
+        games: counts.get(entry.week) ?? 0,
+      }))
+      .filter((entry) => entry.games > 0),
+  };
+}
+
+// ─── Standings ──────────────────────────────────────────────────────────
+
+export interface TeamRecord {
+  franchiseId: string;
+  name: string;
+  games: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  pointsFor: number;
+  pointsAgainst: number;
+  /** Wins plus half a tie, over games played. */
+  winPct: number;
+}
+
+const PAGE = 1000;
+
+/**
+ * Standings from the results on record, counting only games through
+ * `throughWeek` (the last regular-season week, so playoff games never leak in).
+ *
+ * Ranking is the plain thing the fixtures support: win percentage, then point
+ * difference, then points scored, then name — a stable order, so seeds don't
+ * shuffle between two runs on the same data.
+ */
+export async function readStandings(
+  leagueId: string,
+  throughWeek: number
+): Promise<Result<TeamRecord[]>> {
+  const rows: GameRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db()
+      .from("games")
+      .select("id, week, home_franchise_id, away_franchise_id, home_score, away_score, played_at")
+      .eq("league_id", leagueId)
+      .gte("week", 0)
+      .lte("week", throughWeek)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+
+    if (error) return failed("season results", error);
+    const page = (data ?? []) as GameRow[];
+    rows.push(...page);
+    if (page.length < PAGE) break;
+  }
+
+  const { data: teams, error: teamError } = await db()
+    .from("franchises")
+    .select("id, name, abbreviation")
+    .eq("league_id", leagueId);
+  if (teamError) return failed("franchise names", teamError);
+  const names = nameMap(
+    (teams ?? []) as { id: string; name: string | null; abbreviation: string | null }[]
+  );
+
+  const records = new Map<string, TeamRecord>();
+  for (const row of rows) {
+    const game = {
+      id: row.id,
+      week: row.week,
+      homeTeamId: row.home_franchise_id,
+      awayTeamId: row.away_franchise_id,
+      homeName: "",
+      awayName: "",
+      homeScore: row.home_score,
+      awayScore: row.away_score,
+      playedAt: row.played_at,
+    };
+    if (!isResolved(game)) continue;
+
+    for (const [teamId, scored, allowed] of [
+      [row.home_franchise_id, row.home_score, row.away_score],
+      [row.away_franchise_id, row.away_score, row.home_score],
+    ] as [string, number, number][]) {
+      const record =
+        records.get(teamId) ??
+        ({
+          franchiseId: teamId,
+          name: names.get(teamId) ?? "Unknown team",
+          games: 0,
+          wins: 0,
+          losses: 0,
+          ties: 0,
+          pointsFor: 0,
+          pointsAgainst: 0,
+          winPct: 0,
+        } satisfies TeamRecord);
+
+      record.games += 1;
+      record.pointsFor += scored;
+      record.pointsAgainst += allowed;
+      if (scored > allowed) record.wins += 1;
+      else if (scored < allowed) record.losses += 1;
+      else record.ties += 1;
+      records.set(teamId, record);
+    }
+  }
+
+  const value = Array.from(records.values()).map((record) => ({
+    ...record,
+    winPct: (record.wins + record.ties / 2) / record.games,
+  }));
+
+  value.sort(
+    (a, b) =>
+      b.winPct - a.winPct ||
+      b.pointsFor - b.pointsAgainst - (a.pointsFor - a.pointsAgainst) ||
+      b.pointsFor - a.pointsFor ||
+      a.name.localeCompare(b.name)
+  );
+
+  return { ok: true, value };
+}
+
+/** The top `count` teams, best first. */
+export function seedTeams(records: TeamRecord[], count: number): TeamRecord[] {
+  return records.slice(0, Math.max(count, 0));
+}
+
+// ─── Bracket ────────────────────────────────────────────────────────────
+
+export interface RoundOneBracket {
+  pairs: { home: TeamRecord; away: TeamRecord }[];
+  byes: TeamRecord[];
+  /** Slots in the bracket: the power of two the rounds fill. */
+  slots: number;
+}
+
+/**
+ * Round one: seed 1 plays the bottom seed, 2 the second-bottom, and so on, with
+ * the top seeds drawing byes when the field is smaller than the bracket. A
+ * 12-team field in a 4-round bracket gives seeds 1–4 byes and 5v12, 6v11,
+ * 7v10, 8v9 — the CFB format.
+ */
+export function roundOneBracket(seeds: TeamRecord[], rounds: number): RoundOneBracket {
+  const slots = Math.max(2, 2 ** Math.max(rounds, 1));
+  const pairs: RoundOneBracket["pairs"] = [];
+  const byes: TeamRecord[] = [];
+
+  for (let i = 0; i < slots / 2; i += 1) {
+    const home = seeds[i] ?? null;
+    const away = seeds[slots - 1 - i] ?? null;
+    if (home && away) pairs.push({ home, away });
+    else if (home) byes.push(home);
+  }
+
+  return { pairs, byes, slots };
+}
+
+/** Winners and byes from round one, best seed first, ready to be paired. */
+export function survivors(
+  seeds: TeamRecord[],
+  roundOne: RoundOneBracket,
+  winners: { id: string; name: string }[]
+): { id: string; name: string; rank: number }[] {
+  const rank = new Map(seeds.map((seed, index) => [seed.franchiseId, index]));
+  const advancing = new Map<string, string>();
+
+  for (const bye of roundOne.byes) advancing.set(bye.franchiseId, bye.name);
+  for (const team of winners) advancing.set(team.id, team.name);
+
+  return Array.from(advancing.entries())
+    .map(([id, name]) => ({ id, name, rank: rank.get(id) ?? Number.MAX_SAFE_INTEGER }))
+    .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+}
+
+/** Best remaining seed against worst: 1v4, 2v3 and so on. */
+export function pairSurvivors<T>(teams: T[]): [T, T][] {
+  const pairs: [T, T][] = [];
+  for (let i = 0; i < teams.length / 2; i += 1) {
+    const top = teams[i];
+    const bottom = teams[teams.length - 1 - i];
+    if (top !== undefined && bottom !== undefined) pairs.push([top, bottom]);
+  }
+  return pairs;
+}
+
+// ─── Writing a round back to the calendar ───────────────────────────────
+
+export interface RoundGameInput {
+  homeTeamId: string;
+  awayTeamId: string;
+}
+
+/**
+ * Records a playoff round's matchups as real fixtures in the calendar, so the
+ * app shows them and `/advance` refuses to close the round until they're
+ * played. Re-running is safe: a pairing already on the calendar for that week
+ * is skipped, in either home/away order.
+ */
+export async function openPlayoffRound(input: {
+  leagueId: string;
+  week: number;
+  games: RoundGameInput[];
+}): Promise<Result<{ inserted: number; existing: number }>> {
+  if (input.games.length === 0) return { ok: true, value: { inserted: 0, existing: 0 } };
+
+  const { data, error } = await db()
+    .from("games")
+    .select("home_franchise_id, away_franchise_id")
+    .eq("league_id", input.leagueId)
+    .eq("week", input.week);
+
+  if (error) return failed("existing fixtures", error);
+
+  const seen = new Set(
+    ((data ?? []) as { home_franchise_id: string; away_franchise_id: string }[]).flatMap(
+      (row) => [
+        `${row.home_franchise_id}:${row.away_franchise_id}`,
+        `${row.away_franchise_id}:${row.home_franchise_id}`,
+      ]
+    )
+  );
+
+  const now = new Date().toISOString();
+  const rows = input.games
+    .filter((game) => {
+      const key = `${game.homeTeamId}:${game.awayTeamId}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .map((game) => ({
+      league_id: input.leagueId,
+      week: input.week,
+      home_franchise_id: game.homeTeamId,
+      away_franchise_id: game.awayTeamId,
+      home_score: 0,
+      away_score: 0,
+      played_at: null,
+      created_at: now,
+      updated_at: now,
+    }));
+
+  if (rows.length === 0) {
+    return { ok: true, value: { inserted: 0, existing: input.games.length } };
+  }
+
+  const { error: insertError } = await db().from("games").insert(rows);
+  if (insertError) {
+    console.error("[dynasty] playoff fixture insert failed:", insertError);
+    return {
+      ok: false,
+      error: `Couldn't put the playoff matchups on the calendar: ${insertError.message}`,
+    };
+  }
+
+  return {
+    ok: true,
+    value: { inserted: rows.length, existing: input.games.length - rows.length },
+  };
+}

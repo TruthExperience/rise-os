@@ -36,6 +36,8 @@ import {
 export interface SeasonConfig {
   /** Regular-season weeks before the post-season. */
   regularWeeks: number;
+  /** Teams in the post-season field; 0 when the title crowns a champion instead. */
+  playoffTeams: number;
   /** Post-season rounds; 0 when the title crowns a season champion instead. */
   playoffRounds: number;
   championship: string;
@@ -46,6 +48,7 @@ export interface SeasonConfig {
 export const DEFAULT_REGULAR_WEEKS = 12;
 export const MAX_REGULAR_WEEKS = 40;
 export const MAX_PLAYOFF_ROUNDS = 10;
+export const MAX_PLAYOFF_TEAMS = 128;
 /** A single `/advance` may not jump more than this many steps. */
 export const MAX_ADVANCE_STEPS = 20;
 
@@ -84,6 +87,7 @@ export function seasonConfig(dynasty: Dynasty): SeasonConfig {
   const title = titleFor(dynasty);
   const overrideWeeks = intSetting(dynasty.settings, "regular_weeks");
   const overridePlayoffs = intSetting(dynasty.settings, "playoff_weeks");
+  const overrideTeams = intSetting(dynasty.settings, "playoff_teams");
 
   const regularWeeks = clamp(
     overrideWeeks ?? title?.season.regularSeasonWeeks ?? DEFAULT_REGULAR_WEEKS,
@@ -95,13 +99,19 @@ export function seasonConfig(dynasty: Dynasty): SeasonConfig {
     0,
     MAX_PLAYOFF_ROUNDS
   );
+  const playoffTeams = clamp(
+    overrideTeams ?? title?.season.playoffTeams ?? 0,
+    0,
+    MAX_PLAYOFF_TEAMS
+  );
 
   return {
     regularWeeks,
+    playoffTeams,
     playoffRounds,
     championship: title?.season.championship ?? "Championship",
     source:
-      overrideWeeks !== null || overridePlayoffs !== null
+      overrideWeeks !== null || overridePlayoffs !== null || overrideTeams !== null
         ? "dynasty settings"
         : title
           ? "game title"

@@ -132,6 +132,8 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
 | `/teams emoji` | same managers | Emoji shown beside a team in lists |
 | `/teams sync` | same managers | Pulls the team list from the league's Rise OS franchises |
+| `/week show` | anyone | The current week's matchups and what's still unplayed |
+| `/week post` | same managers | Posts that card in the channel |
 | `/season start [weeks]` | same managers | Opens the preseason, optionally setting the regular-season length |
 | `/season status` | anyone | Season, phase and week, weeks remaining, and what `/advance` does next |
 | `/advance [weeks]` | same managers | Closes one week (or several) and posts the result publicly |
@@ -159,6 +161,14 @@ Every transition is written with the state it was read from: the update matches 
 `/teams sync` is the bridge between the PWA and the bot. It reads the league's `rise_os.franchises` — the rows the Rise OS Franchises screen lists — adds any franchise the dynasty is missing, updates abbreviation, division, colour and the GM flag where the app's copy differs, and puts a coach on the team their franchise names them GM of. It never deletes: a team added with `/teams setup` that no franchise matches is reported back and left alone, so re-running it is safe and says how much actually moved.
 
 Reads in `src/lib/dynasty/store.ts` return a `Result` instead of a bare value. A failed query used to be indistinguishable from an empty one, which is how a missing table `GRANT` surfaced as "this league doesn't have a dynasty yet" and sent a commissioner to `/dynasty create`; a failure now carries the database's own message and every command shows it.
+
+### Schedule, results and playoffs
+
+A dynasty's week *is* the league's calendar week in `rise_os.games`: the preseason is CFB's Week 0, regular week *n* is calendar week *n*, and each playoff round lands on the week `rise_os.week_labels` names for it — "Playoffs - First Round" is week 17 on a CFB calendar, the championship week 20. `/week show` reads those fixtures, `/week post` puts the same card in the channel, and nothing is retyped.
+
+`/advance` refuses to close a week that still has unplayed games on record and lists them; `force:true` moves on anyway. A week with no fixtures at all never blocks, so a league that keeps its schedule somewhere else can still advance.
+
+When the regular season ends, the post-season is built from the standings the results support: seeds 1–4 get byes in a 12-team, 4-round field, and 5v12, 6v11, 7v10, 8v9 go on the calendar in the first-round week. Later rounds are the previous round's winners, reseeded best-vs-worst — there is no bracket slot in the schema to hang a fixed bracket on, so reseeding is what stays derivable from the standings alone. Every pairing is written back to `rise_os.games`, which means the app shows the round and an unplayed playoff game blocks the next `/advance` exactly like a regular-season one. A league with no results on record gets a note instead of an invented bracket.
 
 These commands are registered on the Rise Dynasty bot only (`?bot=rise-dynasty`); PitBoss keeps the racing set.
 

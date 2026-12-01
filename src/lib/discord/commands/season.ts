@@ -23,7 +23,27 @@ import {
   nextAdvanceLabel,
   seasonConfig,
   startSeason,
+  type SeasonConfig,
+  type StateStep,
 } from "@/lib/dynasty/season";
+import {
+  calendarWeekFor,
+  isResolved,
+  labelForWeek,
+  listWeekLabels,
+  openPlayoffRound,
+  pairSurvivors,
+  playoffCalendarWeeks,
+  readStandings,
+  readWeekGames,
+  roundOneBracket,
+  seedTeams,
+  survivors,
+  winnerOf,
+  type ScheduleGame,
+  type WeekLabel,
+  type WeekPoint,
+} from "@/lib/dynasty/schedule";
 import {
   dynastyStateLabel,
   dynastyStateOf,
@@ -208,6 +228,115 @@ registerCommand("season_start", async (ctx) => {
 });
 
 // ─── /advance ───────────────────────────────────────────────────────────
+//
+// The calendar is checked one week at a time even when the commissioner asks for
+// several, because each step has to be verified before the next one starts: the
+// week being closed must have no unplayed games, and a step into the playoffs has
+// to become real fixtures. The state write still happens once, at the end,
+// guarded by the state it was read from.
+
+/**
+ * Puts one playoff round on the calendar.
+ *
+ * Round one comes from the standings; later rounds come from the previous
+ * round's winners, reseeded by where they finished the regular season. Nothing
+ * is invented: a round with no results behind it produces a note, not fixtures,
+ * so a league that records results outside Rise OS still advances.
+ */
+async function openRound(
+  dynasty: Dynasty,
+  config: SeasonConfig,
+  labels: WeekLabel[],
+  round: number
+): Promise<{ ok: true; note: string | null } | { ok: false; error: string }> {
+  const weeks = playoffCalendarWeeks(labels, config);
+  const week = weeks[round - 1] ?? config.regularWeeks + round;
+  const label = labelForWeek(labels, week);
+
+  const standings = await readStandings(dynasty.league_id, config.regularWeeks);
+  if (!standings.ok) return standings;
+
+  const fieldSize =
+    config.playoffTeams > 0 ? config.playoffTeams : 2 ** config.playoffRounds;
+  const seeds = seedTeams(standings.value, fieldSize);
+  if (seeds.length < 2) {
+    return {
+      ok: true,
+      note: `No bracket for ${label}: Rise OS has regular-season results for ${seeds.length} team${seeds.length === 1 ? "" : "s"}. Once results are recorded the round builds itself.`,
+    };
+  }
+
+  const bracket = roundOneBracket(seeds, config.playoffRounds);
+  let games: { homeTeamId: string; awayTeamId: string }[] = [];
+  let byes: string[] = [];
+
+  if (round === 1) {
+    games = bracket.pairs.map((pair) => ({
+      homeTeamId: pair.home.franchiseId,
+      awayTeamId: pair.away.franchiseId,
+    }));
+    byes = bracket.byes.map((team) => team.name);
+  } else {
+    const previousWeek = weeks[round - 2] ?? config.regularWeeks + round - 1;
+    const previous = await readWeekGames(dynasty.league_id, previousWeek);
+    if (!previous.ok) return previous;
+
+    const winners: { id: string; name: string }[] = [];
+    const tied: string[] = [];
+    for (const game of previous.value) {
+      const winner = winnerOf(game);
+      if (winner === null) {
+        if (isResolved(game)) tied.push(`${game.awayName} @ ${game.homeName}`);
+        continue;
+      }
+      winners.push(
+        winner === "home"
+          ? { id: game.homeTeamId, name: game.homeName }
+          : { id: game.awayTeamId, name: game.awayName }
+      );
+    }
+
+    if (tied.length > 0) {
+      return {
+        ok: false,
+        error: `${labelForWeek(labels, previousWeek)} has ${tied.length === 1 ? "a level game" : "level games"}: ${tied.slice(0, 5).join(", ")}. A playoff game can't end tied — correct the score in Rise OS, then run \`/advance\` again.`,
+      };
+    }
+
+    // Byes only carry over one round: they entered at round two.
+    const advancing = survivors(
+      seeds,
+      round === 2 ? bracket : { pairs: [], byes: [], slots: bracket.slots },
+      winners
+    );
+    games = pairSurvivors(advancing).map(([home, away]) => ({
+      homeTeamId: home.id,
+      awayTeamId: away.id,
+    }));
+    if (round === 2) byes = bracket.byes.map((team) => team.name);
+  }
+
+  if (games.length === 0) {
+    return {
+      ok: true,
+      note: `No matchups for ${label} yet — the previous round has no winners recorded.`,
+    };
+  }
+
+  const opened = await openPlayoffRound({
+    leagueId: dynasty.league_id,
+    week,
+    games,
+  });
+  if (!opened.ok) return opened;
+
+  const parts = [
+    `**${label}** — ${games.length} game${games.length === 1 ? "" : "s"} on the calendar`,
+  ];
+  if (opened.value.existing > 0) parts.push(`${opened.value.existing} already there`);
+  if (byes.length > 0) parts.push(`bye: ${byes.join(", ")}`);
+  return { ok: true, note: parts.join(" · ") };
+}
 
 registerCommand("advance", async (ctx) => {
   if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
@@ -224,11 +353,75 @@ registerCommand("advance", async (ctx) => {
   if (requested < 1 || requested > MAX_ADVANCE_STEPS) {
     return say(`Advance 1–${MAX_ADVANCE_STEPS} weeks at a time.`);
   }
+  const force = ctx.options.force === true;
 
   const config = seasonConfig(dynasty);
-  const result = advanceState(dynasty, config, requested);
+  const labelsResult = await listWeekLabels();
+  if (!labelsResult.ok) return say(labelsResult.error);
+  const labels = labelsResult.value;
 
-  if (result.steps.length === 0) {
+  let current = dynastyStateOf(dynasty);
+  const steps: StateStep[] = [];
+  const notes: string[] = [];
+  let blocked: { point: WeekPoint; unresolved: ScheduleGame[]; total: number } | null = null;
+
+  for (let index = 0; index < requested; index += 1) {
+    // Asked first whether there is anywhere to go: `setup` and `offseason` are
+    // left by `/season start`, not `/advance`, so an unplayed Week 0 there is not
+    // the reason the command can't move.
+    const preview = advanceState({ ...dynasty, ...current }, config, 1);
+    const step = preview.steps[0];
+    if (!step) break;
+
+    const point = calendarWeekFor(current, config, labels);
+    const fixtures = await readWeekGames(dynasty.league_id, point.week);
+    if (!fixtures.ok) return say(fixtures.error);
+
+    const unresolved = fixtures.value.filter((game) => !isResolved(game));
+    if (unresolved.length > 0 && !force) {
+      blocked = { point, unresolved, total: fixtures.value.length };
+      break;
+    }
+
+    if (step.to.phase === "postseason") {
+      const round = await openRound(dynasty, config, labels, step.to.week);
+      if (!round.ok) return say(round.error);
+      if (round.note) notes.push(round.note);
+    }
+
+    steps.push(step);
+    current = step.to;
+  }
+
+  if (blocked !== null) {
+    const point = blocked.point;
+    const listed = blocked.unresolved
+      .slice(0, 8)
+      .map((game) => `• ${game.awayName} @ ${game.homeName}`)
+      .join("\n");
+    const rest =
+      blocked.unresolved.length > 8
+        ? `\n…and ${blocked.unresolved.length - 8} more.`
+        : "";
+    const message = [
+      `**${dynasty.name}** — ${point.label} isn't finished.`,
+      `${blocked.unresolved.length} of ${blocked.total} game${blocked.total === 1 ? "" : "s"} still unplayed:`,
+      listed + rest,
+      "",
+      "Record the results in Rise OS, then run `/advance` again. A commissioner can move on anyway with `force:true`.",
+    ].join("\n");
+
+    // Nothing moved: the week is the whole answer.
+    if (steps.length === 0) return say(message);
+
+    // Some weeks moved before this one blocked — keep them, then say why we
+    // stopped short.
+    notes.push(
+      `Stopped before ${point.label}: ${blocked.unresolved.length} of ${blocked.total} games still unplayed. Record them, then \`/advance\` again.`
+    );
+  }
+
+  if (steps.length === 0) {
     return say(
       dynasty.phase === "setup"
         ? `**${dynasty.name}** hasn't opened its season yet. \`/season start\` does that.`
@@ -241,25 +434,27 @@ registerCommand("advance", async (ctx) => {
     last_advance: {
       at: new Date().toISOString(),
       by: ctx.discordUserId,
-      weeks: result.steps.length,
+      weeks: steps.length,
     },
   };
 
   const applied = await applyDynastyState({
     dynastyId: dynasty.id,
     expected: dynastyStateOf(dynasty),
-    next: result.state,
+    next: current,
     settings,
   });
   if (!applied.ok) return say(applied.error);
 
-  const moved = result.steps.length;
+  const moved = steps.length;
   const lines = [
     `**${dynasty.name}** — ${moved === 1 ? "Week advanced" : `${moved} weeks advanced`}`,
     `**Now** — ${dynastyStateLabel(applied.value)}`,
     "",
-    ...result.steps.map((step) => `• ${step.note}`),
+    ...steps.map((step) => `• ${step.note}`),
   ];
+
+  if (notes.length > 0) lines.push("", ...notes.map((note) => `• ${note}`));
 
   if (applied.value.phase === "offseason") {
     lines.push(
@@ -271,7 +466,7 @@ registerCommand("advance", async (ctx) => {
     if (ahead.steps.length > 0) {
       lines.push("", `**Next \`/advance\`** — ${ahead.steps[0].note}`);
     }
-    if (moved < requested) {
+    if (moved < requested && blocked === null) {
       lines.push(
         "",
         `Asked for ${requested} weeks; the calendar stopped after ${moved}.`

@@ -288,6 +288,9 @@ import "./dynasty-teams";
 // Side-effect import: registers the season_* commands (start, status) and
 // /advance — the week and season state machine.
 import "./season";
+// Side-effect import: registers the week_* commands (show, post) — this week's
+// matchups from the league's Rise OS fixtures.
+import "./week";
 // Side-effect import: registers the setup command.
 import "./setup";
 // Side-effect import: registers the results command.

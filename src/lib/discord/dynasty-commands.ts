@@ -232,10 +232,31 @@ export const SEASON_COMMAND = {
   ],
 };
 
+// /week — this week's matchups from the league's Rise OS fixtures. Handlers
+// live in src/lib/discord/commands/week.ts. `show` is a lookup, `post` is the
+// same card said in the channel.
+// Option types: 1 = SUB_COMMAND
+export const WEEK_COMMAND = {
+  name: 'week',
+  description: "This week's matchups from the league's Rise OS schedule",
+  options: [
+    {
+      type: 1,
+      name: 'show',
+      description: "This week's matchups and what's still unplayed",
+    },
+    {
+      type: 1,
+      name: 'post',
+      description: "Post this week's matchups in the channel (commissioner only)",
+    },
+  ],
+};
+
 // /advance — one week (or several) of the dynasty's calendar. Handlers live in
 // src/lib/discord/commands/season.ts. It answers publicly: a week turning over
 // is league-wide news.
-// Option types: 4 = INTEGER
+// Option types: 4 = INTEGER, 5 = BOOLEAN
 export const ADVANCE_COMMAND = {
   name: 'advance',
   description: "Advance the dynasty's week (commissioner only)",
@@ -248,6 +269,12 @@ export const ADVANCE_COMMAND = {
       min_value: 1,
       max_value: 20,
     },
+    {
+      type: 5,
+      name: 'force',
+      description: 'Advance even though this week still has unplayed games',
+      required: false,
+    },
   ],
 };
 
@@ -257,5 +284,6 @@ export const RISE_DYNASTY_COMMANDS = [
   DYNASTY_COMMAND,
   TEAMS_COMMAND,
   SEASON_COMMAND,
+  WEEK_COMMAND,
   ADVANCE_COMMAND,
 ];
