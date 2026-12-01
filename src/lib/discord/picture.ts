@@ -84,6 +84,9 @@ export async function pictureAsDataUrl(attachment: {
  */
 export const PICTURE_MAX_TOKENS = 4000;
 
+/** The finish reasons a provider gives when the token cap ended the answer. */
+const CUT_OFF_FINISH_REASONS = new Set(["length", "max_tokens"]);
+
 /** The model's answer about the picture, or the reason there isn't one. */
 export async function readPicture(
   prompt: string,
@@ -108,6 +111,20 @@ export async function readPicture(
 
     const answer = (read.response ?? "").trim();
     if (answer === "") return { ok: false, error: "The picture came back empty." };
+
+    // A cut-off answer is the one failure that looks like a success: the model
+    // stopped mid-object, so the text is there but the JSON isn't, and every
+    // parser below would say the picture gave nothing. Say what happened
+    // instead — unless what came back still parses, in which case it's complete
+    // enough to use whatever the provider reported.
+    const cutOff = CUT_OFF_FINISH_REASONS.has(String(read.finish_reason ?? ""));
+    if (cutOff && jsonFromAnswer(answer) === null) {
+      return {
+        ok: false,
+        error: `That picture held more than one reading can carry: the answer was cut off at ${maxTokens} tokens before it finished, so nothing was saved. Try a tighter crop — one week at a time, with \`/week scores week:…\` for results.`,
+      };
+    }
+
     return { ok: true, value: answer };
   } catch (error) {
     console.error("[picture] vision read failed:", error);

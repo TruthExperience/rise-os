@@ -50,6 +50,11 @@ export interface InferResult {
   provider: string;
   free:     boolean;
   usage?:   { prompt_tokens: number; completion_tokens: number; total_tokens: number } | null;
+  /**
+   * Why the model stopped: "length" or "max_tokens" when the token cap cut the
+   * answer off. Absent from an older worker, so treat undefined as "don't know".
+   */
+  finish_reason?: string | null;
 }
 
 export type RuleArticle = {

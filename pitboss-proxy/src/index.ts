@@ -18,6 +18,13 @@ type WaterfallSuccess = {
   provider: string;
   free: boolean;
   usage: any;
+  /**
+   * Why the model stopped, straight from the provider: "stop" for a finished
+   * answer, "length" (OpenAI-style) or "max_tokens" (Anthropic) when the
+   * token cap cut it off. Callers that parse JSON need it: a cut answer is
+   * valid-looking prose that parses as nothing.
+   */
+  finish_reason: string | null;
 };
 type WaterfallFailure = { error: string; tried?: string[] };
 type WaterfallResult = WaterfallSuccess | WaterfallFailure;
@@ -835,6 +842,7 @@ async function callPaidFallback(body: any, env: Env): Promise<WaterfallSuccess |
           provider: "anthropic:paid",
           free: false,
           usage: data2.usage ?? null,
+          finish_reason: data2.stop_reason ?? null,
         };
       }
       const res = await fetchWithTimeout(
@@ -860,6 +868,7 @@ async function callPaidFallback(body: any, env: Env): Promise<WaterfallSuccess |
         provider: "openai:paid",
         free: false,
         usage: data.usage ?? null,
+        finish_reason: data.choices?.[0]?.finish_reason ?? null,
       };
     } catch (err) {
       console.error(`[paid-fallback] ${model} threw:`, String(err));
@@ -988,6 +997,7 @@ async function freeWaterfall(
         provider: "openrouter:free",
         free: true,
         usage: data.usage ?? null,
+        finish_reason: data.choices?.[0]?.finish_reason ?? null,
       };
     } catch (err: any) {
       if (err && err.name === "AbortError") {
@@ -1085,6 +1095,7 @@ async function groqWaterfall(pool: string[], body: any, env: Env): Promise<Water
         provider: "groq",
         free: true,
         usage: data.usage ?? null,
+        finish_reason: data.choices?.[0]?.finish_reason ?? null,
       };
     } catch (err: any) {
       errors.push(
