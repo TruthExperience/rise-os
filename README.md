@@ -102,6 +102,8 @@ Rise OS governs more than racing. `src/lib/games/titles.ts` is the catalog of su
 
 `rise_os.leagues.sport` holds a title id (`cfb27`, `madden26`, `f1_26`) or a family id (`cfb`, `sim_racing`) for leagues that run across editions or predate the catalog. Never compare `sport` to a literal: use `sportFamilyOf()`, `isSimRacing()`, `sportLabel()` and `sportEmoji()` from `src/lib/games/titles.ts`, which normalise both forms.
 
+The catalog lists one edition per sport — CFB 27, Madden 27, NBA 2K27, The Show 27, NHL 27, FC 27 — because its numbers become rulebook numbers and they have to match the edition leagues are running. Racing keeps its full set (F1 23–26) since PitBoss's track and telemetry lists key off those ids. Retired ids (cfb26, madden25, …) still resolve to their family through `LEGACY_ALIASES`, so a league on an older edition labels correctly instead of dropping to "Other".
+
 `src/lib/games/governance.ts` defines the **governance packet** for each sport family — the documents a league must publish: constitution, bylaws, competition rules, roster/cap rules, draft or recruiting policy, code of conduct, and discipline and appeals. `POST /api/leagues/create` seeds one `pitboss.rule_books` row per packet document (status `draft`), so `/league/<id>/rules` lists the whole packet immediately and commissioners only upload PDFs.
 
 `GET /api/pitboss/admin/setup?league_id=…` grades the packet. Its **Governance packet** group has one check per required document (`todo` when the row is missing, `partial` when no PDF is uploaded, `done` when published), and its **Competition** group swaps racing checks (points table, cap config) for team-sport checks (season schedule) based on the league's title.

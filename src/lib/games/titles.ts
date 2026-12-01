@@ -3,8 +3,15 @@
 // Catalog of the sports game titles Rise OS can govern.
 //
 // `rise_os.leagues.sport` stores either a title id from GAME_TITLES
-// ("cfb27", "madden26", "f1_26", …) or a family-level id ("cfb",
+// ("cfb27", "madden27", "f1_26", …) or a family-level id ("cfb",
 // "sim_racing") for leagues that predate the catalog or run across editions.
+//
+// Only the current edition of each sport is catalogued — CFB 27, Madden 27,
+// NBA 2K27, The Show 27, NHL 27, FC 27 — because the numbers in here are what a
+// commissioner writes into a rulebook, and they have to be right for the edition
+// the league is actually running. Editions that were retired stay resolvable
+// through LEGACY_ALIASES below, so a league on an older id still labels as its
+// sport instead of falling to "Other".
 // Nothing in the app should compare `sport` to a literal — go through
 // sportFamilyOf() / isSimRacing() / sportLabel() / sportEmoji() so a league on
 // any edition resolves to the right module set and the right governance
@@ -176,62 +183,6 @@ const FC_SEASON: SeasonShape = {
 export const GAME_TITLES: GameTitle[] = [
   // ── College Football ──────────────────────────────────────────────────────
   {
-    id: 'cfb25',
-    family: 'cfb',
-    name: 'EA SPORTS College Football 25',
-    shortName: 'CFB 25',
-    publisher: EA_CFB,
-    editionYear: 2024,
-    platforms: CONSOLE_ONLY,
-    season: CFB_SEASON,
-    roster: {
-      activeLimit: 85,
-      offseasonLimit: 105,
-      practiceSquad: null,
-      salaryCap: false,
-      draftRounds: null,
-      recruiting: true,
-      notes: 'Scholarship count and the 105-player roster cap drive eligibility rulings.',
-    },
-    topics: [
-      'Recruiting classes and visit rules',
-      'Transfer portal windows and sit-out policy',
-      'NIL and compensation disclosure',
-      'Scholarship and roster limits',
-      'Redshirt and eligibility tracking',
-      'Conference tiebreakers and playoff selection',
-      'Restarts, quit-outs and force-win policy',
-    ],
-  },
-  {
-    id: 'cfb26',
-    family: 'cfb',
-    name: 'EA SPORTS College Football 26',
-    shortName: 'CFB 26',
-    publisher: EA_CFB,
-    editionYear: 2025,
-    platforms: CONSOLE_ONLY,
-    season: CFB_SEASON,
-    roster: {
-      activeLimit: 85,
-      offseasonLimit: 105,
-      practiceSquad: null,
-      salaryCap: false,
-      draftRounds: null,
-      recruiting: true,
-      notes: 'Same scholarship and 105-player roster caps as 25; portal and NIL rules carry over.',
-    },
-    topics: [
-      'Recruiting classes and visit rules',
-      'Transfer portal windows and sit-out policy',
-      'NIL and compensation disclosure',
-      'Scholarship and roster limits',
-      'Redshirt and eligibility tracking',
-      'Conference tiebreakers and playoff selection',
-      'Restarts, quit-outs and force-win policy',
-    ],
-  },
-  {
     id: 'cfb27',
     family: 'cfb',
     name: 'EA SPORTS College Football 27',
@@ -261,62 +212,6 @@ export const GAME_TITLES: GameTitle[] = [
   },
 
   // ── Madden NFL ────────────────────────────────────────────────────────────
-  {
-    id: 'madden25',
-    family: 'madden',
-    name: 'Madden NFL 25',
-    shortName: 'Madden 25',
-    publisher: EA_MADDEN,
-    editionYear: 2024,
-    platforms: NINTENDO_TOO,
-    season: MADDEN_SEASON,
-    roster: {
-      activeLimit: 53,
-      offseasonLimit: 90,
-      practiceSquad: 16,
-      salaryCap: true,
-      draftRounds: 7,
-      recruiting: false,
-      notes: '53-man active roster, 90-man off-season roster, 16-player practice squad.',
-    },
-    topics: [
-      'Salary cap and cap penalties',
-      'Franchise tag and contract restructures',
-      'Rookie draft order and pick trading',
-      'Free agency and trade deadline',
-      'Roster cuts and practice squad',
-      'Commissioner replay and disconnect rulings',
-      'Advance schedule and sim policy',
-    ],
-  },
-  {
-    id: 'madden26',
-    family: 'madden',
-    name: 'Madden NFL 26',
-    shortName: 'Madden 26',
-    publisher: EA_MADDEN,
-    editionYear: 2025,
-    platforms: NINTENDO_TOO,
-    season: MADDEN_SEASON,
-    roster: {
-      activeLimit: 53,
-      offseasonLimit: 90,
-      practiceSquad: 16,
-      salaryCap: true,
-      draftRounds: 7,
-      recruiting: false,
-      notes: 'Cap, tag and draft rules carry over from 25; confirm any cap-ceiling change in the patch notes.',
-    },
-    topics: [
-      'Salary cap and cap penalties',
-      'Franchise tag and contract restructures',
-      'Rookie draft order and pick trading',
-      'Free agency and trade deadline',
-      'Roster cuts and practice squad',
-      'Commissioner replay and disconnect rulings',
-      'Advance schedule and sim policy',
-    ],
-  },
   {
     id: 'madden27',
     family: 'madden',
@@ -348,60 +243,6 @@ export const GAME_TITLES: GameTitle[] = [
 
   // ── NBA 2K ────────────────────────────────────────────────────────────────
   {
-    id: 'nba2k25',
-    family: 'nba',
-    name: 'NBA 2K25',
-    shortName: '2K25',
-    publisher: VISUAL,
-    editionYear: 2024,
-    platforms: CONSOLE_AND_PC,
-    season: NBA_SEASON,
-    roster: {
-      activeLimit: 15,
-      offseasonLimit: 20,
-      practiceSquad: 3,
-      salaryCap: true,
-      draftRounds: 2,
-      recruiting: false,
-      notes: '15 standard contracts plus 3 two-way slots.',
-    },
-    topics: [
-      'Salary cap, apron and luxury tax',
-      'Two-way contracts and G League assignments',
-      'Rookie scale and draft lottery odds',
-      'Trade rules and matching salaries',
-      'Free agency moratorium',
-      'Load management and sim policy',
-    ],
-  },
-  {
-    id: 'nba2k26',
-    family: 'nba',
-    name: 'NBA 2K26',
-    shortName: '2K26',
-    publisher: VISUAL,
-    editionYear: 2025,
-    platforms: CONSOLE_AND_PC,
-    season: NBA_SEASON,
-    roster: {
-      activeLimit: 15,
-      offseasonLimit: 20,
-      practiceSquad: 3,
-      salaryCap: true,
-      draftRounds: 2,
-      recruiting: false,
-      notes: 'Same 15 + 3 structure; confirm cap figures per cycle.',
-    },
-    topics: [
-      'Salary cap, apron and luxury tax',
-      'Two-way contracts and G League assignments',
-      'Rookie scale and draft lottery odds',
-      'Trade rules and matching salaries',
-      'Free agency moratorium',
-      'Load management and sim policy',
-    ],
-  },
-  {
     id: 'nba2k27',
     family: 'nba',
     name: 'NBA 2K27',
@@ -431,37 +272,10 @@ export const GAME_TITLES: GameTitle[] = [
 
   // ── MLB The Show ──────────────────────────────────────────────────────────
   {
-    id: 'mlb25',
+    id: 'mlb27',
     family: 'mlb',
-    name: 'MLB The Show 25',
-    shortName: 'The Show 25',
-    publisher: SDS,
-    editionYear: 2025,
-    platforms: NINTENDO_TOO,
-    season: MLB_SEASON,
-    roster: {
-      activeLimit: 26,
-      offseasonLimit: 40,
-      practiceSquad: null,
-      salaryCap: false,
-      draftRounds: 20,
-      recruiting: false,
-      notes: '26-man active roster inside a 40-man roster; options and service time matter.',
-    },
-    topics: [
-      '40-man roster and option years',
-      'Service time and arbitration',
-      'Rule 5 draft protection',
-      'Trade deadline and waivers',
-      'Injured list transactions',
-      'Extra-innings and mercy rules',
-    ],
-  },
-  {
-    id: 'mlb26',
-    family: 'mlb',
-    name: 'MLB The Show 26',
-    shortName: 'The Show 26',
+    name: 'MLB The Show 27',
+    shortName: 'The Show 27',
     publisher: SDS,
     editionYear: 2026,
     platforms: NINTENDO_TOO,
@@ -473,7 +287,8 @@ export const GAME_TITLES: GameTitle[] = [
       salaryCap: false,
       draftRounds: 20,
       recruiting: false,
-      notes: 'Same roster mechanics as 25; confirm draft length in the edition notes.',
+      notes:
+        '26-man active roster inside a 40-man roster; options and service time matter. Carried over from 26 — re-confirm the draft length before the rulebook locks.',
     },
     topics: [
       '40-man roster and option years',
@@ -486,60 +301,6 @@ export const GAME_TITLES: GameTitle[] = [
   },
 
   // ── NHL ───────────────────────────────────────────────────────────────────
-  {
-    id: 'nhl25',
-    family: 'nhl',
-    name: 'NHL 25',
-    shortName: 'NHL 25',
-    publisher: EA_NHL,
-    editionYear: 2024,
-    platforms: CONSOLE_ONLY,
-    season: NHL_SEASON,
-    roster: {
-      activeLimit: 23,
-      offseasonLimit: 50,
-      practiceSquad: null,
-      salaryCap: true,
-      draftRounds: 7,
-      recruiting: false,
-      notes: '23-man active roster inside a 50-contract limit.',
-    },
-    topics: [
-      'Salary cap and contract limits',
-      'Entry-level and bridge contracts',
-      'Waivers and two-way deals',
-      'Trade deadline and retained salary',
-      'Draft lottery odds',
-      'Injured reserve and LTIR',
-    ],
-  },
-  {
-    id: 'nhl26',
-    family: 'nhl',
-    name: 'NHL 26',
-    shortName: 'NHL 26',
-    publisher: EA_NHL,
-    editionYear: 2025,
-    platforms: CONSOLE_ONLY,
-    season: NHL_SEASON,
-    roster: {
-      activeLimit: 23,
-      offseasonLimit: 50,
-      practiceSquad: null,
-      salaryCap: true,
-      draftRounds: 7,
-      recruiting: false,
-      notes: 'Cap and contract structure carry over from 25.',
-    },
-    topics: [
-      'Salary cap and contract limits',
-      'Entry-level and bridge contracts',
-      'Waivers and two-way deals',
-      'Trade deadline and retained salary',
-      'Draft lottery odds',
-      'Injured reserve and LTIR',
-    ],
-  },
   {
     id: 'nhl27',
     family: 'nhl',
@@ -569,60 +330,6 @@ export const GAME_TITLES: GameTitle[] = [
   },
 
   // ── EA SPORTS FC ──────────────────────────────────────────────────────────
-  {
-    id: 'fc25',
-    family: 'soccer',
-    name: 'EA SPORTS FC 25',
-    shortName: 'FC 25',
-    publisher: EA_FC,
-    editionYear: 2024,
-    platforms: NINTENDO_TOO,
-    season: FC_SEASON,
-    roster: {
-      activeLimit: 25,
-      offseasonLimit: 25,
-      practiceSquad: null,
-      salaryCap: false,
-      draftRounds: null,
-      recruiting: true,
-      notes: 'Squad registration plus two transfer windows replace a draft.',
-    },
-    topics: [
-      'Transfer windows and registration deadlines',
-      'Squad size and homegrown quotas',
-      'Loan limits and recall rules',
-      'Financial fair play and wage budgets',
-      'Work permits and eligibility',
-      'Abandoned-match and disconnect policy',
-    ],
-  },
-  {
-    id: 'fc26',
-    family: 'soccer',
-    name: 'EA SPORTS FC 26',
-    shortName: 'FC 26',
-    publisher: EA_FC,
-    editionYear: 2025,
-    platforms: NINTENDO_TOO,
-    season: FC_SEASON,
-    roster: {
-      activeLimit: 25,
-      offseasonLimit: 25,
-      practiceSquad: null,
-      salaryCap: false,
-      draftRounds: null,
-      recruiting: true,
-      notes: 'Same registration and window structure as FC 25.',
-    },
-    topics: [
-      'Transfer windows and registration deadlines',
-      'Squad size and homegrown quotas',
-      'Loan limits and recall rules',
-      'Financial fair play and wage budgets',
-      'Work permits and eligibility',
-      'Abandoned-match and disconnect policy',
-    ],
-  },
   {
     id: 'fc27',
     family: 'soccer',
@@ -766,6 +473,20 @@ export const GAME_TITLES: GameTitle[] = [
 
 /** Family-level ids still stored on leagues created before the catalog existed. */
 const LEGACY_ALIASES: Record<string, SportFamily> = {
+  // Retired catalog ids. The edition is no longer offered, but a league already
+  // pointing at one keeps resolving to its sport rather than to "Other".
+  cfb25: 'cfb',
+  cfb26: 'cfb',
+  madden25: 'madden',
+  madden26: 'madden',
+  nba2k25: 'nba',
+  nba2k26: 'nba',
+  mlb25: 'mlb',
+  mlb26: 'mlb',
+  nhl25: 'nhl',
+  nhl26: 'nhl',
+  fc25: 'soccer',
+  fc26: 'soccer',
   sim_racing: 'sim_racing',
   racing: 'sim_racing',
   f1: 'sim_racing',
