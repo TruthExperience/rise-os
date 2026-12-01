@@ -20,8 +20,6 @@ import {
   labelForWeek,
   listWeekLabels,
   readWeekGames,
-  weeksOutsideSeason,
-  type OutsideWindowWeek,
   type ScheduleGame,
   type WeekPoint,
 } from "@/lib/dynasty/schedule";
@@ -79,7 +77,6 @@ interface LoadedWeek {
   config: SeasonConfig;
   point: WeekPoint;
   games: ScheduleGame[];
-  outside: OutsideWindowWeek[];
   /** True in the preseason/off-season: the card shows the week that opens next. */
   upcoming: boolean;
 }
@@ -108,15 +105,11 @@ async function loadWeek(
   const games = await readWeekGames(dynasty.league_id, point.week);
   if (!games.ok) return { error: games.error };
 
-  const outside = await weeksOutsideSeason(dynasty.league_id, config, labels.value);
-  if (!outside.ok) return { error: outside.error };
-
   return {
     dynasty,
     config,
     point,
     games: games.value,
-    outside: outside.value,
     upcoming: current === null,
   };
 }
@@ -142,7 +135,6 @@ function renderWeek(loaded: LoadedWeek): string {
       "No fixtures in Rise OS for this week.",
       "Add them in the app and they appear here. A week with no fixtures on record doesn't block `/advance`."
     );
-    pushOutsideWindow(lines, loaded);
     return lines.join("\n");
   }
 
@@ -169,24 +161,7 @@ function renderWeek(loaded: LoadedWeek): string {
     lines.push(`…and ${ordered.length - shown.length} more.`);
   }
 
-  pushOutsideWindow(lines, loaded);
   return lines.join("\n");
-}
-
-/**
- * Fixtures the season window doesn't reach: on the calendar, never closed by
- * `/advance`. Said out loud so a season length picked before the import landed
- * doesn't quietly drop two weeks of somebody's schedule.
- */
-function pushOutsideWindow(lines: string[], loaded: LoadedWeek): void {
-  if (loaded.outside.length === 0) return;
-  const listed = loaded.outside
-    .map((entry) => `${entry.label} (${entry.games})`)
-    .join(", ");
-  lines.push(
-    "",
-    `_Also on the calendar, outside this ${loaded.config.regularWeeks}-week season: ${listed}. \`/advance\` doesn't check those; \`/season start weeks:N\` sets the length when a season opens._`
-  );
 }
 
 // ─── /week show ─────────────────────────────────────────────────────────

@@ -252,66 +252,6 @@ export async function readWeekGames(
   };
 }
 
-export interface OutsideWindowWeek {
-  week: number;
-  label: string;
-  games: number;
-}
-
-/**
- * Fixtures on the calendar that this season's window doesn't cover: regular
- * weeks past the season's last one, but before the first playoff week.
- *
- * This exists because the dynasty's season length comes from the game title
- * while the calendar comes from the app, and the two can disagree — a CFB
- * import with weeks 0–14 in a 13-week season leaves a game week that
- * `/advance` never asks about. Saying so is better than silently skipping them.
- * Bowls and other post-season weeks are excluded: they sit after the playoffs
- * begin and aren't part of the bracket.
- */
-export async function weeksOutsideSeason(
-  leagueId: string,
-  config: SeasonConfig,
-  labels: WeekLabel[]
-): Promise<Result<OutsideWindowWeek[]>> {
-  if (config.playoffRounds <= 0) return { ok: true, value: [] };
-
-  const firstPlayoff = playoffCalendarWeeks(labels, config)[0] ?? config.lastWeek + 1;
-  if (firstPlayoff <= config.lastWeek + 1) return { ok: true, value: [] };
-
-  const candidates = labels.filter(
-    (entry) =>
-      entry.week > config.lastWeek &&
-      entry.week < firstPlayoff &&
-      /week|conference/i.test(entry.label)
-  );
-  if (candidates.length === 0) return { ok: true, value: [] };
-
-  const { data, error } = await db()
-    .from("games")
-    .select("week")
-    .eq("league_id", leagueId)
-    .gt("week", config.lastWeek)
-    .lt("week", firstPlayoff);
-  if (error) return failed("calendar gaps", error);
-
-  const counts = new Map<number, number>();
-  for (const row of (data ?? []) as { week: number }[]) {
-    counts.set(row.week, (counts.get(row.week) ?? 0) + 1);
-  }
-
-  return {
-    ok: true,
-    value: candidates
-      .map((entry) => ({
-        week: entry.week,
-        label: entry.label,
-        games: counts.get(entry.week) ?? 0,
-      }))
-      .filter((entry) => entry.games > 0),
-  };
-}
-
 // ─── Standings ──────────────────────────────────────────────────────────
 
 export interface TeamRecord {
