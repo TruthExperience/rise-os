@@ -28,6 +28,7 @@ import {
   bowlCalendarWeeks,
   calendarWeekFor,
   indexFranchises,
+  isPlaceholderTeam,
   isResolved,
   labelForWeek,
   listFranchises,
@@ -545,6 +546,11 @@ registerCommand("week_schedule", async (ctx) => {
       if (!franchises.ok) return { content: truncate(franchises.error) };
       const lookup = indexFranchises(franchises.value);
       const nameById = new Map(franchises.value.map((team) => [team.id, team.name]));
+      // The game reuses a few FCS names as opponents, so the same one is in
+      // several games in a week; every other school plays once.
+      const repeatableTeamIds = franchises.value
+        .filter((team) => isPlaceholderTeam(team.name))
+        .map((team) => team.id);
 
       const unknown = new Set<string>();
       const noWeek: string[] = [];
@@ -584,13 +590,15 @@ registerCommand("week_schedule", async (ctx) => {
           leagueId: dynasty.league_id,
           week,
           games: byWeek.get(week) ?? [],
+          repeatableTeamIds,
         });
         if (!added.ok) return { content: truncate(added.error) };
         inserted += added.value.inserted;
         existing += added.value.existing;
         // A team can only play one game a week, so a game that would double one
         // up is dropped rather than written; name it so the commissioner can
-        // see what the picture got wrong.
+        // see what the picture got wrong. FCS placeholders are the exception and
+        // are never in this list.
         for (const game of added.value.skipped) {
           doubled.push(
             `• Week ${week}: ${nameById.get(game.awayTeamId) ?? "Unknown team"} @ ${
@@ -626,7 +634,7 @@ registerCommand("week_schedule", async (ctx) => {
           } would have put a team in two games that week:`,
           ...doubled.slice(0, 8),
           ...(doubled.length > 8 ? [`…and ${doubled.length - 8} more.`] : []),
-          "A team plays one game a week, so the first fixture stays and the second was dropped."
+          "A team plays one game a week, so the first fixture stays and the second was dropped — FCS opponents aside."
         );
       }
       if (outside.size > 0) {

@@ -444,6 +444,18 @@ export function indexFranchises(franchises: FranchiseRef[]): Map<string, Franchi
   return byKey;
 }
 
+/**
+ * A placeholder opponent rather than a school.
+ *
+ * CFB schedules FCS teams, and the game reuses a handful of names for them (FCS
+ * East, FCS Southeast, FCS West…), so the same one is the opponent in several
+ * different games in the same week. Every other school plays once a week; these
+ * are the exception, and the only one.
+ */
+export function isPlaceholderTeam(name: string): boolean {
+  return /^fcs(\s|$)/i.test(name.trim());
+}
+
 // ─── Standings ──────────────────────────────────────────────────────────
 
 export interface TeamRecord {
@@ -688,6 +700,9 @@ export interface RoundGameInput {
  * it forever. That covers a picture naming the same team twice as well as a
  * pairing that collides with one already recorded.
  *
+ * `repeatableTeamIds` are the teams the one-game-a-week rule doesn't apply to —
+ * the FCS placeholders, which the game itself schedules more than once a week.
+ *
  * `seasonId` is the season the rows belong to; the app's own regular-season
  * imports carry none, so a regular week isn't duplicated once per season.
  */
@@ -696,6 +711,7 @@ async function insertFixtures(input: {
   week: number;
   seasonId: string | null;
   games: RoundGameInput[];
+  repeatableTeamIds?: string[];
 }): Promise<Result<{ inserted: number; existing: number; skipped: RoundGameInput[] }>> {
   if (input.games.length === 0) {
     return { ok: true, value: { inserted: 0, existing: 0, skipped: [] } };
@@ -712,16 +728,20 @@ async function insertFixtures(input: {
   if (error) return failed("existing fixtures", error);
 
   // Pairings already on the calendar, and the teams already playing that week.
+  const repeatable = new Set(input.repeatableTeamIds ?? []);
   const onCalendar = new Set<string>();
   const busy = new Set<string>();
+  const occupy = (teamId: string) => {
+    if (!repeatable.has(teamId)) busy.add(teamId);
+  };
   for (const row of (data ?? []) as {
     home_franchise_id: string;
     away_franchise_id: string;
   }[]) {
     onCalendar.add(`${row.home_franchise_id}:${row.away_franchise_id}`);
     onCalendar.add(`${row.away_franchise_id}:${row.home_franchise_id}`);
-    busy.add(row.home_franchise_id);
-    busy.add(row.away_franchise_id);
+    occupy(row.home_franchise_id);
+    occupy(row.away_franchise_id);
   }
 
   let existing = 0;
@@ -743,8 +763,8 @@ async function insertFixtures(input: {
     }
     // Adding to `busy` as games are accepted is what stops a game the picture
     // printed twice from being written twice.
-    busy.add(game.homeTeamId);
-    busy.add(game.awayTeamId);
+    occupy(game.homeTeamId);
+    occupy(game.awayTeamId);
     accepted.push(game);
   }
 
@@ -797,6 +817,8 @@ export async function addWeekFixtures(input: {
   leagueId: string;
   week: number;
   games: RoundGameInput[];
+  /** The FCS placeholders, which may appear more than once in a week. */
+  repeatableTeamIds?: string[];
 }): Promise<Result<{ inserted: number; existing: number; skipped: RoundGameInput[] }>> {
   return insertFixtures({ ...input, seasonId: null });
 }
