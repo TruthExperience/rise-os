@@ -248,8 +248,11 @@ export const SEASON_COMMAND = {
         {
           type: 3,
           name: 'games',
+          // Discord caps an option description at 100 characters, and over
+          // that the whole /season write is refused (50035, "Invalid Form
+          // Body") — the command then never appears. Keep this short.
           description:
-            'Team = Bowl pairs, e.g. "Memphis = Citrus Bowl"; "auto" fills from the game\'s list, "clear" removes the week, empty lists them',
+            '"Team = Bowl", e.g. "Memphis = Citrus Bowl"; "auto" fills, "clear" empties, empty lists them',
           required: false,
         },
         {
