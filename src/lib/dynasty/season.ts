@@ -37,6 +37,8 @@ import {
 export interface SeasonConfig {
   /** Regular-season weeks before the post-season. */
   regularWeeks: number;
+  /** Games each team plays in the regular season, from the title. */
+  regularGames: number;
   /** First calendar week of the regular season (0 for college football). */
   firstWeek: number;
   /** Last calendar week of the regular season, conference championship included. */
@@ -54,6 +56,25 @@ export const DEFAULT_REGULAR_WEEKS = 12;
 export const MAX_REGULAR_WEEKS = 40;
 export const MAX_PLAYOFF_ROUNDS = 10;
 export const MAX_PLAYOFF_TEAMS = 128;
+
+/**
+ * How much of the regular season a team must have played before the bracket
+ * seeds itself from the standings: three quarters, so 9 of 12 in college
+ * football.
+ *
+ * The floor exists because seeding off a partial season is not a smaller version
+ * of seeding off a real one — two weeks of results makes half the league
+ * undefeated, and the tiebreak then decides the field on point differential from
+ * two games. A commissioner can still seed from the standings with
+ * `/advance confirm:true`, or skip the standings entirely by naming the field
+ * from the game's own CFP screen with `/season playoffs`.
+ */
+export const BRACKET_SAMPLE_RATIO = 0.75;
+
+/** Games a seeded team must have played for the bracket to build itself. */
+export function bracketSampleFloor(config: SeasonConfig): number {
+  return Math.max(1, Math.ceil(config.regularGames * BRACKET_SAMPLE_RATIO));
+}
 /** A single `/advance` may not jump more than this many steps. */
 export const MAX_ADVANCE_STEPS = 20;
 
@@ -111,9 +132,15 @@ export function seasonConfig(dynasty: Dynasty): SeasonConfig {
   );
 
   const firstWeek = clamp(title?.season.firstWeek ?? 1, 0, 1);
+  const regularGames = clamp(
+    title?.season.regularSeasonGames ?? regularWeeks,
+    1,
+    200
+  );
 
   return {
     regularWeeks,
+    regularGames,
     firstWeek,
     lastWeek: firstWeek + regularWeeks - 1,
     playoffTeams,

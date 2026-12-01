@@ -136,6 +136,7 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/teams sync` | same managers | Pulls the team list from the league's Rise OS franchises |
 | `/week show` | anyone | The current week's matchups and what's still unplayed |
 | `/week post` | same managers | Posts that card in the channel |
+| `/season playoffs` | same managers | Names the post-season field by hand, in seed order |
 | `/season start [weeks]` | same managers | Opens the preseason, optionally setting the regular-season length |
 | `/season status` | anyone | Season, phase and week, weeks remaining, and what `/advance` does next |
 | `/advance [weeks]` | same managers | Closes one week (or several) and posts the result publicly |
@@ -171,6 +172,8 @@ A dynasty's week *is* the league's calendar week in `rise_os.games`, starting at
 `/advance` refuses to close a week that still has unplayed games on record and lists them; `force:true` moves on anyway. A week with no fixtures at all never blocks, so a league that keeps its schedule somewhere else can still advance.
 
 When the regular season ends, the post-season is built from the standings the results support: seeds 1–4 get byes in a 12-team, 4-round field, and 5v12, 6v11, 7v10, 8v9 go on the calendar in the first-round week. Later rounds are the previous round's winners, reseeded best-vs-worst — there is no bracket slot in the schema to hang a fixed bracket on, so reseeding is what stays derivable from the standings alone. Every pairing is written back to `rise_os.games`, which means the app shows the round and an unplayed playoff game blocks the next `/advance` exactly like a regular-season one. A league with no results on record gets a note instead of an invented bracket.
+
+Seeding has a floor: every seed must have played **9 of 12** regular-season games (three quarters of the title's season, `BRACKET_SAMPLE_RATIO`) before the bracket builds itself, because two weeks of results leaves half a league undefeated and the tiebreak then settles the field on two games of point differential. `/advance` refuses and names the rule and the short seeds; `confirm:true` overrides it and says so on the round it built. A commissioner who knows the field from the game's own CFP screen can skip the standings entirely with `/season playoffs teams:…` in seed order (`teams:clear` to go back), and the bracket uses that order for every round.
 
 These commands are registered on the Rise Dynasty bot only (`?bot=rise-dynasty`); PitBoss keeps the racing set.
 

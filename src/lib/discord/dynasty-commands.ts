@@ -229,6 +229,20 @@ export const SEASON_COMMAND = {
       name: 'status',
       description: 'Current season, phase and week, and what /advance does next',
     },
+    {
+      type: 1,
+      name: 'playoffs',
+      description: 'Name the post-season field by hand, in seed order (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'teams',
+          description:
+            'Seed order, e.g. "Miami, Oklahoma, LSU, …" — or "clear" to seed from the standings',
+          required: true,
+        },
+      ],
+    },
   ],
 };
 
@@ -273,6 +287,13 @@ export const ADVANCE_COMMAND = {
       type: 5,
       name: 'force',
       description: 'Advance even though this week still has unplayed games',
+      required: false,
+    },
+    {
+      type: 5,
+      name: 'confirm',
+      description:
+        'Seed the playoff bracket from the standings even if the season sample is short',
       required: false,
     },
   ],

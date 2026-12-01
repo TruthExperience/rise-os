@@ -16,10 +16,18 @@
 import { registerCommand, type CommandContext } from "./registry";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
 import { sportLabel } from "@/lib/games/titles";
-import { applyDynastyState, getCoach, getDynasty, listCoaches, listTeams } from "@/lib/dynasty/store";
+import {
+  applyDynastyState,
+  getCoach,
+  getDynasty,
+  listCoaches,
+  listTeams,
+  parseTeamNames,
+} from "@/lib/dynasty/store";
 import {
   MAX_ADVANCE_STEPS,
   advanceState,
+  bracketSampleFloor,
   nextAdvanceLabel,
   seasonConfig,
   startSeason,
@@ -30,6 +38,7 @@ import {
   calendarWeekFor,
   isResolved,
   labelForWeek,
+  listFranchises,
   listWeekLabels,
   openPlayoffRound,
   pairSurvivors,
@@ -38,9 +47,12 @@ import {
   readWeekGames,
   roundOneBracket,
   seedTeams,
+  seedsShortOfSample,
   survivors,
   winnerOf,
+  type FranchiseRef,
   type ScheduleGame,
+  type TeamRecord,
   type WeekLabel,
   type WeekPoint,
 } from "@/lib/dynasty/schedule";
@@ -137,6 +149,8 @@ registerCommand("season_status", async (ctx) => {
   const teams = teamsResult.value;
   const coaches = coachesResult.value;
 
+  const field = readPlayoffField(dynasty);
+
   const lines = [
     `**${dynasty.name}** — ${dynastyStateLabel(dynasty)}`,
     `**Game** — ${dynasty.game_title ? sportLabel(dynasty.game_title) : "not set on the league"}`,
@@ -149,6 +163,14 @@ registerCommand("season_status", async (ctx) => {
       ? `**Playoffs** — ${config.playoffRounds} rounds · ${config.championship}`
       : `**Playoffs** — none · ${config.championship}`,
     `**Next \`/advance\`** — ${nextAdvanceLabel(dynasty, config)}`,
+    ...(field
+      ? [
+          `**Playoff field** — set by hand: ${field.length} teams, ${field
+            .slice(0, 3)
+            .map((entry) => entry.name)
+            .join(", ")}${field.length > 3 ? ", …" : ""}`,
+        ]
+      : []),
     `**Teams** — ${teams.length} of ${dynasty.max_teams} · **Coaches** — ${coaches.length}`,
     `**Advance timezone** — ${dynasty.timezone}`,
   ];
@@ -226,6 +248,141 @@ registerCommand("season_start", async (ctx) => {
   return announce(lines.join("\n"));
 });
 
+// ─── /season playoffs ───────────────────────────────────────────────────
+//
+// Names the post-season field by hand, in seed order. This is the path for a
+// league that runs the bracket the game shows (the CFP screen names the 12)
+// instead of the standings computed from imported results.
+
+registerCommand("season_playoffs", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  const denied = await managerError(ctx, dynasty);
+  if (denied) return say(denied);
+
+  if (dynasty.phase === "postseason" || dynasty.phase === "offseason") {
+    return say(
+      `Season ${dynasty.season_number} is already ${dynasty.phase === "postseason" ? "in the playoffs" : "over"} — the field is named before the post-season opens.`
+    );
+  }
+
+  const config = seasonConfig(dynasty);
+  const raw = typeof ctx.options.teams === "string" ? ctx.options.teams.trim() : "";
+
+  // `clear` hands seeding back to the standings.
+  if (raw.toLowerCase() === "clear") {
+    const settings = { ...(dynasty.settings ?? {}) };
+    delete settings.playoff_field;
+    const cleared = await applyDynastyState({
+      dynastyId: dynasty.id,
+      expected: dynastyStateOf(dynasty),
+      next: dynastyStateOf(dynasty),
+      settings,
+    });
+    if (!cleared.ok) return say(cleared.error);
+    return say("**Playoff field cleared** — the bracket seeds itself from the standings again.");
+  }
+
+  const names = parseTeamNames(raw);
+  if (names.length < 2) {
+    return say(
+      "Name the field in seed order, e.g. `teams:Miami, Oklahoma, LSU, Penn State, …` (at least two teams), or `teams:clear` to seed from the standings."
+    );
+  }
+  if (names.length > 64) {
+    return say("That's more teams than a bracket holds — name at most 64.");
+  }
+
+  const franchises = await listFranchises(dynasty.league_id);
+  if (!franchises.ok) return say(franchises.error);
+
+  // A full name always wins over an abbreviation.
+  const byKey = new Map<string, FranchiseRef>();
+  for (const franchise of franchises.value) {
+    byKey.set(franchise.name.toLowerCase(), franchise);
+  }
+  for (const franchise of franchises.value) {
+    const abbr = franchise.abbreviation?.trim().toLowerCase();
+    if (abbr && !byKey.has(abbr)) byKey.set(abbr, franchise);
+  }
+
+  const field: PlayoffFieldEntry[] = [];
+  const missing: string[] = [];
+  const seen = new Set<string>();
+
+  for (const name of names) {
+    const hit = byKey.get(name.toLowerCase());
+    if (!hit) {
+      missing.push(name);
+      continue;
+    }
+    if (seen.has(hit.id)) continue;
+    seen.add(hit.id);
+    field.push({ id: hit.id, name: hit.name });
+  }
+
+  if (missing.length > 0) {
+    return say(
+      `These aren't franchises in this league's Rise OS data: ${missing.join(", ")}. Run \`/teams sync\` if the app has them, or check the spelling.`
+    );
+  }
+  if (field.length < 2) return say("The field needs at least two different teams.");
+
+  const settings = { ...(dynasty.settings ?? {}), playoff_field: field };
+  const applied = await applyDynastyState({
+    dynastyId: dynasty.id,
+    expected: dynastyStateOf(dynasty),
+    next: dynastyStateOf(dynasty),
+    settings,
+  });
+  if (!applied.ok) return say(applied.error);
+
+  const lines = [
+    `**Playoff field set** — ${field.length} teams, in seed order:`,
+    field.map((entry, index) => `${index + 1}. ${entry.name}`).join(" · "),
+    "",
+    "`/advance` builds the first round from this instead of the standings; `teams:clear` undoes it.",
+  ];
+  if (config.playoffTeams > 0 && field.length > config.playoffTeams) {
+    lines.push(
+      `The title's field is ${config.playoffTeams}, so the bracket uses the top ${config.playoffTeams} of these.`
+    );
+  }
+  return say(lines.join("\n"));
+});
+
+// ─── The playoff field ──────────────────────────────────────────────────
+
+interface PlayoffFieldEntry {
+  id: string;
+  name: string;
+}
+
+/**
+ * The field a commissioner named by hand, in seed order, or null when the
+ * bracket should seed itself from the standings.
+ */
+function readPlayoffField(dynasty: Dynasty): PlayoffFieldEntry[] | null {
+  const raw = dynasty.settings?.playoff_field;
+  if (!Array.isArray(raw)) return null;
+
+  const entries: PlayoffFieldEntry[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null) continue;
+    const record = item as Record<string, unknown>;
+    const id = typeof record.id === "string" ? record.id : null;
+    const name = typeof record.name === "string" ? record.name : null;
+    if (id && name) entries.push({ id, name });
+  }
+
+  return entries.length >= 2 ? entries : null;
+}
+
 // ─── /advance ───────────────────────────────────────────────────────────
 //
 // The calendar is checked one week at a time even when the commissioner asks for
@@ -246,23 +403,75 @@ async function openRound(
   dynasty: Dynasty,
   config: SeasonConfig,
   labels: WeekLabel[],
-  round: number
+  round: number,
+  confirmed: boolean
 ): Promise<{ ok: true; note: string | null } | { ok: false; error: string }> {
   const weeks = playoffCalendarWeeks(labels, config);
   const week = weeks[round - 1] ?? config.lastWeek + round;
   const label = labelForWeek(labels, week);
 
-  const standings = await readStandings(dynasty.league_id, config.lastWeek);
-  if (!standings.ok) return standings;
+  const manual = readPlayoffField(dynasty);
+  let seeds: TeamRecord[];
+  let seedSource: string;
 
-  const fieldSize =
-    config.playoffTeams > 0 ? config.playoffTeams : 2 ** config.playoffRounds;
-  const seeds = seedTeams(standings.value, fieldSize);
-  if (seeds.length < 2) {
-    return {
-      ok: true,
-      note: `No bracket for ${label}: Rise OS has regular-season results for ${seeds.length} team${seeds.length === 1 ? "" : "s"}. Once results are recorded the round builds itself.`,
-    };
+  if (manual) {
+    // A field named by the commissioner, in seed order: the bracket follows the
+    // game's own CFP screen and never looks at the imported standings.
+    const capped = config.playoffTeams > 0 ? manual.slice(0, config.playoffTeams) : manual;
+    seeds = capped.map((entry, index) => ({
+      franchiseId: entry.id,
+      name: entry.name,
+      games: 0,
+      wins: 0,
+      losses: 0,
+      ties: 0,
+      pointsFor: 0,
+      pointsAgainst: 0,
+      winPct: 1 - index / 1000,
+    }));
+    seedSource = `the ${seeds.length}-team field set with \`/season playoffs\``;
+  } else {
+    const standings = await readStandings(dynasty.league_id, config.lastWeek);
+    if (!standings.ok) return standings;
+
+    const fieldSize =
+      config.playoffTeams > 0 ? config.playoffTeams : 2 ** config.playoffRounds;
+    seeds = seedTeams(standings.value, fieldSize);
+
+    if (seeds.length < 2) {
+      return {
+        ok: true,
+        note: `No bracket for ${label}: Rise OS has regular-season results for ${seeds.length} team${seeds.length === 1 ? "" : "s"}. Set the field with \`/season playoffs teams:…\` once the game shows it.`,
+      };
+    }
+
+    // The sample rule. Two weeks of results leaves half a league undefeated, and
+    // the bracket would then be decided by point differential from two games.
+    const floor = bracketSampleFloor(config);
+    const thin = seedsShortOfSample(seeds, floor);
+
+    if (thin.length > 0 && !confirmed) {
+      const listed = thin
+        .slice(0, 6)
+        .map((seed) => `${seed.name} (${seed.games})`)
+        .join(", ");
+      return {
+        ok: false,
+        error: [
+          `**Bracket rule** — a seed needs **${floor} of ${config.regularGames}** regular-season games before the bracket seeds itself from the standings. ${thin.length} of the ${seeds.length} seeds are short: ${listed}${thin.length > 6 ? ", …" : ""}.`,
+          "",
+          "Nothing moved. Three ways forward:",
+          "• finish the season so the results exist, then `/advance`",
+          "• name the field from the game's own bracket with `/season playoffs teams:…`",
+          "• seed off these standings anyway with `/advance confirm:true`",
+        ].join("\n"),
+      };
+    }
+
+    seedSource =
+      thin.length > 0
+        ? `the standings, with \`confirm:true\` over the ${floor}-game rule (${thin.length} seed${thin.length === 1 ? "" : "s"} short)`
+        : `the standings — every seed has played ${config.regularGames}`;
   }
 
   const bracket = roundOneBracket(seeds, config.playoffRounds);
@@ -334,6 +543,7 @@ async function openRound(
   ];
   if (opened.value.existing > 0) parts.push(`${opened.value.existing} already there`);
   if (byes.length > 0) parts.push(`bye: ${byes.join(", ")}`);
+  parts.push(`seeded from ${seedSource}`);
   return { ok: true, note: parts.join(" · ") };
 }
 
@@ -353,6 +563,7 @@ registerCommand("advance", async (ctx) => {
     return say(`Advance 1–${MAX_ADVANCE_STEPS} weeks at a time.`);
   }
   const force = ctx.options.force === true;
+  const confirmed = ctx.options.confirm === true;
 
   const config = seasonConfig(dynasty);
   const labelsResult = await listWeekLabels();
@@ -363,6 +574,7 @@ registerCommand("advance", async (ctx) => {
   const steps: StateStep[] = [];
   const notes: string[] = [];
   let blocked: { point: WeekPoint; unresolved: ScheduleGame[]; total: number } | null = null;
+  let bracketBlock: string | null = null;
 
   for (let index = 0; index < requested; index += 1) {
     // Asked first whether there is anywhere to go: `setup` and `offseason` are
@@ -387,8 +599,13 @@ registerCommand("advance", async (ctx) => {
     }
 
     if (step.to.phase === "postseason") {
-      const round = await openRound(dynasty, config, labels, step.to.week);
-      if (!round.ok) return say(round.error);
+      const round = await openRound(dynasty, config, labels, step.to.week, confirmed);
+      // A refused bracket is not a failed advance: weeks already stepped through
+      // in this run still count, so the reason is reported alongside them.
+      if (!round.ok) {
+        bracketBlock = round.error;
+        break;
+      }
       if (round.note) notes.push(round.note);
     }
 
@@ -425,6 +642,7 @@ registerCommand("advance", async (ctx) => {
   }
 
   if (steps.length === 0) {
+    if (bracketBlock) return say(bracketBlock);
     return say(
       dynasty.phase === "setup"
         ? `**${dynasty.name}** hasn't opened its season yet. \`/season start\` does that.`
@@ -458,6 +676,7 @@ registerCommand("advance", async (ctx) => {
   ];
 
   if (notes.length > 0) lines.push("", ...notes.map((note) => `• ${note}`));
+  if (bracketBlock) lines.push("", bracketBlock);
 
   if (applied.value.phase === "offseason") {
     lines.push(

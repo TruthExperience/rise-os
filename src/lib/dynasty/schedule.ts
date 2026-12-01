@@ -252,6 +252,28 @@ export async function readWeekGames(
   };
 }
 
+export interface FranchiseRef {
+  id: string;
+  name: string;
+  abbreviation: string | null;
+}
+
+/** The league's franchises, for resolving team names to the ids games point at. */
+export async function listFranchises(leagueId: string): Promise<Result<FranchiseRef[]>> {
+  const { data, error } = await db()
+    .from("franchises")
+    .select("id, name, abbreviation")
+    .eq("league_id", leagueId)
+    .order("name", { ascending: true });
+  if (error) return failed("franchise list", error);
+  return {
+    ok: true,
+    value: ((data ?? []) as { id: string; name: string | null; abbreviation: string | null }[])
+      .filter((row) => !!row.name && row.name.trim() !== "")
+      .map((row) => ({ id: row.id, name: row.name!.trim(), abbreviation: row.abbreviation })),
+  };
+}
+
 // ─── Standings ──────────────────────────────────────────────────────────
 
 export interface TeamRecord {
@@ -369,6 +391,15 @@ export async function readStandings(
 /** The top `count` teams, best first. */
 export function seedTeams(records: TeamRecord[], count: number): TeamRecord[] {
   return records.slice(0, Math.max(count, 0));
+}
+
+/**
+ * Seeds that haven't played enough of the season for the standings to mean
+ * anything: the ones the bracket rule refuses to seed from. Pure, and exported
+ * so the rule can be checked against real records without a database.
+ */
+export function seedsShortOfSample(seeds: TeamRecord[], floor: number): TeamRecord[] {
+  return seeds.filter((seed) => seed.games < floor);
 }
 
 // ─── Bracket ────────────────────────────────────────────────────────────
