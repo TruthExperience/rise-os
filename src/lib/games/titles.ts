@@ -50,6 +50,21 @@ export const SPORT_FAMILIES: Record<SportFamily, SportFamilyMeta> = {
   other: { label: 'Other', shortLabel: 'Other', emoji: '🏆', pitboss: false },
 }
 
+/**
+ * The bowls the game's calendar carries, by post-season week.
+ *
+ * Rise OS stores a matchup and a week, never a bowl's name, so these are the
+ * names a commissioner would otherwise type: the bowl week's lineup, then the
+ * bowls that host each playoff round (round 1 is played on campus, the final is
+ * its own game). Names are the game's plain forms, without sponsor prefixes.
+ */
+export interface SeasonBowls {
+  /** Bowl week fixtures, in the game's listed order. */
+  bowlWeek: string[]
+  /** Bowl names per post-season round, 1-based: `rounds[round - 1]`. */
+  rounds: string[][]
+}
+
 export interface SeasonShape {
   /** Scheduled games per team in a regular season. */
   regularSeasonGames: number
@@ -66,6 +81,8 @@ export interface SeasonShape {
   playoffRounds: number
   championship: string
   overtime: string
+  /** The game's bowls, where the title has any. */
+  bowls?: SeasonBowls
 }
 
 export interface RosterShape {
@@ -140,6 +157,56 @@ const CFB_SEASON: SeasonShape = {
   playoffRounds: 4,
   championship: 'College Football Playoff National Championship',
   overtime: 'Alternating two-point attempts after the first overtime',
+  // The 2026-27 lineup the game ships: 37 bowls in the bowl week, then the
+  // quarterfinals and semifinals at the New Year's Six bowls. Round one is on
+  // campus and the final is its own game, so neither has a bowl of its own.
+  bowls: {
+    bowlWeek: [
+      'Celebration Bowl',
+      'Salute to Veterans Bowl',
+      'Frisco Football Classic',
+      'San Juan Bowl',
+      'Boca Raton Bowl',
+      'Gasparilla Bowl',
+      'Myrtle Beach Bowl',
+      'Famous Idaho Potato Bowl',
+      'Puerto Rico Bowl',
+      'Cure Bowl',
+      'Independence Bowl',
+      'New Orleans Bowl',
+      'Armed Forces Bowl',
+      'Poinsettia Bowl',
+      'Frisco Bowl',
+      'New Mexico Bowl',
+      "Hawai'i Bowl",
+      'Pinstripe Bowl',
+      'Fenway Bowl',
+      "Duke's Mayo Bowl",
+      '68 Ventures Bowl',
+      'Cactus Bowl',
+      'Military Bowl',
+      'Holiday Bowl',
+      'Birmingham Bowl',
+      'Pop-Tarts Bowl',
+      'Alamo Bowl',
+      'Gator Bowl',
+      'Music City Bowl',
+      'ReliaQuest Bowl',
+      'Sun Bowl',
+      'Las Vegas Bowl',
+      'Texas Bowl',
+      'Citrus Bowl',
+      'First Responder Bowl',
+      'Arizona Bowl',
+      'Liberty Bowl',
+    ],
+    rounds: [
+      [],
+      ['Fiesta Bowl', 'Cotton Bowl', 'Peach Bowl', 'Rose Bowl'],
+      ['Orange Bowl', 'Sugar Bowl'],
+      [],
+    ],
+  },
 }
 
 const MADDEN_SEASON: SeasonShape = {

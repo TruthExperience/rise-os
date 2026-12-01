@@ -36,6 +36,7 @@
 // can't be read as week 17 of the next.
 
 import { createAdminClient } from "@/lib/supabase/server";
+import { getGameTitle } from "@/lib/games/titles";
 import type { Result } from "./store";
 import type { SeasonConfig } from "./season";
 import type { DynastyState, PlayoffFieldEntry } from "./types";
@@ -150,6 +151,29 @@ export function bowlCalendarWeeks(labels: WeekLabel[], config: SeasonConfig): nu
     .map((entry) => entry.week)
     .filter((week) => !rounds.has(week))
     .sort((a, b) => a - b);
+}
+
+/**
+ * The bowls the game's own calendar lists for a post-season week.
+ *
+ * Rise OS records a matchup and a week, never a bowl, so this is as close to what
+ * the game shows as the data supports: the bowl week's lineup for the bowl week,
+ * and the bowls that host each round after it. Empty where the title lists none —
+ * round one is played on campus and the final is its own game — and for a title
+ * with no bowl list at all.
+ */
+export function gameBowlsForWeek(
+  gameTitle: string | null,
+  config: SeasonConfig,
+  labels: WeekLabel[],
+  week: number
+): string[] {
+  const catalogue = getGameTitle(gameTitle)?.season.bowls;
+  if (!catalogue) return [];
+  if (bowlCalendarWeeks(labels, config).includes(week)) return catalogue.bowlWeek;
+
+  const index = playoffCalendarWeeks(labels, config).indexOf(week);
+  return index >= 0 ? (catalogue.rounds[index] ?? []) : [];
 }
 
 export interface WeekPoint {

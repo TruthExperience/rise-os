@@ -249,8 +249,8 @@ export const SEASON_COMMAND = {
           type: 3,
           name: 'games',
           description:
-            'Team = Bowl pairs, e.g. "Memphis = Citrus Bowl, Toledo = Las Vegas Bowl" — or "clear"',
-          required: true,
+            'Team = Bowl pairs, e.g. "Memphis = Citrus Bowl"; "auto" fills from the game\'s list, "clear" removes the week, empty lists them',
+          required: false,
         },
       ],
     },

@@ -39,6 +39,7 @@ import {
   bracketRound,
   calendarWeekFor,
   ensureSeasonId,
+  gameBowlsForWeek,
   indexFranchises,
   isResolved,
   labelForWeek,
@@ -48,6 +49,7 @@ import {
   playoffCalendarWeeks,
   readGamesForWeeks,
   readSeasonWeek,
+  readWeekGames,
   readStandings,
   seedTeams,
   seedsShortOfSample,
@@ -180,6 +182,30 @@ registerCommand("season_status", async (ctx) => {
             .map((week) => `${labelForWeek(labelsResult.value, week)} (W${week})`)
             .join(" · ")}`,
         ]
+      : []),
+    // Which post-season weeks already carry bowl names, so a commissioner can see
+    // at a glance what is named and what still needs naming.
+    ...(config.playoffRounds > 0
+      ? (() => {
+          const bowlWeeks = Array.from(
+            new Set([
+              ...bowlCalendarWeeks(labelsResult.value, config),
+              ...playoffCalendarWeeks(labelsResult.value, config),
+            ])
+          ).sort((a, b) => a - b);
+          if (bowlWeeks.length === 0) return [];
+          const names = bowlNamesOf(dynasty);
+          return [
+            `**Bowl names** — ${bowlWeeks
+              .map((week) => {
+                const count = names?.get(week)?.size ?? 0;
+                return `${labelForWeek(labelsResult.value, week)} (W${week}): ${
+                  count > 0 ? `${count} named` : "not named"
+                }`;
+              })
+              .join(" · ")}`,
+          ];
+        })()
       : []),
     `**Next \`/advance\`** — ${nextAdvanceLabel(dynasty, config)}`,
     ...(field
@@ -444,6 +470,83 @@ registerCommand("season_bowls", async (ctx) => {
       settings,
     });
   };
+
+  // No names given: show the game's own bowl list for the week, so naming them is
+  // a copying job rather than a spelling test.
+  if (raw === "") {
+    const catalogue = gameBowlsForWeek(dynasty.game_title, config, labels, week);
+    if (catalogue.length === 0) {
+      return say(
+        `The game lists no bowls for ${label} (W${week}). Name the games as \`Team = Bowl\`, or send \`games:auto\` to fill them from another week's list.`
+      );
+    }
+    return say(
+      [
+        `**${label}** (W${week}) — the game's ${catalogue.length} bowl${
+          catalogue.length === 1 ? "" : "s"
+        }:`,
+        catalogue.join(" · "),
+        "",
+        `Name them: \`/season bowls week:${week} games:"Team = Bowl, …"\`, or send \`games:auto\` to fill the card from this list in order.`,
+      ].join("\n")
+    );
+  }
+
+  // Filled from the game's list, in card order. Rise OS has no bowl assignment to
+  // read, so this is a starting point the commissioner checks against the game.
+  if (raw.toLowerCase() === "auto") {
+    const catalogue = gameBowlsForWeek(dynasty.game_title, config, labels, week);
+    if (catalogue.length === 0) {
+      return say(
+        `The game lists no bowls for ${label} (W${week}), so there is nothing to fill from. Name them by hand with \`Team = Bowl\`.`
+      );
+    }
+
+    const isBowlWeek = bowlCalendarWeeks(labels, config).includes(week);
+    const fixtures = isBowlWeek
+      ? await readWeekGames(dynasty.league_id, week)
+      : await readSeasonWeek(dynasty.league_id, dynasty.season_number, "postseason", week);
+    if (!fixtures.ok) return say(fixtures.error);
+    if (fixtures.value.length === 0) {
+      return say(
+        `No ${label} fixtures on record yet, so there is nothing to name. They appear once the app has the bowl games — or, for a round, once \`/advance\` writes it.`
+      );
+    }
+
+    const weekNames = new Map<string, string>(
+      Object.entries(weeksNamed[String(week)] ?? {})
+    );
+    const applied: { bowl: string; game: string }[] = [];
+    fixtures.value.forEach((game, index) => {
+      const bowl = catalogue[index];
+      if (!bowl) return;
+      weekNames.set(game.homeTeamId, bowl);
+      applied.push({ bowl, game: `${game.awayName} @ ${game.homeName}` });
+    });
+
+    weeksNamed[String(week)] = Object.fromEntries(weekNames);
+    const saved = await save();
+    if (!saved.ok) return say(saved.error);
+
+    const listed = applied
+      .slice(0, 8)
+      .map((entry) => `${entry.bowl} — ${entry.game}`)
+      .join("\n• ");
+    const lines = [
+      `**Bowl names filled from the game's list** — Season ${dynasty.season_number}, ${label} (W${week}): ${applied.length} game${
+        applied.length === 1 ? "" : "s"
+      } named.`,
+      `• ${listed}${applied.length > 8 ? `\n…and ${applied.length - 8} more.` : ""}`,
+      "",
+      applied.length < fixtures.value.length
+        ? `The game lists ${catalogue.length} bowls and there are ${fixtures.value.length} games, so ${
+            fixtures.value.length - applied.length
+          } still need a name.`
+        : null,
+      "_Assigned in card order. Rise OS doesn't record which bowl a game is in, so check each against the game and rename any that landed on the wrong game._",
+    ].filter((line): line is string => line !== null);
+    return say(lines.join("\n"));
+  }
 
   if (raw.toLowerCase() === "clear") {
     delete weeksNamed[String(week)];
