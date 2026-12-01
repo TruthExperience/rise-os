@@ -404,60 +404,105 @@ export function seedsShortOfSample(seeds: TeamRecord[], floor: number): TeamReco
 
 // ─── Bracket ────────────────────────────────────────────────────────────
 
-export interface RoundOneBracket {
-  pairs: { home: TeamRecord; away: TeamRecord }[];
-  byes: TeamRecord[];
-  /** Slots in the bracket: the power of two the rounds fill. */
-  slots: number;
+export interface BracketSide {
+  id: string;
+  name: string;
+}
+
+/** A game recorded in a post-season round: who played, and who won (null = level). */
+export interface RoundResult {
+  homeId: string;
+  awayId: string;
+  winnerId: string | null;
 }
 
 /**
- * Round one: seed 1 plays the bottom seed, 2 the second-bottom, and so on, with
- * the top seeds drawing byes when the field is smaller than the bracket. A
- * 12-team field in a 4-round bracket gives seeds 1–4 byes and 5v12, 6v11,
- * 7v10, 8v9 — the CFB format.
+ * Standard bracket seeding order for `slots` lines: [1, 16, 8, 9, 4, 13, 5, 12,
+ * 2, 15, 7, 10, 3, 14, 6, 11]. The 1 seed's half cannot meet the 2 seed's before
+ * the final, which is the whole point of a fixed draw.
  */
-export function roundOneBracket(seeds: TeamRecord[], rounds: number): RoundOneBracket {
-  const slots = Math.max(2, 2 ** Math.max(rounds, 1));
-  const pairs: RoundOneBracket["pairs"] = [];
-  const byes: TeamRecord[] = [];
-
-  for (let i = 0; i < slots / 2; i += 1) {
-    const home = seeds[i] ?? null;
-    const away = seeds[slots - 1 - i] ?? null;
-    if (home && away) pairs.push({ home, away });
-    else if (home) byes.push(home);
+export function seedOrder(slots: number): number[] {
+  let order = [1, 2];
+  while (order.length < slots) {
+    const size = order.length * 2;
+    const next: number[] = [];
+    for (const seed of order) {
+      next.push(seed, size + 1 - seed);
+    }
+    order = next;
   }
-
-  return { pairs, byes, slots };
+  return order;
 }
 
-/** Winners and byes from round one, best seed first, ready to be paired. */
-export function survivors(
-  seeds: TeamRecord[],
-  roundOne: RoundOneBracket,
-  winners: { id: string; name: string }[]
-): { id: string; name: string; rank: number }[] {
-  const rank = new Map(seeds.map((seed, index) => [seed.franchiseId, index]));
-  const advancing = new Map<string, string>();
+/**
+ * One post-season round's matchups, in bracket order.
+ *
+ * The draw is fixed once the seeds are known: round one pairs the lines of
+ * `seedOrder`, and every later round is the winner of one line against the
+ * winner of the next. So a 5 seed that beats the 12 travels to the 4 — it is not
+ * handed the 1 seed for having been the lowest seed left. A line with no team in
+ * it is a bye (a 12-team field in a 16-line bracket), and a line whose result is
+ * missing stays null so the caller reports it instead of guessing.
+ *
+ * Survivors come from the recorded results, round by round; nothing is reseeded.
+ */
+export function bracketRound(input: {
+  seeds: BracketSide[];
+  rounds: number;
+  /** 1-based round to return matchups for. */
+  round: number;
+  /** Recorded games, keyed by 1-based round number. */
+  results: Map<number, RoundResult[]>;
+}): {
+  matchups: { home: BracketSide | null; away: BracketSide | null }[];
+  byes: BracketSide[];
+} {
+  const slots = Math.max(2, 2 ** Math.max(input.rounds, 1));
+  const order = seedOrder(slots);
+  const byes: BracketSide[] = [];
+  const target = Math.max(input.round, 1);
 
-  for (const bye of roundOne.byes) advancing.set(bye.franchiseId, bye.name);
-  for (const team of winners) advancing.set(team.id, team.name);
+  let positions: (BracketSide | null)[] = order.map(
+    (seed) => input.seeds[seed - 1] ?? null
+  );
 
-  return Array.from(advancing.entries())
-    .map(([id, name]) => ({ id, name, rank: rank.get(id) ?? Number.MAX_SAFE_INTEGER }))
-    .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
-}
+  for (let round = 1; round <= target; round += 1) {
+    const matchups: { home: BracketSide | null; away: BracketSide | null }[] = [];
+    const next: (BracketSide | null)[] = [];
 
-/** Best remaining seed against worst: 1v4, 2v3 and so on. */
-export function pairSurvivors<T>(teams: T[]): [T, T][] {
-  const pairs: [T, T][] = [];
-  for (let i = 0; i < teams.length / 2; i += 1) {
-    const top = teams[i];
-    const bottom = teams[teams.length - 1 - i];
-    if (top !== undefined && bottom !== undefined) pairs.push([top, bottom]);
+    for (let index = 0; index < positions.length; index += 2) {
+      const home = positions[index] ?? null;
+      const away = positions[index + 1] ?? null;
+      matchups.push({ home, away });
+
+      // No game on this line: either both halves are empty, or one team draws a
+      // bye into the next round.
+      if (home === null || away === null) {
+        const survivor = home ?? away;
+        next.push(survivor);
+        if (survivor !== null && round === 1) byes.push(survivor);
+        continue;
+      }
+
+      const homeId = home.id;
+      const awayId = away.id;
+      const recorded = input.results.get(round) ?? [];
+      const game = recorded.find(
+        (result) =>
+          (result.homeId === homeId && result.awayId === awayId) ||
+          (result.homeId === awayId && result.awayId === homeId)
+      );
+
+      next.push(
+        game && game.winnerId ? (game.winnerId === homeId ? home : away) : null
+      );
+    }
+
+    if (round === target) return { matchups, byes };
+    positions = next;
   }
-  return pairs;
+
+  return { matchups: [], byes };
 }
 
 // ─── Writing a round back to the calendar ───────────────────────────────

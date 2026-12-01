@@ -35,22 +35,22 @@ import {
   type StateStep,
 } from "@/lib/dynasty/season";
 import {
+  bracketRound,
   calendarWeekFor,
   isResolved,
   labelForWeek,
   listFranchises,
   listWeekLabels,
   openPlayoffRound,
-  pairSurvivors,
   playoffCalendarWeeks,
   readStandings,
   readWeekGames,
-  roundOneBracket,
   seedTeams,
   seedsShortOfSample,
-  survivors,
   winnerOf,
+  type BracketSide,
   type FranchiseRef,
+  type RoundResult,
   type ScheduleGame,
   type TeamRecord,
   type WeekLabel,
@@ -333,7 +333,10 @@ registerCommand("season_playoffs", async (ctx) => {
   }
   if (field.length < 2) return say("The field needs at least two different teams.");
 
-  const settings = { ...(dynasty.settings ?? {}), playoff_field: field };
+  const settings = {
+    ...(dynasty.settings ?? {}),
+    playoff_field: { season_number: dynasty.season_number, teams: field },
+  };
   const applied = await applyDynastyState({
     dynastyId: dynasty.id,
     expected: dynastyStateOf(dynasty),
@@ -343,10 +346,10 @@ registerCommand("season_playoffs", async (ctx) => {
   if (!applied.ok) return say(applied.error);
 
   const lines = [
-    `**Playoff field set** — ${field.length} teams, in seed order:`,
+    `**Playoff field set** — Season ${dynasty.season_number}, ${field.length} teams in seed order:`,
     field.map((entry, index) => `${index + 1}. ${entry.name}`).join(" · "),
     "",
-    "`/advance` builds the first round from this instead of the standings; `teams:clear` undoes it.",
+    "`/advance` builds the bracket from this instead of the standings. It applies to this season only; `teams:clear` undoes it.",
   ];
   if (config.playoffTeams > 0 && field.length > config.playoffTeams) {
     lines.push(
@@ -369,10 +372,19 @@ interface PlayoffFieldEntry {
  */
 function readPlayoffField(dynasty: Dynasty): PlayoffFieldEntry[] | null {
   const raw = dynasty.settings?.playoff_field;
-  if (!Array.isArray(raw)) return null;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
 
+  const stored = raw as Record<string, unknown>;
+  const season = typeof stored.season_number === "number" ? stored.season_number : null;
+
+  // A field belongs to the season it was named for. One carried over from last
+  // season is ignored — and stops being advertised by `/season status` — so the
+  // next bracket seeds from the next season's results or gets its own field.
+  if (season === null || season !== dynasty.season_number) return null;
+
+  const teams = Array.isArray(stored.teams) ? stored.teams : [];
   const entries: PlayoffFieldEntry[] = [];
-  for (const item of raw) {
+  for (const item of teams) {
     if (typeof item !== "object" || item === null) continue;
     const record = item as Record<string, unknown>;
     const id = typeof record.id === "string" ? record.id : null;
@@ -474,61 +486,61 @@ async function openRound(
         : `the standings — every seed has played ${config.regularGames}`;
   }
 
-  const bracket = roundOneBracket(seeds, config.playoffRounds);
-  let games: { homeTeamId: string; awayTeamId: string }[] = [];
-  let byes: string[] = [];
+  // The draw is fixed from the seeds; survivors come from the recorded results,
+  // round by round. Nothing is reseeded, so a 5 that beats the 12 goes to the 4.
+  const results = new Map<number, RoundResult[]>();
+  for (let earlier = 1; earlier < round; earlier += 1) {
+    const earlierWeek = weeks[earlier - 1] ?? config.lastWeek + earlier;
+    const played = await readWeekGames(dynasty.league_id, earlierWeek);
+    if (!played.ok) return played;
 
-  if (round === 1) {
-    games = bracket.pairs.map((pair) => ({
-      homeTeamId: pair.home.franchiseId,
-      awayTeamId: pair.away.franchiseId,
-    }));
-    byes = bracket.byes.map((team) => team.name);
-  } else {
-    const previousWeek = weeks[round - 2] ?? config.lastWeek + round - 1;
-    const previous = await readWeekGames(dynasty.league_id, previousWeek);
-    if (!previous.ok) return previous;
-
-    const winners: { id: string; name: string }[] = [];
-    const tied: string[] = [];
-    for (const game of previous.value) {
-      const winner = winnerOf(game);
-      if (winner === null) {
-        if (isResolved(game)) tied.push(`${game.awayName} @ ${game.homeName}`);
-        continue;
-      }
-      winners.push(
-        winner === "home"
-          ? { id: game.homeTeamId, name: game.homeName }
-          : { id: game.awayTeamId, name: game.awayName }
-      );
-    }
-
-    if (tied.length > 0) {
-      return {
-        ok: false,
-        error: `${labelForWeek(labels, previousWeek)} has ${tied.length === 1 ? "a level game" : "level games"}: ${tied.slice(0, 5).join(", ")}. A playoff game can't end tied — correct the score in Rise OS, then run \`/advance\` again.`,
-      };
-    }
-
-    // Byes only carry over one round: they entered at round two.
-    const advancing = survivors(
-      seeds,
-      round === 2 ? bracket : { pairs: [], byes: [], slots: bracket.slots },
-      winners
+    results.set(
+      earlier,
+      played.value.map((game) => {
+        const winner = winnerOf(game);
+        return {
+          homeId: game.homeTeamId,
+          awayId: game.awayTeamId,
+          winnerId:
+            winner === "home"
+              ? game.homeTeamId
+              : winner === "away"
+                ? game.awayTeamId
+                : null,
+        };
+      })
     );
-    games = pairSurvivors(advancing).map(([home, away]) => ({
-      homeTeamId: home.id,
-      awayTeamId: away.id,
-    }));
-    if (round === 2) byes = bracket.byes.map((team) => team.name);
   }
 
-  if (games.length === 0) {
+  const bracket = bracketRound({
+    seeds: seeds.map((seed) => ({ id: seed.franchiseId, name: seed.name })),
+    rounds: config.playoffRounds,
+    round,
+    results,
+  });
+
+  const complete = bracket.matchups.filter(
+    (match): match is { home: BracketSide; away: BracketSide } =>
+      !!match.home && !!match.away
+  );
+
+  // Round one's one-sided lines are byes. In any later round a missing side
+  // means a result never landed, which is a different problem.
+  if (round > 1 && complete.length < bracket.matchups.length) {
     return {
-      ok: true,
-      note: `No matchups for ${label} yet — the previous round has no winners recorded.`,
+      ok: false,
+      error: `**${label}** can't be drawn yet — ${bracket.matchups.length - complete.length} of ${bracket.matchups.length} lines have no winner behind them. Check the round before for a level game, then \`/advance\` again.`,
     };
+  }
+
+  const games = complete.map((match) => ({
+    homeTeamId: match.home.id,
+    awayTeamId: match.away.id,
+  }));
+  const byes = bracket.byes.map((team) => team.name);
+
+  if (games.length === 0) {
+    return { ok: true, note: `No matchups for ${label} — the field is empty.` };
   }
 
   const opened = await openPlayoffRound({
