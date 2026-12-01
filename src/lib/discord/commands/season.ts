@@ -493,6 +493,9 @@ registerCommand("season_bowls", async (ctx) => {
   }
 
   const label = labelForWeek(labels, week);
+  // A picture only shows what it read until the same picture comes back with
+  // `confirm:true`; hand-typed `games:` is already an explicit instruction.
+  const confirmed = ctx.options.confirm === true;
 
   // Everything named so far this season, so setting one week's bowls doesn't
   // drop another's.
@@ -578,12 +581,11 @@ registerCommand("season_bowls", async (ctx) => {
             : []),
         ].join("\n");
 
-        const answer = await readPicture(prompt, image.value);
-        if (!answer.ok) {
-          return {
-            content: truncate(`${answer.error} Send the names as \`games:"Team = Bowl"\` instead.`),
-          };
-        }
+        const answer = await readPicture(prompt, image.value, {
+          cutOffHint:
+            'Try a tighter crop of the bowl screen, or send the names as `games:"Team = Bowl"`.',
+        });
+        if (!answer.ok) return { content: truncate(answer.error) };
 
         const read = pictureBowls(answer.value, fixtures.value);
         if (read.length === 0) {
@@ -615,19 +617,24 @@ registerCommand("season_bowls", async (ctx) => {
           }
         }
 
-        if (filled.length > 0) {
+        if (filled.length > 0 && confirmed) {
           weeksNamed[String(week)] = Object.fromEntries(weekNames);
           const saved = await save();
           if (!saved.ok) return { content: truncate(saved.error) };
         }
 
         const describe = (game: ScheduleGame) => `${game.awayName} @ ${game.homeName}`;
+        const games = `${fixtures.value.length} game${
+          fixtures.value.length === 1 ? "" : "s"
+        }`;
         const lines = [
           filled.length > 0
-            ? `**Bowl names filled from the picture** — Season ${dynasty.season_number}, ${label} (W${week}): ${filled.length} of ${fixtures.value.length} game${
-                fixtures.value.length === 1 ? "" : "s"
-              } named.`
-            : `**Bowl names** — ${label} (W${week}): nothing filled — every game the picture named already has a name set.`,
+            ? confirmed
+              ? `**Bowl names filled from the picture** — Season ${dynasty.season_number}, ${label} (W${week}): ${filled.length} of ${games} named.`
+              : `**Preview — nothing saved yet.** This picture would name ${filled.length} of ${games} in Season ${dynasty.season_number}, ${label} (W${week}):`
+            : confirmed
+              ? `**Bowl names** — ${label} (W${week}): nothing filled — every game the picture named already has a name set.`
+              : `**Preview — nothing saved yet.** ${label} (W${week}): no name to add — every game the picture named already has a name set.`,
           ...filled.slice(0, 12).map((entry) => `• **${entry.bowl}** — ${describe(entry.game)}`),
           ...(filled.length > 12 ? [`…and ${filled.length - 12} more.`] : []),
         ];
@@ -648,8 +655,14 @@ registerCommand("season_bowls", async (ctx) => {
             "",
             "If the picture was right, rename with `games:\"Team = Bowl\"`."
           );
-        } else if (filled.length > 0) {
+        } else if (filled.length > 0 && confirmed) {
           lines.push("", "_Filled only where nothing was set. `/week show` labels them._");
+        }
+        if (!confirmed && filled.length > 0) {
+          lines.push(
+            "",
+            "Nothing has been written. Send the same picture again with `confirm:true` to save these."
+          );
         }
 
         return { content: truncate(lines.join("\n")) };

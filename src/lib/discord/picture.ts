@@ -87,12 +87,24 @@ export const PICTURE_MAX_TOKENS = 4000;
 /** The finish reasons a provider gives when the token cap ended the answer. */
 const CUT_OFF_FINISH_REASONS = new Set(["length", "max_tokens"]);
 
+export interface PictureReadOptions {
+  /** Token ceiling for the answer. The default suits a week, not a season. */
+  maxTokens?: number;
+  /**
+   * What the commissioner should do about it. The reader doesn't know which
+   * command is asking, and "run `/week scores week:…`" is useless advice from
+   * the schedule reader, so the caller says what its own smaller step is.
+   */
+  cutOffHint: string;
+}
+
 /** The model's answer about the picture, or the reason there isn't one. */
 export async function readPicture(
   prompt: string,
   image: string,
-  maxTokens: number = PICTURE_MAX_TOKENS
+  options: PictureReadOptions
 ): Promise<PictureResult> {
+  const maxTokens = options.maxTokens ?? PICTURE_MAX_TOKENS;
   try {
     const read = await pbInfer({
       mode: "vision",
@@ -121,7 +133,7 @@ export async function readPicture(
     if (cutOff && jsonFromAnswer(answer) === null) {
       return {
         ok: false,
-        error: `That picture held more than one reading can carry: the answer was cut off at ${maxTokens} tokens before it finished, so nothing was saved. Try a tighter crop — one week at a time, with \`/week scores week:…\` for results.`,
+        error: `That picture held more than one reading can carry: the answer was cut off at ${maxTokens} tokens before it finished, so nothing was saved. ${options.cutOffHint}`,
       };
     }
 

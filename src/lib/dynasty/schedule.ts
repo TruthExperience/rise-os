@@ -712,6 +712,12 @@ async function insertFixtures(input: {
   seasonId: string | null;
   games: RoundGameInput[];
   repeatableTeamIds?: string[];
+  /**
+   * Work out what this would do without doing it — a picture shows its import
+   * before writing it, and the numbers it shows have to be the real ones, not a
+   * second guess at what the calendar already holds.
+   */
+  dryRun?: boolean;
 }): Promise<Result<{ inserted: number; existing: number; skipped: RoundGameInput[] }>> {
   if (input.games.length === 0) {
     return { ok: true, value: { inserted: 0, existing: 0, skipped: [] } };
@@ -769,6 +775,9 @@ async function insertFixtures(input: {
   }
 
   if (accepted.length === 0) return { ok: true, value: { inserted: 0, existing, skipped } };
+  // `inserted` is what *would* be written on a dry run: the same accepted list
+  // the insert below would carry, so a preview can't disagree with the write.
+  if (input.dryRun) return { ok: true, value: { inserted: accepted.length, existing, skipped } };
 
   const now = new Date().toISOString();
   const rows = accepted.map((game) => ({
@@ -819,6 +828,8 @@ export async function addWeekFixtures(input: {
   games: RoundGameInput[];
   /** The FCS placeholders, which may appear more than once in a week. */
   repeatableTeamIds?: string[];
+  /** Report what would be added without adding it. */
+  dryRun?: boolean;
 }): Promise<Result<{ inserted: number; existing: number; skipped: RoundGameInput[] }>> {
   return insertFixtures({ ...input, seasonId: null });
 }

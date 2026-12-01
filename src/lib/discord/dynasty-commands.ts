@@ -259,6 +259,12 @@ export const SEASON_COMMAND = {
             "Screenshot of the game's bowl screen — the bowl names are read off it instead",
           required: false,
         },
+        {
+          type: 5,
+          name: 'confirm',
+          description: 'Save the names the preview showed — without it, nothing is saved',
+          required: false,
+        },
       ],
     },
     {
@@ -282,7 +288,7 @@ export const SEASON_COMMAND = {
 // live in src/lib/discord/commands/week.ts. `show` is a lookup, `post` is the
 // same card said in the channel; `scores` and `schedule` read a picture of the
 // game's own screens and write what's missing.
-// Option types: 1 = SUB_COMMAND, 4 = INTEGER, 11 = ATTACHMENT
+// Option types: 1 = SUB_COMMAND, 4 = INTEGER, 5 = BOOLEAN, 11 = ATTACHMENT
 export const WEEK_COMMAND = {
   name: 'week',
   description: "This week's matchups from the league's Rise OS schedule",
@@ -317,6 +323,12 @@ export const WEEK_COMMAND = {
           min_value: 0,
           max_value: 30,
         },
+        {
+          type: 5,
+          name: 'confirm',
+          description: 'Write the results the preview showed — without it, nothing is saved',
+          required: false,
+        },
       ],
     },
     {
@@ -329,6 +341,12 @@ export const WEEK_COMMAND = {
           name: 'picture',
           description: 'Screenshot of the schedule, with the week numbers showing',
           required: true,
+        },
+        {
+          type: 5,
+          name: 'confirm',
+          description: 'Add the fixtures the preview showed — without it, nothing is written',
+          required: false,
         },
       ],
     },
