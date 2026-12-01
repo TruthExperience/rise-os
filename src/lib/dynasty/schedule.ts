@@ -678,6 +678,103 @@ export interface RoundGameInput {
   homeTeamId: string;
   awayTeamId: string;
 }
+/**
+ * Writes a week's fixtures.
+ *
+ * A pairing already on the calendar, in either home/away order, is skipped and
+ * counted as `existing`. A game that would give a team a second fixture that
+ * week is skipped into `skipped`: one team can only play one game a week, so a
+ * doubled team would leave a game nobody can play and `/advance` would wait on
+ * it forever. That covers a picture naming the same team twice as well as a
+ * pairing that collides with one already recorded.
+ *
+ * `seasonId` is the season the rows belong to; the app's own regular-season
+ * imports carry none, so a regular week isn't duplicated once per season.
+ */
+async function insertFixtures(input: {
+  leagueId: string;
+  week: number;
+  seasonId: string | null;
+  games: RoundGameInput[];
+}): Promise<Result<{ inserted: number; existing: number; skipped: RoundGameInput[] }>> {
+  if (input.games.length === 0) {
+    return { ok: true, value: { inserted: 0, existing: 0, skipped: [] } };
+  }
+
+  let query = db()
+    .from("games")
+    .select("home_franchise_id, away_franchise_id")
+    .eq("league_id", input.leagueId)
+    .eq("week", input.week);
+  if (input.seasonId) query = query.eq("season_id", input.seasonId);
+
+  const { data, error } = await query;
+  if (error) return failed("existing fixtures", error);
+
+  // Pairings already on the calendar, and the teams already playing that week.
+  const onCalendar = new Set<string>();
+  const busy = new Set<string>();
+  for (const row of (data ?? []) as {
+    home_franchise_id: string;
+    away_franchise_id: string;
+  }[]) {
+    onCalendar.add(`${row.home_franchise_id}:${row.away_franchise_id}`);
+    onCalendar.add(`${row.away_franchise_id}:${row.home_franchise_id}`);
+    busy.add(row.home_franchise_id);
+    busy.add(row.away_franchise_id);
+  }
+
+  let existing = 0;
+  const skipped: RoundGameInput[] = [];
+  const accepted: RoundGameInput[] = [];
+
+  for (const game of input.games) {
+    if (onCalendar.has(`${game.homeTeamId}:${game.awayTeamId}`)) {
+      existing += 1;
+      continue;
+    }
+    if (
+      game.homeTeamId === game.awayTeamId ||
+      busy.has(game.homeTeamId) ||
+      busy.has(game.awayTeamId)
+    ) {
+      skipped.push(game);
+      continue;
+    }
+    // Adding to `busy` as games are accepted is what stops a game the picture
+    // printed twice from being written twice.
+    busy.add(game.homeTeamId);
+    busy.add(game.awayTeamId);
+    accepted.push(game);
+  }
+
+  if (accepted.length === 0) return { ok: true, value: { inserted: 0, existing, skipped } };
+
+  const now = new Date().toISOString();
+  const rows = accepted.map((game) => ({
+    league_id: input.leagueId,
+    season_id: input.seasonId,
+    week: input.week,
+    home_franchise_id: game.homeTeamId,
+    away_franchise_id: game.awayTeamId,
+    home_score: 0,
+    away_score: 0,
+    played_at: null,
+    created_at: now,
+    updated_at: now,
+  }));
+
+  const { error: insertError } = await db().from("games").insert(rows);
+  if (insertError) {
+    console.error("[dynasty] fixture insert failed:", insertError);
+    return {
+      ok: false,
+      error: `Couldn't put the fixtures on the calendar: ${insertError.message}`,
+    };
+  }
+
+  return { ok: true, value: { inserted: rows.length, existing, skipped } };
+}
 
 /**
  * Records a playoff round's matchups as real fixtures in the calendar, so the
@@ -691,65 +788,65 @@ export async function openPlayoffRound(input: {
   /** The season these fixtures belong to; every row is written against it. */
   seasonId: string;
   games: RoundGameInput[];
-}): Promise<Result<{ inserted: number; existing: number }>> {
-  if (input.games.length === 0) return { ok: true, value: { inserted: 0, existing: 0 } };
+}): Promise<Result<{ inserted: number; existing: number; skipped: RoundGameInput[] }>> {
+  return insertFixtures(input);
+}
 
-  // Scoped to the season: last season's pairing on the same week is a different
-  // game, so it neither counts as "already there" nor blocks this one.
-  const { data, error } = await db()
-    .from("games")
-    .select("home_franchise_id, away_franchise_id")
-    .eq("league_id", input.leagueId)
-    .eq("week", input.week)
-    .eq("season_id", input.seasonId);
+/** Adds fixtures to a regular-season week from the league's own schedule. */
+export async function addWeekFixtures(input: {
+  leagueId: string;
+  week: number;
+  games: RoundGameInput[];
+}): Promise<Result<{ inserted: number; existing: number; skipped: RoundGameInput[] }>> {
+  return insertFixtures({ ...input, seasonId: null });
+}
 
-  if (error) return failed("existing fixtures", error);
+export interface ScoreInput {
+  id: string;
+  homeScore: number;
+  awayScore: number;
+}
 
-  const seen = new Set(
-    ((data ?? []) as { home_franchise_id: string; away_franchise_id: string }[]).flatMap(
-      (row) => [
-        `${row.home_franchise_id}:${row.away_franchise_id}`,
-        `${row.away_franchise_id}:${row.home_franchise_id}`,
-      ]
-    )
-  );
+/**
+ * Records results the app hasn't recorded yet: each row by its own id, scoped to
+ * the league, with `played_at` set the way the app sets it.
+ *
+ * The app also keeps wins and losses on the franchise rows, so those are
+ * recomputed once at the end. A failed recompute is logged rather than undoing
+ * results that are already saved — the bracket reads the games, not those
+ * columns.
+ */
+export async function recordScores(
+  leagueId: string,
+  scores: ScoreInput[]
+): Promise<Result<{ updated: number; recomputed: boolean }>> {
+  const playedAt = new Date().toISOString();
 
-  const now = new Date().toISOString();
-  const rows = input.games
-    .filter((game) => {
-      const key = `${game.homeTeamId}:${game.awayTeamId}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .map((game) => ({
-      league_id: input.leagueId,
-      season_id: input.seasonId,
-      week: input.week,
-      home_franchise_id: game.homeTeamId,
-      away_franchise_id: game.awayTeamId,
-      home_score: 0,
-      away_score: 0,
-      played_at: null,
-      created_at: now,
-      updated_at: now,
-    }));
+  for (const score of scores) {
+    const { error } = await db()
+      .from("games")
+      .update({
+        home_score: score.homeScore,
+        away_score: score.awayScore,
+        played_at: playedAt,
+        updated_at: playedAt,
+      })
+      .eq("id", score.id)
+      .eq("league_id", leagueId);
 
-  if (rows.length === 0) {
-    return { ok: true, value: { inserted: 0, existing: input.games.length } };
+    if (error) {
+      console.error("[dynasty] score write failed:", error);
+      return {
+        ok: false,
+        error: `Couldn't save every result (${error.message}). Check \`/week show\` and send the rest again.`,
+      };
+    }
   }
 
-  const { error: insertError } = await db().from("games").insert(rows);
-  if (insertError) {
-    console.error("[dynasty] playoff fixture insert failed:", insertError);
-    return {
-      ok: false,
-      error: `Couldn't put the playoff matchups on the calendar: ${insertError.message}`,
-    };
-  }
+  const { error: recomputeError } = await db().rpc("recompute_franchise_records", {
+    p_league_id: leagueId,
+  });
+  if (recomputeError) console.error("[dynasty] standings recompute failed:", recomputeError);
 
-  return {
-    ok: true,
-    value: { inserted: rows.length, existing: input.games.length - rows.length },
-  };
+  return { ok: true, value: { updated: scores.length, recomputed: !recomputeError } };
 }

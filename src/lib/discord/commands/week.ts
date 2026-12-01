@@ -21,14 +21,20 @@ import { registerCommand, type CommandContext } from "./registry";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
 import { getCoach, getDynasty } from "@/lib/dynasty/store";
 import { seasonConfig, type SeasonConfig } from "@/lib/dynasty/season";
+import { jsonFromAnswer, pictureAsDataUrl, readPicture } from "@/lib/discord/picture";
+import { sportLabel } from "@/lib/games/titles";
 import {
+  addWeekFixtures,
   bowlCalendarWeeks,
   calendarWeekFor,
+  indexFranchises,
   isResolved,
   labelForWeek,
+  listFranchises,
   listWeekLabels,
   readSeasonWeek,
   readWeekGames,
+  recordScores,
   type ScheduleGame,
   type WeekPoint,
 } from "@/lib/dynasty/schedule";
@@ -48,6 +54,8 @@ const DISCORD_MAX = 2000;
 const MAX_LINES = 20;
 /** Bowl fixtures listed before the rest is summarised — a bowl slate is long. */
 const MAX_BOWL_LINES = 10;
+/** Fixtures one schedule picture may read, so a misread can't write a season. */
+const MAX_SCHEDULE_LINES = 300;
 
 function isGuildAdmin(memberPermissions: string): boolean {
   try {
@@ -286,4 +294,367 @@ registerCommand("week_post", async (ctx) => {
   if (denied) return say(denied);
 
   return announce(renderWeek(loaded));
+});
+
+// ─── Pictures: scores and schedules ─────────────────────────────────────
+//
+// The commissioner is already looking at the game's screens, so neither command
+// asks them to retype what they can see. Both read a picture through the same
+// gateway the bowl names use (lib/discord/picture.ts), and both only ever fill
+// blanks: a result already recorded is reported instead of replaced, and a
+// fixture already on the calendar is skipped instead of duplicated.
+
+/** The week's fixtures numbered, so an answer names a line rather than a team. */
+function numberedFixtures(games: ScheduleGame[]): string[] {
+  return games.map(
+    (game, index) =>
+      `${index + 1}. ${game.awayName} @ ${game.homeName} — ${
+        isResolved(game) ? `${game.awayScore}–${game.homeScore}` : "not played"
+      }`
+  );
+}
+
+/**
+ * A whole number the picture gave us, or null when it didn't give us one.
+ *
+ * Deliberately not `Number()`: it turns null and "" into 0, which would record a
+ * game nobody scored as a 0–0 result and drop a week-less game into Week 0 — a
+ * real slate for college football. Digits in a string are still read; anything
+ * else is a value we don't have.
+ */
+function wholeNumber(value: unknown): number | null {
+  if (typeof value === "number") return Number.isInteger(value) ? value : null;
+  const text = typeof value === "string" ? value.trim() : "";
+  return /^\d{1,3}$/.test(text) ? Number(text) : null;
+}
+
+/** The model's scores, placed on the fixtures they name, in away-then-home order. */
+function pictureScores(
+  raw: string,
+  fixtures: ScheduleGame[]
+): { game: ScheduleGame; away: number; home: number }[] {
+  const list = (jsonFromAnswer(raw) as { games?: unknown } | null)?.games;
+  if (!Array.isArray(list)) return [];
+
+  const out: { game: ScheduleGame; away: number; home: number }[] = [];
+  const seen = new Set<string>();
+  for (const item of list) {
+    if (typeof item !== "object" || item === null) continue;
+    const { matchup, away, home } = item as Record<string, unknown>;
+    const index = wholeNumber(matchup);
+    if (index === null || index < 1) continue;
+    const game = fixtures[index - 1];
+    if (!game || seen.has(game.id)) continue;
+
+    // A score the picture didn't show is dropped, never written as 0: the app
+    // reads 0–0 as a game nobody has played, so a guessed zero would record a
+    // result there wasn't one.
+    const awayScore = wholeNumber(away);
+    const homeScore = wholeNumber(home);
+    if (awayScore === null || homeScore === null) continue;
+    if (awayScore > 999 || homeScore > 999 || (awayScore === 0 && homeScore === 0)) continue;
+
+    seen.add(game.id);
+    out.push({ game, away: awayScore, home: homeScore });
+  }
+  return out;
+}
+
+registerCommand("week_scores", async (ctx) => {
+  const loaded = await loadWeek(ctx);
+  if ("error" in loaded) return say(loaded.error);
+
+  const denied = await managerError(ctx, loaded.dynasty);
+  if (denied) return say(denied);
+
+  const attachmentId = typeof ctx.options.picture === "string" ? ctx.options.picture : "";
+  const picture = attachmentId ? ctx.resolvedAttachments[attachmentId] : undefined;
+  if (!picture) return say("Attach a `picture:` of the week's results.");
+
+  const { dynasty, point, games } = loaded;
+  if (loaded.upcoming) {
+    return say(
+      `No week is being played yet — ${point.label} opens when \`/advance\` closes the preseason.`
+    );
+  }
+  if (games.length === 0) {
+    return say(
+      `No fixtures on record for ${point.label}, so there are no results to fill. Add the schedule first with \`/week schedule picture:\`.`
+    );
+  }
+
+  return {
+    defer: true,
+    ephemeral: true,
+    background: async () => {
+      const image = await pictureAsDataUrl(picture);
+      if (!image.ok) return { content: truncate(image.error) };
+
+      const prompt = [
+        `This is a screenshot of results in ${sportLabel(dynasty.game_title)}.`,
+        "Read the final score of each matchup numbered below.",
+        'Answer with JSON only, no prose: {"games":[{"matchup":1,"away":24,"home":17}]}',
+        "Rules: matchup is the number below; away and home are the scores in the order the line writes them (Away @ Home); use null for a score the screenshot doesn't show; never guess one.",
+        "",
+        "Matchups:",
+        ...numberedFixtures(games),
+      ].join("\n");
+
+      const answer = await readPicture(prompt, image.value);
+      if (!answer.ok) return { content: truncate(answer.error) };
+
+      const read = pictureScores(answer.value, games);
+      if (read.length === 0) {
+        return {
+          content:
+            "The picture didn't give me a score I could place on a game. Nothing was saved — try a tighter crop of the results screen.",
+        };
+      }
+
+      // A recorded result is a decision the app already holds; the picture is
+      // one reading of it, so it fills the games that have no result and leaves
+      // the rest alone, saying where the two disagree.
+      const fill = read.filter((entry) => !isResolved(entry.game));
+      const conflicts = read.filter(
+        (entry) =>
+          isResolved(entry.game) &&
+          (entry.game.homeScore !== entry.home || entry.game.awayScore !== entry.away)
+      );
+      const agreed = read.length - fill.length - conflicts.length;
+
+      let recomputed = true;
+      if (fill.length > 0) {
+        const saved = await recordScores(
+          dynasty.league_id,
+          fill.map((entry) => ({ id: entry.game.id, homeScore: entry.home, awayScore: entry.away }))
+        );
+        if (!saved.ok) return { content: truncate(saved.error) };
+        recomputed = saved.value.recomputed;
+      }
+
+      const lines = [
+        fill.length > 0
+          ? `**Results recorded from the picture** — ${point.label}: ${fill.length} game${
+              fill.length === 1 ? "" : "s"
+            } filled.`
+          : `**Results** — ${point.label}: nothing filled — every game the picture scored is already recorded.`,
+        ...fill
+          .slice(0, 12)
+          .map(
+            (entry) =>
+              `• ${entry.game.awayName} ${entry.away}–${entry.home} ${entry.game.homeName}`
+          ),
+        ...(fill.length > 12 ? [`…and ${fill.length - 12} more.`] : []),
+      ];
+
+      if (agreed > 0) {
+        lines.push(
+          `_${agreed} already-recorded result${agreed === 1 ? "" : "s"} matched the picture._`
+        );
+      }
+      if (!recomputed) {
+        lines.push(
+          "_Results saved, but the app's win/loss columns didn't recompute — the bracket reads the games._"
+        );
+      }
+
+      if (conflicts.length > 0) {
+        lines.push(
+          "",
+          `**Left alone** — the picture disagreed with ${conflicts.length} recorded result${
+            conflicts.length === 1 ? "" : "s"
+          }:`,
+          ...conflicts
+            .slice(0, 8)
+            .map(
+              (entry) =>
+                `• ${entry.game.awayName} @ ${entry.game.homeName} — recorded ${entry.game.awayScore}–${entry.game.homeScore}, picture ${entry.away}–${entry.home}`
+            ),
+          ...(conflicts.length > 8 ? [`…and ${conflicts.length - 8} more.`] : []),
+          "",
+          "Recorded results are left as they are — fix one in the app if the picture was right."
+        );
+      }
+
+      return { content: truncate(lines.join("\n")) };
+    },
+  };
+});
+
+/** A schedule picture's matchups, with the week each was printed under. */
+function pictureSchedule(raw: string): { week: number | null; away: string; home: string }[] {
+  const list = (jsonFromAnswer(raw) as { games?: unknown } | null)?.games;
+  if (!Array.isArray(list)) return [];
+
+  const out: { week: number | null; away: string; home: string }[] = [];
+  for (const item of list) {
+    if (typeof item !== "object" || item === null) continue;
+    const { week, away, home } = item as Record<string, unknown>;
+    if (typeof away !== "string" || typeof home !== "string") continue;
+    const awayName = away.trim();
+    const homeName = home.trim();
+    if (awayName === "" || homeName === "") continue;
+    // Same rule as the scores: a week the picture doesn't print stays null and
+    // is reported as unplaced, because `Number(null)` is 0 and Week 0 is a real
+    // slate — a fixture nobody can place must never land there.
+    out.push({ week: wholeNumber(week), away: awayName, home: homeName });
+    if (out.length >= MAX_SCHEDULE_LINES) break;
+  }
+  return out;
+}
+
+registerCommand("week_schedule", async (ctx) => {
+  const loaded = await loadWeek(ctx);
+  if ("error" in loaded) return say(loaded.error);
+
+  const denied = await managerError(ctx, loaded.dynasty);
+  if (denied) return say(denied);
+
+  const attachmentId = typeof ctx.options.picture === "string" ? ctx.options.picture : "";
+  const picture = attachmentId ? ctx.resolvedAttachments[attachmentId] : undefined;
+  if (!picture) return say("Attach a `picture:` of the schedule.");
+
+  const { dynasty, config } = loaded;
+
+  return {
+    defer: true,
+    ephemeral: true,
+    background: async () => {
+      const image = await pictureAsDataUrl(picture);
+      if (!image.ok) return { content: truncate(image.error) };
+
+      const prompt = [
+        `This is a screenshot of a college football schedule in ${sportLabel(dynasty.game_title)}.`,
+        "Read every matchup it shows.",
+        'Answer with JSON only, no prose: {"games":[{"week":1,"away":"Miami","home":"Florida"}]}',
+        "Rules: away and home are the team names exactly as the picture writes them; week is the week number the picture shows beside the game, or null when it doesn't show one; skip anything that isn't a matchup between two teams; never invent a game.",
+      ].join("\n");
+
+      const answer = await readPicture(prompt, image.value);
+      if (!answer.ok) return { content: truncate(answer.error) };
+
+      const read = pictureSchedule(answer.value);
+      if (read.length === 0) {
+        return {
+          content:
+            "The picture didn't give me a matchup I could read. Nothing was saved — try a tighter crop of the schedule.",
+        };
+      }
+
+      const franchises = await listFranchises(dynasty.league_id);
+      if (!franchises.ok) return { content: truncate(franchises.error) };
+      const lookup = indexFranchises(franchises.value);
+      const nameById = new Map(franchises.value.map((team) => [team.id, team.name]));
+
+      const unknown = new Set<string>();
+      const noWeek: string[] = [];
+      const outside = new Set<number>();
+      const byWeek = new Map<number, { homeTeamId: string; awayTeamId: string }[]>();
+
+      for (const entry of read) {
+        const away = lookup.get(entry.away.toLowerCase());
+        const home = lookup.get(entry.home.toLowerCase());
+        if (!away) unknown.add(entry.away);
+        if (!home) unknown.add(entry.home);
+        if (!away || !home) continue;
+
+        // The regular season is the only stretch the app's schedule owns: a round
+        // is the bracket's own draw and bowl weeks are the app's imports, so a
+        // picture can't add a fixture to either.
+        if (entry.week === null) {
+          noWeek.push(`${entry.away} @ ${entry.home}`);
+          continue;
+        }
+        if (entry.week < config.firstWeek || entry.week > config.lastWeek) {
+          outside.add(entry.week);
+          continue;
+        }
+
+        const fixtures = byWeek.get(entry.week) ?? [];
+        fixtures.push({ homeTeamId: home.id, awayTeamId: away.id });
+        byWeek.set(entry.week, fixtures);
+      }
+
+      let inserted = 0;
+      let existing = 0;
+      const doubled: string[] = [];
+      const perWeek: string[] = [];
+      for (const week of [...byWeek.keys()].sort((a, b) => a - b)) {
+        const added = await addWeekFixtures({
+          leagueId: dynasty.league_id,
+          week,
+          games: byWeek.get(week) ?? [],
+        });
+        if (!added.ok) return { content: truncate(added.error) };
+        inserted += added.value.inserted;
+        existing += added.value.existing;
+        // A team can only play one game a week, so a game that would double one
+        // up is dropped rather than written; name it so the commissioner can
+        // see what the picture got wrong.
+        for (const game of added.value.skipped) {
+          doubled.push(
+            `• Week ${week}: ${nameById.get(game.awayTeamId) ?? "Unknown team"} @ ${
+              nameById.get(game.homeTeamId) ?? "Unknown team"
+            }`
+          );
+        }
+        perWeek.push(
+          `• Week ${week}: ${added.value.inserted} added${
+            added.value.existing > 0 ? `, ${added.value.existing} already there` : ""
+          }${added.value.skipped.length > 0 ? `, ${added.value.skipped.length} skipped` : ""}`
+        );
+      }
+
+      const lines = [
+        inserted > 0
+          ? `**Fixtures added from the picture** — ${inserted} game${
+              inserted === 1 ? "" : "s"
+            } across ${byWeek.size} week${byWeek.size === 1 ? "" : "s"}.`
+          : "**Fixtures** — nothing added: every game the picture showed is already on the calendar.",
+        ...perWeek.slice(0, 15),
+        ...(perWeek.length > 15 ? [`…and ${perWeek.length - 15} more weeks.`] : []),
+      ];
+
+      if (existing > 0) {
+        lines.push("", `${existing} already on the calendar — nothing there was changed.`);
+      }
+      if (doubled.length > 0) {
+        lines.push(
+          "",
+          `**Skipped** — ${doubled.length} game${
+            doubled.length === 1 ? "" : "s"
+          } would have put a team in two games that week:`,
+          ...doubled.slice(0, 8),
+          ...(doubled.length > 8 ? [`…and ${doubled.length - 8} more.`] : []),
+          "A team plays one game a week, so the first fixture stays and the second was dropped."
+        );
+      }
+      if (outside.size > 0) {
+        lines.push(
+          `Weeks outside the regular season were skipped: ${[...outside]
+            .sort((a, b) => a - b)
+            .join(", ")} — the bracket writes round weeks and the app imports bowls.`
+        );
+      }
+      if (noWeek.length > 0) {
+        lines.push(
+          `${noWeek.length} game${noWeek.length === 1 ? "" : "s"} had no week printed beside ${
+            noWeek.length === 1 ? "it" : "them"
+          }, so I couldn't place ${noWeek.length === 1 ? "it" : "them"}: ${noWeek
+            .slice(0, 5)
+            .join(" · ")}${noWeek.length > 5 ? ", …" : ""}.`
+        );
+      }
+      if (unknown.size > 0) {
+        const listed = [...unknown];
+        lines.push(
+          `Teams I couldn't match to this league: ${listed.slice(0, 8).join(", ")}${
+            listed.length > 8 ? ", …" : ""
+          }. Run \`/teams sync\` if the app has them.`
+        );
+      }
+
+      return { content: truncate(lines.join("\n")) };
+    },
+  };
 });

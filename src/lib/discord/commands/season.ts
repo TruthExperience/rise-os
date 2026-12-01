@@ -62,7 +62,7 @@ import {
   type WeekLabel,
   type WeekPoint,
 } from "@/lib/dynasty/schedule";
-import { pbInfer } from "@/lib/pitboss-llm";
+import { jsonFromAnswer, pictureAsDataUrl, readPicture } from "@/lib/discord/picture";
 import {
   bowlNameFor,
   bowlNamesOf,
@@ -403,71 +403,14 @@ registerCommand("season_playoffs", async (ctx) => {
 // team ends up on, and they belong to the season they were named for. Purely a
 // label: naming a bowl changes no result, no seed and no advance.
 
-// ─── Reading bowl names off a picture ───────────────────────────────────
+// ─── Reading bowl names off a picture ─────────────────────────────────
 //
 // The bowl screen is the one place the names actually are, and typing four or
 // forty of them is the part a commissioner skips. The same command takes a
-// screenshot of that screen and reads the names off it through the vision
-// gateway `/steward` already uses, then fills the week the way `games:` would.
-// It only ever produces the pairs the text form takes, and prints them back, so
-// nothing is trusted without being seen.
-
-const PICTURE_MAX_BYTES = 8 * 1024 * 1024;
-const PICTURE_TYPE = /^image\/(png|jpe?g|webp)$/i;
-/** Only fetch attachments from Discord's own CDN. */
-const PICTURE_FETCH_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
-
-/** The picture as a data URL the vision call can carry, or why it can't be one. */
-async function pictureAsDataUrl(attachment: {
-  url: string;
-  filename?: string;
-  contentType?: string;
-}): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
-  let host: string;
-  try {
-    host = new URL(attachment.url).hostname;
-  } catch {
-    return { ok: false, error: "Couldn't read that attachment's address." };
-  }
-  if (!PICTURE_FETCH_HOSTS.has(host)) {
-    return { ok: false, error: "Attachments can only be read from Discord." };
-  }
-
-  // Discord normally sends a content type; the extension covers a missing one so
-  // a perfectly good screenshot isn't rejected over it.
-  const declared = (attachment.contentType ?? "").split(";")[0].trim();
-  const extension = attachment.filename?.split(".").pop()?.toLowerCase();
-  const type = PICTURE_TYPE.test(declared)
-    ? declared
-    : extension === "png"
-      ? "image/png"
-      : extension === "jpg" || extension === "jpeg"
-        ? "image/jpeg"
-        : extension === "webp"
-          ? "image/webp"
-          : "";
-  if (!type) {
-    return { ok: false, error: "That file isn't a picture — attach a png, jpg or webp screenshot." };
-  }
-
-  let res: Response;
-  try {
-    res = await fetch(attachment.url);
-  } catch {
-    return { ok: false, error: "Couldn't download the picture from Discord." };
-  }
-  if (!res.ok) return { ok: false, error: "Couldn't download the picture from Discord." };
-
-  if (Number(res.headers.get("content-length") ?? 0) > PICTURE_MAX_BYTES) {
-    return { ok: false, error: "That picture is over 8 MB — attach a smaller screenshot." };
-  }
-  const bytes = Buffer.from(await res.arrayBuffer());
-  if (bytes.byteLength > PICTURE_MAX_BYTES) {
-    return { ok: false, error: "That picture is over 8 MB — attach a smaller screenshot." };
-  }
-
-  return { ok: true, value: `data:${type};base64,${bytes.toString("base64")}` };
-}
+// screenshot of that screen and reads the names off it (lib/discord/picture.ts),
+// then fills the week the way `games:` would. A name already set by hand is
+// never replaced: the picture fills the blanks and reports what it disagreed
+// with.
 
 /**
  * The model's answer — `{"games":[{"matchup":1,"bowl":"Rose Bowl"}]}` — placed
@@ -482,17 +425,7 @@ function pictureBowls(
   raw: string,
   fixtures: ScheduleGame[]
 ): { bowl: string; game: ScheduleGame }[] {
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  if (start < 0 || end <= start) return [];
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return [];
-  }
-  const list = (parsed as { games?: unknown } | null)?.games;
+  const list = (jsonFromAnswer(raw) as { games?: unknown } | null)?.games;
   if (!Array.isArray(list)) return [];
 
   const found: { bowl: string; game: ScheduleGame }[] = [];
@@ -645,32 +578,14 @@ registerCommand("season_bowls", async (ctx) => {
             : []),
         ].join("\n");
 
-        let answer = "";
-        try {
-          const read = await pbInfer({
-            mode: "vision",
-            temperature: 0,
-            max_tokens: 800,
-            messages: [
-              {
-                role: "user",
-                content: [
-                  { type: "text", text: prompt },
-                  { type: "image_url", image_url: { url: image.value } },
-                ],
-              },
-            ],
-          });
-          answer = read.response ?? "";
-        } catch (error) {
-          console.error("[season_bowls] reading the picture failed:", error);
+        const answer = await readPicture(prompt, image.value);
+        if (!answer.ok) {
           return {
-            content:
-              "Couldn't read the picture — the vision model isn't available on this deployment. Send the names as `games:\"Team = Bowl\"` instead.",
+            content: truncate(`${answer.error} Send the names as \`games:"Team = Bowl"\` instead.`),
           };
         }
 
-        const read = pictureBowls(answer, fixtures.value);
+        const read = pictureBowls(answer.value, fixtures.value);
         if (read.length === 0) {
           return {
             content: [
@@ -680,25 +595,63 @@ registerCommand("season_bowls", async (ctx) => {
           };
         }
 
+        // A name set by hand is a decision, not a guess: the picture fills the
+        // games that have none and reports the ones it disagrees with, so a bad
+        // read can never quietly replace what the commissioner typed.
         const weekNames = new Map<string, string>(
           Object.entries(weeksNamed[String(week)] ?? {})
         );
-        for (const entry of read) weekNames.set(entry.game.homeTeamId, entry.bowl);
-        weeksNamed[String(week)] = Object.fromEntries(weekNames);
-        const saved = await save();
-        if (!saved.ok) return { content: truncate(saved.error) };
+        const filled: typeof read = [];
+        const conflicts: { game: ScheduleGame; kept: string; read: string }[] = [];
 
+        for (const entry of read) {
+          const kept =
+            weekNames.get(entry.game.homeTeamId) ?? weekNames.get(entry.game.awayTeamId);
+          if (!kept) {
+            weekNames.set(entry.game.homeTeamId, entry.bowl);
+            filled.push(entry);
+          } else if (kept.toLowerCase() !== entry.bowl.toLowerCase()) {
+            conflicts.push({ game: entry.game, kept, read: entry.bowl });
+          }
+        }
+
+        if (filled.length > 0) {
+          weeksNamed[String(week)] = Object.fromEntries(weekNames);
+          const saved = await save();
+          if (!saved.ok) return { content: truncate(saved.error) };
+        }
+
+        const describe = (game: ScheduleGame) => `${game.awayName} @ ${game.homeName}`;
         const lines = [
-          `**Bowl names read from the picture** — Season ${dynasty.season_number}, ${label} (W${week}): ${read.length} of ${fixtures.value.length} game${
-            fixtures.value.length === 1 ? "" : "s"
-          } named.`,
-          ...read
-            .slice(0, 12)
-            .map((entry) => `• **${entry.bowl}** — ${entry.game.awayName} @ ${entry.game.homeName}`),
-          ...(read.length > 12 ? [`…and ${read.length - 12} more.`] : []),
-          "",
-          "_Read off the screenshot with the vision model `/steward` uses. `/week show` labels the games the way this saved them — rename any that landed on the wrong game with `games:\"Team = Bowl\"`._",
+          filled.length > 0
+            ? `**Bowl names filled from the picture** — Season ${dynasty.season_number}, ${label} (W${week}): ${filled.length} of ${fixtures.value.length} game${
+                fixtures.value.length === 1 ? "" : "s"
+              } named.`
+            : `**Bowl names** — ${label} (W${week}): nothing filled — every game the picture named already has a name set.`,
+          ...filled.slice(0, 12).map((entry) => `• **${entry.bowl}** — ${describe(entry.game)}`),
+          ...(filled.length > 12 ? [`…and ${filled.length - 12} more.`] : []),
         ];
+
+        if (conflicts.length > 0) {
+          lines.push(
+            "",
+            `**Kept your names** — the picture disagreed on ${conflicts.length} game${
+              conflicts.length === 1 ? "" : "s"
+            }:`,
+            ...conflicts
+              .slice(0, 8)
+              .map(
+                (entry) =>
+                  `• ${describe(entry.game)} — yours **${entry.kept}**, picture **${entry.read}**`
+              ),
+            ...(conflicts.length > 8 ? [`…and ${conflicts.length - 8} more.`] : []),
+            "",
+            "If the picture was right, rename with `games:\"Team = Bowl\"`."
+          );
+        } else if (filled.length > 0) {
+          lines.push("", "_Filled only where nothing was set. `/week show` labels them._");
+        }
+
         return { content: truncate(lines.join("\n")) };
       },
     };
