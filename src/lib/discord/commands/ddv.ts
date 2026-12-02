@@ -701,7 +701,7 @@ registerCommand("ddv_guide", async (ctx) => {
     .schema("pitboss")
     .from("league_financial_config")
     .select(
-      "division, contract_floor_pct, contract_ceiling_pct, soft_cap, hard_apron, ddv_weekend_gain_cap, ddv_weekend_loss_cap, ddv_base_rate_per_bps, attendance_config"
+      "division, contract_floor_pct, contract_ceiling_pct, soft_cap, hard_apron, ddv_weekend_gain_cap, ddv_weekend_loss_cap, ddv_base_rate_per_bps, attendance_config, pillar_config, elo_scale, ddv_pillar_weights"
     )
     .eq("league_id", leagueId)
     .order("division", { ascending: true });
@@ -782,6 +782,17 @@ registerCommand("ddv_guide", async (ctx) => {
   const baseRate = Number(config.ddv_base_rate_per_bps ?? 15000);
   const per = (multiple: number) => Math.round((baseRate * multiple) / 500) * 500;
 
+  // Pole is an Elo-point bonus (pillar_config.pole_elo_points, default 5)
+  // scaled by the same elo_scale, DDV rate and race-performance weight as the
+  // race pillar, so it follows this league's own numbers.
+  const pillarConfig = (config.pillar_config ?? {}) as { pole_elo_points?: number };
+  const poleElo = Math.max(0, Number(pillarConfig.pole_elo_points ?? 5));
+  const eloScale = Number(config.elo_scale ?? 5);
+  const raceWeight = Number(
+    ((config.ddv_pillar_weights ?? {}) as { race_performance?: number }).race_performance ?? 0.4
+  );
+  const perPole = Math.round((poleElo * eloScale * baseRate * raceWeight) / 500) * 500;
+
   const content = buildDdvGuide({
     money: (n) => formatLeagueMoney(n, leagueSlug, { withLabel: false }),
     currencyName: `${leagueCurrencyLabel(leagueSlug)} (${leagueCurrencySymbol(leagueSlug)})`,
@@ -798,6 +809,7 @@ registerCommand("ddv_guide", async (ctx) => {
     attendanceCap: Number(attendance.streak_bonus_cap ?? 250000),
     perPoint: per(1.4),
     perQuali: per(0.6),
+    perPole,
     perSprint: per(1),
     headToHead: per(22.5),
     cleanWeekend: per(0.8),

@@ -30,6 +30,7 @@ export type DdvGuideParams = {
   attendanceCap: number;
   perPoint: number;
   perQuali: number;
+  perPole: number;
   perSprint: number;
   headToHead: number;
   cleanWeekend: number;
@@ -52,6 +53,7 @@ export function buildDdvGuide(p: DdvGuideParams): string {
     "**What adds DDV**",
     `• Race result — the biggest mover (≈ ${p.money(p.perPoint)} per point)`,
     `• Qualifying — out-qualifying your team-mate (≈ ${p.money(p.perQuali)} a place)`,
+    `• Pole position (≈ ${p.money(p.perPole)})`,
     `• Sprint points (≈ ${p.money(p.perSprint)} each)`,
     `• Winning the head-to-head (≈ ${p.money(p.headToHead)} a round)`,
     `• Turning up every week — streak bonus up to ${p.money(p.attendanceCap)}`,
