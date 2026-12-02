@@ -17,7 +17,7 @@ import {
 import { resolveIncidentChannel, resolveTranscriptChannel } from "../incident-channel";
 import { announceVerdict } from "../verdict-announcement";
 import { hasDiscordStewardAccess } from "../permissions";
-import { applyPositionDrop } from "@/lib/pitboss/applyResultPenalty";
+import { applyPositionDrop, applyTimePenalty } from "@/lib/pitboss/applyResultPenalty";
 import { claimAnalyseRun } from "@/lib/pitboss/analyseCooldown";
 import { buildIncidentLedgerRows } from "@/lib/pitboss/incidentPenaltyRows";
 import {
@@ -1811,6 +1811,24 @@ registerCommand("steward_verdict", async (ctx) => {
     } catch (err) {
       console.error("[steward_verdict] position drop failed:", err);
       resultsNote = "Verdict saved, but the results couldn't be updated. Check this round's results by hand.";
+    }
+  }
+
+  // Time penalty: add the seconds to the round's race time. The ledger row is
+  // claimed with served_at, so re-running the verdict can't add them again.
+  if (timeSecs > 0 && updated.accused_driver_id) {
+    try {
+      const outcome = await applyTimePenalty(supabase, updated, timeSecs);
+      const line = outcome.applied
+        ? `Results updated: +${timeSecs}s added to the race time.`
+        : outcome.note;
+      resultsNote = [resultsNote, line].filter(Boolean).join(" ") || undefined;
+    } catch (err) {
+      console.error("[steward_verdict] time penalty failed:", err);
+      resultsNote = [
+        resultsNote,
+        "Verdict saved, but the time penalty couldn't be added to the result. Check this round's results by hand.",
+      ].filter(Boolean).join(" ");
     }
   }
 

@@ -6,19 +6,13 @@ import { pbSteward, pbInfer, selectStewardRegulations } from '@/lib/pitboss-llm'
 import type { RuleArticle } from '@/lib/pitboss-llm'
 import { getRequestingDriver, hasStewwardAccess } from '@/lib/pitboss/stewardAccess'
 import { claimAnalyseRun } from '@/lib/pitboss/analyseCooldown'
-import { applyPositionDrop } from '@/lib/pitboss/applyResultPenalty'
+import { applyPositionDrop, applyTimePenalty } from '@/lib/pitboss/applyResultPenalty'
+import { buildIncidentLedgerRows } from '@/lib/pitboss/incidentPenaltyRows'
 import { announceVerdict } from '@/lib/discord/verdict-announcement'
 
 
 const MAX_URLS = 10
 
-// incidents.season is text, penalty_ledger.applies_season is an integer.
-// Returns null for anything that isn't a whole number.
-function toIntOrNull(v: unknown): number | null {
-  if (v == null || String(v).trim() === '') return null
-  const n = Number(v)
-  return Number.isInteger(n) ? n : null
-}
 // Returns a cleaned string[] (or null when none), or 'invalid' if any entry is
 // not an http(s) URL — keeps javascript:/data: links out of the incident record.
 function cleanUrls(input: unknown): string[] | null | 'invalid' {
@@ -328,46 +322,24 @@ export async function POST(
       // pp_total is NOT written here — pitboss.fn_recalc_driver_pp_total()
       // recomputes drivers.pp_total automatically via trg_penalty_ledger_pp_total
       // the moment these rows land. It sums `points` only, so the time and
-      // grid rows below (points = 0) don't move it. Do not add a manual
-      // pp_total update.
-      const appliesSeason = toIntOrNull(incident.season)
-      const reason = penalty ?? `Incident: ${incident.incident_type}`
-      const base = {
-        driver_id:   incident.accused_driver_id,
-        league_id:   incident.league_id,
-        incident_id: incident.id,
-        issued_at:   now,
-        issued_by:   requestingDriver.id,
-        source:      'incident',
-        reason,
-      }
-
-      const ledgerRows: Record<string, unknown>[] = []
-      if (penalty_points > 0) {
-        ledgerRows.push({ ...base, penalty_type: 'pp', points: penalty_points })
-      }
-      if (timeSecs > 0) {
-        ledgerRows.push({
-          ...base,
-          penalty_type:         'time',
-          points:               0,
-          time_penalty_seconds: timeSecs,
-          time_label:           `+${timeSecs}s`,
-          applies_season:       appliesSeason,
-          applies_round:        incident.round ?? null,
-        })
-      }
-      if (gridPlaces > 0 || gridBack) {
-        ledgerRows.push({
-          ...base,
-          penalty_type:   'grid',
-          points:         0,
-          grid_places:    gridPlaces > 0 ? gridPlaces : null,
-          grid_back:      gridBack,
-          applies_season: appliesSeason,
-          applies_round:  incident.round ?? null,
-        })
-      }
+      // grid rows (points = 0) don't move it. Do not add a manual pp_total
+      // update.
+      // One builder for every ruling path, so the time and grid rows always
+      // carry applies_season/applies_round for the serving steps.
+      const ledgerRows = buildIncidentLedgerRows({
+        driverId:    incident.accused_driver_id,
+        leagueId:    incident.league_id,
+        incidentId:  incident.id,
+        issuedBy:    requestingDriver.id,
+        issuedAt:    now,
+        reason:      penalty ?? `Incident: ${incident.incident_type}`,
+        season:      incident.season,
+        round:       incident.round ?? null,
+        points:      penalty_points,
+        timeSeconds: timeSecs,
+        gridPlaces,
+        gridBack,
+      })
 
       if (ledgerRows.length > 0) {
         const { error: ledgerError } = await supabase
@@ -385,9 +357,10 @@ export async function POST(
       }
     }
 
-    // Time penalty -> move the driver down the classification and re-point
-    // standings. A failure here does not undo the ruling; the steward gets a
-    // note instead.
+    // Position drop -> move the driver down the classification; time penalty
+    // -> add the seconds to the race time. A failure here does not undo the
+    // ruling; the steward gets a note instead. Both are idempotent, so a
+    // repeated request can't move the driver or add the seconds twice.
     let resultsUpdated = false
     let resultsNote: string | undefined
     if (isGuilty && posDrop > 0) {
@@ -400,13 +373,26 @@ export async function POST(
         resultsNote = "Ruling saved, but the results couldn't be updated. Check this round's results by hand."
       }
     }
+    if (isGuilty && timeSecs > 0) {
+      try {
+        const outcome = await applyTimePenalty(supabase, incident, timeSecs)
+        resultsUpdated = resultsUpdated || outcome.applied
+        resultsNote = [resultsNote, outcome.note].filter(Boolean).join(' ') || undefined
+      } catch (err) {
+        console.error('[incidents/id POST] time penalty', err)
+        resultsNote = [
+          resultsNote,
+          "Ruling saved, but the time penalty couldn't be added to the result. Check this round's results by hand.",
+        ].filter(Boolean).join(' ')
+      }
+    }
 
     // Announce in the division's incident channel straight away.
     await announceVerdict(params.id)
 
     return NextResponse.json({
       success: true,
-      ...(posDrop > 0 ? { results_updated: resultsUpdated } : {}),
+      ...(posDrop > 0 || timeSecs > 0 ? { results_updated: resultsUpdated } : {}),
       ...(resultsNote ? { results_note: resultsNote } : {}),
     })
   }

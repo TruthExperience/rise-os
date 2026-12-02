@@ -11,7 +11,12 @@ import {
 } from "../tickets";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
 import { getTicketLabel, archiveTranscriptToChannel } from "./steward";
-import { applyPositionDrop, revertIncidentAdjustments } from "@/lib/pitboss/applyResultPenalty";
+import {
+  applyPositionDrop,
+  applyTimePenalty,
+  revertIncidentAdjustments,
+  revertIncidentTimePenalties,
+} from "@/lib/pitboss/applyResultPenalty";
 import { buildIncidentLedgerRows } from "@/lib/pitboss/incidentPenaltyRows";
 import { postRoundResultsToDiscord, syncStandingsToDiscord } from "@/lib/discord/standings-post";
 import {
@@ -706,10 +711,20 @@ registerCommand("appeal_review", async (ctx) => {
       let resultsChanged = reverted.applied;
       if (reverted.note) resultsNotes.push(reverted.note);
 
+      const revertedTime = await revertIncidentTimePenalties(supabase, incident.id, { recompute: false });
+      resultsChanged = resultsChanged || revertedTime.applied;
+      if (revertedTime.note) resultsNotes.push(revertedTime.note);
+
       if (posDrop > 0 && incident.accused_driver_id) {
         const applied = await applyPositionDrop(supabase, incident, posDrop, { recompute: false });
         resultsChanged = resultsChanged || applied.applied;
         if (applied.note) resultsNotes.push(applied.note);
+      }
+
+      if (timeSecs > 0 && incident.accused_driver_id) {
+        const appliedTime = await applyTimePenalty(supabase, incident, timeSecs, { recompute: false });
+        resultsChanged = resultsChanged || appliedTime.applied;
+        if (appliedTime.note) resultsNotes.push(appliedTime.note);
       }
 
       if (resultsChanged) {
