@@ -266,6 +266,8 @@ import "./division";
 import "./gamertags";
 // Side-effect import: registers the cap_* commands.
 import "./cap";
+// Side-effect import: registers /wallet guide.
+import "./wallet";
 // Side-effect import: registers the ddv_* and tp_view commands.
 import "./ddv";
 import "./steward-finalize";

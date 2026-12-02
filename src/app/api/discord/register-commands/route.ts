@@ -1233,6 +1233,45 @@ const CAP_COMMAND = {
         { type: 3, name: "season", description: "Season, e.g. 26", required: false },
       ],
     },
+    {
+      type: 1,
+      name: "guide",
+      description: "Post the short salary-cap explainer so it can be pinned",
+      // Only needed for leagues with several division configs (TRL); the
+      // handler also accepts the division's own channel, and refuses with the
+      // list of divisions when it can't tell which one applies.
+      options: [
+        {
+          type: 3,
+          name: "division",
+          description: "Division to explain (only for leagues with several configs)",
+          required: false,
+        },
+      ],
+    },
+  ],
+};
+
+// /wallet. Subcommands in src/lib/discord/commands/wallet.ts. The guide is
+// postable (not ephemeral) so an admin can pin it, matching /ddv guide and
+// /cap guide; the division option follows the same rule as those two.
+const WALLET_COMMAND = {
+  name: "wallet",
+  description: "Franchise wallets: post the short explainer so it can be pinned",
+  options: [
+    {
+      type: 1,
+      name: "guide",
+      description: "Post the short wallet explainer",
+      options: [
+        {
+          type: 3,
+          name: "division",
+          description: "Division to explain (only for leagues with several configs)",
+          required: false,
+        },
+      ],
+    },
   ],
 };
 
@@ -1486,6 +1525,7 @@ async function register(botId: BotId): Promise<NextResponse> {
     APPEAL_COMMAND,
     DIVISION_COMMAND,
     CAP_COMMAND,
+    WALLET_COMMAND,
     ROSTER_COMMAND,
     STANDINGS_COMMAND,
     GAMERTAGS_COMMAND,
