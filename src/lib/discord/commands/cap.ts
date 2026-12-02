@@ -2,7 +2,10 @@
 import { registerCommand } from "./registry";
 import { createAdminClient } from "@/lib/supabase/server";
 import { computeCapSpend } from "@/lib/pitboss/cap-spend";
+import { formatLeagueMoney } from "@/lib/currency";
 import { resolveFranchiseForLeague, type FranchiseLookup } from "../franchise-resolve";
+import { buildCapGuide } from "../cap-guide";
+import { resolveGuideFinancialConfig } from "../financial-guide-config";
 
 // Resolves the franchise the calling user currently drives for, used when
 // /cap view is run with no franchise argument.
@@ -458,4 +461,44 @@ registerCommand("cap_board", async (ctx) => {
     : `**Salary Cap Board**`;
 
   return { content: [header, ...lines].join("\n"), ephemeral: false };
+});
+
+// The pinnable explainer: what the cap is, how spend is recomputed, and what
+// the soft cap / hard apron do, using this division's own figures. Posted in
+// the channel (not ephemeral) so an admin can pin it, like /ddv guide.
+registerCommand("cap_guide", async (ctx) => {
+  const leagueId = ctx.leagueId;
+  if (!leagueId) {
+    return { content: "This command must be used in a league channel.", ephemeral: true };
+  }
+
+  const leagueSlug = ctx.leagueSlug;
+  if (!leagueSlug) {
+    return { content: "This command must be used in a league channel.", ephemeral: true };
+  }
+
+  const supabase = createAdminClient();
+  const resolved = await resolveGuideFinancialConfig(
+    supabase,
+    leagueId,
+    ctx.channelId,
+    typeof ctx.options.division === "string" ? ctx.options.division : undefined
+  );
+  if ("error" in resolved) {
+    return { content: resolved.error, ephemeral: true };
+  }
+
+  const config = resolved.config;
+  const content = buildCapGuide({
+    money: (n) => formatLeagueMoney(n, leagueSlug, { withLabel: false }),
+    division: String(config.division ?? "—"),
+    cap: Number(config.starting_wallet ?? 0),
+    softCap: Number(config.soft_cap ?? 0),
+    apron: Number(config.hard_apron ?? 0),
+    floorPct: Number(config.contract_floor_pct ?? 1),
+    ceilingPct: Number(config.contract_ceiling_pct ?? 1.1),
+    bonusCapPct: Number(config.performance_bonus_cap_pct ?? 0.25),
+  });
+
+  return { content, ephemeral: false };
 });
