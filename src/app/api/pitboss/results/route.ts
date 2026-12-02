@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthedDriver, getSupabaseUserId } from '@/lib/getSupabaseUserId'
 import { createAdminClient } from '@/lib/supabase/server'
-import { applyPositionDrop } from '@/lib/pitboss/applyResultPenalty'
+import { applyPositionDrop, applyTimePenalty } from '@/lib/pitboss/applyResultPenalty'
 import { syncStandingsToDiscord, postRoundResultsToDiscord } from '@/lib/discord/standings-post'
 
 const STEWARD_ROLES = ['STW', 'HEAD_STW', 'BSAC_CHIEF']
@@ -65,6 +65,43 @@ async function applyPendingPositionDrops(
       if (active && active.length > 0) continue
 
       const outcome = await applyPositionDrop(supabase, inc, inc.position_drop, { recompute: false })
+      if (outcome.applied) applied++
+      if (outcome.note) notes.push(outcome.note)
+    }
+  }
+  return { applied, notes }
+}
+
+// A guilty ruling can also be made before the round's results are entered.
+// When the results arrive, serve any time penalty whose ledger row is still
+// unserved. The served_at claim in applyTimePenalty makes this safe if the
+// same round is imported again.
+async function applyPendingTimePenalties(
+  supabase: ReturnType<typeof createAdminClient>,
+  leagueId: string,
+  rows: any[]
+): Promise<{ applied: number; notes: string[] }> {
+  const rounds = new Map<string, { season: string; round: number }>()
+  for (const r of rows) {
+    rounds.set(`${r.season}|${r.round}`, { season: String(r.season), round: Number(r.round) })
+  }
+
+  let applied = 0
+  const notes: string[] = []
+  for (const { season, round } of rounds.values()) {
+    const { data: incidents } = await supabase
+      .schema('pitboss')
+      .from('incidents')
+      .select('id, league_id, season, round, accused_driver_id, time_penalty_seconds')
+      .eq('league_id', leagueId)
+      .eq('season', season)
+      .eq('round', round)
+      .eq('status', 'resolved')
+      .eq('verdict', 'guilty')
+      .gt('time_penalty_seconds', 0)
+
+    for (const inc of incidents ?? []) {
+      const outcome = await applyTimePenalty(supabase, inc, Number(inc.time_penalty_seconds ?? 0), { recompute: false })
       if (outcome.applied) applied++
       if (outcome.note) notes.push(outcome.note)
     }
@@ -305,6 +342,14 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     console.error('[results POST] pending position drops', err)
     pending.notes.push("Results saved, but waiting position drops couldn't be applied. Check the round's penalties.")
+  }
+  try {
+    const pendingTime = await applyPendingTimePenalties(supabase, league_id, inserts)
+    pending.applied += pendingTime.applied
+    pending.notes.push(...pendingTime.notes)
+  } catch (err) {
+    console.error('[results POST] pending time penalties', err)
+    pending.notes.push("Results saved, but waiting time penalties couldn't be applied. Check the round's penalties.")
   }
 
   // One recompute for the whole request. It covers every league.

@@ -1,18 +1,27 @@
 // FILE: src/lib/pitboss/applyResultPenalty.ts   (replace the whole file)
 //
-// Moves a driver down the classification after a guilty steward ruling, and
-// puts it back if an appeal overturns the ruling.
+// Applies a guilty steward ruling to the classification: moves a driver down
+// after a position drop, and adds a time penalty to the race time. Both are
+// put back if an appeal overturns the ruling.
 //
-// Race results don't store race times, so a time penalty can't be turned into
-// a new position automatically. The steward reads the new position off the
-// timing screen and enters it as `position_drop` (positions lost). The seconds
-// are kept on the incident and the penalty ledger for the record.
-//
-// For each result moved, points are re-based on league_points_table. Anything
-// on top of the table value (fastest-lap bonus, a manual tweak) is kept:
+// Position drop: results don't store lap-by-lap data, so the steward reads the
+// new position off the timing screen and enters it as `position_drop`
+// (positions lost). For each result moved, points are re-based on
+// league_points_table. Anything on top of the table value (fastest-lap bonus,
+// a manual tweak) is kept:
 //   new = old - table(oldPos) + table(newPos)
 // Sprint results are not touched. Every change is logged in
 // pitboss.result_adjustments so it can be reverted.
+//
+// Time penalty: `time_penalty_seconds` is added to the driver's
+// results.race_time_seconds, which is what the results page, the round post
+// and the card read; penalty_time_seconds is incremented for the record. The
+// incident's unserved time row in penalty_ledger is claimed with served_at
+// before the result is touched, so a retried resolve, verdict or appeal can't
+// add the seconds twice. An overturn clears the claim and takes the seconds
+// back out.
+//
+// Grid penalties stay on the ledger and are served by hand at the next round.
 //
 // Standings: recompute_driver_standings() rebuilds driver_standings from
 // results.finish_position and results.points_earned for EVERY league, so it is
@@ -196,6 +205,250 @@ export async function applyPositionDrop(
     await syncStandingsToDiscord(incident.league_id)
   }
   return { applied: true }
+}
+
+// race_time_seconds is numeric(10,3); keep additions at the same precision so
+// 2831.692 + 5 lands on 2836.692 rather than a floating-point tail.
+function round3(n: number): number {
+  return Math.round(n * 1000) / 1000
+}
+
+// Adds the incident's unserved time penalty to the driver's race time for the
+// round. penalty_ledger.served_at is the claim: the UPDATE only returns rows
+// nobody has served, so a second call (retry, double tap, re-run verdict)
+// finds nothing to do. Returns applied:false without a note in that case.
+export async function applyTimePenalty(
+  supabase: SupabaseClient,
+  incident: IncidentLike,
+  seconds: number,
+  opts: AdjustOptions = {}
+): Promise<AdjustOutcome> {
+  const recompute = opts.recompute !== false
+
+  if (!seconds || seconds <= 0) return { applied: false }
+  if (!incident.accused_driver_id || incident.season == null || incident.round == null) {
+    return { applied: false, note: 'Incident has no accused driver, season or round, so no race time was changed.' }
+  }
+
+  const { data: claimed, error: claimError } = await supabase
+    .schema('pitboss')
+    .from('penalty_ledger')
+    .update({ served_at: new Date().toISOString() })
+    .eq('incident_id', incident.id)
+    .eq('penalty_type', 'time')
+    .is('served_at', null)
+    .is('removed_at', null)
+    .select('id, time_penalty_seconds')
+
+  if (claimError) {
+    return { applied: false, note: `Couldn't mark the time penalty as served: ${claimError.message}` }
+  }
+  if (!claimed || claimed.length === 0) return { applied: false }
+
+  const unclaim = async () => {
+    const { error } = await supabase
+      .schema('pitboss')
+      .from('penalty_ledger')
+      .update({ served_at: null })
+      .in('id', claimed.map((r: any) => r.id))
+    if (error) console.error('[apply_time] could not release served_at claim', error)
+  }
+
+  const claimedSeconds = round3(
+    claimed.reduce((sum: number, r: any) => sum + Number(r.time_penalty_seconds ?? 0), 0)
+  )
+
+  // A repeat verdict writes a second, unserved time row for the same incident.
+  // Compare the ruling against what is already served so only the difference
+  // is added — repeating the same penalty contributes nothing.
+  const { data: servedRows, error: servedError } = await supabase
+    .schema('pitboss')
+    .from('penalty_ledger')
+    .select('time_penalty_seconds')
+    .eq('incident_id', incident.id)
+    .eq('penalty_type', 'time')
+    .not('served_at', 'is', null)
+    .is('removed_at', null)
+
+  if (servedError) {
+    await unclaim()
+    return { applied: false, note: `Couldn't read the served time penalties: ${servedError.message}` }
+  }
+
+  const servedNow = round3(
+    (servedRows ?? []).reduce((sum: number, r: any) => sum + Number(r.time_penalty_seconds ?? 0), 0)
+  )
+  const alreadyServed = round3(servedNow - claimedSeconds)
+  const toAdd = round3(seconds - alreadyServed)
+
+  if (toAdd <= 0) {
+    // Everything this ruling asks for is already in the result. The claim on
+    // the extra rows stays so a retry can't pick them up again.
+    return { applied: false }
+  }
+
+  const { data: row, error: rowError } = await supabase
+    .schema('pitboss')
+    .from('results')
+    .select('id, race_time_seconds, penalty_time_seconds')
+    .eq('league_id', incident.league_id)
+    .eq('season', String(incident.season))
+    .eq('round', incident.round)
+    .eq('driver_id', incident.accused_driver_id)
+    .maybeSingle()
+
+  if (rowError) {
+    await unclaim()
+    return { applied: false, note: `Couldn't load the result: ${rowError.message}` }
+  }
+  if (!row || row.race_time_seconds == null) {
+    await unclaim()
+    return {
+      applied: false,
+      note: "The driver's result for that round has no race time yet, so the time penalty wasn't added.",
+    }
+  }
+
+  const before = Number(row.race_time_seconds)
+  const after = round3(before + toAdd)
+  const penaltyAfter = round3(Number(row.penalty_time_seconds ?? 0) + toAdd)
+
+  const { data: saved, error: updateError } = await supabase
+    .schema('pitboss')
+    .from('results')
+    .update({ race_time_seconds: after, penalty_time_seconds: penaltyAfter })
+    .eq('id', row.id)
+    // Only the call that read this exact time may change it.
+    .eq('race_time_seconds', row.race_time_seconds)
+    .select('id')
+    .maybeSingle()
+
+  if (updateError || !saved) {
+    await unclaim()
+    return {
+      applied: false,
+      note: updateError
+        ? `Couldn't add the time penalty to the result: ${updateError.message}`
+        : "The result was changed by someone else, so the time penalty wasn't added.",
+    }
+  }
+
+  if (recompute && incident.season != null && incident.round != null) {
+    await postRoundResultsToDiscord(incident.league_id, String(incident.season), incident.round)
+  }
+  return { applied: true }
+}
+
+// Takes back the seconds this incident added. Every served time row for the
+// incident is claimed first (removed rows included, because an overturn
+// soft-deletes them), so a second revert finds nothing to take back.
+export async function revertIncidentTimePenalties(
+  supabase: SupabaseClient,
+  incidentId: string,
+  opts: AdjustOptions = {}
+): Promise<AdjustOutcome> {
+  const recompute = opts.recompute !== false
+
+  const { data: rows, error } = await supabase
+    .schema('pitboss')
+    .from('penalty_ledger')
+    .update({ served_at: null })
+    .eq('incident_id', incidentId)
+    .eq('penalty_type', 'time')
+    .not('served_at', 'is', null)
+    .select('id, driver_id, league_id, applies_season, applies_round, time_penalty_seconds')
+
+  if (error) return { applied: false, note: `Couldn't load the served time penalties: ${error.message}` }
+  if (!rows || rows.length === 0) return { applied: false }
+
+  // Put the claim back if a database write fails, so a later retry can still
+  // take the seconds out instead of silently leaving them in the result.
+  const restoreClaims = async () => {
+    const { error: restoreError } = await supabase
+      .schema('pitboss')
+      .from('penalty_ledger')
+      .update({ served_at: new Date().toISOString() })
+      .in('id', rows.map((r: any) => r.id))
+    if (restoreError) console.error('[revert_time] could not restore served_at claim', restoreError)
+  }
+
+  const groups = new Map<string, {
+    driver_id: string
+    league_id: string
+    season: number
+    round: number
+    seconds: number
+  }>()
+
+  for (const r of rows) {
+    if (r.driver_id == null || r.league_id == null || r.applies_season == null || r.applies_round == null) continue
+    const key = `${r.driver_id}|${r.league_id}|${r.applies_season}|${r.applies_round}`
+    const group = groups.get(key) ?? {
+      driver_id: r.driver_id,
+      league_id: r.league_id,
+      season: Number(r.applies_season),
+      round: Number(r.applies_round),
+      seconds: 0,
+    }
+    group.seconds = round3(group.seconds + Number(r.time_penalty_seconds ?? 0))
+    groups.set(key, group)
+  }
+
+  const notes: string[] = []
+  let changed = false
+
+  for (const g of groups.values()) {
+    if (g.seconds <= 0) continue
+
+    const { data: row, error: rowError } = await supabase
+      .schema('pitboss')
+      .from('results')
+      .select('id, race_time_seconds, penalty_time_seconds')
+      .eq('league_id', g.league_id)
+      .eq('season', String(g.season))
+      .eq('round', g.round)
+      .eq('driver_id', g.driver_id)
+      .maybeSingle()
+
+    if (rowError) {
+      await restoreClaims()
+      return { applied: false, note: `Couldn't load the result: ${rowError.message}` }
+    }
+    if (!row || row.race_time_seconds == null) {
+      notes.push("A served time penalty had no race time to remove it from, so it was left cleared.")
+      continue
+    }
+
+    const before = Number(row.race_time_seconds)
+    const after = round3(Math.max(0, before - g.seconds))
+    const penaltyAfter = round3(Math.max(0, Number(row.penalty_time_seconds ?? 0) - g.seconds))
+
+    const { data: saved, error: updateError } = await supabase
+      .schema('pitboss')
+      .from('results')
+      .update({ race_time_seconds: after, penalty_time_seconds: penaltyAfter })
+      .eq('id', row.id)
+      .eq('race_time_seconds', row.race_time_seconds)
+      .select('id')
+      .maybeSingle()
+
+    if (updateError) {
+      await restoreClaims()
+      return { applied: false, note: `Couldn't remove the time penalty: ${updateError.message}` }
+    }
+    if (!saved) {
+      notes.push('A result had been edited since the time penalty was served, so the seconds were not removed. Check it by hand.')
+      continue
+    }
+    changed = true
+  }
+
+  if (changed && recompute) {
+    const first = groups.values().next().value as { league_id: string; season: number; round: number } | undefined
+    if (first) await postRoundResultsToDiscord(first.league_id, String(first.season), first.round)
+  }
+
+  return { applied: changed, note: notes.length ? notes.join(' ') : undefined }
 }
 
 // Undo whatever this incident changed. A row is only restored if it still

@@ -3,15 +3,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSession } from '@/lib/session'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getRequestingDriver, hasStewwardAccess } from '@/lib/pitboss/stewardAccess'
-import { applyPositionDrop, revertIncidentAdjustments } from '@/lib/pitboss/applyResultPenalty'
+import {
+  applyPositionDrop,
+  applyTimePenalty,
+  revertIncidentAdjustments,
+  revertIncidentTimePenalties,
+} from '@/lib/pitboss/applyResultPenalty'
+import { buildIncidentLedgerRows } from '@/lib/pitboss/incidentPenaltyRows'
 import { syncStandingsToDiscord, postRoundResultsToDiscord } from '@/lib/discord/standings-post'
-
-// incidents.season is text, penalty_ledger.applies_season is an integer.
-function toIntOrNull(v: unknown): number | null {
-  if (v == null || String(v).trim() === '') return null
-  const n = Number(v)
-  return Number.isInteger(n) ? n : null
-}
 
 export async function POST(
   req: NextRequest,
@@ -232,43 +231,22 @@ export async function POST(
 
   // If the new verdict still carries a penalty, write fresh ledger rows.
   if (stillGuilty && incident.accused_driver_id) {
-    const appliesSeason = toIntOrNull(incident.season)
-    const base = {
-      driver_id:   incident.accused_driver_id,
-      league_id:   incident.league_id,
-      incident_id: incident.id,
-      issued_at:   now,
-      issued_by:   requestingDriver.id,
-      source:      'incident',
+    // Shared builder: the time and grid rows carry applies_season/applies_round
+    // so the revised penalty can be served (and reverted) by round.
+    const ledgerRows = buildIncidentLedgerRows({
+      driverId:    incident.accused_driver_id,
+      leagueId:    incident.league_id,
+      incidentId:  incident.id,
+      issuedBy:    requestingDriver.id,
+      issuedAt:    now,
       reason:      new_penalty ?? `Incident (appeal overturn): ${incident.incident_type}`,
-    }
-
-    const ledgerRows: Record<string, unknown>[] = []
-    if (finalPenaltyPoints > 0) {
-      ledgerRows.push({ ...base, penalty_type: 'pp', points: finalPenaltyPoints })
-    }
-    if (timeSecs > 0) {
-      ledgerRows.push({
-        ...base,
-        penalty_type:         'time',
-        points:               0,
-        time_penalty_seconds: timeSecs,
-        time_label:           `+${timeSecs}s`,
-        applies_season:       appliesSeason,
-        applies_round:        incident.round ?? null,
-      })
-    }
-    if (gridPlaces > 0 || gridBack) {
-      ledgerRows.push({
-        ...base,
-        penalty_type:   'grid',
-        points:         0,
-        grid_places:    gridPlaces > 0 ? gridPlaces : null,
-        grid_back:      gridBack,
-        applies_season: appliesSeason,
-        applies_round:  incident.round ?? null,
-      })
-    }
+      season:      incident.season,
+      round:       incident.round ?? null,
+      points:      finalPenaltyPoints,
+      timeSeconds: timeSecs,
+      gridPlaces,
+      gridBack,
+    })
 
     if (ledgerRows.length > 0) {
       const { error: newLedgerError } = await supabase
@@ -316,10 +294,20 @@ export async function POST(
     resultsChanged = resultsChanged || reverted.applied
     if (reverted.note) resultsNotes.push(reverted.note)
 
+    const revertedTime = await revertIncidentTimePenalties(supabase, incident.id, { recompute: false })
+    resultsChanged = resultsChanged || revertedTime.applied
+    if (revertedTime.note) resultsNotes.push(revertedTime.note)
+
     if (posDrop > 0) {
       const applied = await applyPositionDrop(supabase, incident, posDrop, { recompute: false })
       resultsChanged = resultsChanged || applied.applied
       if (applied.note) resultsNotes.push(applied.note)
+    }
+
+    if (timeSecs > 0) {
+      const appliedTime = await applyTimePenalty(supabase, incident, timeSecs, { recompute: false })
+      resultsChanged = resultsChanged || appliedTime.applied
+      if (appliedTime.note) resultsNotes.push(appliedTime.note)
     }
 
     if (resultsChanged) {
