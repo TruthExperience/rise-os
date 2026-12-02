@@ -29,6 +29,26 @@
 // Env: PITBOSS_DISCORD_BOT_TOKEN, PITBOSS_DISCORD_APPLICATION_ID (or
 //      DISCORD_APPLICATION_ID), REGISTER_COMMANDS_SECRET (any long random
 //      string, you choose it)
+//
+// A bot token is not the only credential that writes commands: the app's
+// OAuth2 client id + client secret are exchanged for a bearer token with the
+// applications.commands.update scope (see src/lib/discord/bots.ts). A bot token
+// is preferred when both are present, because it does not expire.
+//
+// Which bot gets the commands: add &bot=rise-dynasty for the Rise Dynasty bot.
+// Its token is read from RISE_DYNASTY_DISCORD_BOT_TOKEN, RISE_DYNASTY_BOT_TOKEN
+// or DISCORD_BOT_TOKEN, and its application id from
+// RISE_DYNASTY_DISCORD_APPLICATION_ID / RISE_DYNASTY_APP_ID — or, when neither
+// is set, straight off the token (GET /users/@me), so the id can never be
+// paired with the wrong application. When no bot token is set, its OAuth2
+// client id + secret are used instead (RISE_DYNASTY_DISCORD_CLIENT_ID /
+// RISE_DYNASTY_DISCORD_CLIENT_SECRET, or DISCORD_CLIENT_ID /
+// DISCORD_CLIENT_SECRET), exchanged for a commands-update bearer token; Discord
+// names that application in the exchange, so credentials belonging to the other
+// bot are refused rather than writing that app's commands.
+// ?bot=all does both bots, ?bot=list reports which credential names are set
+// without showing any values. Omit it for PitBoss, which keeps the racing
+// command set; Rise Dynasty carries /game and /packet.
 //      DISCORD_GUILD_ID (optional: set to register in ONE server and it
 //                        updates instantly. Omit for a global command, which
 //                        is what every league needs. A guild-scoped command
@@ -41,6 +61,15 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { RESTORED_COMMANDS } from "./restored";
+import { RISE_DYNASTY_COMMANDS } from "@/lib/discord/dynasty-commands";
+import {
+  BOTS,
+  BOT_IDS,
+  isBotId,
+  resolveBotCredentials,
+  credentialReport,
+  type BotId,
+} from "@/lib/discord/bots";
 
 export const dynamic = "force-dynamic";
 // Allow time for rate-limit waits while registering several commands.
@@ -58,6 +87,13 @@ export const maxDuration = 60;
 const REGISTER_CONCURRENCY = 6;
 const REGISTER_BUDGET_MS = 45_000;
 const DISCORD_TIMEOUT_MS = 10_000;
+
+// Discord's caps for a name and a description anywhere in a command
+// definition (commands, subcommands, subcommand groups and their options).
+// A field outside these is refused with 50035 "Invalid Form Body", which is
+// why every definition is checked before anything is written.
+const NAME_MAX = 32;
+const DESCRIPTION_MAX = 100;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -102,12 +138,51 @@ function matchesRegistered(want: unknown, have: unknown): boolean {
   return want === have;
 }
 
+/**
+ * Every name or description in one command definition that Discord would
+ * reject, each with its path from the command root (`options[2].options[1]
+ * .description` — the form Discord's own 50035 error uses, so the two can be
+ * read side by side).
+ *
+ * Discord only says so on the write, and it refuses the whole definition: a
+ * 126-character description spent the 45s write budget on the other commands
+ * and left /season pending until a second call. Checking first costs nothing
+ * and names every offender in one answer.
+ */
+function definitionProblems(command: any): {
+  path: string;
+  length: number;
+  limit: number;
+  text: string;
+}[] {
+  const problems: { path: string; length: number; limit: number; text: string }[] = [];
+  const check = (path: string, value: unknown, limit: number) => {
+    if (typeof value !== "string") return;
+    if (value.length >= 1 && value.length <= limit) return;
+    problems.push({ path, length: value.length, limit, text: value });
+  };
+  // Subcommands (1) and subcommand groups (2) are the only options that hold
+  // options of their own; the numbered path is Discord's.
+  const walk = (options: any[] | undefined, prefix: string) => {
+    (options ?? []).forEach((option: any, i: number) => {
+      const path = `${prefix}options[${i}]`;
+      check(`${path}.name`, option.name, NAME_MAX);
+      check(`${path}.description`, option.description, DESCRIPTION_MAX);
+      walk(option.options, `${path}.`);
+    });
+  };
+  check("name", command.name, NAME_MAX);
+  check("description", command.description, DESCRIPTION_MAX);
+  walk(command.options, "");
+  return problems;
+}
+
 /** Commands Discord already has, by name. null when the lookup itself failed. */
-async function fetchRegisteredCommands(url: string, token: string) {
+async function fetchRegisteredCommands(url: string, authHeader: string) {
   try {
     const res = await discordFetch(
       `${url}?limit=200`,
-      { method: "GET", headers: { Authorization: `Bot ${token}` } },
+      { method: "GET", headers: { Authorization: authHeader } },
       DISCORD_TIMEOUT_MS
     );
     if (!res.ok) {
@@ -150,7 +225,7 @@ type RegisterOutcome =
  */
 async function registerCommand(
   url: string,
-  token: string,
+  authHeader: string,
   command: { name: string },
   deadline: number,
   cooldown: { until: number; reason: string }
@@ -172,7 +247,7 @@ async function registerCommand(
         {
           method: "POST",
           headers: {
-            Authorization: `Bot ${token}`,
+            Authorization: authHeader,
             "Content-Type": "application/json",
           },
           body: JSON.stringify(command),
@@ -1350,32 +1425,56 @@ const GAMERTAGS_COMMAND = {
   ],
 };
 
-async function register(): Promise<NextResponse> {
-  const token = process.env.PITBOSS_DISCORD_BOT_TOKEN;
-  const appId =
-    process.env.PITBOSS_DISCORD_APPLICATION_ID ??
-    process.env.DISCORD_APPLICATION_ID;
+async function register(botId: BotId): Promise<NextResponse> {
+  const credentials = await resolveBotCredentials(botId);
   const guildId = process.env.DISCORD_GUILD_ID;
 
-  if (!token || !appId) {
+  if (!credentials.authorization || !credentials.applicationId) {
+    const foreign = credentials.foreignApplication;
+    const error = foreign
+      ? `Those credentials belong to another Discord application (${foreign.name ?? foreign.id}), not the ${BOTS[botId].label} bot`
+      : `Missing Discord credentials for the ${BOTS[botId].label} bot`;
+    const hint = foreign
+      ? `Discord reports these credentials as application ${foreign.id}${foreign.name ? ` (${foreign.name})` : ""}, but this URL registers ${foreign.expected}'s commands. Put that application's client id and secret in ${BOTS[botId].clientIdEnv.join(" / ")} and ${BOTS[botId].clientSecretEnv.join(" / ")}, then call this URL again.`
+      : credentials.mismatch
+        ? `The credential belongs to application ${credentials.mismatch.token}, but this bot's configured id is ${credentials.mismatch.configured}. Set the credential for application ${credentials.mismatch.configured} (or fix the id), then call this URL again.`
+        : credentials.tokenRejected
+          ? "A credential was found but Discord would not accept it — a bot token may be revoked, or the client id and secret are not a valid pair. Check them, or set the application id explicitly."
+          : "Set one of these in Vercel, then call this URL again. A bot token works, and so does the application's OAuth2 client id + client secret (exchanged for a commands-update bearer token). The application id is derived from the credential when no id variable is set. ?bot=list shows which credential names are already set.";
+
     return NextResponse.json(
       {
-        error:
-          "Set PITBOSS_DISCORD_BOT_TOKEN and PITBOSS_DISCORD_APPLICATION_ID",
+        ok: false,
+        bot: botId,
+        botLabel: BOTS[botId].label,
+        error,
+        // Env names only — no values are ever returned. Application ids and
+        // names are public, so a mismatch reports what was compared.
+        needs: credentials.missing,
+        tokenFound: !!credentials.token,
+        clientCredentialsFound: !!credentials.clientApplication,
+        credentialSource: credentials.credentialSource,
+        tokenRejected: credentials.tokenRejected,
+        mismatch: credentials.mismatch,
+        foreignApplication: credentials.foreignApplication,
+        hint
       },
       { status: 500 }
     );
   }
 
   // Narrowed once here: the workers below are closures, and TypeScript drops
-  // the `if (!token)` narrowing inside those.
-  const botToken: string = token;
+  // the `if (!credentials.authorization)` narrowing inside those. The header is
+  // either `Bot <token>` or `Bearer <client-credentials token>`; Discord accepts
+  // both for command writes.
+  const authHeader: string = credentials.authorization;
+  const appId: string = credentials.applicationId;
 
   const url = guildId
     ? `https://discord.com/api/v10/applications/${appId}/guilds/${guildId}/commands`
     : `https://discord.com/api/v10/applications/${appId}/commands`;
 
-  const commands = [
+  const pitbossCommands = [
     SETUP_COMMAND,
     SIGNUPS_COMMAND,
     SIGNUP_COMMAND,
@@ -1396,13 +1495,41 @@ async function register(): Promise<NextResponse> {
     ...RESTORED_COMMANDS,
   ];
 
+  // Each bot advertises what its handlers can actually serve: the racing set on
+  // PitBoss, the dynasty set on Rise Dynasty.
+  const commands = botId === "rise-dynasty" ? [...RISE_DYNASTY_COMMANDS] : pitbossCommands;
+
+  // Before any request goes out: Discord rejects a command whose definition is
+  // out of range, and refusing here names every offender at once instead of
+  // spending the write budget to hear about them one at a time.
+  const invalid = commands.flatMap((command) =>
+    definitionProblems(command).map((problem) => ({ command: command.name, ...problem }))
+  );
+  if (invalid.length) {
+    return NextResponse.json(
+      {
+        ok: false,
+        bot: botId,
+        botLabel: BOTS[botId].label,
+        error: "Registration refused before writing",
+        invalid,
+        hint: "Discord allows a name of 1–32 characters and a description of 1–100. Shorten the fields above in the command definition, then call this URL again — nothing was sent to Discord.",
+      },
+      { status: 400 }
+    );
+  }
+
   const deadline = Date.now() + REGISTER_BUDGET_MS;
 
   // Only write what Discord does not already have with these exact fields.
   // Registering is not a change to most commands, and skipping them is what
   // makes a second call finish quickly after a timeout.
-  const registered = await fetchRegisteredCommands(url, botToken);
+  const registered = await fetchRegisteredCommands(url, authHeader);
   const unchanged: string[] = [];
+  // Names Discord already holds, when the list above could not be read: the
+  // stored definition is unknown, so these are neither confirmed unchanged nor
+  // rewritten. Nothing was lost, and the next call can rewrite them.
+  const alreadyPresent: string[] = [];
   const pendingCommands = commands.filter((command) => {
     if (registered?.has(command.name) && matchesRegistered(command, registered.get(command.name))) {
       unchanged.push(command.name);
@@ -1434,7 +1561,7 @@ async function register(): Promise<NextResponse> {
       if (index >= pendingCommands.length) return;
 
       const command = pendingCommands[index];
-      const outcome = await registerCommand(url, botToken, command, deadline, cooldown);
+      const outcome = await registerCommand(url, authHeader, command, deadline, cooldown);
 
       if (outcome.kind === "ok") {
         results.push({
@@ -1446,6 +1573,15 @@ async function register(): Promise<NextResponse> {
         const left = remaining.indexOf(outcome.command);
         if (left !== -1) remaining.splice(left, 1);
       } else if (outcome.kind === "failed") {
+        // A name Discord already holds is not a failure: create-by-name cannot
+        // replace it (one command per name and scope), which only happens when
+        // the list above could not be read. Keep going and report it.
+        if (JSON.stringify(outcome.json).includes("COMMAND_NAME_ALREADY_EXISTS")) {
+          alreadyPresent.push(outcome.command);
+          const left = remaining.indexOf(outcome.command);
+          if (left !== -1) remaining.splice(left, 1);
+          continue;
+        }
         console.error("[register-commands] failed:", outcome.command, outcome.status, outcome.json);
         state.failure = { command: outcome.command, status: outcome.status, json: outcome.json };
         return;
@@ -1474,11 +1610,27 @@ async function register(): Promise<NextResponse> {
   return NextResponse.json(
     {
       ok: !state.failure && remaining.length === 0,
+      bot: botId,
+      botLabel: BOTS[botId].label,
+      applicationId: appId,
+      applicationIdSource: credentials.applicationIdDerived
+        ? credentials.credentialKind === "client-credentials"
+          ? "the OAuth2 client id"
+          : "derived from the bot token"
+        : credentials.applicationIdVar,
+      // Which credential wrote these commands, and the application Discord
+      // reported for it, so the right app can be confirmed at a glance.
+      credential: credentials.credentialKind,
+      credentialSource: credentials.credentialSource,
+      applicationName: credentials.clientApplication?.name ?? null,
+      // True when Discord confirmed the credential and the id are the same app.
+      tokenVerified: credentials.tokenVerified,
       scope: guildId ? `guild ${guildId}` : "global",
       // `commands` are the ones written by this call (with their ids);
       // `unchanged` were already registered exactly like this.
       commands: results,
       ...(unchanged.length ? { unchanged } : {}),
+      ...(alreadyPresent.length ? { alreadyPresent } : {}),
       ...(state.failure
         ? {
             error: "Registration failed",
@@ -1501,13 +1653,66 @@ async function register(): Promise<NextResponse> {
   );
 }
 
+// Which bot the request targets. Defaults to PitBoss so the existing links and
+// curl calls keep registering the racing set unchanged.
+async function dispatch(req: NextRequest): Promise<NextResponse> {
+  const requested = (req.nextUrl.searchParams.get("bot") ?? "pitboss")
+    .trim()
+    .toLowerCase();
+
+  // Diagnostics: which credential names exist, as booleans.
+  if (requested === "list") {
+    return NextResponse.json(credentialReport());
+  }
+
+  if (requested === "all") {
+    const results: {
+      bot: BotId;
+      label: string;
+      status: number;
+      body: unknown;
+    }[] = [];
+
+    for (const botId of BOT_IDS) {
+      const res = await register(botId);
+      results.push({
+        bot: botId,
+        label: BOTS[botId].label,
+        status: res.status,
+        body: await res.json().catch(() => null),
+      });
+    }
+
+    return NextResponse.json(
+      {
+        ok: results.every((r) => r.status === 200),
+        bots: results,
+      },
+      { status: results.every((r) => r.status !== 200) ? 500 : 200 }
+    );
+  }
+
+  if (!isBotId(requested)) {
+    return NextResponse.json(
+      {
+        error: `Unknown bot "${requested}"`,
+        bots: BOT_IDS,
+        hint: 'Use ?bot=pitboss, ?bot=rise-dynasty, ?bot=all or ?bot=list.',
+      },
+      { status: 400 }
+    );
+  }
+
+  return register(requested);
+}
+
 // curl / scripts: Authorization: Bearer <secret>
 export async function POST(req: NextRequest) {
   const secret = process.env.REGISTER_COMMANDS_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
-  return register();
+  return dispatch(req);
 }
 
 // Browser / link: ?secret=<secret>
@@ -1516,5 +1721,5 @@ export async function GET(req: NextRequest) {
   if (!secret || req.nextUrl.searchParams.get("secret") !== secret) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
-  return register();
+  return dispatch(req);
 }

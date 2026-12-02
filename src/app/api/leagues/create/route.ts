@@ -14,11 +14,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient, getSupabaseUserId } from '@/lib/supabase/server'
 import { autoProvisionGuild } from '@/lib/pitboss/autoProvisionGuild'
+import { GAME_TITLES, normalizeGameValue } from '@/lib/games/titles'
+import { buildGovernancePacket, seedGovernancePacket } from '@/lib/games/governance'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-const SPORTS = ['sim_racing', 'cfb'] as const
 const SNOWFLAKE_RE = /^\d{15,25}$/
 const MAX_LEAGUES_PER_USER = 5
 
@@ -53,10 +54,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'League name must be 3–60 characters' }, { status: 400 })
   }
 
-  const sport = body.sport
-  if (!SPORTS.includes(sport)) {
-    return NextResponse.json({ error: 'Pick a sport: sim_racing or cfb' }, { status: 400 })
+  // `sport` stores a catalog title id ("cfb27", "madden26", "f1_26") or a
+  // family-level id ("cfb", "sim_racing") for leagues that run across
+  // editions. `game_title` is accepted as an alias of `sport`.
+  const sport = normalizeGameValue(body.game_title ?? body.sport)
+  if (!sport) {
+    return NextResponse.json(
+      {
+        error: 'Pick a supported game title',
+        titles: GAME_TITLES.map((t) => ({ id: t.id, name: t.name })),
+      },
+      { status: 400 },
+    )
   }
+  const game = buildGovernancePacket(sport)
 
   let currency = defaultCurrency(name)
   if (typeof body.currency_code === 'string' && body.currency_code.trim() !== '') {
@@ -134,6 +145,7 @@ export async function POST(req: NextRequest) {
   }
 
   const rollback = async () => {
+    await pb().from('rule_books').delete().eq('league_id', league.id)
     await pb().from('driver_leagues').delete().eq('league_id', league.id)
     await rise().from('league_members').delete().eq('league_id', league.id)
     await pb().from('leagues').delete().eq('id', league.id)
@@ -224,6 +236,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: e?.message ?? 'Could not finish creating league' }, { status: 500 })
   }
 
+  // 5. Governance packet — create the document slots this title requires so
+  //    the rulebook page lists the full packet from day one. Best-effort: a
+  //    league without its packet is still usable, and the setup checklist
+  //    reports exactly which documents are missing.
+  let packet: { created: number; skipped: number; error?: string }
+  try {
+    packet = await seedGovernancePacket(pb(), league.id, game.documents)
+  } catch (e: any) {
+    packet = {
+      created: 0,
+      skipped: 0,
+      error: e?.message ?? 'Could not create the governance packet',
+    }
+  }
+
   // Best-effort: if the bot is already in that server, set everything up now.
   let autoSetup: unknown = null
   if (discordServerId) {
@@ -237,6 +264,13 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     success: true,
     autoSetup,
+    packet,
+    game: {
+      id: game.title?.id ?? sport,
+      family: game.family,
+      label: game.label,
+      documents: game.documents.length,
+    },
     league: { id: league.id, name: league.name, slug: league.slug },
     next: `/pitboss/admin/setup?league_id=${league.id}`,
   })

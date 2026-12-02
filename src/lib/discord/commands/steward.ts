@@ -19,6 +19,10 @@ import { announceVerdict } from "../verdict-announcement";
 import { hasDiscordStewardAccess } from "../permissions";
 import { applyPositionDrop, applyTimePenalty } from "@/lib/pitboss/applyResultPenalty";
 import { claimAnalyseRun } from "@/lib/pitboss/analyseCooldown";
+import {
+  formatTimePenaltySeconds,
+  timePenaltySecondsValue,
+} from "@/lib/pitboss/timePenalty";
 import { buildIncidentLedgerRows } from "@/lib/pitboss/incidentPenaltyRows";
 import {
   copyDiscordAttachmentToStorage,
@@ -1621,6 +1625,7 @@ registerCommand("steward_analyse", async (ctx) => {
           ai_verdict: suggestion.verdict ?? null,
           ai_penalty: suggestion.steward_notes ?? null,
           ai_points: pointsMin,
+          ai_time_penalty_seconds: timePenaltySecondsValue(suggestion.time_penalty_seconds),
           ai_reasoning: suggestion.reasoning ?? null,
           ai_confidence: confidenceScore,
           ai_articles: suggestion.cited_articles ?? [],
@@ -1673,6 +1678,7 @@ registerCommand("steward_analyse", async (ctx) => {
         `**AI Steward Analysis**`,
         `Verdict: ${verdict}`,
         `Suggested penalty points: ${pointsRange}`,
+        `Suggested time penalty: ${formatTimePenaltySeconds(suggestion.time_penalty_seconds)}`,
         `Confidence: ${confidenceLabel} (${Math.round(confidenceScore * 100)}%)`,
         articles.length ? `Articles: ${articles.join(", ")}` : null,
         totalEvidenceCount > 0 ? `Evidence items considered: ${totalEvidenceCount}` : null,

@@ -50,6 +50,11 @@ export interface InferResult {
   provider: string;
   free:     boolean;
   usage?:   { prompt_tokens: number; completion_tokens: number; total_tokens: number } | null;
+  /**
+   * Why the model stopped: "length" or "max_tokens" when the token cap cut the
+   * answer off. Absent from an older worker, so treat undefined as "don't know".
+   */
+  finish_reason?: string | null;
 }
 
 export type RuleArticle = {
@@ -163,6 +168,10 @@ export type PbStewardResult = {
     raw?:                string;
     cited_articles:      string[];
     pp_recommendation:   { min: number; max: number };
+    // Standard time penalty (whole seconds) the scale attaches to the level
+    // applied. 0 when the scale prescribes no time penalty (no further action,
+    // DSQ, ban); null when the model did not state one.
+    time_penalty_seconds?: number | null;
     mitigating_factors:  string[];
     aggravating_factors: string[];
     steward_notes:       string;

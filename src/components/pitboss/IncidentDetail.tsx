@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { StewardDiscussion } from '@/components/pitboss/StewardDiscussion'
 import { EvidenceCapture, type EvidenceItem } from '@/components/pitboss/EvidenceCapture'
+import { formatTimePenaltySeconds } from '@/lib/pitboss/timePenalty'
 
 interface Incident {
   id: string
@@ -31,6 +32,7 @@ interface Incident {
   ai_verdict: string | null
   ai_penalty: string | null
   ai_points: number | null
+  ai_time_penalty_seconds: number | null
   ai_reasoning: string | null
   ai_confidence: number | null
   ai_articles: string[] | null
@@ -659,6 +661,14 @@ export function IncidentDetail({ id }: { id: string }) {
                 <div>
                   <p className="text-white/40 text-xs uppercase tracking-widest mb-1">Suggested Penalty</p>
                   <p className="text-white text-sm">{incident.ai_penalty}</p>
+                </div>
+              )}
+              {incident.ai_time_penalty_seconds != null && (
+                <div>
+                  <p className="text-white/40 text-xs uppercase tracking-widest mb-1">Suggested Time Penalty</p>
+                  <p className="text-white text-sm font-bold">
+                    {formatTimePenaltySeconds(incident.ai_time_penalty_seconds)}
+                  </p>
                 </div>
               )}
               {incident.ai_reasoning && (

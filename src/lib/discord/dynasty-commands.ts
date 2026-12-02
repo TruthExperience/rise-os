@@ -1,0 +1,417 @@
+// src/lib/discord/dynasty-commands.ts
+//
+// Command definitions for the Rise Dynasty bot. These are POSTed to Discord by
+// /api/discord/register-commands?bot=rise-dynasty, one command per name, so
+// each definition here must list every option its handler reads (a POST by
+// name replaces the whole command).
+//
+// Only the dynasty set lives here. The racing commands (setup, steward, ddv,
+// cap, …) stay with PitBoss: their handlers query racing tables, so advertising
+// them on the dynasty bot would offer commands that cannot serve the league.
+//
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 6 = USER
+
+// Option types: 3 = STRING
+export const GAME_COMMAND = {
+  name: 'game',
+  description: "This league's game title, season structure and roster rules",
+};
+
+export const PACKET_COMMAND = {
+  name: 'packet',
+  description:
+    'Governance packet: which documents are published, pending or missing',
+  options: [
+    {
+      type: 3,
+      name: 'document',
+      description: 'Show one document by code, e.g. ROSTER (default: the whole packet)',
+      required: false,
+    },
+  ],
+};
+
+const ROLE_CHOICES = [
+  { name: 'Commissioner', value: 'commissioner' },
+  { name: 'Admin', value: 'admin' },
+  { name: 'Coach', value: 'coach' },
+];
+
+// /dynasty — the dynasty's identity and its coach list. Handlers live in
+// src/lib/discord/commands/dynasty.ts.
+export const DYNASTY_COMMAND = {
+  name: 'dynasty',
+  description: "Create or join this league's dynasty and manage its coaches",
+  options: [
+    {
+      type: 1,
+      name: 'create',
+      description: 'Create the dynasty for this league (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'name',
+          description: "Dynasty name (default: '<League> Dynasty')",
+          required: false,
+        },
+        {
+          type: 3,
+          name: 'timezone',
+          description: 'Advance timezone, e.g. America/New_York or Europe/London',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'join',
+      description: 'Add yourself to the coach list',
+    },
+    {
+      type: 1,
+      name: 'leave',
+      description: 'Leave the dynasty and release your team',
+    },
+    {
+      type: 1,
+      name: 'info',
+      description: 'Dynasty state, team and coach counts, and your own role',
+    },
+    {
+      type: 1,
+      name: 'members',
+      description: 'Every coach and the team they hold',
+    },
+    {
+      type: 1,
+      name: 'add',
+      description: "Add a coach who hasn't joined yet (commissioner only)",
+      options: [
+        { type: 6, name: 'coach', description: 'Person to add', required: true },
+        {
+          type: 3,
+          name: 'role',
+          description: 'Role to give them (default: coach)',
+          required: false,
+          choices: ROLE_CHOICES,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'remove',
+      description: 'Remove a coach and free their team (commissioner only)',
+      options: [
+        { type: 6, name: 'coach', description: 'Person to remove', required: true },
+      ],
+    },
+    {
+      type: 1,
+      name: 'role',
+      description: "Change a coach's role (commissioner only)",
+      options: [
+        { type: 6, name: 'coach', description: 'Person to change', required: true },
+        {
+          type: 3,
+          name: 'role',
+          description: 'New role',
+          required: true,
+          choices: ROLE_CHOICES,
+        },
+      ],
+    },
+  ],
+};
+
+// /teams — the team list and who holds each one. Handlers live in
+// src/lib/discord/commands/dynasty-teams.ts.
+export const TEAMS_COMMAND = {
+  name: 'teams',
+  description: "Set up this dynasty's teams and assign coaches to them",
+  options: [
+    {
+      type: 1,
+      name: 'setup',
+      description: 'Add teams by name (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'names',
+          description: 'Comma-separated names, e.g. Alabama, Georgia, Oregon',
+          required: true,
+        },
+        {
+          type: 3,
+          name: 'conference',
+          description: 'Conference to put them in (optional)',
+          required: false,
+        },
+        {
+          type: 3,
+          name: 'division',
+          description: 'Division to put them in (optional)',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'sync',
+      description:
+        "Pull the team list from this league's Rise OS franchises (commissioner only)",
+    },
+    {
+      type: 1,
+      name: 'list',
+      description: 'Every team and the coach who holds it',
+    },
+    {
+      type: 1,
+      name: 'assign',
+      description: 'Put a coach on a team (commissioner only)',
+      options: [
+        { type: 6, name: 'coach', description: 'Coach to assign', required: true },
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation',
+          required: true,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'transfer',
+      description: "Move a coach to a different team (commissioner only)",
+      options: [
+        { type: 6, name: 'coach', description: 'Coach to move', required: true },
+        { type: 3, name: 'team', description: 'Team to move them to', required: true },
+      ],
+    },
+    {
+      type: 1,
+      name: 'emoji',
+      description: 'Set the emoji shown beside a team (commissioner only)',
+      options: [
+        { type: 3, name: 'team', description: 'Team name or abbreviation', required: true },
+        { type: 3, name: 'emoji', description: 'Emoji or custom emoji', required: true },
+      ],
+    },
+  ],
+};
+
+// /season — the week and season state machine. Handlers live in
+// src/lib/discord/commands/season.ts. `start` opens the preseason (and can set
+// how long the regular season runs); `status` is the read-only view.
+// `playoffs` names the field by hand; `bowls` names the bowl games on a
+// post-season week, which the app's fixtures don't carry.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 11 = ATTACHMENT
+export const SEASON_COMMAND = {
+  name: 'season',
+  description: "Open the season and see where the dynasty is in it",
+  options: [
+    {
+      type: 1,
+      name: 'start',
+      description: 'Open the preseason for this season (commissioner only)',
+      options: [
+        {
+          type: 4,
+          name: 'weeks',
+          description:
+            "Regular-season length in weeks (default: the game title's own)",
+          required: false,
+          min_value: 1,
+          max_value: 40,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'status',
+      description: 'Current season, phase and week, and what /advance does next',
+    },
+    {
+      type: 1,
+      name: 'bowls',
+      description: 'Name the bowl games for a post-season week (commissioner only)',
+      options: [
+        {
+          type: 4,
+          name: 'week',
+          description:
+            'Calendar week the names belong to, e.g. 16 — `/season status` lists them',
+          required: true,
+          min_value: 0,
+          max_value: 60,
+        },
+        {
+          type: 3,
+          name: 'games',
+          // Discord caps an option description at 100 characters, and over
+          // that the whole /season write is refused (50035, "Invalid Form
+          // Body") — the command then never appears. Keep this short.
+          description:
+            '"Team = Bowl", e.g. "Memphis = Citrus Bowl"; "auto" fills, "clear" empties, empty lists them',
+          required: false,
+        },
+        {
+          type: 11,
+          name: 'picture',
+          description:
+            "Screenshot of the game's bowl screen — the bowl names are read off it instead",
+          required: false,
+        },
+        {
+          type: 5,
+          name: 'confirm',
+          description: 'Save the names the preview showed — without it, nothing is saved',
+          required: false,
+        },
+        {
+          type: 3,
+          name: 'token',
+          description: 'Token a preview gave you — saves exactly what it showed, no second read',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'playoffs',
+      description: 'Name the post-season field by hand, in seed order (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'teams',
+          description:
+            'Seed order, e.g. "Miami, Oklahoma, LSU, …" — or "clear" to seed from the standings',
+          required: true,
+        },
+      ],
+    },
+  ],
+};
+
+// /week — this week's matchups from the league's Rise OS fixtures. Handlers
+// live in src/lib/discord/commands/week.ts. `show` is a lookup, `post` is the
+// same card said in the channel; `scores` and `schedule` read a picture of the
+// game's own screens and write what's missing.
+// Option types: 1 = SUB_COMMAND, 4 = INTEGER, 5 = BOOLEAN, 11 = ATTACHMENT
+export const WEEK_COMMAND = {
+  name: 'week',
+  description: "This week's matchups from the league's Rise OS schedule",
+  options: [
+    {
+      type: 1,
+      name: 'show',
+      description: "This week's matchups and what's still unplayed",
+    },
+    {
+      type: 1,
+      name: 'post',
+      description: "Post this week's matchups in the channel (commissioner only)",
+    },
+    {
+      type: 1,
+      name: 'scores',
+      description: "Record a week's results from a picture (commissioner only)",
+      options: [
+        {
+          type: 11,
+          name: 'picture',
+          description: "Screenshot of the week's results — or the token a preview gave you",
+          required: false,
+        },
+        {
+          type: 4,
+          name: 'week',
+          description:
+            'Week to record results for — a past week or a bowl week; defaults to the week being played',
+          required: false,
+          min_value: 0,
+          max_value: 30,
+        },
+        {
+          type: 5,
+          name: 'confirm',
+          description: 'Write the results the preview showed — without it, nothing is saved',
+          required: false,
+        },
+        {
+          type: 3,
+          name: 'token',
+          description: 'Token a preview gave you — saves exactly what it showed, no second read',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'schedule',
+      description: 'Add fixtures from a picture of the schedule (commissioner only)',
+      options: [
+        {
+          type: 11,
+          name: 'picture',
+          description: 'Screenshot of the schedule, with the week numbers showing — or its token',
+          required: false,
+        },
+        {
+          type: 5,
+          name: 'confirm',
+          description: 'Add the fixtures the preview showed — without it, nothing is written',
+          required: false,
+        },
+        {
+          type: 3,
+          name: 'token',
+          description: 'Token a preview gave you — saves exactly what it showed, no second read',
+          required: false,
+        },
+      ],
+    },
+  ],
+};
+
+// /advance — one week (or several) of the dynasty's calendar. Handlers live in
+// src/lib/discord/commands/season.ts. It answers publicly: a week turning over
+// is league-wide news.
+// Option types: 4 = INTEGER, 5 = BOOLEAN
+export const ADVANCE_COMMAND = {
+  name: 'advance',
+  description: "Advance the dynasty's week (commissioner only)",
+  options: [
+    {
+      type: 4,
+      name: 'weeks',
+      description: 'How many weeks to advance (default 1)',
+      required: false,
+      min_value: 1,
+      max_value: 20,
+    },
+    {
+      type: 5,
+      name: 'force',
+      description: 'Advance even though this week still has unplayed games',
+      required: false,
+    },
+    {
+      type: 5,
+      name: 'confirm',
+      description:
+        'Seed the playoff bracket from the standings even if the season sample is short',
+      required: false,
+    },
+  ],
+};
+
+export const RISE_DYNASTY_COMMANDS = [
+  GAME_COMMAND,
+  PACKET_COMMAND,
+  DYNASTY_COMMAND,
+  TEAMS_COMMAND,
+  SEASON_COMMAND,
+  WEEK_COMMAND,
+  ADVANCE_COMMAND,
+];

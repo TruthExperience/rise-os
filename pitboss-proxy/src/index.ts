@@ -18,6 +18,13 @@ type WaterfallSuccess = {
   provider: string;
   free: boolean;
   usage: any;
+  /**
+   * Why the model stopped, straight from the provider: "stop" for a finished
+   * answer, "length" (OpenAI-style) or "max_tokens" (Anthropic) when the
+   * token cap cut it off. Callers that parse JSON need it: a cut answer is
+   * valid-looking prose that parses as nothing.
+   */
+  finish_reason: string | null;
 };
 type WaterfallFailure = { error: string; tried?: string[] };
 type WaterfallResult = WaterfallSuccess | WaterfallFailure;
@@ -835,6 +842,7 @@ async function callPaidFallback(body: any, env: Env): Promise<WaterfallSuccess |
           provider: "anthropic:paid",
           free: false,
           usage: data2.usage ?? null,
+          finish_reason: data2.stop_reason ?? null,
         };
       }
       const res = await fetchWithTimeout(
@@ -860,6 +868,7 @@ async function callPaidFallback(body: any, env: Env): Promise<WaterfallSuccess |
         provider: "openai:paid",
         free: false,
         usage: data.usage ?? null,
+        finish_reason: data.choices?.[0]?.finish_reason ?? null,
       };
     } catch (err) {
       console.error(`[paid-fallback] ${model} threw:`, String(err));
@@ -988,6 +997,7 @@ async function freeWaterfall(
         provider: "openrouter:free",
         free: true,
         usage: data.usage ?? null,
+        finish_reason: data.choices?.[0]?.finish_reason ?? null,
       };
     } catch (err: any) {
       if (err && err.name === "AbortError") {
@@ -1085,6 +1095,7 @@ async function groqWaterfall(pool: string[], body: any, env: Env): Promise<Water
         provider: "groq",
         free: true,
         usage: data.usage ?? null,
+        finish_reason: data.choices?.[0]?.finish_reason ?? null,
       };
     } catch (err: any) {
       errors.push(
@@ -1311,9 +1322,10 @@ async function handleSteward(request: Request, env: Env): Promise<Response> {
 
   const system = `You are an impartial racing steward AI for ${league}.
 Return ONLY valid JSON \u2014 no markdown, no preamble.
-Shape: { "verdict": "guilty"|"not_guilty"|"inconclusive", "confidence": "high"|"medium"|"low", "reasoning": string, "cited_articles": string[], "pp_recommendation": {"min": number, "max": number}, "mitigating_factors": string[], "aggravating_factors": string[], "steward_notes": string }
+Shape: { "verdict": "guilty"|"not_guilty"|"inconclusive", "confidence": "high"|"medium"|"low", "reasoning": string, "cited_articles": string[], "pp_recommendation": {"min": number, "max": number}, "time_penalty_seconds": number | null, "mitigating_factors": string[], "aggravating_factors": string[], "steward_notes": string }
 Base your verdict on ALL evidence provided \u2014 the reporter's account, the accused driver's defense (if any), evidence links, the full ticket conversation transcript if included, and the image description if provided. The image description was produced by a separate vision pass and reflects only what is visibly observable \u2014 treat it as a factual account, not a verdict.
-Apply the REGULATIONS provided and cite them by article number in cited_articles. Keep reasoning to at most 3 sentences and include EVERY key in the shape above, so the JSON stays complete.`;
+Apply the REGULATIONS provided and cite them by article number in cited_articles. Keep reasoning to at most 3 sentences and include EVERY key in the shape above, so the JSON stays complete.
+The penalty scale's "Standard penalty" column gives the time penalty for the level you apply: return it in time_penalty_seconds as a whole number of seconds (5 for "+5 s", 10 for "+10 s"), 0 where the scale prescribes no further action, a disqualification or a ban, and null only when you cannot tell. Never invent a time penalty the scale does not support.`;
 
   const promptParts: string[] = [
     `INCIDENT: ${incident.incident_type} | TRACK: ${incident.track ?? "Unknown"} | LAP: ${incident.lap ?? "?"}`,

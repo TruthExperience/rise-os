@@ -1,0 +1,888 @@
+// src/lib/dynasty/store.ts
+//
+// Data access for the dynasty backbone. Every function talks to
+// rise_os.dynasties / dynasty_teams / dynasty_coaches through the service-role
+// client and returns a plain result object rather than throwing, because each
+// one is answering a slash command and the message has to be useful.
+//
+// The client is untyped (`as any`) for the same reason roles.ts does it: these
+// tables are created by a SQL migration, not by generated types, and columns
+// are written by computed key in a couple of places.
+
+import { createAdminClient } from "@/lib/supabase/server";
+import { normalizeGameValue } from "@/lib/games/titles";
+import {
+  roleRank,
+  type CoachWithTeam,
+  type Dynasty,
+  type DynastyCoach,
+  type DynastyRole,
+  type DynastyState,
+  type DynastyTeam,
+} from "./types";
+
+function db() {
+  return (createAdminClient() as any).schema("rise_os");
+}
+
+/**
+ * Why reads return a Result instead of a bare value: every command below asks
+ * "does this league have a dynasty?", and a swallowed query error used to answer
+ * "no" — so a 42501 or a timeout told the commissioner their league had no
+ * dynasty and sent them to `/dynasty create`. A failure now carries the
+ * database's own message and is never confused with an empty result.
+ */
+function readFailed(
+  what: string,
+  error: { message?: string; code?: string } | null
+): { ok: false; error: string } {
+  console.error(`[dynasty] ${what} failed:`, error);
+  const detail = error?.message ?? "unknown database error";
+  return {
+    ok: false,
+    error: `Couldn't read the dynasty database (${detail}). Try again; if it keeps failing, this is a permissions or connection problem, not a missing league.`,
+  };
+}
+
+export interface LeagueRow {
+  id: string;
+  name: string;
+  sport: string | null;
+}
+
+export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+
+export async function getLeague(leagueId: string): Promise<Result<LeagueRow | null>> {
+  const { data, error } = await db()
+    .from("leagues")
+    .select("id, name, sport")
+    .eq("id", leagueId)
+    .maybeSingle();
+  if (error) return readFailed("league read", error);
+  return { ok: true, value: (data as LeagueRow | null) ?? null };
+}
+
+export async function getDynasty(leagueId: string): Promise<Result<Dynasty | null>> {
+  const { data, error } = await db()
+    .from("dynasties")
+    .select("*")
+    .eq("league_id", leagueId)
+    .maybeSingle();
+  if (error) return readFailed("dynasty read", error);
+  return { ok: true, value: (data as Dynasty | null) ?? null };
+}
+
+// ─── Dynasty ────────────────────────────────────────────────────────────
+
+export async function createDynasty(input: {
+  leagueId: string;
+  name: string;
+  gameTitle?: string | null;
+  timezone?: string | null;
+  discordId: string;
+  displayName?: string | null;
+}): Promise<Result<Dynasty>> {
+  const gameTitle = input.gameTitle ? normalizeGameValue(input.gameTitle) : null;
+
+  const { data, error } = await db()
+    .from("dynasties")
+    .insert({
+      league_id: input.leagueId,
+      name: input.name,
+      game_title: gameTitle,
+      timezone: input.timezone?.trim() || "America/New_York",
+      phase: "setup",
+      created_by_discord_id: input.discordId,
+    })
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    // 23505 = unique violation on league_id: someone created it a moment ago.
+    if (error?.code === "23505") {
+      return { ok: false, error: "This league already has a dynasty." };
+    }
+    console.error("[dynasty] create failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't create the dynasty." };
+  }
+
+  // The creator becomes its first commissioner. If that write fails the
+  // dynasty is deleted again, so a retry isn't blocked by a league with a
+  // dynasty nobody can administer.
+  const { error: coachError } = await db().from("dynasty_coaches").insert({
+    dynasty_id: (data as Dynasty).id,
+    discord_id: input.discordId,
+    display_name: input.displayName ?? null,
+    role: "commissioner",
+    status: "active",
+  });
+
+  if (coachError) {
+    await db().from("dynasties").delete().eq("id", (data as Dynasty).id);
+    console.error("[dynasty] commissioner insert failed:", coachError);
+    return { ok: false, error: coachError.message };
+  }
+
+  return { ok: true, value: data as Dynasty };
+}
+
+// ─── Season state ───────────────────────────────────────────────────────
+
+/**
+ * Writes a new week/season state, but only while the row still reads the way
+ * the caller saw it.
+ *
+ * Two commissioners running `/advance` at the same moment would otherwise each
+ * compute from the same week and the second write would land on top of the
+ * first — a week silently skipped, or a phase change made twice. Matching the
+ * row's current season, week and phase turns that into a refusal instead, and
+ * the retry then works from the state the first advance left behind.
+ */
+export async function applyDynastyState(input: {
+  dynastyId: string;
+  expected: DynastyState;
+  next: DynastyState;
+  settings?: Record<string, unknown>;
+  /**
+   * Only write while the row's settings still read the way the caller saw them.
+   *
+   * A settings write replaces the whole bag, so a caller that computed one from
+   * a read — the token a preview keeps, say — would otherwise put back the bowl
+   * names, the playoff field or the season length someone else wrote in the
+   * meantime. Compared as jsonb, so key order doesn't matter.
+   */
+  expectedSettings?: Record<string, unknown>;
+}): Promise<Result<Dynasty>> {
+  const patch: Record<string, unknown> = {
+    season_number: input.next.season_number,
+    week: input.next.week,
+    phase: input.next.phase,
+  };
+  if (input.settings) patch.settings = input.settings;
+
+  let write = db()
+    .from("dynasties")
+    .update(patch)
+    .eq("id", input.dynastyId)
+    .eq("season_number", input.expected.season_number)
+    .eq("week", input.expected.week)
+    .eq("phase", input.expected.phase);
+
+  if (input.expectedSettings) {
+    write = write.eq("settings", JSON.stringify(input.expectedSettings));
+  }
+
+  const { data, error } = await write.select("*");
+
+  if (error) {
+    console.error("[dynasty] state write failed:", error);
+    return { ok: false, error: error.message };
+  }
+
+  const rows = (data ?? []) as Dynasty[];
+  if (rows.length === 0) {
+    return {
+      ok: false,
+      error: input.expectedSettings
+        ? "The dynasty's settings changed while that was running — try again."
+        : "The dynasty moved while that was running — someone else advanced it. Run `/season status` and try again.",
+    };
+  }
+
+  return { ok: true, value: rows[0] };
+}
+
+// ─── Coaches ────────────────────────────────────────────────────────────
+
+export async function getCoach(
+  dynastyId: string,
+  discordId: string
+): Promise<Result<DynastyCoach | null>> {
+  const { data, error } = await db()
+    .from("dynasty_coaches")
+    .select("*")
+    .eq("dynasty_id", dynastyId)
+    .eq("discord_id", discordId)
+    .maybeSingle();
+  if (error) return readFailed("coach read", error);
+  return { ok: true, value: (data as DynastyCoach | null) ?? null };
+}
+
+export async function countActiveCoaches(
+  dynastyId: string,
+  role?: DynastyRole
+): Promise<Result<number>> {
+  let query = db()
+    .from("dynasty_coaches")
+    .select("id", { count: "exact", head: true })
+    .eq("dynasty_id", dynastyId)
+    .eq("status", "active");
+  if (role) query = query.eq("role", role);
+  const { count, error } = await query;
+  if (error) return readFailed("coach count", error);
+  return { ok: true, value: count ?? 0 };
+}
+
+export async function listCoaches(dynastyId: string): Promise<Result<CoachWithTeam[]>> {
+  const { data, error } = await db()
+    .from("dynasty_coaches")
+    .select("*, team:dynasty_teams(id, name, emoji)")
+    .eq("dynasty_id", dynastyId)
+    .eq("status", "active");
+
+  if (error) return readFailed("coach list", error);
+
+  const coaches = ((data ?? []) as any[])
+    .map((row) => {
+      const team = Array.isArray(row.team) ? row.team[0] : row.team;
+      return {
+        ...(row as DynastyCoach),
+        team: team ? { id: team.id, name: team.name, emoji: team.emoji } : null,
+      };
+    })
+    .sort(
+      (a, b) =>
+        roleRank(a.role) - roleRank(b.role) ||
+        (a.display_name ?? a.discord_id).localeCompare(b.display_name ?? b.discord_id)
+    );
+
+  return { ok: true, value: coaches };
+}
+
+/**
+ * Self-service join. Re-activates an existing row (someone who left before)
+ * instead of inserting a second one, which is what the unique constraint
+ * would refuse anyway.
+ */
+export async function joinDynasty(input: {
+  dynastyId: string;
+  discordId: string;
+  displayName?: string | null;
+}): Promise<Result<{ coach: DynastyCoach; restored: boolean }>> {
+  const existingResult = await getCoach(input.dynastyId, input.discordId);
+  if (!existingResult.ok) return existingResult;
+  const existing = existingResult.value;
+
+  if (existing?.status === "active") {
+    return { ok: false, error: "You're already a coach in this dynasty." };
+  }
+
+  if (existing) {
+    const { data, error } = await db()
+      .from("dynasty_coaches")
+      .update({
+        status: "active",
+        display_name: input.displayName ?? existing.display_name,
+        joined_at: new Date().toISOString(),
+      })
+      .eq("id", existing.id)
+      .select("*")
+      .single();
+    if (error || !data) {
+      console.error("[dynasty] rejoin failed:", error);
+      return { ok: false, error: error?.message ?? "Couldn't rejoin the dynasty." };
+    }
+    return { ok: true, value: { coach: data as DynastyCoach, restored: true } };
+  }
+
+  const { data, error } = await db()
+    .from("dynasty_coaches")
+    .insert({
+      dynasty_id: input.dynastyId,
+      discord_id: input.discordId,
+      display_name: input.displayName ?? null,
+      role: "coach",
+      status: "active",
+    })
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] join failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't join the dynasty." };
+  }
+
+  return { ok: true, value: { coach: data as DynastyCoach, restored: false } };
+}
+
+/** Coordinator adding someone who hasn't run /dynasty join themselves. */
+export async function addCoach(input: {
+  dynastyId: string;
+  discordId: string;
+  displayName?: string | null;
+  role?: DynastyRole;
+}): Promise<Result<DynastyCoach>> {
+  const existingResult = await getCoach(input.dynastyId, input.discordId);
+  if (!existingResult.ok) return existingResult;
+  const existing = existingResult.value;
+  if (existing?.status === "active") {
+    return { ok: false, error: "That person is already a coach in this dynasty." };
+  }
+
+  const role = input.role ?? "coach";
+
+  if (existing) {
+    const { data, error } = await db()
+      .from("dynasty_coaches")
+      .update({
+        status: "active",
+        role,
+        display_name: input.displayName ?? existing.display_name,
+        joined_at: new Date().toISOString(),
+      })
+      .eq("id", existing.id)
+      .select("*")
+      .single();
+    if (error || !data) {
+      console.error("[dynasty] add coach (restore) failed:", error);
+      return { ok: false, error: error?.message ?? "Couldn't add that coach." };
+    }
+    return { ok: true, value: data as DynastyCoach };
+  }
+
+  const { data, error } = await db()
+    .from("dynasty_coaches")
+    .insert({
+      dynasty_id: input.dynastyId,
+      discord_id: input.discordId,
+      display_name: input.displayName ?? null,
+      role,
+      status: "active",
+    })
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] add coach failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't add that coach." };
+  }
+
+  return { ok: true, value: data as DynastyCoach };
+}
+
+const LAST_COMMISSIONER =
+  "The dynasty needs at least one commissioner — promote someone else first.";
+
+export async function setCoachRole(
+  dynastyId: string,
+  discordId: string,
+  role: DynastyRole
+): Promise<Result<DynastyCoach>> {
+  const found = await getCoach(dynastyId, discordId);
+  if (!found.ok) return found;
+  const coach = found.value;
+  if (!coach || coach.status !== "active") {
+    return { ok: false, error: "That person isn't an active coach in this dynasty." };
+  }
+
+  if (coach.role === "commissioner" && role !== "commissioner") {
+    const commissioners = await countActiveCoaches(dynastyId, "commissioner");
+    if (!commissioners.ok) return commissioners;
+    if (commissioners.value <= 1) return { ok: false, error: LAST_COMMISSIONER };
+  }
+
+  const { data, error } = await db()
+    .from("dynasty_coaches")
+    .update({ role })
+    .eq("id", coach.id)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] set role failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't change that role." };
+  }
+  return { ok: true, value: data as DynastyCoach };
+}
+
+/**
+ * Removes a coach from the dynasty without deleting the row: status becomes
+ * 'removed' and the team is released, so the name survives in history and the
+ * team can be taken by someone else.
+ */
+export async function removeCoach(
+  dynastyId: string,
+  discordId: string
+): Promise<Result<DynastyCoach>> {
+  const found = await getCoach(dynastyId, discordId);
+  if (!found.ok) return found;
+  const coach = found.value;
+  if (!coach || coach.status !== "active") {
+    return { ok: false, error: "That person isn't an active coach in this dynasty." };
+  }
+
+  if (coach.role === "commissioner") {
+    const commissioners = await countActiveCoaches(dynastyId, "commissioner");
+    if (!commissioners.ok) return commissioners;
+    if (commissioners.value <= 1) return { ok: false, error: LAST_COMMISSIONER };
+  }
+
+  const { data, error } = await db()
+    .from("dynasty_coaches")
+    .update({ status: "removed", team_id: null })
+    .eq("id", coach.id)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] remove coach failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't remove that coach." };
+  }
+  return { ok: true, value: data as DynastyCoach };
+}
+
+export async function leaveDynasty(
+  dynastyId: string,
+  discordId: string
+): Promise<Result<DynastyCoach>> {
+  const found = await getCoach(dynastyId, discordId);
+  if (!found.ok) return found;
+  const coach = found.value;
+  if (!coach || coach.status !== "active") {
+    return { ok: false, error: "You're not an active coach in this dynasty." };
+  }
+
+  if (coach.role === "commissioner") {
+    const commissioners = await countActiveCoaches(dynastyId, "commissioner");
+    if (!commissioners.ok) return commissioners;
+    if (commissioners.value <= 1) return { ok: false, error: LAST_COMMISSIONER };
+  }
+
+  const { data, error } = await db()
+    .from("dynasty_coaches")
+    .update({ status: "left", team_id: null })
+    .eq("id", coach.id)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] leave failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't leave the dynasty." };
+  }
+  return { ok: true, value: data as DynastyCoach };
+}
+
+// ─── Teams ──────────────────────────────────────────────────────────────
+
+export async function listTeams(dynastyId: string): Promise<Result<DynastyTeam[]>> {
+  const { data, error } = await db()
+    .from("dynasty_teams")
+    .select("*")
+    .eq("dynasty_id", dynastyId)
+    .order("sort_order", { ascending: true })
+    .order("name", { ascending: true });
+
+  if (error) return readFailed("team list", error);
+  return { ok: true, value: (data ?? []) as DynastyTeam[] };
+}
+
+export interface TeamSyncReport {
+  franchises: number;
+  added: string[];
+  updated: string[];
+  unchanged: number;
+  /** Teams in the dynasty that no franchise in the league matches. Never deleted. */
+  notInFranchises: string[];
+  coachesLinked: number;
+  maxTeams: number;
+}
+
+/**
+ * Pulls the dynasty's team list from the league's rise_os.franchises — the same
+ * rows the Rise OS app shows as Franchises.
+ *
+ * Adds franchises that have no team yet, updates the abbreviation, division,
+ * colour and GM flag when the app's copy differs, and puts a coach on the team
+ * whose franchise names them as GM. It never deletes a team: a dynasty team
+ * added with `/teams setup` is not a franchise, and deleting it would silently
+ * release somebody's team. Teams that no franchise matches are reported instead.
+ *
+ * Safe to run repeatedly: unchanged rows are left untouched and reported as
+ * such, so the message says how much actually moved.
+ */
+export async function syncTeamsFromFranchises(
+  dynastyId: string,
+  leagueId: string
+): Promise<Result<TeamSyncReport>> {
+  const { data: franchiseRows, error: franchiseError } = await db()
+    .from("franchises")
+    .select("id, name, abbreviation, division, primary_color, gm_id")
+    .eq("league_id", leagueId)
+    .order("name", { ascending: true });
+
+  if (franchiseError) return readFailed("franchise list", franchiseError);
+
+  const franchises = ((franchiseRows ?? []) as {
+    id: string;
+    name: string | null;
+    abbreviation: string | null;
+    division: string | null;
+    primary_color: string | null;
+    gm_id: string | null;
+  }[]).filter((f): f is typeof f & { name: string } => !!f.name && f.name.trim() !== "");
+
+  if (franchises.length === 0) {
+    return {
+      ok: false,
+      error:
+        "This league has no franchises in Rise OS yet. Add them in the app, then run `/teams sync` again.",
+    };
+  }
+
+  const existingResult = await listTeams(dynastyId);
+  if (!existingResult.ok) return existingResult;
+  const existing = existingResult.value;
+  const byName = new Map(existing.map((team) => [team.name.trim().toLowerCase(), team]));
+  const startOrder = existing.reduce((max, team) => Math.max(max, team.sort_order ?? 0), 0);
+
+  const added: string[] = [];
+  const updated: string[] = [];
+  const unchanged: string[] = [];
+  const toInsert: Record<string, unknown>[] = [];
+  const changes: { id: string; name: string; patch: Record<string, unknown> }[] = [];
+
+  franchises.forEach((franchise, index) => {
+    const name = franchise.name.trim();
+    const key = name.toLowerCase();
+    const current = byName.get(key);
+
+    if (!current) {
+      toInsert.push({
+        dynasty_id: dynastyId,
+        name,
+        abbreviation: franchise.abbreviation,
+        division: franchise.division,
+        color: franchise.primary_color,
+        is_user_controlled: !!franchise.gm_id,
+        sort_order: startOrder + index + 1,
+      });
+      return;
+    }
+
+    const patch: Record<string, unknown> = {};
+    if ((current.abbreviation ?? null) !== (franchise.abbreviation ?? null)) {
+      patch.abbreviation = franchise.abbreviation;
+    }
+    if ((current.division ?? null) !== (franchise.division ?? null)) {
+      patch.division = franchise.division;
+    }
+    if ((current.color ?? null) !== (franchise.primary_color ?? null)) {
+      patch.color = franchise.primary_color;
+    }
+    if (current.is_user_controlled !== !!franchise.gm_id) {
+      patch.is_user_controlled = !!franchise.gm_id;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      changes.push({ id: current.id, name: current.name, patch });
+    } else {
+      unchanged.push(current.name);
+    }
+  });
+
+  if (toInsert.length > 0) {
+    const { data, error } = await db()
+      .from("dynasty_teams")
+      .insert(toInsert)
+      .select("name");
+    if (error) {
+      console.error("[dynasty] team sync insert failed:", error);
+      return { ok: false, error: `Couldn't add the new teams: ${error.message}` };
+    }
+    added.push(...((data ?? []) as { name: string }[]).map((row) => row.name));
+  }
+
+  for (const change of changes) {
+    const { error } = await db()
+      .from("dynasty_teams")
+      .update(change.patch)
+      .eq("id", change.id);
+    if (error) {
+      console.error("[dynasty] team sync update failed:", error);
+      return { ok: false, error: `Couldn't update ${change.name}: ${error.message}` };
+    }
+    updated.push(change.name);
+  }
+
+  const maxTeams = existing.length + added.length;
+  if (maxTeams > 0) {
+    const { error } = await db()
+      .from("dynasties")
+      .update({ max_teams: maxTeams })
+      .eq("id", dynastyId);
+    if (error) {
+      console.error("[dynasty] team sync max_teams failed:", error);
+      return { ok: false, error: `Couldn't update the team limit: ${error.message}` };
+    }
+  }
+
+  // Which franchises name a GM, and which Discord account that GM is. users
+  // lives in public, so this goes through the client rather than the rise_os
+  // schema this module's db() is pinned to.
+  const gmIds = franchises
+    .map((franchise) => franchise.gm_id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  const discordByUser = new Map<string, string>();
+  if (gmIds.length > 0) {
+    const { data: gmUsers, error: gmError } = await (createAdminClient() as any)
+      .from("users")
+      .select("id, discord_id")
+      .in("id", gmIds);
+    if (gmError) {
+      console.error("[dynasty] team sync gm read failed:", gmError);
+    } else {
+      for (const user of (gmUsers ?? []) as { id: string; discord_id: string | null }[]) {
+        if (user.discord_id) discordByUser.set(user.id, user.discord_id);
+      }
+    }
+  }
+
+  const [teamsAfter, coachesAfter] = await Promise.all([
+    listTeams(dynastyId),
+    listCoaches(dynastyId),
+  ]);
+  if (!teamsAfter.ok) return teamsAfter;
+  if (!coachesAfter.ok) return coachesAfter;
+
+  const teamByName = new Map(
+    teamsAfter.value.map((team) => [team.name.trim().toLowerCase(), team])
+  );
+  const coachByDiscord = new Map(coachesAfter.value.map((coach) => [coach.discord_id, coach]));
+  const claimed = new Set(
+    coachesAfter.value
+      .map((coach) => coach.team_id)
+      .filter((id): id is string => typeof id === "string")
+  );
+
+  let coachesLinked = 0;
+  for (const franchise of franchises) {
+    if (!franchise.gm_id) continue;
+    const discordId = discordByUser.get(franchise.gm_id);
+    if (!discordId) continue;
+
+    const coach = coachByDiscord.get(discordId);
+    if (!coach || coach.team_id) continue;
+
+    const team = teamByName.get(franchise.name.trim().toLowerCase());
+    if (!team || claimed.has(team.id)) continue;
+
+    const { error } = await db()
+      .from("dynasty_coaches")
+      .update({ team_id: team.id })
+      .eq("id", coach.id);
+    if (error) {
+      console.error("[dynasty] team sync coach link failed:", error);
+      continue;
+    }
+    claimed.add(team.id);
+    coachesLinked += 1;
+  }
+
+  const franchiseNames = new Set(franchises.map((f) => f.name.trim().toLowerCase()));
+  const notInFranchises = teamsAfter.value
+    .filter((team) => !franchiseNames.has(team.name.trim().toLowerCase()))
+    .map((team) => team.name);
+
+  return {
+    ok: true,
+    value: {
+      franchises: franchises.length,
+      added,
+      updated,
+      unchanged: unchanged.length,
+      notInFranchises,
+      coachesLinked,
+      maxTeams,
+    },
+  };
+}
+
+/** Splits "Alabama, Georgia; Ohio State\nOregon" into clean names. */
+export function parseTeamNames(input: string): string[] {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const raw of input.split(/[,;\n]+/)) {
+    const name = raw.replace(/\s+/g, " ").trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+  }
+  return names;
+}
+
+/**
+ * Adds teams; existing names (case-insensitive) are reported back as skipped
+ * rather than rewritten, so re-running setup after a realignment adds only the
+ * new schools and never renames or resets the ones already there.
+ */
+export async function setupTeams(
+  dynastyId: string,
+  names: string[],
+  options: { conference?: string | null; division?: string | null } = {}
+): Promise<Result<{ created: string[]; skipped: string[] }>> {
+  if (names.length === 0) {
+    return { ok: false, error: "Give me at least one team name." };
+  }
+
+  const { data: existingRows, error: readError } = await db()
+    .from("dynasty_teams")
+    .select("name, sort_order")
+    .eq("dynasty_id", dynastyId);
+  if (readError) {
+    console.error("[dynasty] team read failed:", readError);
+    return { ok: false, error: readError.message };
+  }
+
+  const existing = new Set<string>(
+    ((existingRows ?? []) as { name: string }[]).map((r) => r.name.toLowerCase())
+  );
+  const startOrder = ((existingRows ?? []) as { sort_order: number }[]).reduce(
+    (max, r) => Math.max(max, r.sort_order ?? 0),
+    0
+  );
+
+  const skipped: string[] = [];
+  const toInsert: Record<string, unknown>[] = [];
+  names.forEach((name, index) => {
+    if (existing.has(name.toLowerCase())) {
+      skipped.push(name);
+      return;
+    }
+    toInsert.push({
+      dynasty_id: dynastyId,
+      name,
+      conference: options.conference?.trim() || null,
+      division: options.division?.trim() || null,
+      sort_order: startOrder + index + 1,
+    });
+  });
+
+  if (toInsert.length === 0) {
+    return { ok: true, value: { created: [], skipped } };
+  }
+
+  const { data, error } = await db()
+    .from("dynasty_teams")
+    .insert(toInsert)
+    .select("name");
+  if (error) {
+    console.error("[dynasty] team insert failed:", error);
+    return { ok: false, error: error.message };
+  }
+
+  return {
+    ok: true,
+    value: { created: ((data ?? []) as { name: string }[]).map((r) => r.name), skipped },
+  };
+}
+
+/** Exact name, then abbreviation, then a unique case-insensitive prefix. */
+export async function resolveTeam(
+  dynastyId: string,
+  query: string
+): Promise<Result<DynastyTeam>> {
+  const teamsResult = await listTeams(dynastyId);
+  if (!teamsResult.ok) return teamsResult;
+  const teams = teamsResult.value;
+  if (teams.length === 0) {
+    return {
+      ok: false,
+      error: "This dynasty has no teams yet. A commissioner can add them with `/teams setup`.",
+    };
+  }
+
+  const q = query.replace(/\s+/g, " ").trim().toLowerCase();
+  const exact = teams.find((t) => t.name.toLowerCase() === q);
+  if (exact) return { ok: true, value: exact };
+
+  const byAbbr = teams.find((t) => (t.abbreviation ?? "").toLowerCase() === q);
+  if (byAbbr) return { ok: true, value: byAbbr };
+
+  const partial = teams.filter((t) => t.name.toLowerCase().startsWith(q));
+  if (partial.length === 1) return { ok: true, value: partial[0] };
+
+  const contains = teams.filter((t) => t.name.toLowerCase().includes(q));
+  if (contains.length === 1) return { ok: true, value: contains[0] };
+
+  const sample = teams.slice(0, 12).map((t) => t.name).join(", ");
+  return {
+    ok: false,
+    error:
+      contains.length > 1
+        ? `"${query}" matches ${contains.map((t) => t.name).join(", ")}. Use the full name.`
+        : `No team called "${query}". Teams: ${sample}${teams.length > 12 ? `, … (${teams.length} total)` : ""}`,
+  };
+}
+
+export async function setTeamEmoji(
+  dynastyId: string,
+  teamId: string,
+  emoji: string
+): Promise<Result<DynastyTeam>> {
+  const { data, error } = await db()
+    .from("dynasty_teams")
+    .update({ emoji: emoji.trim() || null })
+    .eq("dynasty_id", dynastyId)
+    .eq("id", teamId)
+    .select("*")
+    .single();
+  if (error || !data) {
+    console.error("[dynasty] team emoji failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't save that emoji." };
+  }
+  return { ok: true, value: data as DynastyTeam };
+}
+
+/**
+ * Puts a coach on a team. Anyone else currently holding that team is released
+ * first (they stay a coach, just without a team) — the partial unique index
+ * only allows one active holder.
+ */
+export async function assignTeam(
+  dynastyId: string,
+  discordId: string,
+  team: DynastyTeam
+): Promise<Result<{ coach: DynastyCoach; released: string | null }>> {
+  const foundCoach = await getCoach(dynastyId, discordId);
+  if (!foundCoach.ok) return foundCoach;
+  const coach = foundCoach.value;
+  if (!coach || coach.status !== "active") {
+    return {
+      ok: false,
+      error: "That person isn't an active coach. They need `/dynasty join` (or `/dynasty add`).",
+    };
+  }
+
+  const { data: holders, error: holdersError } = await db()
+    .from("dynasty_coaches")
+    .select("id, discord_id, display_name")
+    .eq("dynasty_id", dynastyId)
+    .eq("team_id", team.id)
+    .eq("status", "active");
+  if (holdersError) return readFailed("team holder read", holdersError);
+
+  const others = ((holders ?? []) as { id: string; discord_id: string; display_name: string | null }[])
+    .filter((h) => h.discord_id !== discordId);
+  for (const other of others) {
+    await db().from("dynasty_coaches").update({ team_id: null }).eq("id", other.id);
+  }
+
+  const { data, error } = await db()
+    .from("dynasty_coaches")
+    .update({ team_id: team.id })
+    .eq("id", coach.id)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] assign team failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't assign that team." };
+  }
+
+  const releasedName = others.length
+    ? others[0].display_name ?? `<@${others[0].discord_id}>`
+    : null;
+  return { ok: true, value: { coach: data as DynastyCoach, released: releasedName } };
+}

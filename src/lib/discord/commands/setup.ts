@@ -50,6 +50,7 @@
 import { registerCommand } from "./registry";
 import { createAdminClient } from "@/lib/supabase/server";
 import { autoProvisionGuild } from "@/lib/pitboss/autoProvisionGuild";
+import { isSimRacing } from "@/lib/games/titles";
 
 // Discord permission bit for ADMINISTRATOR. registry.ts's CommandContext
 // doc comment confirms Discord always includes this for the guild owner
@@ -247,7 +248,9 @@ async function mirrorToPitbossLeagues(
   // provision cfb/other-sport leagues, they should NOT land in
   // pitboss.leagues, since pitboss's schema is sim-racing-specific
   // (drivers, DDV, race checkins, etc.).
-  if (riseOsLeague.sport !== "sim_racing") return;
+  // `sport` may be a title id ("f1_26") or a family id ("sim_racing"),
+  // so this goes through the catalog rather than a literal compare.
+  if (!isSimRacing(riseOsLeague.sport)) return;
 
   const { error: mirrorError } = await supabase
     .schema("pitboss")

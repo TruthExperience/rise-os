@@ -4,6 +4,7 @@ import { useSession } from "next-auth/react";
 import { useRouter, useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { findCfbTeam, CfbTeam } from "@/lib/matchCfbTeam";
+import { isSimRacing } from "@/lib/games/titles";
 
 type Player = {
   id: string;
@@ -46,7 +47,7 @@ export default function FranchiseDetailPage() {
   // not CFB rosters) — bounce there as soon as we know the sport, before
   // firing the CFB-specific roster fetch or rendering anything CFB-shaped.
   useEffect(() => {
-    if (franchise?.league?.sport === "sim_racing") {
+    if (isSimRacing(franchise?.league?.sport)) {
       setRedirecting(true);
       router.replace(`/pitboss/franchise/${leagueId}/${franchiseId}`);
       return;

@@ -13,6 +13,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthedDriver, createAdminClient } from '@/lib/supabase/server'
 import { isPitbossLeagueAdmin } from '@/lib/pitboss/leagueAdminAccess'
+import { buildGovernancePacket, evaluatePacket } from '@/lib/games/governance'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,7 +24,14 @@ type Status = 'done' | 'partial' | 'todo'
 
 interface Check {
   id: string
-  group: 'Basics' | 'Discord' | 'People' | 'Rules & Certification' | 'Competition' | 'Go live'
+  group:
+    | 'Basics'
+    | 'Discord'
+    | 'People'
+    | 'Rules & Certification'
+    | 'Competition'
+    | 'Governance packet'
+    | 'Go live'
   label: string
   description: string
   status: Status
@@ -83,6 +91,11 @@ export async function GET(req: NextRequest) {
   if (leagueErr) return NextResponse.json({ error: leagueErr.message }, { status: 500 })
   if (!league) return NextResponse.json({ error: 'League not found' }, { status: 404 })
 
+  // The league's `sport` is a game-title id ("cfb27", "madden26", "f1_26")
+  // or a family id on older rows. The packet decides which competition
+  // checks apply and which governance documents are required.
+  const game = buildGovernancePacket(league.sport)
+
   const count = async (p: PromiseLike<{ count: number | null; error: any }>) => {
     const { count: n, error } = await p
     return error ? 0 : n ?? 0
@@ -92,10 +105,11 @@ export async function GET(req: NextRequest) {
     admins,
     drivers,
     roleMap,
-    rulebooks,
+    ruleBookRows,
     articles,
     certRoles,
     franchises,
+    games,
     teamRoles,
     points,
     finance,
@@ -111,13 +125,14 @@ export async function GET(req: NextRequest) {
         .eq('league_id', leagueId!).or('is_driver.eq.true,role.eq.driver')
     ),
     count(pb().from('league_role_map').select('id', { count: 'exact', head: true }).eq('league_id', leagueId!)),
-    count(pb().from('rule_books').select('id', { count: 'exact', head: true }).eq('league_id', leagueId!)),
+    pb().from('rule_books').select('id, document_code, document_url').eq('league_id', leagueId!),
     count(
       pb().from('rule_articles').select('id', { count: 'exact', head: true })
         .eq('league_id', leagueId!).eq('active', true)
     ),
     count(pb().from('role_requirements').select('id', { count: 'exact', head: true }).eq('league_id', leagueId!)),
     count(db.schema('rise_os').from('franchises').select('id', { count: 'exact', head: true }).eq('league_id', leagueId!)),
+    count(db.schema('rise_os').from('games').select('id', { count: 'exact', head: true }).eq('league_id', leagueId!)),
     count(pb().from('league_team_roles').select('id', { count: 'exact', head: true }).eq('league_id', leagueId!)),
     count(pb().from('league_points_table').select('id', { count: 'exact', head: true }).eq('league_id', leagueId!)),
     count(pb().from('league_financial_config').select('id', { count: 'exact', head: true }).eq('league_id', leagueId!)),
@@ -130,6 +145,8 @@ export async function GET(req: NextRequest) {
       : Promise.resolve(0),
   ])
 
+  const rulebooks = ruleBookRows.error ? 0 : (ruleBookRows.data ?? []).length
+
   const channelFields = DISCORD_FIELDS.filter((f) => f !== 'discord_server_id')
   const channelsSet = channelFields.filter((f) => !!(league as any)[f]).length
 
@@ -139,6 +156,78 @@ export async function GET(req: NextRequest) {
     !league.sport && 'sport',
     !league.logo_url && 'logo',
   ].filter(Boolean) as string[]
+
+  // Competition checks that depend on the sport: a racing league is graded on
+  // a points table and a cap config, a team-sport league on its schedule.
+  // Either way, team/franchise and sign-up checks apply to both.
+  const competitionChecks: Check[] = [
+    {
+      id: 'teams',
+      group: 'Competition',
+      label: 'Teams / franchises',
+      description: game.simRacing
+        ? 'Teams exist and are linked to their Discord team roles.'
+        : 'A franchise exists for every team competing this season.',
+      status: game.simRacing
+        ? franchises > 0 && teamRoles > 0
+          ? 'done'
+          : franchises > 0 || teamRoles > 0
+            ? 'partial'
+            : 'todo'
+        : franchises > 0
+          ? 'done'
+          : 'todo',
+      detail: game.simRacing
+        ? `${franchises} franchise${franchises === 1 ? '' : 's'}, ${teamRoles} team role${teamRoles === 1 ? '' : 's'} linked`
+        : `${franchises} franchise${franchises === 1 ? '' : 's'}`,
+      required: true,
+      href: game.simRacing ? undefined : '/franchise?league_id={leagueId}',
+    },
+    ...(game.simRacing
+      ? [
+          {
+            id: 'points',
+            group: 'Competition' as const,
+            label: 'Points system',
+            description: 'Points per finishing position, plus fastest-lap, pole and sprint bonuses.',
+            status: (points > 0 ? 'done' : 'todo') as Status,
+            detail: `${points} position${points === 1 ? '' : 's'} defined`,
+            required: true,
+          },
+          {
+            id: 'finance',
+            group: 'Competition' as const,
+            label: 'Financial rules (cap league)',
+            description: 'Soft cap, hard apron, DDV and tax bands. Skip for leagues without a cap.',
+            status: (finance > 0 ? 'done' : 'todo') as Status,
+            detail:
+              finance > 0 ? `${finance} division config${finance === 1 ? '' : 's'}` : 'Not configured',
+            required: false,
+            href: '/pitboss/admin/cap-status?league={slug}',
+          },
+        ]
+      : [
+          {
+            id: 'schedule',
+            group: 'Competition' as const,
+            label: 'Season schedule',
+            description: 'Games are scheduled, so results and playoff seeding have a source.',
+            status: (games > 0 ? 'done' : 'todo') as Status,
+            detail: `${games} game${games === 1 ? '' : 's'} scheduled`,
+            required: true,
+            href: '/league/{leagueId}/games',
+          },
+        ]),
+    {
+      id: 'signups',
+      group: 'Competition',
+      label: game.simRacing ? 'Sign-up round' : 'Sign-up rounds configured',
+      description: 'A sign-up round has been opened at least once.',
+      status: signups > 0 ? 'done' : 'todo',
+      detail: `${signups} round${signups === 1 ? '' : 's'}`,
+      required: false,
+    },
+  ]
 
   const checks: Check[] = [
     {
@@ -244,44 +333,7 @@ export async function GET(req: NextRequest) {
       required: false,
       href: '/pitboss/cert/admin?league_id={leagueId}',
     },
-    {
-      id: 'teams',
-      group: 'Competition',
-      label: 'Teams / franchises',
-      description: 'Teams exist and are linked to their Discord team roles.',
-      status:
-        franchises > 0 && teamRoles > 0 ? 'done' : franchises > 0 || teamRoles > 0 ? 'partial' : 'todo',
-      detail: `${franchises} franchise${franchises === 1 ? '' : 's'}, ${teamRoles} team role${teamRoles === 1 ? '' : 's'} linked`,
-      required: true,
-    },
-    {
-      id: 'points',
-      group: 'Competition',
-      label: 'Points system',
-      description: 'Points per finishing position, plus fastest-lap, pole and sprint bonuses.',
-      status: points > 0 ? 'done' : 'todo',
-      detail: `${points} position${points === 1 ? '' : 's'} defined`,
-      required: true,
-    },
-    {
-      id: 'finance',
-      group: 'Competition',
-      label: 'Financial rules (cap league)',
-      description: 'Soft cap, hard apron, DDV and tax bands. Skip for leagues without a cap.',
-      status: finance > 0 ? 'done' : 'todo',
-      detail: finance > 0 ? `${finance} division config${finance === 1 ? '' : 's'}` : 'Not configured',
-      required: false,
-      href: '/pitboss/admin/cap-status?league={slug}',
-    },
-    {
-      id: 'signups',
-      group: 'Competition',
-      label: 'Sign-up round',
-      description: 'A sign-up round has been opened at least once.',
-      status: signups > 0 ? 'done' : 'todo',
-      detail: `${signups} round${signups === 1 ? '' : 's'}`,
-      required: false,
-    },
+    ...competitionChecks,
     {
       id: 'live',
       group: 'Go live',
@@ -299,10 +351,44 @@ export async function GET(req: NextRequest) {
     },
   ]
 
+  // The governance packet: one check per document the title requires,
+  // graded against pitboss.rule_books. Slotted before "Go live" so the
+  // packet reads as part of the pre-launch packet.
+  const packetChecks: Check[] = evaluatePacket(
+    game.documents,
+    ruleBookRows.data ?? [],
+  ).map((document) => ({
+    id: `packet_${document.code.toLowerCase()}`,
+    group: 'Governance packet',
+    label: `${document.code} · ${document.title}`,
+    description: document.description,
+    status: document.status,
+    detail: document.detail,
+    required: document.required,
+    href: '/league/{leagueId}/rules',
+  }))
+
+  const liveIndex = checks.findIndex((c) => c.id === 'live')
+  checks.splice(liveIndex === -1 ? checks.length : liveIndex, 0, ...packetChecks)
+
   const required = checks.filter((c) => c.required)
   const score = required.reduce((s, c) => s + (c.status === 'done' ? 1 : c.status === 'partial' ? 0.5 : 0), 0)
 
   return NextResponse.json({
+    game: {
+      id: game.title?.id ?? game.value,
+      family: game.family,
+      label: game.label,
+      emoji: game.emoji,
+      simRacing: game.simRacing,
+      season: game.season,
+      roster: game.roster,
+      topics: game.topics,
+      packet: {
+        documents: game.documents.length,
+        required: game.documents.filter((d) => d.required).length,
+      },
+    },
     league: {
       id: league.id,
       name: league.name,

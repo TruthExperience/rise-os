@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getPublicLeagues } from "@/lib/public-league";
+import { sportLabel } from "@/lib/games/titles";
 
 export const dynamic = "force-dynamic";
 
@@ -7,11 +8,6 @@ export const metadata = {
   title: "Rise OS — Sports Dynasty Governance Layer",
   description:
     "The infrastructure multiple sim racing and dynasty leagues run on.",
-};
-
-const SPORT_LABEL: Record<string, string> = {
-  sim_racing: "Sim racing",
-  cfb: "College football dynasty",
 };
 
 export default async function DirectoryPage() {
@@ -65,7 +61,7 @@ export default async function DirectoryPage() {
                 <div className="flex-1">
                   <p className="font-bold text-white">{league.name}</p>
                   <p className="text-sm text-white/40">
-                    {SPORT_LABEL[league.sport] ?? league.sport}
+                    {sportLabel(league.sport)}
                   </p>
                 </div>
                 {league.pitbossStatus === "trial" && (

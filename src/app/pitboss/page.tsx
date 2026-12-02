@@ -3,11 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-
-const SPORT_EMOJI: Record<string, string> = {
-  cfb: "🏈", nfl: "🏈", nba: "🏀",
-  soccer: "⚽", nhl: "🏒", sim_racing: "🏎️", other: "🏆",
-};
+import { isSimRacing, sportEmoji } from "@/lib/games/titles";
 
 // Roles are stored snake_case and a member can hold several at once, e.g.
 // "owner, commissioner" — show them as words instead of raw column values.
@@ -49,7 +45,7 @@ export default function PitBossPage() {
       const leaguesData = await leaguesRes.json();
       setDriver(driverData);
       setDisplayName(driverData.display_name ?? "");
-      setAllLeagues(Array.isArray(leaguesData) ? leaguesData.filter((l: any) => l.sport === "sim_racing") : []);
+      setAllLeagues(Array.isArray(leaguesData) ? leaguesData.filter((l: any) => isSimRacing(l.sport)) : []);
       await fetchMemberships();
     } catch (e) {
       console.error(e);
@@ -323,7 +319,7 @@ export default function PitBossPage() {
                       className="w-10 h-10 rounded-xl object-cover border border-white/10" />
                   ) : (
                     <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-lg">
-                      {SPORT_EMOJI[l.sport] ?? "🏆"}
+                      {sportEmoji(l.sport)}
                     </div>
                   )}
                   <p className="text-white font-bold text-sm">{l.name}</p>

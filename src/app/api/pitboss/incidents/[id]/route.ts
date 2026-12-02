@@ -6,6 +6,7 @@ import { pbSteward, pbInfer, selectStewardRegulations } from '@/lib/pitboss-llm'
 import type { RuleArticle } from '@/lib/pitboss-llm'
 import { getRequestingDriver, hasStewwardAccess } from '@/lib/pitboss/stewardAccess'
 import { claimAnalyseRun } from '@/lib/pitboss/analyseCooldown'
+import { timePenaltySecondsValue } from '@/lib/pitboss/timePenalty'
 import { applyPositionDrop, applyTimePenalty } from '@/lib/pitboss/applyResultPenalty'
 import { buildIncidentLedgerRows } from '@/lib/pitboss/incidentPenaltyRows'
 import { announceVerdict } from '@/lib/discord/verdict-announcement'
@@ -545,6 +546,7 @@ export async function POST(
           ai_verdict:                suggestion.verdict                   ?? null,
           ai_penalty:                suggestion.steward_notes             ?? null,
           ai_points:                 suggestion.pp_recommendation?.min    ?? 0,
+          ai_time_penalty_seconds:   timePenaltySecondsValue(suggestion.time_penalty_seconds),
           ai_confidence:             confidenceMap[suggestion.confidence] ?? 0.5,
           ai_reasoning:              suggestion.reasoning                 ?? null,
           ai_articles:               suggestion.cited_articles            ?? [],

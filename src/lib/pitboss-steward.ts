@@ -6,6 +6,7 @@ import {
   type PbInferError,
   type RuleArticle,
 } from '@/lib/pitboss-llm';
+import { timePenaltySecondsValue } from '@/lib/pitboss/timePenalty';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -24,6 +25,7 @@ export interface StewardVerdict {
   reasoning: string;
   cited_articles: string[];
   pp_recommendation: { min: number; max: number };
+  time_penalty_seconds: number | null;
   mitigating_factors: string[];
   aggravating_factors: string[];
   steward_notes: string;
@@ -81,6 +83,7 @@ function normalizeVerdict(
       reasoning: `AI stewarding unavailable: ${result.error}`,
       cited_articles: [],
       pp_recommendation: { min: 0, max: 0 },
+      time_penalty_seconds: null,
       mitigating_factors: [],
       aggravating_factors: [],
       steward_notes: 'Automated suggestion failed — human review required.',
@@ -111,6 +114,7 @@ function normalizeVerdict(
       min: Number(s.pp_recommendation?.min ?? 0),
       max: Number(s.pp_recommendation?.max ?? 0),
     },
+    time_penalty_seconds: timePenaltySecondsValue(s.time_penalty_seconds),
     mitigating_factors: Array.isArray(s.mitigating_factors) ? s.mitigating_factors : [],
     aggravating_factors: Array.isArray(s.aggravating_factors) ? s.aggravating_factors : [],
     steward_notes: s.steward_notes ?? '',

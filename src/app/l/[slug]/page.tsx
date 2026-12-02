@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPublicLeagueBySlug } from "@/lib/public-league";
+import { sportLabel } from "@/lib/games/titles";
 
 export const dynamic = "force-dynamic";
 
@@ -65,7 +66,7 @@ export default async function LeaguePage({ params }: Props) {
           )}
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-rise-red">
-              {league.sport === "cfb" ? "College football dynasty" : "Sim racing"}
+              {sportLabel(league.sport)}
             </p>
             <h1 className="mt-1 text-2xl font-black text-white">{league.name}</h1>
           </div>
