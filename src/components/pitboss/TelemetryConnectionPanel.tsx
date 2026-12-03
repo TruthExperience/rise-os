@@ -12,6 +12,7 @@ interface Assignment {
   driverName: string | null;
   leagueId: string | null;
   leagueName: string | null;
+  assignedByName: string | null;
   udpPort: number;
   createdAt: string;
 }
@@ -28,6 +29,12 @@ interface Props {
 }
 
 const CONNECTION_URL = "/api/pitboss/telemetry/connection";
+
+/** "by Alice · 12/1/2026"; ports issued before the audit column say so honestly. */
+function issueNote(a: Assignment): string {
+  const by = a.assignedByName ? `by ${a.assignedByName}` : "by an unrecorded steward (pre-audit)";
+  return `${by} · ${new Date(a.createdAt).toLocaleDateString()}`;
+}
 
 export default function TelemetryConnectionPanel({ host, stewardLeagues }: Props) {
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
@@ -111,7 +118,7 @@ export default function TelemetryConnectionPanel({ host, stewardLeagues }: Props
     }
   }
 
-  const port = assignments?.[0]?.udpPort ?? null;
+  const own = assignments?.[0] ?? null;
 
   const needle = query.trim().toLowerCase();
   const matched = (members ?? []).filter((m) =>
@@ -143,17 +150,16 @@ export default function TelemetryConnectionPanel({ host, stewardLeagues }: Props
           UDP Port <span className="text-[#5B6572]">→</span>{" "}
           {assignments === null ? (
             <span className="text-[#5B6572]">loading…</span>
-          ) : port ? (
+          ) : own ? (
             <span>
-              {port}
-              {assignments?.[0]?.leagueName ? (
-                <span className="text-[#5B6572]"> · {assignments[0].leagueName}</span>
-              ) : null}
+              {own.udpPort}
+              {own.leagueName ? <span className="text-[#5B6572]"> · {own.leagueName}</span> : null}
             </span>
           ) : (
             <span className="text-[#5B6572]">not assigned — ask your steward</span>
           )}
         </div>
+        {own && <p className="font-mono text-xs text-[#5B6572]">Issued {issueNote(own)}</p>}
         <p className="font-mono text-xs text-[#5B6572]">
           F1 → Settings → Telemetry: UDP Telemetry On, UDP Broadcast Off, UDP IP Address and UDP
           Port as above.
@@ -204,7 +210,9 @@ export default function TelemetryConnectionPanel({ host, stewardLeagues }: Props
                       {m.driverName ?? m.driverId}
                     </div>
                     <div className="font-mono text-xs text-[#5B6572]">
-                      {m.assignment ? `port ${m.assignment.udpPort}` : "no port"}
+                      {m.assignment
+                        ? `port ${m.assignment.udpPort} · issued ${issueNote(m.assignment)}`
+                        : "no port"}
                     </div>
                   </div>
                   {m.assignment ? (

@@ -17,10 +17,11 @@ Two things must already be true, or the VM will run but ingest nothing:
 
 1. `TELEMETRY_INGEST_SECRET` is set on the Vercel project (it is, on the current
    production deployment). Copy that same value onto the VM.
-2. `pitboss.telemetry_tokens` has at least one row with a `udp_port`. The forwarder polls
-   `GET /api/pitboss/telemetry/ingest` every 60s and opens a socket for each port it
-   finds there; with no rows it only listens on the raw/relay ports. **The table is
-   currently empty**, so token/port issuance still has to be added before live data lands.
+2. At least one driver holds a port. A steward of that driver's league clicks **Assign**
+   on `/pitboss/telemetry`, which writes a `pitboss.telemetry_tokens` row with a
+   `udp_port`. The forwarder polls `GET /api/pitboss/telemetry/ingest` every 60s and opens
+   a socket for each port it finds, so a driver assigned while the VM is running is picked
+   up within a minute; with no assignments it only listens on the raw/relay ports.
 
 ## 1. Create the VM
 

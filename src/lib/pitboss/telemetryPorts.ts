@@ -26,6 +26,8 @@ export interface TelemetryAssignment {
   driverName: string | null
   leagueId: string | null
   leagueName: string | null
+  /** Who issued the port. Null for assignments made before the audit column existed. */
+  assignedByName: string | null
   udpPort: number
   createdAt: string
 }
@@ -42,21 +44,10 @@ interface AssignmentRow {
   league_id: string | null
   udp_port: number
   created_at: string
+  assigned_by: string | null
 }
 
-const ASSIGNMENT_COLUMNS = 'id, driver_id, league_id, udp_port, created_at'
-
-function rowToAssignment(row: AssignmentRow, leagueName: string | null): TelemetryAssignment {
-  return {
-    id: row.id,
-    driverId: row.driver_id,
-    driverName: null,
-    leagueId: row.league_id ?? null,
-    leagueName,
-    udpPort: row.udp_port,
-    createdAt: row.created_at,
-  }
-}
+const ASSIGNMENT_COLUMNS = 'id, driver_id, league_id, udp_port, created_at, assigned_by'
 
 /** League names for the given ids, keyed by id. */
 async function leagueNameMap(ids: Array<string | null>): Promise<Map<string, string>> {
@@ -74,6 +65,47 @@ async function leagueNameMap(ids: Array<string | null>): Promise<Map<string, str
   return new Map((data ?? []).map((l: any) => [l.id as string, (l.name as string) ?? '']))
 }
 
+/**
+ * Names for the given driver ids, keyed by id. display_name first, then the
+ * Discord username: plenty of drivers have no display_name, and a steward shown
+ * as a raw UUID is no audit trail at all.
+ */
+async function driverNameMap(ids: Array<string | null>): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))]
+  if (unique.length === 0) return new Map()
+
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .schema('pitboss')
+    .from('drivers')
+    .select('id, display_name, discord_username')
+    .in('id', unique)
+
+  if (error) throw error
+  return new Map(
+    (data ?? []).map((d: any) => [d.id as string, (d.display_name || d.discord_username || '') as string])
+  )
+}
+
+/** Resolve league and issuer names for a batch of assignment rows. */
+async function decorateAssignments(rows: AssignmentRow[]): Promise<TelemetryAssignment[]> {
+  const [leagueNames, driverNames] = await Promise.all([
+    leagueNameMap(rows.map((r) => r.league_id)),
+    driverNameMap(rows.map((r) => r.assigned_by)),
+  ])
+
+  return rows.map((row) => ({
+    id: row.id,
+    driverId: row.driver_id,
+    driverName: null,
+    leagueId: row.league_id ?? null,
+    leagueName: row.league_id ? leagueNames.get(row.league_id) ?? null : null,
+    assignedByName: (row.assigned_by && driverNames.get(row.assigned_by)) || null,
+    udpPort: row.udp_port,
+    createdAt: row.created_at,
+  }))
+}
+
 /** Active (non-revoked) port assignments belonging to one driver. */
 export async function listAssignmentsForDriver(driverId: string): Promise<TelemetryAssignment[]> {
   const admin = createAdminClient()
@@ -88,9 +120,7 @@ export async function listAssignmentsForDriver(driverId: string): Promise<Teleme
 
   if (error) throw error
 
-  const rows = (data ?? []) as AssignmentRow[]
-  const names = await leagueNameMap(rows.map((r) => r.league_id))
-  return rows.map((row) => rowToAssignment(row, row.league_id ? names.get(row.league_id) ?? null : null))
+  return decorateAssignments((data ?? []) as AssignmentRow[])
 }
 
 /**
@@ -160,8 +190,10 @@ export async function listLeagueMembers(leagueId: string): Promise<TelemetryLeag
     .maybeSingle()
 
   const byDriver = new Map<string, TelemetryAssignment>()
-  for (const row of (assignmentRows ?? []) as AssignmentRow[]) {
-    byDriver.set(row.driver_id, rowToAssignment(row, league?.name ?? null))
+  // decorateAssignments resolves the issuer's name too, so the steward list can
+  // show who handed out each port.
+  for (const assignment of await decorateAssignments((assignmentRows ?? []) as AssignmentRow[])) {
+    byDriver.set(assignment.driverId, assignment)
   }
 
   const seen = new Set<string>()
@@ -245,13 +277,10 @@ export async function assignTelemetryPort(params: {
   if (existingError) return { ok: false, error: 'failed' }
 
   if (existing) {
-    const row = existing as AssignmentRow
-    const names = await leagueNameMap([row.league_id])
-    return {
-      ok: true,
-      assignment: rowToAssignment(row, row.league_id ? names.get(row.league_id) ?? null : null),
-      created: false,
-    }
+    // Hand back the existing port and leave assigned_by alone: the audit trail
+    // records who originally issued it, not who pressed the button today.
+    const [assignment] = await decorateAssignments([existing as AssignmentRow])
+    return { ok: true, assignment, created: false }
   }
 
   // Retry on a lost race: another steward can claim the same lowest free port
@@ -263,18 +292,19 @@ export async function assignTelemetryPort(params: {
     const { data, error } = await admin
       .schema('pitboss')
       .from('telemetry_tokens')
-      .insert({ driver_id: driverId, league_id: leagueId, udp_port: port, label: 'web' })
+      .insert({
+        driver_id: driverId,
+        league_id: leagueId,
+        udp_port: port,
+        label: 'web',
+        assigned_by: actorDriverId,
+      })
       .select(ASSIGNMENT_COLUMNS)
       .maybeSingle()
 
     if (!error && data) {
-      const row = data as AssignmentRow
-      const names = await leagueNameMap([row.league_id])
-      return {
-        ok: true,
-        assignment: rowToAssignment(row, row.league_id ? names.get(row.league_id) ?? null : null),
-        created: true,
-      }
+      const [assignment] = await decorateAssignments([data as AssignmentRow])
+      return { ok: true, assignment, created: true }
     }
 
     // 23505 = unique_violation on udp_port; anything else is a real failure.
