@@ -23,6 +23,7 @@ import { getCoach, getDynasty, type Result } from "@/lib/dynasty/store";
 import { seasonConfig, type SeasonConfig } from "@/lib/dynasty/season";
 import { jsonFromAnswer, pictureAsDataUrl, readPicture } from "@/lib/discord/picture";
 import { dropPlan, readPlan, stashPlan, withToken } from "@/lib/dynasty/plans";
+import { decideScores } from "@/lib/dynasty/replay";
 import { sportLabel } from "@/lib/games/titles";
 import {
   addWeekFixtures,
@@ -532,32 +533,11 @@ registerCommand("week_scores", async (ctx) => {
         );
         if (!current.ok) return { content: truncate(current.error) };
 
-        const write: typeof planned = [];
-        const agreed: typeof planned = [];
-        const changed: {
-          entry: (typeof planned)[number];
-          recorded: { homeScore: number; awayScore: number; playedAt: string | null };
-        }[] = [];
-        const missing: string[] = [];
-
-        for (const entry of planned) {
-          const recorded = current.value.get(entry.id);
-          if (!recorded) {
-            missing.push(`${entry.awayName} @ ${entry.homeName}`);
-            continue;
-          }
-          const resolved =
-            recorded.playedAt !== null || recorded.homeScore > 0 || recorded.awayScore > 0;
-          if (!resolved) {
-            write.push(entry);
-            continue;
-          }
-          if (recorded.homeScore === entry.home && recorded.awayScore === entry.away) {
-            agreed.push(entry);
-            continue;
-          }
-          changed.push({ entry, recorded });
-        }
+        // The rule is a pure function (lib/dynasty/replay.ts), so it is
+        // tested without a database: an unplayed fixture takes the plan, one
+        // recorded the same way is agreed, and one recorded differently is
+        // left alone.
+        const { write, agreed, left, missing } = decideScores(planned, current.value);
 
         let recomputed = true;
         if (write.length > 0) {
@@ -585,7 +565,7 @@ registerCommand("week_scores", async (ctx) => {
                 "game"
               )} filled.`
             : `**Results** — ${resultWhere}: nothing filled — ${
-                changed.length > 0
+                left.length > 0
                   ? "every result the plan would write is already recorded differently"
                   : "every result in the plan is already recorded"
               }.`,
@@ -601,17 +581,17 @@ registerCommand("week_scores", async (ctx) => {
             }._`
           );
         }
-        if (changed.length > 0) {
+        if (left.length > 0) {
           lines.push(
             "",
-            `**Left alone** — ${count(changed.length, "result")} recorded after the preview:`,
-            ...changed
+            `**Left alone** — ${count(left.length, "result")} recorded after the preview:`,
+            ...left
               .slice(0, 8)
               .map(
                 ({ entry, recorded }) =>
                   `• ${entry.awayName} @ ${entry.homeName} — recorded ${recorded.awayScore}–${recorded.homeScore}, plan ${entry.away}–${entry.home}`
               ),
-            ...(changed.length > 8 ? [`…and ${changed.length - 8} more.`] : []),
+            ...(left.length > 8 ? [`…and ${left.length - 8} more.`] : []),
             "Recorded results are left as they are — the newer result stands. Fix it in the app if the plan was right."
           );
         }
@@ -622,7 +602,10 @@ registerCommand("week_scores", async (ctx) => {
               missing.length === 1 ? "is" : "are"
             } no longer on the calendar, so nothing was written for ${
               missing.length === 1 ? "it" : "them"
-            }: ${missing.slice(0, 5).join(" · ")}${missing.length > 5 ? ", …" : ""}.`
+            }: ${missing
+              .slice(0, 5)
+              .map((entry) => `${entry.awayName} @ ${entry.homeName}`)
+              .join(" · ")}${missing.length > 5 ? ", …" : ""}.`
           );
         }
         if (write.length > 0 && !recomputed) {

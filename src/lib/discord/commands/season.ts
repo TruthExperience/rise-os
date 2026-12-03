@@ -63,7 +63,7 @@ import {
   type WeekPoint,
 } from "@/lib/dynasty/schedule";
 import { jsonFromAnswer, pictureAsDataUrl, readPicture } from "@/lib/discord/picture";
-import { readPlan, stashPlan, withToken, withoutPlan } from "@/lib/dynasty/plans";
+import { dropPlan, readPlan, stashPlan, withToken, withoutPlan } from "@/lib/dynasty/plans";
 import {
   bowlNameFor,
   bowlNamesOf,
@@ -453,12 +453,29 @@ function pictureBowls(
   return found.filter((entry) => counts.get(entry.bowl.toLowerCase()) === 1);
 }
 
-/** The plan a bowls preview printed, as the week's names map takes it. */
-function storedBowls(
-  payload: Record<string, unknown>
-): { teamId: string; bowl: string; game: string }[] {
+/**
+ * The plan a bowls preview printed, as the week's names map takes it.
+ *
+ * `homeTeamId`/`awayTeamId` are the two sides of the game, so a replay can
+ * tell whether a name was set for *that game* rather than for the one team it
+ * happened to store; a plan kept before they were written falls back to
+ * `teamId` alone.
+ */
+function storedBowls(payload: Record<string, unknown>): {
+  teamId: string;
+  bowl: string;
+  game: string;
+  homeTeamId: string | null;
+  awayTeamId: string | null;
+}[] {
   if (!Array.isArray(payload.names)) return [];
-  const out: { teamId: string; bowl: string; game: string }[] = [];
+  const out: {
+    teamId: string;
+    bowl: string;
+    game: string;
+    homeTeamId: string | null;
+    awayTeamId: string | null;
+  }[] = [];
   for (const item of payload.names) {
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     const row = item as Record<string, unknown>;
@@ -468,6 +485,8 @@ function storedBowls(
       teamId: row.teamId,
       bowl: row.bowl,
       game: typeof row.game === "string" ? row.game : row.teamId,
+      homeTeamId: typeof row.homeTeamId === "string" ? row.homeTeamId : null,
+      awayTeamId: typeof row.awayTeamId === "string" ? row.awayTeamId : null,
     });
   }
   return out;
@@ -595,31 +614,93 @@ registerCommand("season_bowls", async (ctx) => {
       );
     }
 
+    // A name set after the preview is the newer decision, exactly as a score
+    // recorded after one is: the plan fills the games that still have no name
+    // and lists the ones it disagrees with instead of putting its reading over
+    // them.
     const weekNames = new Map<string, string>(
       Object.entries(weeksNamed[String(week)] ?? {})
     );
-    for (const entry of stored) weekNames.set(entry.teamId, entry.bowl);
-    weeksNamed[String(week)] = Object.fromEntries(weekNames);
+    const namedOn = (entry: (typeof stored)[number]): string | null => {
+      for (const id of [entry.homeTeamId, entry.awayTeamId, entry.teamId]) {
+        if (!id) continue;
+        const name = weekNames.get(id);
+        if (name) return name;
+      }
+      return null;
+    };
 
-    // The token is cleared in the same write as the names: a second write
-    // would put back the settings this one just read.
-    const saved = await save(withoutPlan(dynasty.settings ?? {}, token));
-    if (!saved.ok) return say(saved.error);
+    const filled: typeof stored = [];
+    const agreed: typeof stored = [];
+    const left: { entry: (typeof stored)[number]; kept: string }[] = [];
 
-    const listed = stored
+    for (const entry of stored) {
+      const kept = namedOn(entry);
+      if (!kept) {
+        weekNames.set(entry.teamId, entry.bowl);
+        filled.push(entry);
+      } else if (kept.toLowerCase() === entry.bowl.toLowerCase()) {
+        agreed.push(entry);
+      } else {
+        left.push({ entry, kept });
+      }
+    }
+
+    if (filled.length > 0) {
+      weeksNamed[String(week)] = Object.fromEntries(weekNames);
+      // The token is cleared in the same write as the names: a second write
+      // would put back the settings this one just read.
+      const saved = await save(withoutPlan(dynasty.settings ?? {}, token));
+      if (!saved.ok) return say(saved.error);
+    } else {
+      // Nothing to write, so the token is spent on its own: a second confirm
+      // can't fill a week this one left alone.
+      await dropPlan({ dynasty, token });
+    }
+
+    const count = (value: number, word: string) =>
+      `${value} ${word}${value === 1 ? "" : "s"}`;
+    const listed = filled
       .slice(0, 8)
-      .map((entry) => `${entry.bowl} — ${entry.game}`)
+      .map((entry) => `**${entry.bowl}** — ${entry.game}`)
       .join(" · ");
-    return say(
-      [
-        `**Bowl names set — the plan from token ${token.toUpperCase()}** — Season ${dynasty.season_number}, ${label} (W${week}): ${stored.length} game${
-          stored.length === 1 ? "" : "s"
-        } named.`,
-        `${listed}${stored.length > 8 ? ", …" : ""}`,
+
+    const lines = [
+      filled.length > 0
+        ? `**Bowl names recorded — the plan from token ${token.toUpperCase()}** — Season ${dynasty.season_number}, ${label} (W${week}): ${filled.length} of ${count(
+            stored.length,
+            "game"
+          )} named.`
+        : `**Bowl names** — ${label} (W${week}): nothing filled — every game the plan would name already has a name set.`,
+      ...(listed ? [`${listed}${filled.length > 8 ? ", …" : ""}`] : []),
+    ];
+    if (agreed.length > 0) {
+      lines.push(
+        `_${count(agreed.length, "name")} already set — the plan agreed with ${
+          agreed.length === 1 ? "it" : "them"
+        }._`
+      );
+    }
+    if (left.length > 0) {
+      lines.push(
         "",
-        "`/week show` and `/week post` put these on the card. Sending a team again replaces its bowl; `games:clear` removes the whole week.",
-      ].join("\n")
-    );
+        `**Left alone** — ${count(left.length, "game")} named after the preview:`,
+        ...left
+          .slice(0, 8)
+          .map(
+            ({ entry, kept }) => `• ${entry.game} — yours **${kept}**, plan **${entry.bowl}**`
+          ),
+        ...(left.length > 8 ? [`…and ${left.length - 8} more.`] : []),
+        "A name set after a preview is the newer decision — rename in the app if the plan was right."
+      );
+    }
+    if (filled.length > 0) {
+      lines.push(
+        "",
+        "`/week show` and `/week post` put these on the card. Sending a team again replaces its bowl; `games:clear` removes the whole week."
+      );
+    }
+    return say(lines.join("\n"));
   }
 
   // A picture of the bowl screen, read for the names. Deferred rather than
@@ -761,6 +842,8 @@ registerCommand("season_bowls", async (ctx) => {
             payload: {
               names: filled.map((entry) => ({
                 teamId: entry.game.homeTeamId,
+                homeTeamId: entry.game.homeTeamId,
+                awayTeamId: entry.game.awayTeamId,
                 bowl: entry.bowl,
                 game: describe(entry.game),
               })),
