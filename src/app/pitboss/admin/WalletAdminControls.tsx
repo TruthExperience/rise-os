@@ -16,7 +16,6 @@ type AmountEditorProps = {
   current: number;
   /** Prefix shown in the label, e.g. "£W11". */
   currency: string;
-  label: string;
 };
 
 /**
@@ -25,7 +24,7 @@ type AmountEditorProps = {
  * without that the balance would stop matching its own history and the
  * dashboards would flag the team as drifted.
  */
-export function AmountEditor({ leagueId, walletId, kind, current, currency, label }: AmountEditorProps) {
+export function AmountEditor({ leagueId, walletId, kind, current, currency }: AmountEditorProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(String(current));
@@ -91,12 +90,12 @@ export function AmountEditor({ leagueId, walletId, kind, current, currency, labe
           }}
           className="text-[11px] text-[#8A8D93] underline decoration-dotted hover:text-[#EDEDEE]"
         >
-          Edit {label}
+          Edit {kind}
         </button>
       ) : (
         <form onSubmit={submit} className="mt-1 space-y-1.5">
           <label className="block text-[11px] text-[#8A8D93]">
-            {label} ({currency})
+            {kind} ({currency})
           </label>
           <input
             type="number"
@@ -143,7 +142,7 @@ export function AmountEditor({ leagueId, walletId, kind, current, currency, labe
 
 type OpenSeasonFormProps = {
   leagueId: string;
-  franchises: { id: string; name: string; division: string | null }[];
+  franchises: { id: string; division: string | null }[];
   divisions: string[];
   /** Suggested season, e.g. the next number after the newest one. */
   defaultSeason: string;
@@ -163,7 +162,11 @@ export function OpenSeasonForm({ leagueId, franchises, divisions, defaultSeason 
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  const eligible = franchises.filter((f) => !f.division || !division || f.division === division);
+  // Franchises with no division of their own (W11's are all null) belong to the
+  // division being opened; ones pinned to another division are left out.
+  const eligible = franchises.filter(
+    (f) => (f.division ?? null) === null || f.division === division
+  );
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -235,7 +238,6 @@ export function OpenSeasonForm({ leagueId, franchises, divisions, defaultSeason 
           onChange={(e) => setDivision(e.target.value)}
           className="mt-1 block rounded-sm border border-[#232428] bg-[#0C0D0F] px-2 py-1.5 text-sm text-[#EDEDEE] focus:outline-none focus:ring-1 focus:ring-[#3A3C42]"
         >
-          {divisions.length === 0 && <option value="">—</option>}
           {divisions.map((d) => (
             <option key={d} value={d}>
               {d}

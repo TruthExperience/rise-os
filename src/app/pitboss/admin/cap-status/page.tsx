@@ -1,31 +1,22 @@
 // src/app/pitboss/admin/cap-status/page.tsx — Franchise Cap Status (admin)
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/server";
-import { leagueCurrencySymbol } from "@/lib/currency";
 import { computeCapSpend, isCapSpendAdjustment } from "@/lib/pitboss/cap-spend";
+import {
+  FALLBACK_SEASON,
+  availableSeasons,
+  divisionSortKey,
+  formatMoney,
+  getAdminLeagues,
+  moneyPrefix,
+  resolveLeague,
+  seasonKey,
+} from "@/lib/pitboss/admin-wallets";
 import LeagueSelect from "./LeagueSelect";
 import { AmountEditor } from "../WalletAdminControls";
-import { SIM_RACING_SPORT_VALUES } from "@/lib/games/titles";
 
 // Live data on every request; must not be prerendered at build time.
 export const dynamic = "force-dynamic";
-
-// Used when no ?league= param is present (keeps old links showing TRL).
-const DEFAULT_LEAGUE_ID = "3a005e8d-c35f-4a57-aa27-c59c0c3812e2"; // TRL
-
-// Fallback when a league has no wallets at all, so the page still says which
-// season it is reporting.
-const FALLBACK_SEASON = "1";
-
-// Defensive fallback if a league has no currency_code.
-const FALLBACK_CURRENCY_CODE = "TRL";
-
-type League = {
-  id: string;
-  name: string;
-  slug: string;
-  currency_code: string;
-};
 
 type Franchise = {
   id: string;
@@ -81,75 +72,11 @@ const KNOWN_DIVISION_LABELS: Record<string, string> = {
   F2: "F2",
 };
 
-function labelForDivision(division: string) {
+function labelForDivision(division: string): string {
   if (KNOWN_DIVISION_LABELS[division]) return KNOWN_DIVISION_LABELS[division];
   const match = division.match(/^(.+)_(\d{2})$/);
   if (match) return `${match[1]} · 20${match[2]}`;
   return division;
-}
-
-// Undated divisions first, then newest season suffix (_26, _25) first.
-function divisionSortKey(division: string) {
-  const match = division.match(/_(\d{2})$/);
-  return match ? -Number(match[1]) : -9999;
-}
-
-// Wallets carry the season as text or number depending on the league; compare
-// them as trimmed strings everywhere.
-function seasonKey(value: string | number | null): string | null {
-  if (value === null || value === undefined) return null;
-  const key = String(value).trim();
-  return key === "" ? null : key;
-}
-
-// Every season the league actually has wallets for, newest first. The previous
-// version hardcoded season 1, so VRC (wallets on season 2) and WSC (season 3)
-// rendered as "no wallet on record" on a page that claimed they had none.
-function availableSeasons(wallets: Wallet[]): string[] {
-  const seen = new Set<string>();
-  for (const w of wallets) {
-    const key = seasonKey(w.season);
-    if (key) seen.add(key);
-  }
-  return [...seen].sort((a, b) => {
-    const na = Number(a);
-    const nb = Number(b);
-    const aNum = Number.isFinite(na);
-    const bNum = Number.isFinite(nb);
-    if (aNum && bNum) return nb - na;
-    if (aNum) return -1;
-    if (bNum) return 1;
-    return b.localeCompare(a);
-  });
-}
-
-// Prefix comes from the league's own currency: W11 is UK-based (£W11), TRL and
-// WSC stay in dollars ($TRL, $WSC). See @/lib/currency.
-function formatMoney(n: number, currencyCode: string, leagueSlug?: string) {
-  const prefix = leagueCurrencySymbol(leagueSlug, `$${currencyCode}`);
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  })
-    .format(n)
-    .replace("$", `${prefix} `);
-}
-
-async function getLeagues(): Promise<League[]> {
-  const supabase = createAdminClient();
-
-  const { data, error } = await supabase
-    .schema("rise_os")
-    .from("leagues")
-    .select("id, name, slug, currency_code")
-    .in("sport", SIM_RACING_SPORT_VALUES)
-    .in("pitboss_status", ["active", "trial"])
-    .eq("is_public", true)
-    .order("name");
-
-  if (error) throw error;
-  return (data ?? []) as League[];
 }
 
 async function getData(leagueId: string) {
@@ -272,12 +199,8 @@ export default async function CapStatusPage({
 }: {
   searchParams: { league?: string; season?: string };
 }) {
-  const leagues = await getLeagues();
-
-  const selected =
-    leagues.find((l) => l.slug === searchParams.league) ??
-    leagues.find((l) => l.id === DEFAULT_LEAGUE_ID) ??
-    leagues[0];
+  const leagues = await getAdminLeagues();
+  const selected = resolveLeague(leagues, searchParams.league);
 
   if (!selected) {
     return (
@@ -286,8 +209,6 @@ export default async function CapStatusPage({
       </main>
     );
   }
-
-  const currencyCode = selected.currency_code || FALLBACK_CURRENCY_CODE;
 
   const { franchises, wallets, caps, contracts, ledger } = await getData(selected.id);
 
@@ -399,8 +320,8 @@ export default async function CapStatusPage({
               <h2 className="text-lg font-medium">{group.label}</h2>
               {group.cap ? (
                 <p className="text-sm text-[#8A8D93]">
-                  Soft cap {formatMoney(group.cap.soft_cap, currencyCode, selected.slug)} &middot; Hard apron{" "}
-                  {formatMoney(group.cap.hard_apron, currencyCode, selected.slug)}
+                  Soft cap {formatMoney(group.cap.soft_cap, selected)} &middot; Hard apron{" "}
+                  {formatMoney(group.cap.hard_apron, selected)}
                 </p>
               ) : (
                 <p className="text-sm text-[#8A8D93]">Uncapped</p>
@@ -475,7 +396,7 @@ export default async function CapStatusPage({
                         <div className="flex items-baseline justify-between text-sm">
                           <span className="text-[#8A8D93]">Spent</span>
                           <span className="tabular-nums font-medium">
-                            {formatMoney(spend.computedSpend, currencyCode, selected.slug)}
+                            {formatMoney(spend.computedSpend, selected)}
                           </span>
                         </div>
                         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#232428]">
@@ -489,8 +410,8 @@ export default async function CapStatusPage({
                         </div>
                         <p className="mt-1.5 text-[11px] text-[#8A8D93]">
                           {cap
-                            ? `${formatMoney(spend.computedSpend, currencyCode, selected.slug)} spent of ${formatMoney(cap.soft_cap, currencyCode, selected.slug)} soft cap`
-                            : `${formatMoney(spend.computedSpend, currencyCode, selected.slug)} spent · uncapped`}
+                            ? `${formatMoney(spend.computedSpend, selected)} spent of ${formatMoney(cap.soft_cap, selected)} soft cap`
+                            : `${formatMoney(spend.computedSpend, selected)} spent · uncapped`}
                           {spend.computedRemaining !== null && (
                             <>
                               {" · "}
@@ -499,7 +420,7 @@ export default async function CapStatusPage({
                                   spend.computedRemaining < 0 ? "text-[#E8735C]" : undefined
                                 }
                               >
-                                {formatMoney(spend.computedRemaining, currencyCode, selected.slug)} remaining
+                                {formatMoney(spend.computedRemaining, selected)} remaining
                               </span>
                             </>
                           )}
@@ -514,9 +435,9 @@ export default async function CapStatusPage({
                         </p>
                         {spend.balanceDrift && (
                           <p className="mt-1 text-[11px] text-[#E8A25C]">
-                            ⚠ Wallet balance ({formatMoney(Number(wallet.balance), currencyCode, selected.slug)})
+                            ⚠ Wallet balance ({formatMoney(Number(wallet.balance), selected)})
                             doesn&rsquo;t match its own transaction history (
-                            {formatMoney(spend.ledgerBalance ?? 0, currencyCode, selected.slug)}) — wallet
+                            {formatMoney(spend.ledgerBalance ?? 0, selected)}) — wallet
                             may be stale.
                           </p>
                         )}
@@ -526,8 +447,7 @@ export default async function CapStatusPage({
                             walletId={wallet.id}
                             kind="cap"
                             current={Number(wallet.starting_wallet)}
-                            currency={leagueCurrencySymbol(selected.slug, `$${currencyCode}`)}
-                            label="cap"
+                            currency={moneyPrefix(selected)}
                           />
                         </div>
                       </div>

@@ -20,12 +20,6 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { getAuthedDriver } from "@/lib/getSupabaseUserId";
 import { isAuthorizedForCapAdmin } from "@/lib/pitboss/isAuthorizedForCapAdmin";
 
-type Kind = "cap" | "balance";
-
-function money(value: number): string {
-  return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
-}
-
 export async function POST(req: NextRequest) {
   const driver = await getAuthedDriver();
   if (!driver) {
@@ -36,7 +30,7 @@ export async function POST(req: NextRequest) {
   const { leagueId, walletId, kind, amount, reason } = (body ?? {}) as {
     leagueId?: string;
     walletId?: string;
-    kind?: Kind;
+    kind?: "cap" | "balance";
     amount?: number | string;
     reason?: string;
   };
@@ -138,7 +132,9 @@ export async function POST(req: NextRequest) {
     transaction_type: "manual_adjustment",
     amount: delta,
     balance_after: rounded,
-    description: `Wallet balance set to ${money(rounded)} by an admin: ${note}`,
+    description: `Wallet balance set to ${rounded.toLocaleString("en-US", {
+      maximumFractionDigits: 2,
+    })} by an admin: ${note}`,
     created_by: driver.id,
   });
 
