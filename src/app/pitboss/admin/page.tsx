@@ -363,6 +363,24 @@ function PitBossAdminInner() {
           >
             View Cap Status →
           </button>
+
+          <h2 className="mt-5 text-sm font-bold text-white mb-1">Franchise Wallets</h2>
+          <p className="text-xs text-white/30 mb-3">
+            Open a new season&rsquo;s wallets, or correct a franchise&rsquo;s cap and
+            balance. Wallets hold team cash; cap room stays on the cap dashboard.
+          </p>
+          <button
+            onClick={() =>
+              router.push(
+                currentLeague
+                  ? `/pitboss/admin/wallets?league=${currentLeague.slug}`
+                  : '/pitboss/admin/wallets'
+              )
+            }
+            className="w-full rounded-xl bg-white/10 border border-white/10 py-3 text-sm font-bold text-white"
+          >
+            View Wallets →
+          </button>
         </div>
       )}
     </main>

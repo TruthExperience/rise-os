@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { leagueCurrencySymbol } from "@/lib/currency";
 import { computeCapSpend, isCapSpendAdjustment } from "@/lib/pitboss/cap-spend";
 import LeagueSelect from "./LeagueSelect";
+import { AmountEditor } from "../WalletAdminControls";
 import { SIM_RACING_SPORT_VALUES } from "@/lib/games/titles";
 
 // Live data on every request; must not be prerendered at build time.
@@ -39,6 +40,8 @@ type Franchise = {
 };
 
 type Wallet = {
+  // The wallet row id: cap edits are keyed by wallet, since a franchise holds
+  // one wallet per division and season.
   id: string;
   franchise_id: string;
   division: string | null;
@@ -168,7 +171,7 @@ async function getData(leagueId: string) {
     .schema("pitboss")
     .from("franchise_wallets")
     .select(
-      "franchise_id, division, season, balance, starting_wallet, seasons_over_soft_cap, cap_freeze_active"
+      "id, franchise_id, division, season, balance, starting_wallet, seasons_over_soft_cap, cap_freeze_active"
     )
     .eq("league_id", leagueId);
 
@@ -354,7 +357,15 @@ export default async function CapStatusPage({
         <h1 className="mt-1 text-3xl font-semibold sm:text-4xl">Franchise Cap Status</h1>
         <p className="mt-2 max-w-xl text-sm text-[#8A8D93]">
           Season {season} contract payroll against each division&rsquo;s Soft Cap and Hard
-          Apron, per CRRB Financial Regulations v2.2.
+          Apron, per CRRB Financial Regulations v2.2. Cap room is recomputed from contracts —
+          the wallet&rsquo;s cash lives on the{" "}
+          <Link
+            href={`/pitboss/admin/wallets?league=${selected.slug}&season=${season}`}
+            className="underline decoration-dotted hover:text-[#EDEDEE]"
+          >
+            wallet dashboard
+          </Link>
+          .
         </p>
 
         {seasons.length > 0 && (
@@ -509,6 +520,16 @@ export default async function CapStatusPage({
                             may be stale.
                           </p>
                         )}
+                        <div className="mt-3 border-t border-[#232428] pt-2">
+                          <AmountEditor
+                            leagueId={selected.id}
+                            walletId={wallet.id}
+                            kind="cap"
+                            current={Number(wallet.starting_wallet)}
+                            currency={leagueCurrencySymbol(selected.slug, `$${currencyCode}`)}
+                            label="cap"
+                          />
+                        </div>
                       </div>
                     ) : (
                       <p className="mt-4 text-sm text-[#8A8D93]">

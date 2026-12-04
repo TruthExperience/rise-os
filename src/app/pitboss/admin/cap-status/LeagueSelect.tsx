@@ -17,9 +17,13 @@ type LeagueOption = {
 export default function LeagueSelect({
   leagues,
   selectedSlug,
+  // Which dashboard the choice applies to. The cap and wallet dashboards share
+  // this dropdown, so the path comes from the page rather than being baked in.
+  basePath = "/pitboss/admin/cap-status",
 }: {
   leagues: LeagueOption[];
   selectedSlug: string;
+  basePath?: string;
 }) {
   const router = useRouter();
 
@@ -27,7 +31,7 @@ export default function LeagueSelect({
     <select
       value={selectedSlug}
       onChange={(e) => {
-        router.push(`/pitboss/admin/cap-status?league=${e.target.value}`);
+        router.push(`${basePath}?league=${e.target.value}`);
       }}
       className="rounded-sm border border-[#232428] bg-[#131417] px-3 py-1.5 text-sm text-[#EDEDEE] focus:outline-none focus:ring-1 focus:ring-[#3A3C42]"
     >
