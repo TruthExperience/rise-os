@@ -319,20 +319,17 @@ registerCommand("division_create", async (ctx) => {
   };
 });
 
-// Discord answers a refused role grant with a JSON body naming the reason
-// ({ code: 10007, message: "Unknown Member" }), and that body is the
-// difference between "the bot needs a permission" (403) and "that id is not in
-// this server" (404). The status alone cannot tell them apart, so a failure
-// carries both.
-function describeDiscordFailure(res: { status: number; error: string }): string {
-  let detail = "";
+// A refused grant is 403 (Manage Roles, or the bot's role below the one it
+// grants) or 404 (no such member here, or the saved role id is gone), and
+// Discord's message says which of the two it found missing.
+function grantRefusal(res: { status: number; error: string }): string {
+  let reason = "";
   try {
-    const body = JSON.parse(res.error) as { code?: number; message?: string };
-    if (body?.message) detail = `${body.message}${body.code ? ` ${body.code}` : ""}`;
+    reason = (JSON.parse(res.error) as { message?: string }).message ?? "";
   } catch {
-    detail = res.error.slice(0, 60);
+    // Not JSON: the status is all there is to report.
   }
-  return `(${[String(res.status), detail].filter(Boolean).join(" ")})`;
+  return `(${[String(res.status), reason].filter(Boolean).join(" ")})`;
 }
 
 // Creates one Discord object and returns its id, or the status Discord
@@ -418,21 +415,16 @@ registerCommand("division_sync", async (ctx) => {
       let failed = 0;
       let grantedTotal = 0;
       let driverGrantedTotal = 0;
-      // A single broken permission fails every grant in a division — one 403
-      // per member, per role — and Discord rejects a message over 2000
-      // characters. So the first few failures are named and the rest are only
-      // counted; the count is exact, only the detail is capped.
+      // A broken permission fails every grant (403), a member who left or a
+      // stale role id fails them too (404) — one per member, per role — and
+      // Discord rejects a message over 2000 characters. So the first few
+      // failures are named and the rest are only counted; the count is exact,
+      // only the detail is capped.
       const MAX_GRANT_FAILURES_SHOWN = 4;
       const grantFailures: string[] = [];
       let grantFailuresTotal = 0;
-      // 403 is the only status that means the bot could not do it (Manage Roles,
-      // or its own role sitting below the one it grants). 404 means Discord
-      // could not find the member or the role, and a permission hint there sends
-      // whoever reads it chasing the wrong setting.
-      let permissionFailures = 0;
-      const noteGrantFailure = (line: string, status: number) => {
+      const noteGrantFailure = (line: string) => {
         grantFailuresTotal += 1;
-        if (status === 403) permissionFailures += 1;
         if (grantFailures.length < MAX_GRANT_FAILURES_SHOWN) grantFailures.push(line);
       };
 
@@ -561,10 +553,7 @@ registerCommand("division_sync", async (ctx) => {
                 if (res.ok) roleGrants += 1;
                 else {
                   grantFailuresHere += 1;
-                  noteGrantFailure(
-                    `division role for <@${discordId}> ${describeDiscordFailure(res)}`,
-                    res.status
-                  );
+                  noteGrantFailure(`division role for <@${discordId}> ${grantRefusal(res)}`);
                 }
               }
               if (driverRole.roleId) {
@@ -575,10 +564,7 @@ registerCommand("division_sync", async (ctx) => {
                 if (res.ok) driverGrants += 1;
                 else {
                   grantFailuresHere += 1;
-                  noteGrantFailure(
-                    `driver role for <@${discordId}> ${describeDiscordFailure(res)}`,
-                    res.status
-                  );
+                  noteGrantFailure(`driver role for <@${discordId}> ${grantRefusal(res)}`);
                 }
               }
             }
@@ -633,18 +619,8 @@ registerCommand("division_sync", async (ctx) => {
       }
       if (grantFailuresTotal > 0) {
         summary.push(
-          `${grantFailuresTotal} member role grant${grantFailuresTotal === 1 ? "" : "s"} failed.`
+          `${grantFailuresTotal} member role grant${grantFailuresTotal === 1 ? "" : "s"} failed — 403 is Manage Roles or role order, 404 means Discord has no such member or role in this server.`
         );
-        if (permissionFailures > 0) {
-          summary.push(
-            `${permissionFailures} were 403 — the bot needs Manage Roles, with its own role above the roles it grants.`
-          );
-        }
-        if (grantFailuresTotal > permissionFailures) {
-          summary.push(
-            "The rest are not a permissions problem: 404 means Discord has no such member in this server, or the role id saved on the row no longer exists there."
-          );
-        }
       }
       if (!driverRole.roleId) {
         summary.push(
