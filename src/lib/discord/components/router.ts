@@ -304,7 +304,8 @@ async function handleCheckinButton(interaction: any, customId: string) {
     driverId,
     league.id,
     post.division_id,
-    division.division_code
+    division.division_code,
+    { guildId, discordUserId }
   );
   if (!memberCheck.ok) {
     return ephemeralError(memberCheck.message);

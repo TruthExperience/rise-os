@@ -1,6 +1,7 @@
 import { registerCommand } from "./registry";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
+import { resolveDriverRole } from "../driver-role";
 import { getOrCreateDriver } from "./checkin";
 
 // /division create | list | assign | remove | link | sync | delete
@@ -77,43 +78,6 @@ async function discordRequest(
   } catch (err) {
     return { ok: false, status: 0, error: String(err) };
   }
-}
-
-/**
- * The role every driver in the league holds (W11: "Saturday pitlane drivers").
- * It is what lets a driver see the check-in channel, so it is granted wherever
- * a driver is written into a division — not just the division's own role.
- *
- * rise_os.leagues.discord_driver_role_id names it. A league that leaves that
- * null but maps exactly one role to `is_driver` in pitboss.league_role_map gets
- * that one; a league mapping several (W11 maps five) and setting none is
- * ambiguous, so nothing is granted rather than a wrong role handed out.
- */
-async function resolveDriverRole(leagueId: string): Promise<{ roleId: string | null }> {
-  const supabase = createAdminClient();
-  const { data: league, error } = await supabase
-    .schema("rise_os")
-    .from("leagues")
-    .select("discord_driver_role_id")
-    .eq("id", leagueId)
-    .maybeSingle();
-  if (error) console.error("[division] driver role lookup failed:", error);
-
-  const configured = (league?.discord_driver_role_id as string | null) ?? null;
-  if (configured) return { roleId: configured };
-
-  const { data: mapped, error: mapError } = await supabase
-    .schema("pitboss")
-    .from("league_role_map")
-    .select("discord_role_id")
-    .eq("league_id", leagueId)
-    .eq("flag", "is_driver");
-  if (mapError) console.error("[division] driver role map lookup failed:", mapError);
-
-  const ids = Array.from(
-    new Set(((mapped ?? []) as { discord_role_id: string }[]).map((r) => r.discord_role_id))
-  );
-  return { roleId: ids.length === 1 ? ids[0] : null };
 }
 
 /**

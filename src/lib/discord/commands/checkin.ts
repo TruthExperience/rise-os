@@ -1,6 +1,7 @@
 import { registerCommand } from "./registry";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
+import { resolveDriverRole } from "../driver-role";
 import {
   buildCheckinEmbed,
   buildCheckinComponents,
@@ -312,12 +313,18 @@ async function resolveDivisionByChannel(leagueId: string, channelId: string) {
  * Returns a message rather than a bare boolean so both the slash command and
  * the check-in buttons can hand the caller something actionable: which
  * division they are in, or that an admin still has to assign them at all.
+ *
+ * A league with a single division (W11 runs T1 only) has nothing to
+ * disambiguate: its driver role is what puts a driver in that division, and it
+ * is the role the check-in channel admits. Holding it is enough — see the last
+ * fallback in the body.
  */
 export async function checkDivisionMembership(
   driverId: string,
   leagueId: string,
   divisionId: string,
-  divisionCode: string
+  divisionCode: string,
+  caller?: { guildId?: string | null; discordUserId?: string }
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   const supabase = createAdminClient();
   const { data, error } = await supabase
@@ -427,6 +434,47 @@ export async function checkDivisionMembership(
     if (!teamDivision || teamDivision === divisionCode.trim().toLowerCase()) return { ok: true };
   }
 
+  // A league with one division has no second seat to confuse a driver with: the
+  // league's driver role (W11: "Saturday pitlane drivers") *is* that division's
+  // membership, and it is the role the check-in channel admits. Demanding
+  // /division assign on top of it locked out drivers who race every week but
+  // never got a division_members row. Check the role live, because a driver
+  // who was only just given it has not been through /roles sync yet, then fall
+  // back to the synced flag when the API call is not available.
+  const { data: leagueDivisions } = await supabase
+    .schema("rise_os")
+    .from("league_divisions")
+    .select("id")
+    .eq("league_id", leagueId);
+
+  if (leagueDivisions?.length === 1 && leagueDivisions[0].id === divisionId) {
+    const { roleId: driverRoleId } = await resolveDriverRole(leagueId);
+    const token = process.env.PITBOSS_DISCORD_BOT_TOKEN;
+    if (driverRoleId && token && caller?.guildId && caller?.discordUserId) {
+      try {
+        const res = await fetch(
+          `https://discord.com/api/v10/guilds/${caller.guildId}/members/${caller.discordUserId}`,
+          { headers: { Authorization: `Bot ${token}` } }
+        );
+        if (res.ok) {
+          const member = (await res.json()) as { roles?: string[] };
+          if ((member.roles ?? []).includes(driverRoleId)) return { ok: true };
+        }
+      } catch (err) {
+        console.error("[checkin] guild member role lookup failed:", err);
+      }
+    }
+
+    const { data: leagueDriver } = await supabase
+      .schema("pitboss")
+      .from("driver_leagues")
+      .select("is_driver")
+      .eq("driver_id", driverId)
+      .eq("league_id", leagueId)
+      .maybeSingle();
+    if (leagueDriver?.is_driver) return { ok: true };
+  }
+
   return {
     ok: false,
     message: `You're not assigned to Division **${divisionCode}** yet, so you can't check in for it. An admin needs to run \`/division assign\` first.`,
@@ -503,7 +551,8 @@ registerCommand("checkin", async (ctx) => {
     driverResult.driver.id,
     leagueId,
     division.id,
-    division.division_code
+    division.division_code,
+    { guildId: ctx.guildId, discordUserId: ctx.discordUserId }
   );
   if (!memberCheck.ok) {
     return { content: memberCheck.message, ephemeral: true };
