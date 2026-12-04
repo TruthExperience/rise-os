@@ -283,6 +283,19 @@ registerCommand("division_create", async (ctx) => {
   };
 });
 
+// A refused grant is 403 (Manage Roles, or the bot's role below the one it
+// grants) or 404 (no such member here, or the saved role id is gone), and
+// Discord's message says which of the two it found missing.
+function grantRefusal(res: { status: number; error: string }): string {
+  let reason = "";
+  try {
+    reason = (JSON.parse(res.error) as { message?: string }).message ?? "";
+  } catch {
+    // Not JSON: the status is all there is to report.
+  }
+  return `(${[String(res.status), reason].filter(Boolean).join(" ")})`;
+}
+
 // Creates one Discord object and returns its id, or the status Discord
 // refused with (a channel/role creation failure is reported, not thrown).
 async function createDiscordObject(
@@ -366,10 +379,11 @@ registerCommand("division_sync", async (ctx) => {
       let failed = 0;
       let grantedTotal = 0;
       let driverGrantedTotal = 0;
-      // A single broken permission fails every grant in a division — one 403
-      // per member, per role — and Discord rejects a message over 2000
-      // characters. So the first few failures are named and the rest are only
-      // counted; the count is exact, only the detail is capped.
+      // A broken permission fails every grant (403), a member who left or a
+      // stale role id fails them too (404) — one per member, per role — and
+      // Discord rejects a message over 2000 characters. So the first few
+      // failures are named and the rest are only counted; the count is exact,
+      // only the detail is capped.
       const MAX_GRANT_FAILURES_SHOWN = 4;
       const grantFailures: string[] = [];
       let grantFailuresTotal = 0;
@@ -503,7 +517,7 @@ registerCommand("division_sync", async (ctx) => {
                 if (res.ok) roleGrants += 1;
                 else {
                   grantFailuresHere += 1;
-                  noteGrantFailure(`division role for ${discordId} (${res.status || res.error})`);
+                  noteGrantFailure(`division role for <@${discordId}> ${grantRefusal(res)}`);
                 }
               }
               if (driverRole.roleId) {
@@ -514,7 +528,7 @@ registerCommand("division_sync", async (ctx) => {
                 if (res.ok) driverGrants += 1;
                 else {
                   grantFailuresHere += 1;
-                  noteGrantFailure(`driver role for ${discordId} (${res.status || res.error})`);
+                  noteGrantFailure(`driver role for <@${discordId}> ${grantRefusal(res)}`);
                 }
               }
             }
@@ -569,7 +583,7 @@ registerCommand("division_sync", async (ctx) => {
       }
       if (grantFailuresTotal > 0) {
         summary.push(
-          `${grantFailuresTotal} member role grant${grantFailuresTotal === 1 ? "" : "s"} failed — the bot needs Manage Roles, with its own role above the roles it grants.`
+          `${grantFailuresTotal} member role grant${grantFailuresTotal === 1 ? "" : "s"} failed — 403 is Manage Roles or role order, 404 means Discord has no such member or role in this server.`
         );
       }
       if (!driverRole.roleId) {
