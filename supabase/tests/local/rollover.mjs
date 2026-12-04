@@ -56,10 +56,14 @@ await apply('supabase/migrations/20261125_01_bonus_ceiling_and_divisions.sql');
 await apply('supabase/migrations/20261125_02_contract_schedule_rewrites.sql');
 
 // ---- fixture: W11's season 1 state, plus season 2 wallets ------------------
-// 11 franchises, 35 drivers over 3-4 each, 35 open season 1 roster rows, a
-// season 1 and a season 2 wallet for every franchise, and the T1 config.
-// Three drivers deliberately have no driver_ddv row, so the rollover's
-// "seed her at ddv_starting" path is exercised too.
+// 11 franchises, 35 drivers over 3-4 each, 35 open season 1 roster rows with a
+// live season 1 contract each, a season 1 and a season 2 wallet for every
+// franchise, and the T1 config. Three drivers deliberately have no driver_ddv
+// row, so the rollover's "seed her at ddv_starting" path is exercised too.
+//
+// The season 1 contracts are the point: create_driver_contract refuses a driver
+// who already has an ACTIVE contract whatever its season, so without 3c these
+// 35 signings would be refused and the whole rollover would fail.
 await db.exec(`
   insert into rise_os.leagues (id, slug, name)
   values ('${LEAGUE}', 'w11-racing-series', 'W11 Racing Series');
@@ -91,6 +95,16 @@ await db.exec(`
   select dr.id, fr.id, '${LEAGUE}', null, '1', null, 'test:seed', 'test:seed'
     from dr join fr on fr.rn = ((dr.i - 1) * 11) / 35 + 1;
 
+  insert into pitboss.driver_contracts
+    (driver_id, franchise_id, league_id, contract_class, division, season_start, season_end,
+     base_salary_per_season, signing_bonus, performance_bonuses, status, contract_value,
+     ddv_at_signing, contract_floor, contract_ceiling, source_document)
+  select r.driver_id, r.franchise_id, '${LEAGUE}', 'T1', 'T1', '1', '1',
+         jsonb_build_object('1', 5000000), 0, '[]'::jsonb, 'active', 5000000,
+         5000000, 5000000, 5500000, 'test:seed'
+    from pitboss.franchise_rosters r
+   where r.league_id = '${LEAGUE}' and r.season = '1';
+
   insert into pitboss.franchise_wallets
     (franchise_id, league_id, division, season, balance, starting_wallet)
   select f.id, '${LEAGUE}', 'T1', s.season, 40000000, 40000000
@@ -103,7 +117,7 @@ await db.exec(`
      performance_bonus_cap_pct, contract_floor_pct, contract_ceiling_pct, ddv_starting)
   values ('${LEAGUE}', 'T1', '2026-11-01', 150000000, 175000000, 40000000, 0.02, 0.25, 1.00, 1.10, 5000000);
 `);
-console.log('applied  fixture (11 franchises, 35 drivers, 35 season 1 roster rows, 22 wallets)');
+console.log('applied  fixture (11 franchises, 35 drivers, 35 season 1 roster rows, 35 season 1 contracts, 22 wallets)');
 
 // Needs the league row above, so it runs after the fixture.
 await apply('supabase/migrations/20261202_02_w11_t1_contract_template.sql');
@@ -130,6 +144,11 @@ async function counts() {
                and released_at is null)::int                                   as s1_open,
            (select count(*) from pitboss.driver_contracts
              where league_id = '${LEAGUE}' and status = 'active')::int         as active_contracts,
+           (select count(*) from pitboss.driver_contracts
+             where league_id = '${LEAGUE}' and status = 'active'
+               and season_start = '2')::int                                    as s2_contracts,
+           (select count(*) from pitboss.driver_contracts
+             where league_id = '${LEAGUE}' and status = 'expired')::int        as expired_contracts,
            (select count(*) from pitboss.driver_ddv
              where league_id = '${LEAGUE}')::int                               as ddv_rows,
            (select count(*) from pitboss.franchise_wallets
@@ -155,6 +174,7 @@ if (!verify) {
   console.log('inside    ' + JSON.stringify(v));
   check('season 2 roster rows written', v.s2_rosters, 35);
   check('season 1 roster rows still open', v.s1_still_open, 0);
+  check('season 1 contracts still active', v.s1_contracts_still_active, 0);
   check('season 2 contracts written', v.s2_contracts, 35);
   check('contracts without a bonus schedule', v.contracts_without_bonuses, 0);
 }
@@ -163,7 +183,9 @@ const afterRollback = await counts();
 console.log('after     ' + JSON.stringify(afterRollback));
 check('rollback left no season 2 roster rows', afterRollback.s2_rosters, 0);
 check('rollback left every season 1 roster row open', afterRollback.s1_open, baseline.s1_open);
-check('rollback left no contracts', afterRollback.active_contracts, 0);
+check('rollback left no season 2 contracts', afterRollback.s2_contracts, 0);
+check('rollback left the season 1 contracts active', afterRollback.active_contracts, baseline.active_contracts);
+check('rollback left no expired contracts', afterRollback.expired_contracts, baseline.expired_contracts);
 check('rollback left the DDV rows untouched', afterRollback.ddv_rows, baseline.ddv_rows);
 check('rollback left the wallet balances untouched', afterRollback.wallet_balance, baseline.wallet_balance);
 
@@ -179,6 +201,12 @@ select 'season1_rosters' as what,
        count(*)::int                                                          as n,
        count(*) filter (where released_reason = 'Season 2 rollover')::int     as correct_reason
   from pitboss.franchise_rosters where league_id = '${LEAGUE}' and season = '1';
+
+select 'season1_contracts' as what,
+       count(*)::int                                                          as n,
+       count(*) filter (where status = 'expired')::int                         as expired,
+       count(*) filter (where status = 'active')::int                          as still_active
+  from pitboss.driver_contracts where league_id = '${LEAGUE}' and season_start = '1';
 
 select 'contracts' as what,
        count(*)::int                                                          as n,
@@ -196,12 +224,17 @@ for (const r of rows) console.log('written   ' + JSON.stringify(r));
 
 const s2 = rows.find((r) => r.what === 'season2_rosters');
 const s1 = rows.find((r) => r.what === 'season1_rosters');
+const c1 = rows.find((r) => r.what === 'season1_contracts');
 const ct = rows.find((r) => r.what === 'contracts');
 if (s2) {
   check('season 2 roster rows carry division T1, season 2, rollover source', s2.correct_fields, 35);
 }
 if (s1) {
   check('season 1 roster rows carry the rollover release reason', s1.correct_reason, 35);
+}
+if (c1) {
+  check('season 1 contracts are expired, not released', c1.expired, 35);
+  check('season 1 contracts left active', c1.still_active, 0);
 }
 if (ct) {
   check('every contract is priced at the DDV floor', ct.priced_at_floor, 35);
@@ -212,7 +245,8 @@ if (ct) {
 const finalState = await counts();
 console.log('\nfinal     ' + JSON.stringify(finalState));
 check('second rollback left no season 2 roster rows', finalState.s2_rosters, 0);
-check('second rollback left no contracts', finalState.active_contracts, 0);
+check('second rollback left no season 2 contracts', finalState.s2_contracts, 0);
+check('second rollback left the season 1 contracts active', finalState.active_contracts, baseline.active_contracts);
 check('second rollback restored the season 1 roster', finalState.s1_open, baseline.s1_open);
 
 await db.close();
