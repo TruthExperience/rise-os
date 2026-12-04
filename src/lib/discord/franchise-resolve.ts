@@ -36,6 +36,56 @@ export function squashFranchise(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+/**
+ * The franchise the calling user currently drives for, used when /cap view or
+ * /wallet view is run with no franchise argument: a driver's own seat is their
+ * active franchise_rosters row, not a franchise they merely hold a role on.
+ */
+export async function resolveOwnFranchise(
+  supabase: ReturnType<typeof createAdminClient>,
+  leagueId: string,
+  discordUserId: string
+): Promise<FranchiseLookup> {
+  const { data: driver } = await supabase
+    .schema("pitboss")
+    .from("drivers")
+    .select("id")
+    .eq("discord_id", discordUserId)
+    .maybeSingle();
+
+  if (!driver) {
+    return { error: "No driver record found for you — specify a franchise instead." };
+  }
+
+  const { data: roster } = await supabase
+    .schema("pitboss")
+    .from("franchise_rosters")
+    .select("franchise_id")
+    .eq("driver_id", driver.id)
+    .eq("league_id", leagueId)
+    .is("released_at", null)
+    .maybeSingle();
+
+  if (!roster) {
+    return {
+      error: "You're not currently on a franchise roster in this league — specify a franchise instead.",
+    };
+  }
+
+  const { data: franchise } = await supabase
+    .schema("rise_os")
+    .from("franchises")
+    .select("id, name, abbreviation, division")
+    .eq("id", roster.franchise_id)
+    .maybeSingle();
+
+  if (!franchise) {
+    return { error: "Couldn't resolve your franchise record." };
+  }
+
+  return { franchise: franchise as FranchiseRow };
+}
+
 export async function resolveFranchiseForLeague(
   leagueId: string,
   input: string
