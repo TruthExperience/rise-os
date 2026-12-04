@@ -1252,13 +1252,43 @@ const CAP_COMMAND = {
   ],
 };
 
-// /wallet. Subcommands in src/lib/discord/commands/wallet.ts. The guide is
-// postable (not ephemeral) so an admin can pin it, matching /ddv guide and
-// /cap guide; the division option follows the same rule as those two.
+// /wallet. Subcommands in src/lib/discord/commands/wallet.ts. `view` and
+// `ledger` are the team's own cash — deliberately separate from /cap, since
+// base salaries never leave the wallet — and both default to the caller's own
+// franchise. `guide` is postable (not ephemeral) so an admin can pin it,
+// matching /ddv guide and /cap guide; the division option follows the same
+// rule as those two.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER
 const WALLET_COMMAND = {
   name: "wallet",
-  description: "Franchise wallets: post the short explainer so it can be pinned",
+  description: "Franchise wallets: balance, recent movements, or the short explainer",
   options: [
+    {
+      type: 1,
+      name: "view",
+      description: "Show a franchise's wallet balance (default: your own)",
+      options: [
+        { type: 3, name: "franchise", description: "Franchise name or abbreviation", required: false },
+        { type: 3, name: "season", description: "Season (default: the latest wallet)", required: false },
+      ],
+    },
+    {
+      type: 1,
+      name: "ledger",
+      description: "Recent wallet movements for a franchise (default: your own)",
+      options: [
+        { type: 3, name: "franchise", description: "Franchise name or abbreviation", required: false },
+        { type: 3, name: "season", description: "Season (default: the latest wallet)", required: false },
+        {
+          type: 4,
+          name: "limit",
+          description: "How many movements to show (default 10, max 25)",
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
     {
       type: 1,
       name: "guide",

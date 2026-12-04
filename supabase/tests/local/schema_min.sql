@@ -84,6 +84,8 @@ create table pitboss.league_financial_config (
 create table pitboss.drivers (
   id uuid primary key default gen_random_uuid(),
   discord_id text unique,
+  display_name text,
+  discord_username text,
   clean_race_streak integer not null default 0
 );
 
@@ -108,6 +110,21 @@ create table pitboss.franchise_wallets (
   seasons_over_soft_cap integer not null default 0,
   cap_freeze_active boolean not null default false,
   updated_at timestamptz not null default now()
+);
+
+create table pitboss.franchise_rosters (
+  id uuid primary key default gen_random_uuid(),
+  driver_id uuid not null,
+  franchise_id uuid not null,
+  league_id uuid not null references rise_os.leagues(id),
+  division text,
+  season text not null,
+  tier text,
+  source text,
+  created_by text,
+  released_at timestamptz,
+  released_reason text,
+  created_at timestamptz not null default now()
 );
 
 create table pitboss.wallet_transactions (

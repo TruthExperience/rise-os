@@ -701,7 +701,7 @@ registerCommand("ddv_guide", async (ctx) => {
     .schema("pitboss")
     .from("league_financial_config")
     .select(
-      "division, contract_floor_pct, contract_ceiling_pct, soft_cap, hard_apron, ddv_weekend_gain_cap, ddv_weekend_loss_cap, ddv_base_rate_per_bps, attendance_config, pillar_config, elo_scale, ddv_pillar_weights"
+      "division, contract_floor_pct, contract_ceiling_pct, soft_cap, hard_apron, ddv_starting, ddv_weekend_gain_cap, ddv_weekend_loss_cap, ddv_base_rate_per_bps, attendance_config, pillar_config, elo_scale, ddv_pillar_weights"
     )
     .eq("league_id", leagueId)
     .order("division", { ascending: true });
@@ -800,6 +800,11 @@ registerCommand("ddv_guide", async (ctx) => {
     ceilingPct: Number(config.contract_ceiling_pct),
     softCap: Number(config.soft_cap),
     apron: Number(config.hard_apron),
+    // The seeding value and the 3-round window are what /sign-driver prices
+    // against (pitboss.rolling_ddv(driver, league, 3)); the guide quotes the
+    // league's own starting DDV rather than a hardcoded number.
+    ddvStarting: Number(config.ddv_starting ?? 0),
+    rollingRounds: 3,
     gainCap: Number(config.ddv_weekend_gain_cap),
     lossCap: Number(config.ddv_weekend_loss_cap),
     noshowPct: Number(attendance.noshow_pct ?? 0.05),

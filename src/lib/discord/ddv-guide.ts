@@ -20,6 +20,10 @@ export type DdvGuideParams = {
   ceilingPct: number;
   softCap: number;
   apron: number;
+  /** Value a driver with no DDV record is seeded at when they first sign. */
+  ddvStarting: number;
+  /** How many race weekends the signing figure averages over. */
+  rollingRounds: number;
   gainCap: number;
   lossCap: number;
   /** Attendance costs, as fractions (0.05 = 5%). */
@@ -75,6 +79,15 @@ export function buildDdvGuide(p: DdvGuideParams): string {
     `• Ceiling: **${pct(p.ceilingPct)} of DDV** — you can't be signed above it`,
     `• Team limits: ${p.money(p.softCap)} soft cap, ${p.money(p.apron)} hard apron. A deal that pushes payroll past the apron is refused.`,
     "• Sign with no value stated and the deal is priced at the floor.",
+    "",
+    "**How a signing is priced**",
+    `Your last ${p.rollingRounds} race weekends are averaged, not your latest value — one bad Sunday doesn't reprice you.`,
+    "",
+    "**No DDV yet?**",
+    `Never calculated? You're seeded at the league's starting value, **${p.money(p.ddvStarting)}**, and that first deal is priced at its floor.`,
+    "",
+    "**Checks on a deal**",
+    "A DDV that fell more than 25% in the four weeks before a signing is flagged for a 48-hour CRRB review. Owners can correct a DDV by hand with a reason, and every correction is logged.",
     "",
     `All figures in ${p.currencyName}. Look yourself up: /ddv view · /ddv team · /ddv leaderboard`,
   ].join("\n");

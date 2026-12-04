@@ -26,7 +26,7 @@ export function buildWalletGuide(p: WalletGuideParams): string {
   return [
     `**Team wallet — the short version** (${p.division})`,
     "",
-    `Each franchise has one wallet per league and division, for one season. It opens with the franchise's cap, **${p.money(p.cap)}**; \`/cap view\` is the authoritative position and the stored balance is only a copy.`,
+    `Each franchise has one wallet per league, division and season. It opens with **${p.money(p.cap)}**, \`/wallet view\` shows what is left and \`/wallet ledger\` lists every movement. This is the team's cash, not its cap room — base salaries are charged to the cap and never leave the wallet.`,
     "",
     "**Money out**",
     "• Signing bonus — debited once when a contract is signed, never refunded on release",
@@ -39,7 +39,7 @@ export function buildWalletGuide(p: WalletGuideParams): string {
     "• The season opening grant — it is the starting balance, so it isn't counted as spend",
     "",
     "**If the balance looks wrong**",
-    "A ⚠ on `/cap view` or `/cap board` means the stored balance no longer matches cap − spend, usually a manual edit or a missed write. The recomputed cap figure is the one to trust.",
+    "A ⚠ on `/wallet view` means the stored balance no longer matches the wallet's own movements, usually a manual edit or a missed write. Cap room is a separate figure recomputed from contracts — never from this balance.",
     "",
     `The league's soft cap is **${p.money(p.softCap)}** and the hard apron is **${p.money(p.apron)}**. Release a driver and future salary stops counting; the signing bonus stays spent. Next season opens a fresh wallet.`,
   ].join("\n");

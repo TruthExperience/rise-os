@@ -18,9 +18,17 @@
  *   - related_type=config_reset — restates the opening balance when the cap
  *                          model changed; counting it doubled every team's spend
  *
- * The wallet balance is deliberately not the source of truth: base salaries
- * are charged against the cap, not debited from the wallet (only signing
- * bonuses are), so `starting_wallet - balance` is not "spent".
+ * The wallet balance is deliberately not the source of truth for spend: base
+ * salaries are charged against the cap, not debited from the wallet (only
+ * signing bonuses, performance bonuses and DNF parts are cash), so
+ * `starting_wallet - balance` is not "spent".
+ *
+ * That leaves two different numbers — cap room and wallet cash — which used to
+ * be conflated: balanceDrift compared the stored balance with cap-minus-spend,
+ * so it fired on every team that simply had a contract, and the pinned guides
+ * told readers that a ⚠ meant cap room and cash disagreed. It doesn't: the
+ * warning means the stored balance no longer matches the wallet's own
+ * transaction history, which is a real integrity problem worth flagging.
  */
 
 import { contractCoversSeason, contractSeasonBase } from "./financial-engine";
@@ -53,8 +61,19 @@ export interface CapSpendResult {
   netAdjustment: number;
   computedSpend: number;
   computedRemaining: number | null;
-  /** Stored wallet balance vs cap-minus-spend; true means the wallet is stale. */
+  /** What the wallet's own transactions add up to; null without a ledger. */
+  ledgerBalance: number | null;
+  /** Stored balance vs its own transaction history; true means it is stale. */
   balanceDrift: boolean;
+}
+
+/** Numeric season from free text ("2", "S2", "Season 2"). Null if unreadable. */
+export function seasonKeyOf(season: unknown): number | null {
+  if (season === null || season === undefined) return null;
+  const digits = String(season).replace(/\D+/g, "");
+  if (!digits) return null;
+  const n = Number(digits);
+  return Number.isFinite(n) ? n : null;
 }
 
 /**
@@ -75,6 +94,11 @@ export function computeCapSpend(params: {
   adjustments: CapSpendAdjustment[];
   startingWallet: number | null;
   storedBalance: number | null;
+  /**
+   * Every wallet_transactions row for this wallet, unfiltered — the grant,
+   * signings and config resets included. Used only for the integrity check.
+   */
+  ledger?: CapSpendLedgerRow[];
 }): CapSpendResult {
   const contractSpend = params.contracts.reduce((sum, c) => {
     const season =
@@ -93,16 +117,23 @@ export function computeCapSpend(params: {
   const computedSpend = contractSpend - netAdjustment;
   const computedRemaining =
     params.startingWallet !== null ? params.startingWallet - computedSpend : null;
+
+  const ledgerBalance =
+    params.ledger !== undefined
+      ? params.ledger.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
+      : null;
+
   const balanceDrift =
     params.storedBalance !== null &&
-    computedRemaining !== null &&
-    Math.abs(params.storedBalance - computedRemaining) > 0.01;
+    ledgerBalance !== null &&
+    Math.abs(params.storedBalance - ledgerBalance) > 0.01;
 
   return {
     contractSpend,
     netAdjustment,
     computedSpend,
     computedRemaining,
+    ledgerBalance,
     balanceDrift,
   };
 }

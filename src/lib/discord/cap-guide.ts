@@ -34,7 +34,7 @@ export function buildCapGuide(p: CapGuideParams): string {
     "`/cap view` rebuilds spend from the contracts, not from the stored wallet balance:",
     "• Each active contract's base salary for that season — a three-year deal charges one season's base, not the full value",
     "• Weekend ledger adjustments — performance bonuses paid and at-fault DNF parts charges",
-    "Remaining = cap − spent. A ⚠ means the stored wallet balance and that recomputed figure disagree.",
+    "Remaining = cap − spent. A ⚠ means the stored wallet balance no longer matches the wallet's own transaction history.",
     "",
     "**Soft cap and hard apron**",
     `• Soft cap **${p.money(p.softCap)}** — going over is allowed but flagged, and the overage is measured against the league's luxury-tax bands`,
