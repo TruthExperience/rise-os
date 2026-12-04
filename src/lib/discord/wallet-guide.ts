@@ -39,7 +39,7 @@ export function buildWalletGuide(p: WalletGuideParams): string {
     "• The season opening grant — it is the starting balance, so it isn't counted as spend",
     "",
     "**If the balance looks wrong**",
-    "A ⚠ on `/cap view` or `/cap board` means the stored balance no longer matches cap − spend, usually a manual edit or a missed write. The recomputed cap figure is the one to trust.",
+    "A ⚠ on `/cap view` or `/cap board` means the stored balance no longer matches the wallet's own transaction history, usually a manual edit or a missed write. Cap room is always recomputed as cap − spend, so trust that figure over the balance.",
     "",
     `The league's soft cap is **${p.money(p.softCap)}** and the hard apron is **${p.money(p.apron)}**. Release a driver and future salary stops counting; the signing bonus stays spent. Next season opens a fresh wallet.`,
   ].join("\n");

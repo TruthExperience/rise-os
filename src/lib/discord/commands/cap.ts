@@ -1,7 +1,11 @@
 // cap.ts
 import { registerCommand } from "./registry";
 import { createAdminClient } from "@/lib/supabase/server";
-import { computeCapSpend } from "@/lib/pitboss/cap-spend";
+import {
+  computeCapSpend,
+  isCapSpendAdjustment,
+  seasonKeyOf,
+} from "@/lib/pitboss/cap-spend";
 import { formatLeagueMoney } from "@/lib/currency";
 import { resolveFranchiseForLeague, type FranchiseLookup } from "../franchise-resolve";
 import { buildCapGuide } from "../cap-guide";
@@ -57,6 +61,7 @@ type CapSummary = {
   franchiseName: string;
   startingWallet: number | null;
   storedBalance: number | null;
+  ledgerBalance: number | null;
   computedSpend: number;
   computedRemaining: number | null;
   driverCount: number;
@@ -91,27 +96,51 @@ async function buildCapSummary(
     .eq("franchise_id", franchiseId)
     .eq("status", "active");
 
-  const { data: wallet } = await supabase
+  // A franchise holds one wallet per season, and a season rollover adds a
+  // second row, so fetch them all and take the newest: maybeSingle() errors out
+  // the moment a franchise has wallets for two seasons.
+  const { data: walletRows } = await supabase
     .schema("pitboss")
     .from("franchise_wallets")
-    .select("starting_wallet, balance, seasons_over_soft_cap, cap_freeze_active, season")
+    .select("id, season, starting_wallet, balance, seasons_over_soft_cap, cap_freeze_active")
     .eq("league_id", leagueId)
-    .eq("franchise_id", franchiseId)
-    .maybeSingle();
+    .eq("franchise_id", franchiseId);
 
-  const { data: ledgerAdjustments } = await supabase
+  type WalletRow = {
+    id: string;
+    season: string | null;
+    starting_wallet: number | string;
+    balance: number | string;
+    seasons_over_soft_cap: number | null;
+    cap_freeze_active: boolean | null;
+  };
+
+  const wallet = (walletRows as WalletRow[] | null ?? []).reduce<WalletRow | null>(
+    (latest, row) => {
+      if (!latest) return row;
+      const candidate = seasonKeyOf(row.season) ?? Number.NEGATIVE_INFINITY;
+      const current = seasonKeyOf(latest.season) ?? Number.NEGATIVE_INFINITY;
+      return candidate > current ? row : latest;
+    },
+    null
+  );
+
+  // One fetch serves both purposes: the spend adjustments below and the
+  // wallet's balance integrity check. Rows are scoped to the wallet's season —
+  // a season 1 bonus must not count against season 2's cap once both wallets
+  // exist.
+  const { data: ledgerRows } = await supabase
     .schema("pitboss")
     .from("wallet_transactions")
-    .select("amount")
+    .select("wallet_id, season, transaction_type, related_type, amount")
     .eq("league_id", leagueId)
-    .eq("franchise_id", franchiseId)
-    .not("transaction_type", "in", '("season_start_grant","contract_signing")')
-    // A config_reset row restates the opening balance: the wallet was moved to
-    // a new starting_wallet when the cap model changed, so the same money is
-    // counted twice against the new figure. Counting it as spend made every
-    // team read as -70M remaining (40M wallet, -110M reset row) with a balance
-    // drift warning, in every league, before any contract existed.
-    .or("related_type.is.null,related_type.neq.config_reset");
+    .eq("franchise_id", franchiseId);
+
+  // Rows belong to a wallet, not just to a franchise: a franchise can hold
+  // several wallets (one per division and season), so match on wallet_id.
+  const seasonLedger = (ledgerRows ?? []).filter(
+    (row) => wallet === null || row.wallet_id === wallet.id
+  );
 
   // The wallet is for one season; charge every contract its base for that
   // season. Shared with the admin cap-status page (computeCapSpend) so the
@@ -119,7 +148,8 @@ async function buildCapSummary(
   const spend = computeCapSpend({
     contracts: contracts ?? [],
     walletSeason: wallet?.season != null ? String(wallet.season) : null,
-    adjustments: ledgerAdjustments ?? [],
+    adjustments: seasonLedger.filter(isCapSpendAdjustment),
+    ledger: seasonLedger,
     startingWallet: wallet ? Number(wallet.starting_wallet) : null,
     storedBalance: wallet ? Number(wallet.balance) : null,
   });
@@ -133,6 +163,7 @@ async function buildCapSummary(
     franchiseName,
     startingWallet,
     storedBalance,
+    ledgerBalance: spend.ledgerBalance,
     computedSpend: spend.computedSpend,
     computedRemaining,
     driverCount: contracts?.length ?? 0,
@@ -157,7 +188,7 @@ function formatCapSummary(s: CapSummary): string {
     s.capFreezeActive ? "🧊 Cap freeze is currently active for this franchise." : null,
     s.seasonsOverSoftCap > 0 ? `⚠ Over soft cap for ${s.seasonsOverSoftCap} season(s).` : null,
     s.balanceDrift
-      ? `⚠ Stored wallet balance (${fmtMoney(s.storedBalance)}) doesn't match cap-minus-contracts (${fmtMoney(s.computedRemaining)}) — wallet may be stale.`
+      ? `⚠ Stored wallet balance (${fmtMoney(s.storedBalance)}) doesn't match the wallet's own transaction history (${fmtMoney(s.ledgerBalance)}) — wallet may be stale.`
       : null,
   ].filter(Boolean);
   return lines.join("\n");
@@ -351,7 +382,7 @@ registerCommand("cap_league", async (ctx) => {
     overCapCount > 0 ? `⚠ ${overCapCount} franchise(s) currently over cap.` : null,
     freezeCount > 0 ? `🧊 ${freezeCount} franchise(s) with an active cap freeze.` : null,
     driftCount > 0
-      ? `⚠ ${driftCount} franchise(s) where stored wallet balance doesn't match cap-minus-contracts — run \`/cap board\` to see which.`
+      ? `⚠ ${driftCount} franchise(s) where stored wallet balance doesn't match its own transaction history — run \`/cap board\` to see which.`
       : null,
     "",
     ...divisionLines,

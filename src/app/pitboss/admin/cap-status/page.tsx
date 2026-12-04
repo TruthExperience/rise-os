@@ -39,6 +39,7 @@ type Franchise = {
 };
 
 type Wallet = {
+  id: string;
   franchise_id: string;
   division: string | null;
   season: string | number | null;
@@ -63,7 +64,9 @@ type ContractRow = {
 };
 
 type LedgerRow = {
+  wallet_id: string | null;
   franchise_id: string | null;
+  season: string | number | null;
   transaction_type: string | null;
   related_type: string | null;
   amount: number | string | null;
@@ -194,7 +197,7 @@ async function getData(leagueId: string) {
   const { data: ledger, error: ledgerErr } = await supabase
     .schema("pitboss")
     .from("wallet_transactions")
-    .select("franchise_id, transaction_type, related_type, amount")
+    .select("wallet_id, franchise_id, season, transaction_type, related_type, amount")
     .eq("league_id", leagueId);
 
   if (ledgerErr) throw ledgerErr;
@@ -308,12 +311,20 @@ export default async function CapStatusPage({
     contractsByFranchise.set(c.franchise_id, list);
   }
 
-  const adjustmentsByFranchise = new Map<string, LedgerRow[]>();
+  // One list per wallet: spend adjustments and the wallet's own balance check
+  // both come from it. Keyed by wallet_id because a franchise holds one wallet
+  // per division and season, and season 1 money must never read as season 2's.
+  const ledgerByWallet = new Map<string, LedgerRow[]>();
   for (const row of ledger) {
-    if (!row.franchise_id || !isCapSpendAdjustment(row)) continue;
-    const list = adjustmentsByFranchise.get(row.franchise_id) ?? [];
+    if (!row.wallet_id) continue;
+    const list = ledgerByWallet.get(row.wallet_id) ?? [];
     list.push(row);
-    adjustmentsByFranchise.set(row.franchise_id, list);
+    ledgerByWallet.set(row.wallet_id, list);
+  }
+
+  const adjustmentsByWallet = new Map<string, LedgerRow[]>();
+  for (const [walletId, rows] of ledgerByWallet) {
+    adjustmentsByWallet.set(walletId, rows.filter(isCapSpendAdjustment));
   }
 
   // Franchise division, falling back to its wallet's division, then "Unassigned".
@@ -394,7 +405,8 @@ export default async function CapStatusPage({
                   ? computeCapSpend({
                       contracts: teamContracts,
                       walletSeason: season,
-                      adjustments: adjustmentsByFranchise.get(team.id) ?? [],
+                      adjustments: adjustmentsByWallet.get(wallet.id) ?? [],
+                      ledger: ledgerByWallet.get(wallet.id) ?? [],
                       startingWallet: Number(wallet.starting_wallet),
                       storedBalance: Number(wallet.balance),
                     })
@@ -492,8 +504,8 @@ export default async function CapStatusPage({
                         {spend.balanceDrift && (
                           <p className="mt-1 text-[11px] text-[#E8A25C]">
                             ⚠ Wallet balance ({formatMoney(Number(wallet.balance), currencyCode, selected.slug)})
-                            doesn&rsquo;t match cap-minus-spend (
-                            {formatMoney(spend.computedRemaining ?? 0, currencyCode, selected.slug)}) — wallet
+                            doesn&rsquo;t match its own transaction history (
+                            {formatMoney(spend.ledgerBalance ?? 0, currencyCode, selected.slug)}) — wallet
                             may be stale.
                           </p>
                         )}
