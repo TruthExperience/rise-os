@@ -1377,8 +1377,14 @@ const SIGN_DRIVER_COMMAND = {
     {
       type: 6,
       name: "driver",
-      description: "Driver to sign",
-      required: true,
+      description: "Driver to sign, picked from the member list",
+      required: false,
+    },
+    {
+      type: 3,
+      name: "driver_username",
+      description: "Discord username, for a driver who isn't in this server's member list",
+      required: false,
     },
     {
       type: 3,
@@ -1430,6 +1436,26 @@ const SIGN_DRIVER_COMMAND = {
       type: 3,
       name: "bonus_template",
       description: "Saved bonus template name, instead of bonus_schedule",
+      required: false,
+    },
+    {
+      type: 10,
+      name: "performance_bonus",
+      description: "Performance bonus pool for the deal, on top of the base (default 0)",
+      required: false,
+      min_value: 0,
+    },
+    {
+      type: 3,
+      name: "conditions",
+      description: "Extra clauses written onto the deal, e.g. option to extend, conduct terms",
+      required: false,
+      max_length: 400,
+    },
+    {
+      type: 5,
+      name: "rookie",
+      description: "Sign this as a rookie contract (rookie pricing band)",
       required: false,
     },
   ],

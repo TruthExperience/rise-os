@@ -167,6 +167,9 @@ type PendingContract = {
   value: number;
   seasons: number;
   signingBonus: number;
+  performanceBonus: number;
+  specialConditions: string | null;
+  isRookie: boolean;
   contractClass: string;
   valueSupplied: boolean;
 };
@@ -249,13 +252,23 @@ registerCommand("sign-driver", async (ctx) => {
     return { content: "You don't have permission to sign drivers.", ephemeral: true };
   }
 
-  const targetDiscordId = ctx.options.driver as string;
+  const targetDiscordId = ctx.options.driver as string | undefined;
+  const usernameInput = ((ctx.options.driver_username as string) ?? "").trim();
   const franchiseInput = ctx.options.franchise as string;
   const tierInput = ((ctx.options.tier as string) ?? "").trim();
   const rawSeason = ctx.options.season as string;
 
-  if (!targetDiscordId || !franchiseInput || !rawSeason) {
-    return { content: "driver, franchise, and season are all required.", ephemeral: true };
+  if ((!targetDiscordId && !usernameInput) || !franchiseInput || !rawSeason) {
+    return {
+      content: "Pick a driver (or give their Discord username), plus franchise and season.",
+      ephemeral: true,
+    };
+  }
+  if (targetDiscordId && usernameInput) {
+    return {
+      content: "Give either the driver picker or driver_username, not both — the picker already names one driver.",
+      ephemeral: true,
+    };
   }
 
   const seasonResult = normalizeSeason(rawSeason);
@@ -272,12 +285,45 @@ registerCommand("sign-driver", async (ctx) => {
   }
   const franchise = franchiseResult.franchise;
 
-  const resolvedUsername = ctx.resolvedUsers[targetDiscordId]?.username;
-  const driverResult = await getOrCreateDriver(targetDiscordId, resolvedUsername);
-  if ("error" in driverResult) {
-    return { content: `Couldn't resolve driver: ${driverResult.error}`, ephemeral: true };
+  // Two ways in: the member picker (and the driver is created if they are new),
+  // or a Discord username typed by hand for someone the picker can't list.
+  let driver: { id: string };
+  let driverLabel: string;
+  if (targetDiscordId) {
+    const resolvedUsername = ctx.resolvedUsers[targetDiscordId]?.username;
+    const driverResult = await getOrCreateDriver(targetDiscordId, resolvedUsername);
+    if ("error" in driverResult) {
+      return { content: `Couldn't resolve driver: ${driverResult.error}`, ephemeral: true };
+    }
+    driver = driverResult.driver;
+    driverLabel = `<@${targetDiscordId}>`;
+  } else {
+    const { data: matches, error: driverErr } = await supabase
+      .schema("pitboss")
+      .from("drivers")
+      .select("id, discord_id, discord_username")
+      .ilike("discord_username", usernameInput)
+      .limit(2);
+
+    if (driverErr) {
+      console.error("[sign-driver] driver username lookup failed:", driverErr);
+      return { content: `Couldn't look that username up: ${driverErr.message}`, ephemeral: true };
+    }
+    if (!matches || matches.length === 0) {
+      return {
+        content: `No driver on file with the Discord username **${usernameInput}**. Use the driver picker instead, or check the spelling.`,
+        ephemeral: true,
+      };
+    }
+    if (matches.length > 1) {
+      return {
+        content: `More than one driver matches **${usernameInput}** — use the driver picker so the right one is chosen.`,
+        ephemeral: true,
+      };
+    }
+    driver = matches[0];
+    driverLabel = `@${matches[0].discord_username}`;
   }
-  const driver = driverResult.driver;
 
   // Refuse to double-sign: a driver can only hold one active roster spot
   // per league at a time (enforced at the DB level too, via a partial
@@ -302,8 +348,8 @@ registerCommand("sign-driver", async (ctx) => {
     return {
       content:
         existingActive.franchise_id === franchise.id
-          ? `<@${targetDiscordId}> is already signed to ${franchise.name} (season ${existingActive.season}).`
-          : `<@${targetDiscordId}> is already signed to another franchise (season ${existingActive.season}). Release them first.`,
+          ? `${driverLabel} is already signed to ${franchise.name} (season ${existingActive.season}).`
+          : `${driverLabel} is already signed to another franchise (season ${existingActive.season}). Release them first.`,
       ephemeral: true,
     };
   }
@@ -350,6 +396,9 @@ registerCommand("sign-driver", async (ctx) => {
     const parsedSeasons = parseAmountOption(ctx.options.seasons ?? ctx.options.contract_seasons);
     const seasons = parsedSeasons && parsedSeasons >= 1 ? Math.floor(parsedSeasons) : 1;
     const signingBonus = parseAmountOption(ctx.options.signing_bonus) ?? 0;
+    const performanceBonus = parseAmountOption(ctx.options.performance_bonus) ?? 0;
+    const specialConditions = ((ctx.options.conditions as string) ?? "").trim() || null;
+    const isRookie = Boolean(ctx.options.rookie);
 
     // No value given: price the deal on the same DDV basis the contract
     // function will measure, so it lands exactly on the floor instead of being
@@ -387,6 +436,9 @@ registerCommand("sign-driver", async (ctx) => {
       p_contract_class: contractClass,
       p_tier: tierInput || null,
       p_signing_bonus: signingBonus,
+      p_performance_bonus: performanceBonus,
+      p_special_conditions: specialConditions,
+      p_is_rookie: isRookie,
       p_actor: ctx.discordUserId,
       p_bonus_schedule: schedule.schedule ?? null,
       p_template:
@@ -413,6 +465,9 @@ registerCommand("sign-driver", async (ctx) => {
       value: contractValue,
       seasons,
       signingBonus,
+      performanceBonus,
+      specialConditions,
+      isRookie,
       contractClass,
       valueSupplied: suppliedValue !== null,
     };
@@ -461,8 +516,18 @@ registerCommand("sign-driver", async (ctx) => {
   // above and nothing financial — that's a legitimate state, not an error,
   // since not every league has set up its economy yet.
   if (pendingContract) {
-    const { args, dry, value, seasons, signingBonus, contractClass, valueSupplied } =
-      pendingContract;
+    const {
+      args,
+      dry,
+      value,
+      seasons,
+      signingBonus,
+      performanceBonus,
+      specialConditions,
+      isRookie,
+      contractClass,
+      valueSupplied,
+    } = pendingContract;
 
     const { data: createdData, error: contractError } = await supabase
       .schema("pitboss")
@@ -491,7 +556,12 @@ registerCommand("sign-driver", async (ctx) => {
         `Contract created (${contractClass}) at ${value.toLocaleString()}` +
         `${valueSupplied ? "" : " (no value given — priced at the league's DDV floor)"}` +
         ` for ${seasons} season(s) — DDV basis ${Number(dry.ddv_basis ?? 0).toLocaleString()},` +
-        ` allowed band ${floor.toLocaleString()}–${ceiling.toLocaleString()}.`;
+        ` allowed band ${floor.toLocaleString()}–${ceiling.toLocaleString()}.` +
+        (performanceBonus > 0
+          ? ` Performance bonus pool ${performanceBonus.toLocaleString()}.`
+          : "") +
+        (specialConditions ? " Conditions written onto the contract." : "") +
+        (isRookie ? " Rookie contract." : "");
 
       if (flags.includes("ddv_seeded_at_starting_value")) {
         note += " No DDV was on file, so it was seeded at the division's starting value.";
@@ -610,7 +680,7 @@ registerCommand("sign-driver", async (ctx) => {
   }
 
   return {
-    content: `Signed <@${targetDiscordId}> to **${franchise.name}** for season ${season}. ${financialNotes.join(" ")}`,
+    content: `Signed ${driverLabel} to **${franchise.name}** for season ${season}. ${financialNotes.join(" ")}`,
     ephemeral: false,
   };
 });
