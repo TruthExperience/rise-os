@@ -7,7 +7,7 @@ import {
   seasonKeyOf,
 } from "@/lib/pitboss/cap-spend";
 import { formatLeagueMoney } from "@/lib/currency";
-import { contractCoversSeason } from "@/lib/pitboss/financial-engine";
+import { contractCoversSeason, contractSeasonBase } from "@/lib/pitboss/financial-engine";
 import { resolveFranchiseForLeague, resolveOwnFranchise } from "../franchise-resolve";
 import { buildCapGuide } from "../cap-guide";
 import { resolveGuideFinancialConfig } from "../financial-guide-config";
@@ -19,6 +19,8 @@ type CapSummary = {
   season: string | null;
   /** Seasons the franchise does have wallets for, newest first. */
   seasonsAvailable: string[];
+  /** The drivers charged to this season, biggest salary first. */
+  drivers: { name: string; salary: number; status: string | null }[];
   startingWallet: number | null;
   storedBalance: number | null;
   ledgerBalance: number | null;
@@ -56,7 +58,7 @@ async function buildCapSummary(
   const { data: contracts } = await supabase
     .schema("pitboss")
     .from("driver_contracts")
-    .select("contract_value, base_salary_per_season, season_start, season_end")
+    .select("contract_value, base_salary_per_season, season_start, season_end, driver_id, status")
     .eq("league_id", leagueId)
     .eq("franchise_id", franchiseId)
     .in("status", requestedSeason === null ? ["active"] : ["active", "expired"]);
@@ -106,6 +108,35 @@ async function buildCapSummary(
   // wallet for it, so the payroll still shows against an unknown cap.
   const walletSeason = requestedSeason !== null ? String(requestedSeason) : wallet?.season ?? null;
 
+  // The deals charged to this season, and who they are for: a cap figure on its
+  // own does not say which driver is eating the room.
+  const coveringContracts = (contracts ?? []).filter(
+    (c) => walletSeason === null || contractCoversSeason(c, walletSeason)
+  );
+
+  const nameByDriverId = new Map<string, string>();
+  const contractDriverIds = Array.from(
+    new Set(coveringContracts.map((c) => c.driver_id).filter((id): id is string => Boolean(id)))
+  );
+  if (contractDriverIds.length > 0) {
+    const { data: driverRows } = await supabase
+      .schema("pitboss")
+      .from("drivers")
+      .select("id, discord_username, display_name")
+      .in("id", contractDriverIds);
+    for (const row of driverRows ?? []) {
+      nameByDriverId.set(row.id, row.display_name || row.discord_username || "Unknown driver");
+    }
+  }
+
+  const drivers = coveringContracts
+    .map((c) => ({
+      name: nameByDriverId.get(c.driver_id) ?? "Unknown driver",
+      salary: contractSeasonBase(c, walletSeason ?? String(c.season_start ?? "")),
+      status: c.status ?? null,
+    }))
+    .sort((a, b) => b.salary - a.salary);
+
   // One fetch serves both purposes: the spend adjustments below and the
   // wallet's balance integrity check. Rows are scoped to the wallet's season —
   // a season 1 bonus must not count against season 2's cap once both wallets
@@ -148,14 +179,13 @@ async function buildCapSummary(
     franchiseName,
     season: walletSeason,
     seasonsAvailable,
+    drivers,
     startingWallet,
     storedBalance,
     ledgerBalance: spend.ledgerBalance,
     computedSpend: spend.computedSpend,
     computedRemaining,
-    driverCount: (contracts ?? []).filter(
-      (c) => walletSeason === null || contractCoversSeason(c, walletSeason)
-    ).length,
+    driverCount: coveringContracts.length,
     seasonsOverSoftCap: wallet?.seasons_over_soft_cap ?? 0,
     capFreezeActive: wallet?.cap_freeze_active ?? false,
     balanceDrift,
@@ -192,7 +222,23 @@ function formatCapSummary(s: CapSummary): string {
       ? `⚠ Stored wallet balance (${fmtMoney(s.storedBalance)}) doesn't match the wallet's own transaction history (${fmtMoney(s.ledgerBalance)}) — wallet may be stale.`
       : null,
   ].filter(Boolean);
-  return lines.join("\n");
+
+  // Who the money is going to. Long rosters stay under Discord's message limit
+  // by listing nothing else — the totals above are already capped at a few
+  // lines — so a full division's worth of drivers still fits.
+  const driverBlock =
+    s.drivers.length > 0
+      ? `\n\nDrivers (${s.drivers.length}):\n${s.drivers
+          .map(
+            (d) =>
+              `• ${d.name} — ${fmtMoney(d.salary)}${
+                d.status && d.status !== "active" ? ` (${d.status})` : ""
+              }`
+          )
+          .join("\n")}`
+      : "";
+
+  return lines.join("\n") + driverBlock;
 }
 
 registerCommand("cap_view", async (ctx) => {
