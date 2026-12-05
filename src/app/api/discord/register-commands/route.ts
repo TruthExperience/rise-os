@@ -1208,6 +1208,7 @@ const CAP_COMMAND = {
       description: "Show a franchise's cap position (default: your own)",
       options: [
         { type: 3, name: "franchise", description: "Franchise name or abbreviation", required: false },
+        { type: 4, name: "season", description: "Season to check, e.g. 2 (default: newest)", required: false, min_value: 1 },
       ],
     },
     {

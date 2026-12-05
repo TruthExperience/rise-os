@@ -7,6 +7,7 @@ import {
   seasonKeyOf,
 } from "@/lib/pitboss/cap-spend";
 import { formatLeagueMoney } from "@/lib/currency";
+import { contractCoversSeason } from "@/lib/pitboss/financial-engine";
 import { resolveFranchiseForLeague, resolveOwnFranchise } from "../franchise-resolve";
 import { buildCapGuide } from "../cap-guide";
 import { resolveGuideFinancialConfig } from "../financial-guide-config";
@@ -14,6 +15,10 @@ import { resolveGuideFinancialConfig } from "../financial-guide-config";
 type CapSummary = {
   franchiseId: string;
   franchiseName: string;
+  /** Season this summary is for; null when the franchise has no wallet at all. */
+  season: string | null;
+  /** Seasons the franchise does have wallets for, newest first. */
+  seasonsAvailable: string[];
   startingWallet: number | null;
   storedBalance: number | null;
   ledgerBalance: number | null;
@@ -41,15 +46,20 @@ async function buildCapSummary(
   supabase: ReturnType<typeof createAdminClient>,
   leagueId: string,
   franchiseId: string,
-  franchiseName: string
+  franchiseName: string,
+  /** Season to report on; null means the franchise's newest wallet. */
+  requestedSeason: number | null = null
 ): Promise<CapSummary> {
+  // A past season's deals are `expired`, not `active`, so they would otherwise
+  // read as an empty payroll. Only an explicit season looks beyond active
+  // contracts: the live view must not count dead money.
   const { data: contracts } = await supabase
     .schema("pitboss")
     .from("driver_contracts")
     .select("contract_value, base_salary_per_season, season_start, season_end")
     .eq("league_id", leagueId)
     .eq("franchise_id", franchiseId)
-    .eq("status", "active");
+    .in("status", requestedSeason === null ? ["active"] : ["active", "expired"]);
 
   // A franchise holds one wallet per season, and a season rollover adds a
   // second row, so fetch them all and take the newest: maybeSingle() errors out
@@ -70,15 +80,31 @@ async function buildCapSummary(
     cap_freeze_active: boolean | null;
   };
 
-  const wallet = (walletRows as WalletRow[] | null ?? []).reduce<WalletRow | null>(
-    (latest, row) => {
-      if (!latest) return row;
-      const candidate = seasonKeyOf(row.season) ?? Number.NEGATIVE_INFINITY;
-      const current = seasonKeyOf(latest.season) ?? Number.NEGATIVE_INFINITY;
-      return candidate > current ? row : latest;
-    },
-    null
-  );
+  const walletRowsForFranchise = (walletRows as WalletRow[] | null) ?? [];
+
+  const seasonsAvailable = Array.from(
+    new Set(
+      walletRowsForFranchise
+        .map((row) => seasonKeyOf(row.season))
+        .filter((season): season is number => season !== null)
+    )
+  )
+    .sort((a, b) => b - a)
+    .map(String);
+
+  const wallet =
+    requestedSeason !== null
+      ? walletRowsForFranchise.find((row) => seasonKeyOf(row.season) === requestedSeason) ?? null
+      : walletRowsForFranchise.reduce<WalletRow | null>((latest, row) => {
+          if (!latest) return row;
+          const candidate = seasonKeyOf(row.season) ?? Number.NEGATIVE_INFINITY;
+          const current = seasonKeyOf(latest.season) ?? Number.NEGATIVE_INFINITY;
+          return candidate > current ? row : latest;
+        }, null);
+
+  // An explicit season reports that season even when the franchise never got a
+  // wallet for it, so the payroll still shows against an unknown cap.
+  const walletSeason = requestedSeason !== null ? String(requestedSeason) : wallet?.season ?? null;
 
   // One fetch serves both purposes: the spend adjustments below and the
   // wallet's balance integrity check. Rows are scoped to the wallet's season —
@@ -93,16 +119,20 @@ async function buildCapSummary(
 
   // Rows belong to a wallet, not just to a franchise: a franchise can hold
   // several wallets (one per division and season), so match on wallet_id.
-  const seasonLedger = (ledgerRows ?? []).filter(
-    (row) => wallet === null || row.wallet_id === wallet.id
-  );
+  const seasonLedger = wallet
+    ? (ledgerRows ?? []).filter((row) => row.wallet_id === wallet.id)
+    : // A season with no wallet has no adjustments of its own; counting every
+      // season's rows here would credit another season's bonuses against it.
+      requestedSeason !== null
+      ? []
+      : (ledgerRows ?? []);
 
   // The wallet is for one season; charge every contract its base for that
   // season. Shared with the admin cap-status page (computeCapSpend) so the
   // command and the page can never report different "spent" figures.
   const spend = computeCapSpend({
     contracts: contracts ?? [],
-    walletSeason: wallet?.season != null ? String(wallet.season) : null,
+    walletSeason,
     adjustments: seasonLedger.filter(isCapSpendAdjustment),
     ledger: seasonLedger,
     startingWallet: wallet ? Number(wallet.starting_wallet) : null,
@@ -116,12 +146,16 @@ async function buildCapSummary(
   return {
     franchiseId,
     franchiseName,
+    season: walletSeason,
+    seasonsAvailable,
     startingWallet,
     storedBalance,
     ledgerBalance: spend.ledgerBalance,
     computedSpend: spend.computedSpend,
     computedRemaining,
-    driverCount: contracts?.length ?? 0,
+    driverCount: (contracts ?? []).filter(
+      (c) => walletSeason === null || contractCoversSeason(c, walletSeason)
+    ).length,
     seasonsOverSoftCap: wallet?.seasons_over_soft_cap ?? 0,
     capFreezeActive: wallet?.cap_freeze_active ?? false,
     balanceDrift,
@@ -134,11 +168,23 @@ function fmtMoney(n: number | null): string {
 }
 
 function formatCapSummary(s: CapSummary): string {
+  const title = s.season
+    ? `**${s.franchiseName}** — Salary Cap · season ${s.season}`
+    : `**${s.franchiseName}** — Salary Cap`;
+
+  // Asked for a season the franchise has no wallet for: say which seasons it
+  // does have rather than pretending it has no wallet at all.
+  const noWalletForSeason =
+    s.season && s.seasonsAvailable.length > 0
+      ? `No wallet for season ${s.season} — this franchise has one for ${s.seasonsAvailable.join(", ")}. Spent (from contracts): ${fmtMoney(s.computedSpend)}`
+      : null;
+
   const lines = [
-    `**${s.franchiseName}** — Salary Cap`,
+    title,
     s.startingWallet !== null
       ? `Cap: ${fmtMoney(s.startingWallet)} | Spent: ${fmtMoney(s.computedSpend)} | Remaining: ${fmtMoney(s.computedRemaining)}`
-      : `No wallet record found for this franchise — cap unknown. Spent (from contracts): ${fmtMoney(s.computedSpend)}`,
+      : noWalletForSeason ??
+        `No wallet record found for this franchise — cap unknown. Spent (from contracts): ${fmtMoney(s.computedSpend)}`,
     `Active contracts: ${s.driverCount}`,
     s.capFreezeActive ? "🧊 Cap freeze is currently active for this franchise." : null,
     s.seasonsOverSoftCap > 0 ? `⚠ Over soft cap for ${s.seasonsOverSoftCap} season(s).` : null,
@@ -158,6 +204,14 @@ registerCommand("cap_view", async (ctx) => {
   const supabase = createAdminClient();
   const query = ctx.options.franchise as string | undefined;
 
+  // Optional season: without it the franchise's newest wallet is reported, which
+  // is what teams expect mid-season. Naming one reports that season instead.
+  const seasonOption = ctx.options.season;
+  const season = seasonOption === undefined ? null : seasonKeyOf(seasonOption);
+  if (seasonOption !== undefined && season === null) {
+    return { content: "Season must be a number, e.g. 2.", ephemeral: true };
+  }
+
   const resolved = query
     ? await resolveFranchiseForLeague(leagueId, query)
     : await resolveOwnFranchise(supabase, leagueId, ctx.discordUserId);
@@ -170,7 +224,8 @@ registerCommand("cap_view", async (ctx) => {
     supabase,
     leagueId,
     resolved.franchise.id,
-    resolved.franchise.name
+    resolved.franchise.name,
+    season
   );
 
   return { content: formatCapSummary(summary), ephemeral: true };
