@@ -155,7 +155,9 @@ end $$;
 -- 3b. Hand every open season 1 roster row to season 2 in one statement:
 --     release the old row, re-sign the same driver at the same franchise and
 --     tier. Only rows released by this statement are re-signed, so a re-run
---     cannot duplicate season 2 rows.
+--     cannot duplicate season 2 rows. A driver already placed in season 2
+--     (a deal agreed before the rollover) keeps that row: the season 1 row is
+--     still released, but no second season 2 row is written.
 with released as (
   update pitboss.franchise_rosters
      set released_at     = now(),
@@ -169,7 +171,15 @@ insert into pitboss.franchise_rosters
   (driver_id, franchise_id, league_id, division, season, tier, source, created_by)
 select driver_id, franchise_id, league_id, 'T1', '2', tier,
        'rollover:w11-s2', 'rollover:w11-s2'
-  from released;
+  from released
+ where not exists (
+   select 1
+     from pitboss.franchise_rosters r2
+    where r2.driver_id = released.driver_id
+      and r2.league_id = released.league_id
+      and r2.season = '2'
+ );
+
 
 -- 3c. Season 1 deals end here: a natural expiry, not a release, so they carry
 --     no dead cap (franchise_cap_payroll only charges 'released' and
