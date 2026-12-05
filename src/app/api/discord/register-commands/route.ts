@@ -149,23 +149,32 @@ function matchesRegistered(want: unknown, have: unknown): boolean {
  * and left /season pending until a second call. Checking first costs nothing
  * and names every offender in one answer.
  */
-function definitionProblems(command: any): {
-  path: string;
-  length: number;
-  limit: number;
-  text: string;
-}[] {
-  const problems: { path: string; length: number; limit: number; text: string }[] = [];
+type DefinitionProblem = { path: string; text: string; problem: string };
+
+function definitionProblems(command: any): DefinitionProblem[] {
+  const problems: DefinitionProblem[] = [];
   const check = (path: string, value: unknown, limit: number) => {
     if (typeof value !== "string") return;
     if (value.length >= 1 && value.length <= limit) return;
-    problems.push({ path, length: value.length, limit, text: value });
+    problems.push({ path, text: value, problem: `length ${value.length}, Discord allows 1–${limit}` });
   };
   // Subcommands (1) and subcommand groups (2) are the only options that hold
   // options of their own; the numbered path is Discord's.
   const walk = (options: any[] | undefined, prefix: string) => {
+    let sawOptional = false;
     (options ?? []).forEach((option: any, i: number) => {
       const path = `${prefix}options[${i}]`;
+      // Discord 50035: a required option after an optional one is rejected, and
+      // the whole command then fails to register. Catch it here, where the name
+      // is named, rather than one 400 from Discord at a time.
+      if (option.required === true && sawOptional) {
+        problems.push({
+          path: `${path}.required`,
+          text: option.name,
+          problem: "required option placed after an optional one — Discord requires required options first",
+        });
+      }
+      if (option.required !== true) sawOptional = true;
       check(`${path}.name`, option.name, NAME_MAX);
       check(`${path}.description`, option.description, DESCRIPTION_MAX);
       walk(option.options, `${path}.`);
@@ -1374,18 +1383,10 @@ const SIGN_DRIVER_COMMAND = {
   name: "sign-driver",
   description: "Sign a driver to a franchise (employment — contracts/cap, not the EA car-class roster)",
   options: [
-    {
-      type: 6,
-      name: "driver",
-      description: "Driver to sign, picked from the member list",
-      required: false,
-    },
-    {
-      type: 3,
-      name: "driver_username",
-      description: "Discord username, for a driver who isn't in this server's member list",
-      required: false,
-    },
+    // Discord requires every required option before the optional ones (error
+    // 50035, "Required options must be placed before non-required options"),
+    // so franchise and season lead even though the driver feels like the first
+    // thing a TP picks.
     {
       type: 3,
       name: "franchise",
@@ -1397,6 +1398,18 @@ const SIGN_DRIVER_COMMAND = {
       name: "season",
       description: "Season (e.g. 2026)",
       required: true,
+    },
+    {
+      type: 6,
+      name: "driver",
+      description: "Driver to sign, picked from the member list",
+      required: false,
+    },
+    {
+      type: 3,
+      name: "driver_username",
+      description: "Discord username, for a driver who isn't in this server's member list",
+      required: false,
     },
     {
       type: 3,
@@ -1610,7 +1623,7 @@ async function register(botId: BotId): Promise<NextResponse> {
         botLabel: BOTS[botId].label,
         error: "Registration refused before writing",
         invalid,
-        hint: "Discord allows a name of 1–32 characters and a description of 1–100. Shorten the fields above in the command definition, then call this URL again — nothing was sent to Discord.",
+        hint: "Each entry names the field Discord would refuse: a name of 1–32 characters, a description of 1–100, and no required option after an optional one. Fix it in the command definition, then call this URL again — nothing was sent to Discord.",
       },
       { status: 400 }
     );
