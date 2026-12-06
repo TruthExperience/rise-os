@@ -45,6 +45,12 @@ const raceTimeLabel = (r: any, winnerTime: number | null) => {
   if (winnerTime == null || t === winnerTime) return fmtRace(t);
   return `+${(t - winnerTime).toFixed(3)}`;
 };
+// A suspended race has no total times, so the card shows the gap to the leader
+// the timing tower recorded (results.gap_seconds) instead.
+const raceGap = (r: any) => {
+  const g = Number(r.gap_seconds);
+  return r.dnf || r.gap_seconds == null || !(g > 0) ? undefined : `+${g.toFixed(3)}`;
+};
 
 
 // ---- Full driver stats (same numbers as the app's "Full stats" table) ------
@@ -456,7 +462,7 @@ export async function GET(req: NextRequest) {
     if (!Number.isInteger(roundNum)) return NextResponse.json({ error: "Bad round" }, { status: 400 });
     const { data: rows } = await pb
       .from("results_with_team")
-      .select("driver_id, team_id, track, qualifying_position, finish_position, dnf, fastest_lap, best_lap_seconds, points_earned, quali_time_seconds, race_time_seconds, sprint_qualifying_position, sprint_finish_position, sprint_dnf, sprint_fastest_lap, sprint_points_earned")
+      .select("driver_id, team_id, track, qualifying_position, finish_position, dnf, fastest_lap, best_lap_seconds, points_earned, quali_time_seconds, race_time_seconds, gap_seconds, estimated_race_seconds, sprint_qualifying_position, sprint_finish_position, sprint_dnf, sprint_fastest_lap, sprint_points_earned")
       .eq("league_id", leagueId)
       .eq("season", season)
       .eq("round", roundNum)
@@ -496,6 +502,9 @@ export async function GET(req: NextRequest) {
           : null;
     const winner = list.find((r: any) => !r.dnf && r.race_time_seconds != null);
     const winnerTime = winner ? Number(winner.race_time_seconds) : null;
+    // Suspended race: the estimated duration is race-level, so read it from
+    // whichever row carries it.
+    const estRace = list.find((r: any) => r.estimated_race_seconds != null)?.estimated_race_seconds ?? null;
     lines = list.map((r: any, i: number) =>
       kind === "sprint"
         ? {
@@ -527,9 +536,14 @@ export async function GET(req: NextRequest) {
               r.qualifying_position != null ? `Q${r.qualifying_position}` : "",
               r.fastest_lap ? `FL${fmtLap(r.best_lap_seconds) ? ` ${fmtLap(r.best_lap_seconds)}` : ""}` : "",
               raceTimeLabel(r, winnerTime),
+              // An estimate carries no milliseconds, so drop a .000 tail.
+              r.finish_position === 1 && estRace != null
+                ? `≈${fmtRace(Number(estRace)).replace(/\.000$/, "")} est.`
+                : "",
             ]
               .filter(Boolean)
               .join(" · "),
+            gap: raceGap(r),
             right: num(r.points_earned),
           }
     );

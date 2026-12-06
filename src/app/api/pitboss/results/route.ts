@@ -114,6 +114,10 @@ const NUMERIC_FIELDS = [
   'sprint_qualifying_position', 'sprint_finish_position', 'sprint_points_earned',
 ]
 
+// Timing fields, in seconds. They need their own ceiling: a race estimate is
+// thousands of seconds, well past the 1000 cap on positions and points.
+const SECOND_FIELDS = ['gap_seconds', 'estimated_race_seconds']
+
 // Returns an error message, or null when the row is acceptable. `partial` is
 // true for edits, where driver_id/season/round need not be present.
 function checkResultRow(r: any, partial = false): string | null {
@@ -127,6 +131,12 @@ function checkResultRow(r: any, partial = false): string | null {
     const v = r[f]
     if (v != null && (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1000)) {
       return `${f} must be a number between 0 and 1000`
+    }
+  }
+  for (const f of SECOND_FIELDS) {
+    const v = r[f]
+    if (v != null && (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 86400)) {
+      return `${f} must be a number of seconds between 0 and 86400`
     }
   }
   for (const f of ['dnf_reason', 'track']) {
@@ -324,6 +334,8 @@ export async function POST(req: NextRequest) {
     sprint_points_earned:       r.sprint_points_earned ?? 0,
     quali_time_seconds:         r.quali_time_seconds ?? null,
     race_time_seconds:          r.race_time_seconds ?? null,
+    gap_seconds:                r.gap_seconds ?? null,
+    estimated_race_seconds:     r.estimated_race_seconds ?? null,
   }))
 
   const { data, error } = await supabase
@@ -421,6 +433,7 @@ export async function PUT(req: NextRequest) {
     'fastest_lap', 'points_earned', 'penalty_points_added', 'track',
     'sprint_qualifying_position', 'sprint_finish_position',
     'sprint_dnf', 'sprint_fastest_lap', 'sprint_points_earned',
+    'gap_seconds', 'estimated_race_seconds',
   ]
   const patch = Object.fromEntries(
     Object.entries(updates).filter(([k]) => allowed.includes(k))
