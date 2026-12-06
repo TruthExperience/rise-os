@@ -536,9 +536,11 @@ export async function GET(req: NextRequest) {
               r.qualifying_position != null ? `Q${r.qualifying_position}` : "",
               r.fastest_lap ? `FL${fmtLap(r.best_lap_seconds) ? ` ${fmtLap(r.best_lap_seconds)}` : ""}` : "",
               raceTimeLabel(r, winnerTime),
-              // An estimate carries no milliseconds, so drop a .000 tail.
+              // The estimate is the race's duration, not the winner's time:
+              // his penalty seconds are not in it, so say so. No milliseconds
+              // either — drop a .000 tail.
               r.finish_position === 1 && estRace != null
-                ? `≈${fmtRace(Number(estRace)).replace(/\.000$/, "")} est.`
+                ? `race est. ≈${fmtRace(Number(estRace)).replace(/\.000$/, "")}`
                 : "",
             ]
               .filter(Boolean)
