@@ -48,6 +48,19 @@ const raceTimeLabel = (r: any, winnerTime: number | null) => {
   if (winnerTime == null || t === winnerTime) return fmtRace(t);
   return `+${(t - winnerTime).toFixed(3)}`;
 };
+// A suspended race has no winner's total time, so fall back to the stored gap
+// to the leader the timing tower recorded.
+const raceGapLabel = (r: any) => {
+  if (r.dnf || r.gap_seconds == null) return "";
+  const g = Number(r.gap_seconds);
+  return g > 0 ? `+${g.toFixed(3)}` : "";
+};
+// Race-level estimate, in whole minutes and seconds.
+const fmtEstimate = (seconds: number | null) => {
+  if (seconds == null) return "";
+  const total = Math.round(seconds);
+  return `≈${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+};
 
 function pad(s: string, n: number) {
   return s.length >= n ? s.slice(0, n) : s + " ".repeat(n - s.length);
@@ -369,7 +382,7 @@ export async function postRoundResultsToDiscord(
 
     const { data: rows } = await pb
       .from("results_with_team")
-      .select("driver_id, team_id, track, qualifying_position, finish_position, dnf, dnf_reason, fastest_lap, best_lap_seconds, points_earned, quali_time_seconds, race_time_seconds, sprint_qualifying_position, sprint_finish_position, sprint_dnf, sprint_fastest_lap, sprint_points_earned")
+      .select("driver_id, team_id, track, qualifying_position, finish_position, dnf, dnf_reason, fastest_lap, best_lap_seconds, points_earned, quali_time_seconds, race_time_seconds, gap_seconds, estimated_race_seconds, sprint_qualifying_position, sprint_finish_position, sprint_dnf, sprint_fastest_lap, sprint_points_earned")
       .eq("league_id", leagueId)
       .eq("season", seasonKey)
       .eq("round", roundNum)
@@ -390,6 +403,12 @@ export async function postRoundResultsToDiscord(
     const tName = Object.fromEntries((teams ?? []).map((t: any) => [t.id, t.name]));
     const track = rows.find((r: any) => r.track)?.track ?? null;
     const heading = `${league?.name ?? "League"} — Season ${seasonKey}, Round ${roundNum}${track ? ` · ${track}` : ""}`;
+    // Race-level estimate for a race abandoned before the finish: read it from
+    // whichever row carries it.
+    const foundEstimate = Number(
+      rows.find((r: any) => r.estimated_race_seconds != null)?.estimated_race_seconds
+    );
+    const raceEstimate = Number.isFinite(foundEstimate) ? foundEstimate : null;
 
     const build = (kind: "race" | "sprint" | "quali") => {
       const list = [...rows]
@@ -436,7 +455,8 @@ export async function postRoundResultsToDiscord(
         }
         const pos = r.dnf ? "DNF" : String(r.finish_position ?? i + 1).padStart(3, " ");
         const fl = r.fastest_lap ? ` FL${fmtLap(r.best_lap_seconds) ? ` ${fmtLap(r.best_lap_seconds)}` : ""}` : "";
-        return `${pos}  ${name}  ${String(Number(r.points_earned ?? 0)).padStart(3, " ")}pts  ${raceTimeLabel(r, winnerTime).padStart(10, " ")}${fl}${team}${dFlag[r.driver_id] ?? ""}`;
+        const timeLabel = raceTimeLabel(r, winnerTime) || raceGapLabel(r);
+        return `${pos}  ${name}  ${String(Number(r.points_earned ?? 0)).padStart(3, " ")}pts  ${timeLabel.padStart(10, " ")}${fl}${team}${dFlag[r.driver_id] ?? ""}`;
       });
       let body = "```\n" + lines.join("\n") + "\n```";
       while (body.length > MAX_DESC && lines.length > 1) {
@@ -474,7 +494,17 @@ export async function postRoundResultsToDiscord(
               title: kind === "race" ? "Race Results" : kind === "sprint" ? "Sprint Results" : "Qualifying Results",
               ...(cardUrl
                 ? { description: `**${heading}**`, image: { url: cardUrl } }
-                : { description: `**${heading}**\n${build(kind)}` }),
+                : {
+                    description: [
+                      `**${heading}**`,
+                      kind === "race" && raceEstimate != null
+                        ? `Race estimate ${fmtEstimate(raceEstimate)} — an estimate for the abandoned race, not a driver's time.`
+                        : "",
+                      build(kind),
+                    ]
+                      .filter(Boolean)
+                      .join("\n"),
+                  }),
               color: 0xe8284a,
               timestamp: new Date().toISOString(),
             },
