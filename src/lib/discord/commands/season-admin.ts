@@ -729,6 +729,10 @@ interface ResultInput {
   sprintFastestLap?: boolean | null;
   qualiTimeSeconds?: number | null;
   raceTimeSeconds?: number | null;
+  /** Gap to the leader, for a race that never got a winner's total time. */
+  gapSeconds?: number | null;
+  /** Estimated race duration for a suspended race; race-level, so one row suffices. */
+  estimatedRaceSeconds?: number | null;
   bestLapSeconds?: number | null;
   /** Team name from the CSV; used when the driver isn't on a roster (reserves). */
   teamName?: string | null;
@@ -810,6 +814,10 @@ async function saveResult(input: ResultInput, table: PointsTable) {
         ...(input.sprintFastestLap != null ? { sprint_fastest_lap: input.sprintFastestLap } : {}),
         ...(input.qualiTimeSeconds != null ? { quali_time_seconds: input.qualiTimeSeconds } : {}),
         ...(input.raceTimeSeconds != null && !input.dnf ? { race_time_seconds: input.raceTimeSeconds } : {}),
+        ...(input.gapSeconds != null && !input.dnf ? { gap_seconds: input.gapSeconds } : {}),
+        ...(input.estimatedRaceSeconds != null && !input.dnf
+          ? { estimated_race_seconds: input.estimatedRaceSeconds }
+          : {}),
         ...(input.bestLapSeconds != null ? { best_lap_seconds: input.bestLapSeconds } : {}),
       },
       { onConflict: "league_id,driver_id,season,round" }
@@ -974,10 +982,15 @@ async function findDriverByToken(token: string) {
  *   sprint_grid, sprint_dnf, sprint_fastest_lap (sprint columns are only
  *   written when present, so a later race import never wipes them),
  *   quali_time, race_time (winner's total time, or each driver's total),
- *   best_lap  (all accept 83.456 or 1:23.456)
+ *   best_lap  (all accept 83.456 or 1:23.456),
+ *   gap (that driver's gap to the leader), estimated_time (the race's
+ *   estimated duration, for a race abandoned before a winner's total exists;
+ *   it is race-level, so only one row needs it)
  * Sheet-style headers also work: "Quali Time", "Fastest Lap" (lap time), and
  * "Race Interval (as shown)" / "Race Time/Gap" (winner total + "+gap";
- * "+1 Lap"/DNF left blank). The sheet's own columns are mapped automatically
+ * "+1 Lap"/DNF left blank; on a suspended race with no winner total, the
+ * per-row gap is summed from that column in finishing order when no `gap`
+ * column is supplied). The sheet's own columns are mapped automatically
  * when the canonical ones are missing: Gamertag -> driver, Race Pos ->
  * finish, Quali Pos -> quali, Status -> dnf, FL Pt -> fastest_lap.
  * team (optional): used for drivers who aren't on a roster (reserves).
@@ -1037,6 +1050,28 @@ registerCommand("import-results", async (ctx) => {
         }
       }
 
+      // No winner's total means a suspended race. The sheet's "Race Interval
+      // (as shown)" is each car's gap to the car ahead, so summing it in
+      // finishing order gives the gap to the leader the card falls back to.
+      const derivedGap = new Map<number, number>();
+      if (winnerTotal === null) {
+        const inOrder = csv.records
+          .map((rec, idx) => ({ idx, finish: Number(rec.finish) }))
+          .filter((r) => Number.isInteger(r.finish) && r.finish > 0)
+          .sort((a, b) => a.finish - b.finish);
+        let running = 0;
+        for (const { idx, finish } of inOrder) {
+          const rec = csv.records[idx];
+          try {
+            const iv = parseRaceInterval(rec["race interval (as shown)"] ?? rec.race_interval);
+            if (iv && "gap" in iv) running += iv.gap;
+          } catch {
+            /* an unreadable interval leaves the running total where it was */
+          }
+          derivedGap.set(idx, finish === 1 ? 0 : running);
+        }
+      }
+
       for (let i = 0; i < csv.records.length; i++) {
         const rec = csv.records[i];
         const line = i + 2;
@@ -1064,6 +1099,12 @@ registerCommand("import-results", async (ctx) => {
               sprintDnf: rec.sprint_dnf ? csvBool(rec.sprint_dnf) : null,
               sprintFastestLap: rec.sprint_fastest_lap ? csvBool(rec.sprint_fastest_lap) : null,
               qualiTimeSeconds: csvTime(rec.quali_time ?? rec["quali time"], "quali_time"),
+              gapSeconds:
+                csvTime(rec.gap ?? rec["gap to leader"], "gap") ?? derivedGap.get(i) ?? null,
+              estimatedRaceSeconds: csvTime(
+                rec.estimated_time ?? rec["estimated race time"],
+                "estimated_time"
+              ),
               raceTimeSeconds: (() => {
                 if (rec.race_time) return csvTime(rec.race_time, "race_time");
                 const iv = parseRaceInterval(rec["race interval (as shown)"] ?? rec.race_interval);
