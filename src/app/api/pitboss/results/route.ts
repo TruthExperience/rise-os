@@ -226,6 +226,7 @@ export async function GET(req: NextRequest) {
       sprint_qualifying_position, sprint_finish_position,
       sprint_dnf, sprint_fastest_lap, sprint_points_earned,
       quali_time_seconds, race_time_seconds,
+      gap_seconds, estimated_race_seconds,
       created_at, round_id
     `)
     .eq('league_id', leagueId)

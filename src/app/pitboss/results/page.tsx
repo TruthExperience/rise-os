@@ -21,6 +21,8 @@ interface ResultRow {
   sprint_points_earned: number;
   quali_time_seconds: number | string | null;
   race_time_seconds: number | string | null;
+  gap_seconds: number | string | null;
+  estimated_race_seconds: number | string | null;
   driver: { display_name: string | null; discord_username: string } | null;
 }
 
@@ -40,11 +42,28 @@ const fmtTime = (v: unknown) => {
   const m = Math.floor(n / 60);
   return `${m}:${(n - m * 60).toFixed(3).padStart(6, "0")}`;
 };
-// Winner shows total race time; everyone else shows the gap to the winner.
-const raceLabel = (r: ResultRow, winner: number | null) => {
-  if (r.dnf || r.race_time_seconds == null) return "";
-  const t = Number(r.race_time_seconds);
-  return winner == null || t === winner ? fmtTime(t) : `+${(t - winner).toFixed(3)}`;
+// The line under a driver's points: total race time when the round has one,
+// otherwise the stored gap to the leader, plus the race-level estimate on P1
+// (labelled, because it is the race's duration and excludes the winner's
+// penalty seconds).
+const raceDetail = (r: ResultRow, winner: number | null, estimate: number | null) => {
+  if (r.dnf) return "";
+  const parts: string[] = [];
+
+  if (r.race_time_seconds != null) {
+    const t = Number(r.race_time_seconds);
+    parts.push(winner == null || t === winner ? fmtTime(t) : `+${(t - winner).toFixed(3)}`);
+  } else if (r.gap_seconds != null) {
+    const gap = Number(r.gap_seconds);
+    if (gap > 0) parts.push(`+${gap.toFixed(3)}`);
+  }
+
+  if (estimate != null && r.finish_position === 1) {
+    const total = Math.round(estimate);
+    parts.push(`race est. ≈${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`);
+  }
+
+  return parts.join(" · ");
 };
 
 function ResultsContent() {
@@ -136,7 +155,14 @@ function ResultsContent() {
           }
           return;
         }
-        const key = JSON.stringify([data.season, data.rounds, data.results?.map((r: any) => [r.id, r.finish_position, r.points_earned, r.sprint_points_earned, r.dnf])]);
+        const key = JSON.stringify([
+          data.season,
+          data.rounds,
+          data.results?.map((r: any) => [
+            r.id, r.finish_position, r.points_earned, r.sprint_points_earned, r.dnf,
+            r.gap_seconds, r.estimated_race_seconds,
+          ]),
+        ]);
         if (silent && key === lastKey.current) return;
         lastKey.current = key;
         setLeagueName(data.league_name);
@@ -307,6 +333,9 @@ function ResultsContent() {
           const rows = groups.get(n)!;
           const w = rows.find((x) => !x.dnf && x.race_time_seconds != null);
           const winnerTime = w ? Number(w.race_time_seconds) : null;
+          // Race-level: read the estimate from whichever row carries it.
+          const found = Number(rows.find((x) => x.estimated_race_seconds != null)?.estimated_race_seconds);
+          const estimate = Number.isFinite(found) ? found : null;
           return (
             <div key={n} className="mb-5">
               {!round && (
@@ -342,8 +371,8 @@ function ResultsContent() {
                       <p className="text-lg font-bold leading-tight">
                         {(r.points_earned ?? 0) + (r.sprint_points_earned ?? 0)}
                       </p>
-                      {raceLabel(r, winnerTime) && (
-                        <p className="text-xs text-neutral-500">{raceLabel(r, winnerTime)}</p>
+                      {raceDetail(r, winnerTime, estimate) && (
+                        <p className="text-xs text-neutral-500">{raceDetail(r, winnerTime, estimate)}</p>
                       )}
                     </div>
                   </div>
