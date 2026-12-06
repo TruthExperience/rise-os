@@ -154,6 +154,62 @@ async function getOrCreateDriverId(
   return created.id;
 }
 
+// A report saved against the wrong round is invisible to every round-scoped
+// check: ticket 0049 struck a Round 8 penalty while being recorded as Round 7,
+// so the Round 8 audit never saw it and the classification had to be corrected
+// by hand. /steward report asks the reporter to type the round themselves, so
+// cross-check it against the calendar before anything is filed.
+//
+// The round "being raced" is the calendar round whose race_date is closest to
+// now inside a three-day window — wide enough to cover a race that runs past
+// midnight and the reports that follow it, narrow enough that last weekend's
+// round is not mistaken for this one. When nothing falls in that window (a
+// genuinely late report, or a league with no dates set) there is nothing to
+// compare against and the report is accepted as filed.
+const RACE_WEEK_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+
+async function resolveRaceWeekRounds(
+  leagueId: string
+): Promise<Array<{ round_number: number; name: string | null }>> {
+  const supabase = createAdminClient();
+  const now = Date.now();
+
+  const { data, error } = await supabase
+    .schema("rise_os")
+    .from("calendar_rounds")
+    .select("round_number, name, race_date")
+    .eq("league_id", leagueId)
+    .gte("race_date", new Date(now - RACE_WEEK_WINDOW_MS).toISOString())
+    .lte("race_date", new Date(now + RACE_WEEK_WINDOW_MS).toISOString());
+
+  if (error) {
+    // A failed lookup must not block filing — the guard is a safety net, not
+    // a gate on the calendar being readable.
+    console.error("[steward_report] race-week round lookup failed:", error);
+    return [];
+  }
+
+  const rows = (data ?? []).filter(
+    (r) => typeof r.round_number === "number" && Boolean(r.race_date)
+  );
+  if (rows.length === 0) return [];
+
+  // Closest race_date first: the first entry is the round being raced, and
+  // its label is what the reporter is told to use. Several rows can share the
+  // window (one per division), so the caller checks membership, not just the
+  // head of this list.
+  rows.sort(
+    (a, b) =>
+      Math.abs(new Date(a.race_date).getTime() - now) -
+      Math.abs(new Date(b.race_date).getTime() - now)
+  );
+
+  return rows.map((r) => ({
+    round_number: r.round_number as number,
+    name: (r.name as string | null) ?? null,
+  }));
+}
+
 // accused, lap, round, and evidence are mandatory on /steward report so
 // stewards always have a fully-formed report to work from instead of
 // chasing missing context after the fact. Evidence is satisfied by a
@@ -220,6 +276,23 @@ registerCommand("steward_report", async (ctx) => {
   }
   if (lap === undefined || lap === null) {
     return { content: "`lap` is required.", ephemeral: true };
+  }
+
+  // Refuse a round that isn't the one being raced, and name the right one.
+  // Filing into the wrong round hides the ticket from round-by-round checks
+  // (see ticket 0049), which is worse than asking the reporter to re-run.
+  const raceWeekRounds = await resolveRaceWeekRounds(leagueId);
+  const liveRoundNumbers = new Set(raceWeekRounds.map((r) => r.round_number));
+  if (raceWeekRounds.length > 0 && !liveRoundNumbers.has(round)) {
+    const liveLabel = raceWeekRounds[0].name
+      ? `Round ${raceWeekRounds[0].round_number} — ${raceWeekRounds[0].name}`
+      : `Round ${raceWeekRounds[0].round_number}`;
+    return {
+      content:
+        `\`round\` is ${round}, but ${liveLabel} is the round being raced. Nothing was filed.\n\n` +
+        `Re-run with \`round: ${raceWeekRounds[0].round_number}\`. A report stored against another round is invisible to round-by-round checks — ticket 0049 sat in Round 7 that way and had to be corrected by hand.`,
+      ephemeral: true,
+    };
   }
 
   const run = async (): Promise<{ content: string }> => {
