@@ -290,6 +290,11 @@ export async function POST(
     adjustments: validated,
   });
 
+  // Params this feedback actually asked to move. The rationale copied from the
+  // parent can already carry an adjustment from an earlier layer, and that
+  // delta describes that step — only the keys named here get a new one below.
+  const adjustedKeys = new Set(validated.map((a) => a.param_key));
+
   // 6a. Final range/step check in SQL. The engine already clamps, but this is
   //     the same validator the recommend path relies on, and it records what
   //     (if anything) it had to correct. Falls back to the engine output if
@@ -307,9 +312,33 @@ export async function POST(
 
     const vSetup = (vData as { setup?: unknown } | null)?.setup;
     if (!vErr && vSetup && typeof vSetup === 'object' && !Array.isArray(vSetup) && Object.keys(vSetup).length > 0) {
+      const corrected = vSetup as Record<string, number>;
       // Merge so a param the validator doesn't know about (it drops unknown
       // keys) keeps the engine's value instead of vanishing from the setup.
-      finalSetup = { ...finalSetup, ...(vSetup as Record<string, number>) };
+      finalSetup = { ...finalSetup, ...corrected };
+      // The validator has the last word on values, so the stored rationale
+      // follows it: a key it corrected keeps the engine's pre-validation
+      // `value` and `adjustment.delta` otherwise, and the saved recommendation
+      // would disagree with itself (generated_setup says one number, rationale
+      // another).
+      for (const [key, value] of Object.entries(corrected)) {
+        const prior = adjustedResult.rationale[key];
+        if (!prior || typeof value !== 'number' || !Number.isFinite(value)) continue;
+        if (value === adjustedResult.generated_setup[key]) continue;
+        adjustedResult.rationale[key] = {
+          ...prior,
+          value,
+          ...(prior.adjustment && adjustedKeys.has(key) && {
+            adjustment: {
+              ...prior.adjustment,
+              // 2dp: the same rounding the response and the table use, so the
+              // stored delta is the one the driver was shown.
+              delta: Number((value - (generatedSetup[key] ?? prior.value)).toFixed(2)),
+              clamped: true,
+            },
+          }),
+        };
+      }
       const violations = (vData as { violations?: unknown }).violations;
       validatorViolations = Array.isArray(violations) ? violations : [];
     } else if (vErr) {
