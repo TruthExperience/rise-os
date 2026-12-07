@@ -1455,15 +1455,56 @@ async function handleSetupFeedback(request: Request, env: Env): Promise<Response
   }
 
   const paramKeysBlock = known_param_keys.map((k: string) => `- ${k}`).join("\n");
+
+  // The driver's complaint only gets fixed if the adjustment moves the car the
+  // right way, and the model can't know that from a bare param key. The app
+  // (setup-labels.ts) sends each param's legal range and the physical effect
+  // of moving it up, so the model can pick a direction instead of guessing —
+  // the first version answered "lacks straight-line speed" with +5 rear wing
+  // aero, i.e. more drag.
+  const ranges: Array<{ param_key: string; min: number; max: number; step: number; current?: number }> | null =
+    Array.isArray(context?.param_ranges) ? context.param_ranges : null;
+  const effects: Record<string, string> | null =
+    context?.param_effects && typeof context.param_effects === "object" ? context.param_effects : null;
+
+  const rangesBlock = ranges?.length
+    ? ranges
+        .map(
+          (r) =>
+            `- ${r.param_key}: ${r.min}..${r.max} (step ${r.step}${typeof r.current === "number" ? `, now ${r.current}` : ""})`
+        )
+        .join("\n")
+    : paramKeysBlock;
+
+  const effectsBlock = effects
+    ? Object.entries(effects)
+        .map(([key, text]) => `- ${key}: ${text}`)
+        .join("\n")
+    : "";
+
+  // Ranges and effects are rendered as their own blocks above; leaving them in
+  // the CONTEXT JSON as well would just double the prompt.
+  const promptContext: Record<string, unknown> = { ...(context as Record<string, unknown>) };
+  delete promptContext.param_ranges;
+  delete promptContext.param_effects;
   const system = `You are a race engineering assistant for ${league} that converts driver setup feedback into structured parameter adjustments.
 Return ONLY valid JSON \u2014 no markdown, no preamble.
 VALID PARAM KEYS (you may ONLY use keys from this list \u2014 never invent a key):
 ${paramKeysBlock}
-Shape: { "adjustments": [ { "param_key": string, "delta": number, "confidence": "low"|"medium"|"high", "reasoning": string } ], "summary": string }
-Rules: delta is signed (positive = increase, negative = decrease). If feedback doesn't map to any known param, omit it. If feedback is too vague, return an empty adjustments array and explain why in summary.
+LEGAL RANGES (min..max, slider step, and the value currently recommended):
+${rangesBlock}
+${effectsBlock ? `WHAT MOVING EACH PARAM UP DOES (moving it down is the opposite):\n${effectsBlock}\n` : ""}Shape: { "adjustments": [ { "param_key": string, "delta": number, "confidence": "low"|"medium"|"high", "reasoning": string } ], "summary": string }
+Rules:
+1. delta is signed, in the param's own units (positive = increase, negative = decrease), never an absolute value. Never send a delta smaller than that param's step: it cannot move the slider.
+2. Serve the problem the driver actually states. Do not invent a different problem, and do not report a symptom the driver did not mention (e.g. never claim the car is loose when they didn't say so).
+3. Direction matters more than size: check every delta against WHAT MOVING EACH PARAM UP DOES above and drop any adjustment that works against the stated problem. A driver short of straight-line speed is not helped by more wing or ride height, which add drag; if the fix needs more corner grip, take it from a param that does not add drag.
+4. When one request pulls both ways (e.g. faster on the straights and through the corners), serve the most specific part of the complaint and name the trade-off in summary.
+5. Keep the value the driver ends up with inside its legal range (current value plus delta).
+6. summary: one sentence naming what the driver asked for and how these adjustments serve it, no praise.
+If feedback doesn't map to any known param, omit it. If feedback is too vague, return an empty adjustments array and explain why in summary.
 TELEMETRY: CONTEXT.telemetry, when non-null, is measured data (lap/sector times, tyre surface/inner temps and wear, setups tried with best laps). Tyre arrays are ordered [rear-left, rear-right, front-left, front-right]. Use it to confirm or contradict the driver's feedback; if telemetry contradicts the feedback, use a smaller delta and lower confidence and say so in reasoning. Cite the specific telemetry value behind each adjustment that uses it. Never invent telemetry. If telemetry is null, rely on the feedback alone. Keep every resulting value inside the parameter's allowed range.
 OUTPUT LIMITS: return at most 6 adjustments, keep each reasoning under 25 words, and keep summary under 60 words. Think briefly. The JSON must be complete.`;
-  const prompt = `CONTEXT: ${JSON.stringify(context)}
+  const prompt = `CONTEXT: ${JSON.stringify(promptContext)}
 DRIVER FEEDBACK: "${feedback_text}"`;
 
   const data = await inferWithWaterfall(

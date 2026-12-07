@@ -143,13 +143,22 @@ export async function fetchSubmissions(params: {
   }));
 }
 
-export async function fetchTeamTraits(teamId: string): Promise<TeamTraits | null> {
+/**
+ * Team characteristics for the bias layer, scoped to the car class being
+ * tuned. A team row from another class describes a different car, so it is
+ * not a bias — returning null is the honest answer.
+ */
+export async function fetchTeamTraits(
+  teamId: string,
+  carClassId: string
+): Promise<TeamTraits | null> {
   const supabase = getSupabase();
   const { data, error } = await supabase
     .schema("pitboss")
     .from("car_class_teams")
     .select("aero_efficiency, engine_power, mechanical_grip, reliability, drag_efficiency, tyre_wear_management")
     .eq("id", teamId)
+    .eq("car_class_id", carClassId)
     .maybeSingle();
 
   if (error) throw new Error(`Failed to load team traits: ${error.message}`);

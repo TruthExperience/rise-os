@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getAuthedDriver } from '@/lib/getSupabaseUserId';
 import { pbSetupFeedback } from '@/lib/pitboss-llm';
-import { applyFeedbackAdjustments, type FeedbackAdjustment, type GeneratedRecommendation } from '@/lib/pitboss/setup-engine';
+import { applyFeedbackAdjustments, resolveBounds, type FeedbackAdjustment, type GeneratedRecommendation } from '@/lib/pitboss/setup-engine';
+import { setupParamEffect } from '@/lib/pitboss/setup-labels';
 import { fetchParamRanges, fetchOverrides } from '@/lib/pitboss/setup-engine-data';
 import { fetchTelemetryContext } from '@/lib/pitboss/setup-engine-telemetry';
 
@@ -116,6 +117,33 @@ export async function POST(
     sessionType: rec.session_type,
   });
 
+  // 2c. Legal bounds and the physical effect of every param the model may
+  //     move. Without them it picked a direction blind: a driver reporting no
+  //     straight-line speed got +5 rear wing aero, i.e. more drag — the exact
+  //     opposite (see the SETUP_PARAM_EFFECTS comment in setup-labels.ts).
+  //     Bounds are override-aware, the same ones the engine clamps to.
+  const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
+  const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
+  const param_ranges: Array<{
+    param_key: string;
+    min: number;
+    max: number;
+    step: number;
+    current: number | undefined;
+  }> = [];
+  for (const key of knownParamKeys) {
+    const range = rangeByKey.get(key);
+    if (!range) continue;
+    const { min, max } = resolveBounds(range, overrideByKey.get(key));
+    param_ranges.push({ param_key: key, min, max, step: range.step, current: generatedSetup[key] });
+  }
+  // Only params that have a range: applyDeltas skips a key it has no range
+  // for, so advertising one in the effects block would invite a delta that can
+  // never land.
+  const param_effects = Object.fromEntries(
+    param_ranges.map((r) => [r.param_key, setupParamEffect(r.param_key)])
+  );
+
   // 3. Call the LLM layer (worker-side /setup-feedback — engine stays pure/LLM-free)
   // ADDED — wrap in try/catch. Previously an uncaught exception here (bad
   // PITBOSS_WORKER_URL, network failure, non-JSON worker response) bypassed
@@ -133,6 +161,8 @@ export async function POST(
         conditions:    rec.conditions,
         session_type:  rec.session_type,
         current_setup: generatedSetup,
+        param_ranges,
+        param_effects,
         // null when no telemetry exists; the worker prompt handles both cases.
         // upload_ids are DB ids the LLM can't use; drop them to keep the prompt small.
         telemetry:     telemetryContext.available
@@ -204,12 +234,20 @@ export async function POST(
   //    recognize (see applyFeedbackAdjustments), but we still gate here so
   //    we can tell the difference between "nothing to apply" and "engine
   //    rejected everything" for the response.
-  const validated: FeedbackAdjustment[] = [];
+  // Confidence rides along with the delta: it is the badge the panel shows, and
+  // the engine's own adjustment shape has no room for it.
+  type ValidatedAdjustment = FeedbackAdjustment & { confidence: 'low' | 'medium' | 'high' };
+  const validated: ValidatedAdjustment[] = [];
   for (const adj of llmResult.adjustments) {
     if (!knownParamKeys.includes(adj.param_key)) continue;
     if (typeof adj.delta !== 'number' || !Number.isFinite(adj.delta)) continue;
     if (!['low', 'medium', 'high'].includes(adj.confidence)) continue;
-    validated.push({ param_key: adj.param_key, delta: adj.delta, reason: adj.reasoning });
+    validated.push({
+      param_key:  adj.param_key,
+      delta:      adj.delta,
+      reason:     adj.reasoning,
+      confidence: adj.confidence as ValidatedAdjustment['confidence'],
+    });
   }
 
   if (validated.length === 0) {
@@ -252,9 +290,7 @@ export async function POST(
     adjustments: validated,
   });
 
-  const feedbackTags = validated.map((a) => a.param_key);
-
-  // 6b. Final range/step check in SQL. The engine already clamps, but this is
+  // 6a. Final range/step check in SQL. The engine already clamps, but this is
   //     the same validator the recommend path relies on, and it records what
   //     (if anything) it had to correct. Falls back to the engine output if
   //     the RPC fails or returns an unexpected shape.
@@ -282,6 +318,62 @@ export async function POST(
   } catch (err) {
     console.error('validate_setup RPC threw, using engine output:', err instanceof Error ? err.message : err);
   }
+
+  // 6b. Only report adjustments that actually moved a value in the setup we
+  //     are about to store and return, and report the delta that was really
+  //     applied. This compares the final, validator-corrected values: the
+  //     engine's own delta was measured before validate_setup ran, so a value
+  //     it pulled back to where it started still showed up in the table as
+  //     "55 -> 55 (+0)" while the summary claimed the setup had changed.
+  //     Keyed by param: the engine sums duplicate deltas for one slider, so
+  //     two model adjustments for the same key would otherwise be listed (and
+  //     logged) twice, each showing the whole move. The higher-confidence
+  //     entry is the one kept, since that is the label the table shows.
+  const CONFIDENCE_RANK = { low: 0, medium: 1, high: 2 } as const;
+  const appliedByKey = new Map<string, ValidatedAdjustment>();
+  for (const adj of validated) {
+    const before = generatedSetup[adj.param_key];
+    const after = finalSetup[adj.param_key];
+    // formatNumber() in the panel rounds to 2dp for display; round the same
+    // way here so "moved" and "shows as moved" cannot disagree.
+    const effective = Number((after - before).toFixed(2));
+    if (effective === 0) continue;
+
+    const prior = appliedByKey.get(adj.param_key);
+    if (prior && CONFIDENCE_RANK[prior.confidence] >= CONFIDENCE_RANK[adj.confidence]) continue;
+    appliedByKey.set(adj.param_key, { ...adj, delta: effective });
+  }
+  const applied = Array.from(appliedByKey.values());
+
+  if (applied.length === 0) {
+    const { error: logErr } = await supabaseAdmin
+      .schema('pitboss')
+      .from('setup_feedback')
+      .insert({
+        recommendation_id: recommendationId,
+        driver_id:          driver.id,
+        feedback_text,
+        llm_adjustments:    validated,
+        llm_summary:        llmResult.summary,
+        llm_tags:           { model: llmResult.model, no_applied_adjustments: true },
+      });
+
+    if (logErr) {
+      return NextResponse.json({ error: `Failed to log feedback: ${logErr.message}` }, { status: 500 });
+    }
+
+    return NextResponse.json(
+      {
+        adjustments: [],
+        summary: llmResult.summary || 'Nothing in that feedback could move the setup inside its legal range.',
+        parse_error: false,
+        resulting_recommendation_id: null,
+      },
+      { status: 200 }
+    );
+  }
+
+  const feedbackTags = applied.map((a) => a.param_key);
 
   // 7. Insert the adjusted recommendation, chained via parent_recommendation_id
   const { data: newRec, error: insertRecErr } = await supabaseAdmin
@@ -323,7 +415,7 @@ export async function POST(
       recommendation_id:           recommendationId,
       driver_id:                    driver.id,
       feedback_text,
-      llm_adjustments:              validated,
+      llm_adjustments:              applied,
       llm_summary:                  llmResult.summary,
       llm_tags:                     {
         model: llmResult.model,
@@ -343,7 +435,7 @@ export async function POST(
     {
       feedback_id:                 feedbackRow.id,
       resulting_recommendation_id: newRec.id,
-      adjustments:                 validated,
+      adjustments:                 applied,
       adjusted_setup:               finalSetup,
       summary:                      llmResult.summary,
       disclaimer:                   llmResult.disclaimer,

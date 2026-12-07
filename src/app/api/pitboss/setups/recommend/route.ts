@@ -49,6 +49,18 @@ interface RecommendRequestBody {
   career_driver_id?: string | null;
 }
 
+const CONDITIONS = ['dry', 'wet', 'mixed'] as const;
+const SESSION_TYPES = ['race', 'qualifying', 'sprint', 'time_trial', 'practice'] as const;
+
+// Ids in this app are uuids, but the pattern stays permissive about the shape
+// (uuid, slug, numeric string) so a schema change cannot turn into a hard 400
+// here; what it does reject is anything that is not a bounded, plain id — an
+// object, an array, or a string that has no business being in a query.
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+function isId(value: unknown): value is string {
+  return typeof value === 'string' && ID_RE.test(value);
+}
+
 export async function POST(req: NextRequest) {
   // Driver identity is resolved server-side from the verified session —
   // never trust a client-supplied discord_id/driver_id for identity
@@ -79,14 +91,71 @@ export async function POST(req: NextRequest) {
     career_driver_id = null,
   } = body;
 
-  if (!car_class_id || !track_id || !conditions || !session_type) {
+  // The request body is client input, so every field is checked here before it
+  // reaches a query or the engine. The TypeScript types on
+  // RecommendRequestBody describe the contract but do not enforce it at
+  // runtime — an unknown session_type or a non-id string used to fall through
+  // as an empty result (422 "no parameter ranges") or an opaque Postgres error.
+  if (!isId(car_class_id) || !isId(track_id)) {
     return NextResponse.json(
-      { error: 'car_class_id, track_id, conditions, and session_type are required' },
+      { error: 'car_class_id and track_id must be ids' },
       { status: 400 }
     );
   }
+  if (!CONDITIONS.includes(conditions)) {
+    return NextResponse.json(
+      { error: `conditions must be one of: ${CONDITIONS.join(', ')}` },
+      { status: 400 }
+    );
+  }
+  if (!SESSION_TYPES.includes(session_type)) {
+    return NextResponse.json(
+      { error: `session_type must be one of: ${SESSION_TYPES.join(', ')}` },
+      { status: 400 }
+    );
+  }
+  for (const [field, value] of Object.entries({
+    league_id,
+    car_team_id,
+    car_driver_id,
+    career_driver_id,
+  })) {
+    if (value != null && !isId(value)) {
+      return NextResponse.json({ error: `${field} must be an id or null` }, { status: 400 });
+    }
+  }
 
   const driver_id: string | null = authedDriver?.id ?? null;
+
+  // league_id only shifts the blend (setups from the same league count 1.3x)
+  // and is recorded on the recommendation. Honouring one from a non-member
+  // would let any caller pull a league's weighting and file a recommendation
+  // under it, so it is checked against the signed-in driver's memberships —
+  // the same rule telemetry ingest applies to the submissions it writes.
+  if (league_id) {
+    if (!driver_id) {
+      return NextResponse.json(
+        { error: 'Sign in to generate a setup for a league' },
+        { status: 403 }
+      );
+    }
+    const { data: membership, error: memberErr } = await supabaseAdmin
+      .schema('pitboss')
+      .from('driver_leagues')
+      .select('driver_id')
+      .eq('driver_id', driver_id)
+      .eq('league_id', league_id)
+      .maybeSingle();
+    if (memberErr) {
+      return NextResponse.json(
+        { error: `Failed to verify league membership: ${memberErr.message}` },
+        { status: 500 }
+      );
+    }
+    if (!membership) {
+      return NextResponse.json({ error: 'You are not a member of that league' }, { status: 403 });
+    }
+  }
 
   let paramRanges, overrides, submissions, teamTraits, careerDriverStats, driverStyleProfile;
   let telemetrySamples, telemetryContext, trackArchetype;
@@ -96,7 +165,10 @@ export async function POST(req: NextRequest) {
         fetchParamRanges(car_class_id, session_type),
         fetchOverrides(track_id, car_class_id),
         fetchSubmissions({ trackId: track_id, carClassId: car_class_id, conditions, sessionType: session_type }),
-        car_team_id ? fetchTeamTraits(car_team_id) : Promise.resolve(null),
+        // Scoped to the requested car class: a team id from another class
+        // would apply that team's traits to this one, silently skewing the
+        // setup with numbers that don't describe the car being tuned.
+        car_team_id ? fetchTeamTraits(car_team_id, car_class_id) : Promise.resolve(null),
         career_driver_id ? fetchCareerDriverStats(career_driver_id) : Promise.resolve(null),
         // Style profile is tied to the resolved pitboss.drivers identity,
         // not the in-game car_team_id/career_driver_id — same as the
@@ -165,9 +237,8 @@ export async function POST(req: NextRequest) {
   }
 
   // Telemetry performance bias — pulls the setup toward what the fastest
-  // telemetry laps actually ran. A no-op below the engine's minimum sample
-  // count (5 laps), so thin data can't override the general blend. This layer
-  // existed in setup-engine.ts but was never called until now.
+  // telemetry laps actually ran. A no-op below the engine's floor of 3
+  // distinct setups, so thin data can't override the general blend.
   engineResult = applyTelemetryPerformanceBias({
     base: engineResult,
     paramRanges,

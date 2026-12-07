@@ -101,11 +101,61 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-export function roundToStep(value: number, min: number, step: number): number {
-  if (step <= 0) return value;
+/**
+ * Snap a value to the param's slider step, staying inside [min, max].
+ *
+ * `max` is optional so existing callers that only care about the grid still
+ * work, but every engine call site passes it: when step does not divide
+ * (max - min) evenly — e.g. min 0, max 2.3, step 0.5 — snapping the clamped
+ * max rounds UP to 2.5, which is outside the range the setup screen accepts.
+ * The value is stepped back inside instead of being served illegal.
+ */
+export function roundToStep(
+  value: number,
+  min: number,
+  step: number,
+  max?: number
+): number {
+  if (!Number.isFinite(value)) return value;
+  if (step <= 0 || !Number.isFinite(step)) return value;
+
   const steps = Math.round((value - min) / step);
-  const result = min + steps * step;
-  return Number(result.toFixed(decimalsFor(step)));
+  let result = Number((min + steps * step).toFixed(decimalsFor(step)));
+
+  if (typeof max === "number" && Number.isFinite(max)) {
+    if (result > max) {
+      result = Number((result - step).toFixed(decimalsFor(step)));
+    }
+    if (result < min) return min;
+    if (result > max) return max;
+  }
+
+  return result;
+}
+
+/**
+ * The effective legal range for a param: its class range, narrowed or widened
+ * by an optional track override.
+ *
+ * Every layer used to compute `override?.override_min ?? range.min_value`
+ * inline, which trusted the override row completely. Overrides can be
+ * one-sided (only a min, only a max), and a pair whose min sits above its max
+ * made min > max, so clamp() pinned every value to one end of the range. Each
+ * side falls back to the class bound on its own, and an inverted pair is
+ * swapped rather than allowed to invert the clamp.
+ */
+export function resolveBounds(
+  range: ParamRange,
+  override?: TrackOverride | null
+): { min: number; max: number } {
+  const finite = (v: number | null | undefined): v is number =>
+    typeof v === "number" && Number.isFinite(v);
+
+  let min = finite(override?.override_min) ? override.override_min : range.min_value;
+  let max = finite(override?.override_max) ? override.override_max : range.max_value;
+  if (min > max) [min, max] = [max, min];
+
+  return { min, max };
 }
 
 function submissionWeight(
@@ -129,22 +179,35 @@ export function buildRecommendation(params: {
   const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
   const generated_setup: Record<string, number> = {};
   const rationale: Record<string, ParamRationale> = {};
+  // Submissions that actually put a usable value into at least one param.
+  // `baseline_used` and the confidence figure are derived from this set, not
+  // from `submissions.length`: a submission whose setup_values is empty (or
+  // whose values were all rejected below) contributes nothing to the setup, so
+  // counting it would label a pure class-default baseline as data-backed and
+  // suppress the track-archetype starter that exists for exactly that case.
+  const contributingSubmissionIds = new Set<string>();
 
   for (const range of paramRanges) {
     const override = overrideByKey.get(range.param_key);
-    const min = override?.override_min ?? range.min_value;
-    const max = override?.override_max ?? range.max_value;
+    const { min, max } = resolveBounds(range, override);
 
     const contributors: ParamContributor[] = [];
     let weightedSum = 0;
     let weightTotal = 0;
 
     for (const sub of submissions) {
-      const raw = sub.setup_values[range.param_key];
-      if (typeof raw !== "number" || Number.isNaN(raw)) continue;
+      const raw = sub.setup_values?.[range.param_key];
+      if (typeof raw !== "number" || !Number.isFinite(raw)) continue;
+      // A value outside the car class's own legal range cannot be a setting
+      // this car has (stale unit, mis-keyed capture, a range that has since
+      // been tightened). Letting one through drags the average to a value the
+      // setup screen rejects entirely.
+      if (raw < range.min_value || raw > range.max_value) continue;
       const w = submissionWeight(sub, requestingLeagueId);
+      if (!Number.isFinite(w) || w <= 0) continue;
       weightedSum += raw * w;
       weightTotal += w;
+      contributingSubmissionIds.add(sub.id);
       contributors.push({
         submission_id: sub.id,
         source_name: sub.source_name,
@@ -177,7 +240,7 @@ export function buildRecommendation(params: {
     }
 
     const clamped = clamp(rawValue, min, max);
-    const finalValue = roundToStep(clamped, min, range.step);
+    const finalValue = roundToStep(clamped, min, range.step, max);
 
     generated_setup[range.param_key] = finalValue;
     rationale[range.param_key] = {
@@ -189,17 +252,19 @@ export function buildRecommendation(params: {
     };
   }
 
-  const baseline_used = submissions.length === 0;
+  const baseline_used = contributingSubmissionIds.size === 0;
 
   let confidence: number;
   if (baseline_used) {
     confidence = 0.2;
   } else {
+    const contributing = submissions.filter((s) => contributingSubmissionIds.has(s.id));
     const avgConfidence =
-      submissions.reduce((sum, s) => sum + s.confidence, 0) / submissions.length;
-    const anyVerified = submissions.some((s) => s.verified);
+      contributing.reduce((sum, s) => sum + (Number.isFinite(s.confidence) ? s.confidence : 0), 0) /
+      contributing.length;
+    const anyVerified = contributing.some((s) => s.verified);
     confidence = clamp(
-      avgConfidence + 0.05 * (submissions.length - 1) + (anyVerified ? 0.1 : 0),
+      avgConfidence + 0.05 * (contributing.length - 1) + (anyVerified ? 0.1 : 0),
       0,
       0.95
     );
@@ -252,30 +317,41 @@ function applyDeltas(params: {
 
   const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
   const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
-  const adjustmentByKey = new Map(adjustments.map((a) => [a.param_key, a]));
+
+  // Several layers can name the same param in one call (the LLM feedback layer
+  // in particular can return two deltas for one slider). Keying a Map by
+  // param_key kept only the last one and silently discarded the rest; adding
+  // them is what "apply every adjustment" means.
+  const combined = new Map<string, { delta: number; reasons: string[] }>();
+  for (const adj of adjustments) {
+    if (!adj || typeof adj.param_key !== "string") continue;
+    if (typeof adj.delta !== "number" || !Number.isFinite(adj.delta)) continue;
+    const entry = combined.get(adj.param_key) ?? { delta: 0, reasons: [] };
+    entry.delta += adj.delta;
+    if (adj.reason) entry.reasons.push(adj.reason);
+    combined.set(adj.param_key, entry);
+  }
 
   const generated_setup: Record<string, number> = { ...base.generated_setup };
   const rationale: Record<string, ParamRationale> = { ...base.rationale };
 
-  for (const [key, adj] of adjustmentByKey) {
+  for (const [key, { delta: requestedDelta, reasons }] of combined) {
     const range = rangeByKey.get(key);
     const priorRationale = base.rationale[key];
     if (!range || !priorRationale) continue;
 
     const override = overrideByKey.get(key);
-    const min = override?.override_min ?? range.min_value;
-    const max = override?.override_max ?? range.max_value;
+    const { min, max } = resolveBounds(range, override);
     const span = max - min;
     const deltaCap = span * maxDeltaFraction;
 
-    const requestedDelta = adj.delta;
     const cappedDelta = clamp(requestedDelta, -deltaCap, deltaCap);
     const wasCapped = cappedDelta !== requestedDelta;
 
     const currentValue = generated_setup[key] ?? range.default_value ?? (min + max) / 2;
     const proposed = currentValue + cappedDelta;
     const clampedToRange = clamp(proposed, min, max);
-    const finalValue = roundToStep(clampedToRange, min, range.step);
+    const finalValue = roundToStep(clampedToRange, min, range.step, max);
     const clampedOverall = wasCapped || clampedToRange !== proposed;
 
     generated_setup[key] = finalValue;
@@ -285,7 +361,7 @@ function applyDeltas(params: {
       origin,
       adjustment: {
         delta: Number((finalValue - currentValue).toFixed(decimalsFor(range.step))),
-        reason: adj.reason,
+        reason: reasons.join("; "),
         clamped: clampedOverall,
       },
     };
@@ -427,14 +503,13 @@ function accumulateWeightedDeltas(params: {
   const totals = new Map<string, { delta: number; reasons: string[] }>();
 
   for (const source of sources) {
-    if (source.normalizedValue === 0) continue;
+    if (!Number.isFinite(source.normalizedValue) || source.normalizedValue === 0) continue;
     for (const [paramKey, weightPerUnit] of Object.entries(source.map)) {
-      if (!weightPerUnit) continue;
+      if (!weightPerUnit || !Number.isFinite(weightPerUnit)) continue;
       const range = rangeByKey.get(paramKey);
       if (!range) continue;
       const override = overrideByKey.get(paramKey);
-      const min = override?.override_min ?? range.min_value;
-      const max = override?.override_max ?? range.max_value;
+      const { min, max } = resolveBounds(range, override);
       const span = spanFromRange ? range.max_value - range.min_value : max - min;
 
       const delta = span * weightPerUnit * source.normalizedValue;
@@ -985,11 +1060,41 @@ export function applyComparisonBias(params: {
 // First-pass thresholds, same caveat as the trait/session coefficients
 // above — expect to tune once this has real data behind it.
 
-const MIN_TELEMETRY_SAMPLES_FOR_PERFORMANCE_BIAS = 5;
+// Counted in distinct setups, not laps or submissions. Every telemetry upload
+// is its own setup_submissions row (setups/telemetry-ingest inserts one per
+// lap), so counting per submission meant twenty laps on one setup handed this
+// layer twenty "samples" of the same values and cleared the gate on their own.
+// A setup is identified by its values and enters once, carrying its fastest
+// valid lap.
+//
+// Three, not five: once laps collapse into setups, a track / car class /
+// conditions / session bucket usually holds only a handful of them — drivers
+// in a league often run the same setup — and a five-setup floor left this
+// layer a no-op almost everywhere. At three the fastest setup carries 3x the
+// slowest's weight, enough spread to mean something, and the 20% delta cap
+// below bounds what one bad day can do.
+const MIN_TELEMETRY_SETUPS_FOR_PERFORMANCE_BIAS = 3;
 const MAX_TELEMETRY_PERFORMANCE_DELTA_FRACTION = 0.20;
 
 export interface TelemetryPerformanceSample extends SetupSubmissionInput {
   lap_time_seconds: number;
+}
+
+/**
+ * Identity of a setup, from its param values: order-independent, and shared by
+ * two laps that ran the same setup in a different session or by another
+ * driver. Null when there is nothing usable to identify it by.
+ */
+function setupSignature(
+  values: Record<string, number> | null | undefined
+): string | null {
+  if (!values || typeof values !== "object") return null;
+  const entries = Object.entries(values)
+    .filter(([, value]) => typeof value === "number" && Number.isFinite(value))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return entries.length > 0
+    ? entries.map(([key, value]) => `${key}=${value}`).join("|")
+    : null;
 }
 
 function computeTelemetryPerformanceAdjustments(params: {
@@ -997,24 +1102,34 @@ function computeTelemetryPerformanceAdjustments(params: {
   paramRanges: ParamRange[];
   samples: TelemetryPerformanceSample[];
   requestingLeagueId: string | null;
-}): DeltaAdjustment[] {
+}): { adjustments: DeltaAdjustment[]; setups: number } {
   const { base, paramRanges, samples, requestingLeagueId } = params;
 
-  const valid = samples.filter(
-    (s) => typeof s.lap_time_seconds === "number" && !Number.isNaN(s.lap_time_seconds)
-  );
-  if (valid.length < MIN_TELEMETRY_SAMPLES_FOR_PERFORMANCE_BIAS) return [];
+  // One entry per setup, carrying its FASTEST valid lap: the lap that
+  // describes what that setup can do, not a session's average lap.
+  const bestBySetup = new Map<string, TelemetryPerformanceSample>();
+  for (const sample of samples) {
+    const lap = sample.lap_time_seconds;
+    if (typeof lap !== "number" || !Number.isFinite(lap) || lap <= 0) continue;
+    const signature = setupSignature(sample.setup_values);
+    if (!signature) continue;
+    const prior = bestBySetup.get(signature);
+    if (!prior || lap < prior.lap_time_seconds) bestBySetup.set(signature, sample);
+  }
 
-  const ranked = [...valid].sort((a, b) => a.lap_time_seconds - b.lap_time_seconds);
+  const ranked = Array.from(bestBySetup.entries()).sort(
+    ([, a], [, b]) => a.lap_time_seconds - b.lap_time_seconds
+  );
   const n = ranked.length;
-  const perfWeightBySubmission = new Map<string, number>();
-  ranked.forEach((sample, i) => {
+  if (n < MIN_TELEMETRY_SETUPS_FOR_PERFORMANCE_BIAS) {
+    return { adjustments: [], setups: n };
+  }
+
+  const weightBySetup = new Map<string, number>();
+  ranked.forEach(([signature, sample], i) => {
     const rank = i + 1;
     const perfWeight = (n - rank + 1) / n;
-    perfWeightBySubmission.set(
-      sample.id,
-      perfWeight * submissionWeight(sample, requestingLeagueId)
-    );
+    weightBySetup.set(signature, perfWeight * submissionWeight(sample, requestingLeagueId));
   });
 
   const adjustments: DeltaAdjustment[] = [];
@@ -1025,11 +1140,11 @@ function computeTelemetryPerformanceAdjustments(params: {
 
     let weightedSum = 0;
     let weightTotal = 0;
-    for (const sample of valid) {
-      const raw = sample.setup_values[range.param_key];
-      if (typeof raw !== "number" || Number.isNaN(raw)) continue;
-      const w = perfWeightBySubmission.get(sample.id) ?? 0;
-      if (w <= 0) continue;
+    for (const [signature, sample] of ranked) {
+      const raw = sample.setup_values?.[range.param_key];
+      if (typeof raw !== "number" || !Number.isFinite(raw)) continue;
+      const w = weightBySetup.get(signature) ?? 0;
+      if (!Number.isFinite(w) || w <= 0) continue;
       weightedSum += raw * w;
       weightTotal += w;
     }
@@ -1045,11 +1160,11 @@ function computeTelemetryPerformanceAdjustments(params: {
     adjustments.push({
       param_key: range.param_key,
       delta,
-      reason: `Fastest telemetry laps ran ${range.param_key.replace(/_/g, " ")} closer to ${performanceValue.toFixed(2)}${range.unit ? " " + range.unit : ""} (${n} laps)`,
+      reason: `Fastest telemetry laps ran ${range.param_key.replace(/_/g, " ")} closer to ${performanceValue.toFixed(2)}${range.unit ? " " + range.unit : ""} (${n} setups)`,
     });
   }
 
-  return adjustments;
+  return { adjustments, setups: n };
 }
 
 export function applyTelemetryPerformanceBias(params: {
@@ -1061,7 +1176,7 @@ export function applyTelemetryPerformanceBias(params: {
 }): GeneratedRecommendation {
   const { base, paramRanges, overrides, telemetrySamples, requestingLeagueId } = params;
 
-  const adjustments = computeTelemetryPerformanceAdjustments({
+  const { adjustments, setups } = computeTelemetryPerformanceAdjustments({
     base,
     paramRanges,
     samples: telemetrySamples,
@@ -1069,7 +1184,9 @@ export function applyTelemetryPerformanceBias(params: {
   });
   if (adjustments.length === 0) return base;
 
-  const confidenceMultiplier = clamp(1 + 0.01 * telemetrySamples.length, 1, 1.15);
+  // Per setup, not per lap: forty laps across three setups is not forty units
+  // of evidence.
+  const confidenceMultiplier = clamp(1 + 0.01 * setups, 1, 1.15);
 
   return applyDeltas({
     base,
