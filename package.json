@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "guides:pdf": "node scripts/guides-pdf.mjs"
   },
   "dependencies": {
     "next": "^14.2.25",
@@ -28,6 +29,8 @@
     "postcss": "^8",
     "autoprefixer": "^10.0.1",
     "eslint": "^8",
-    "eslint-config-next": "^14.2.25"
+    "eslint-config-next": "^14.2.25",
+    "@expo-google-fonts/inter": "^0.4.3",
+    "pdfkit": "^0.15.1"
   }
 }
