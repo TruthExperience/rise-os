@@ -352,32 +352,54 @@ const STATE_DISPLAY: Record<RaceState, { text: string; color: number }> = {
 
 // ── Embed ──────────────────────────────────────────────────────────
 
-function mentionList(
+/** Discord field values cap at 1024 chars; keep a margin. */
+const FIELD_LIMIT = 1000;
+
+/** Pack whole blocks into as many field values as it takes. Nothing is cut. */
+function packBlocks(blocks: string[]): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const block of blocks) {
+    const next = cur ? `${cur}\n\n${block}` : block;
+    if (next.length > FIELD_LIMIT && cur) {
+      out.push(cur);
+      cur = block;
+    } else {
+      cur = next;
+    }
+  }
+  if (cur) out.push(cur);
+  return out.length > 0 ? out : ["—"];
+}
+
+function mentionFieldValues(
   ids: string[],
   teams?: TeamLabels,
   allTeams?: string[],
   teamEmoji?: Record<string, string>,
   driverNames?: Record<string, string>
-): string {
+): string[] {
   const withTeams =
     (!!teams && Object.keys(teams).length > 0) || (!!allTeams && allTeams.length > 0);
-  if (ids.length === 0 && !(withTeams && allTeams && allTeams.length > 0)) return "—";
+  if (ids.length === 0 && !(withTeams && allTeams && allTeams.length > 0)) return ["—"];
 
-  // No team data: compact mention list, as before.
+  // No team data: compact mention list, as before. Everyone is shown, even
+  // when the list needs more than one field.
   if (!withTeams) {
     const out: string[] = [];
-    let len = 0;
-    for (let i = 0; i < ids.length; i++) {
-      const m = `<@${ids[i]}>`;
-      // Discord field values cap at 1024 chars; leave room for "+N more".
-      if (len + m.length + 1 > 980) {
-        out.push(`+${ids.length - i} more`);
-        break;
+    let cur = "";
+    for (const id of ids) {
+      const m = `<@${id}>`;
+      const next = cur ? `${cur} ${m}` : m;
+      if (next.length > FIELD_LIMIT && cur) {
+        out.push(cur);
+        cur = m;
+      } else {
+        cur = next;
       }
-      out.push(m);
-      len += m.length + 1;
     }
-    return out.join(" ");
+    if (cur) out.push(cur);
+    return out.length > 0 ? out : ["—"];
   }
 
   // Team-first: one line per team, "**Team** · @driver @driver".
@@ -410,8 +432,6 @@ function mentionList(
   ];
 
   const lines: string[] = [];
-  let len = 0;
-  let shown = 0;
   // One block per team: the team's logo emoji beside its bold name (with how
   // many responded), then each driver on its own indented line, or "-" when
   // nobody has. The logo can only be an emoji here — Discord has no images in
@@ -423,17 +443,10 @@ function mentionList(
       g.ids.length > 0
         ? g.ids.map((id) => `> ${driverNames?.[id] ?? `<@${id}>`}`).join("\n")
         : "-";
-    const block = `${head}\n${body}`;
-    // Discord field values cap at 1024 chars; leave room for "+N more".
-    if (len + block.length + 2 > 980) {
-      lines.push(`+${ids.length - shown} more`);
-      break;
-    }
-    lines.push(block);
-    len += block.length + 2;
-    shown += g.ids.length;
+    lines.push(`${head}\n${body}`);
   }
-  return lines.join("\n\n");
+  // Every team and every driver is kept; a long list spills into more fields.
+  return packBlocks(lines);
 }
 
 export function buildCheckinEmbed(args: {
@@ -449,8 +462,10 @@ export function buildCheckinEmbed(args: {
   teamEmoji?: Record<string, string>;
   /** Discord id -> display name, shown under the team instead of a mention. */
   driverNames?: Record<string, string>;
+  /** Signed URL of the rendered attendance board (see card-url.ts). */
+  cardUrl?: string | null;
 }): Record<string, unknown> {
-  const { round, divisionCode, post, grouped, teams, allTeams, teamEmoji, driverNames } = args;
+  const { round, divisionCode, post, grouped, teams, allTeams, teamEmoji, driverNames, cardUrl } = args;
   const showTeams =
     (!!teams && Object.keys(teams).length > 0) || (!!allTeams && allTeams.length > 0);
 
@@ -490,24 +505,38 @@ export function buildCheckinEmbed(args: {
   for (const status of CHECKIN_STATUSES) {
     const ids = grouped[status] ?? [];
     const meta = STATUS_META[status];
-    fields.push({
-      name: `${meta.emoji} ${meta.label} (${ids.length})`,
-      value: mentionList(
-        ids,
-        teams,
-        status === "confirmed" ? allTeams : undefined,
-        teamEmoji,
-        driverNames
-      ),
-      // Team names make entries wide, so stack the columns when shown.
-      inline:
-        !showTeams && (status === "confirmed" || status === "tentative" || status === "declined"),
+    const values = mentionFieldValues(
+      ids,
+      teams,
+      status === "confirmed" ? allTeams : undefined,
+      teamEmoji,
+      driverNames
+    );
+    values.forEach((value, i) => {
+      fields.push({
+        name:
+          i === 0
+            ? `${meta.emoji} ${meta.label} (${ids.length})`
+            : `${meta.emoji} ${meta.label} (cont. ${i + 1}/${values.length})`,
+        value,
+        // Team names make entries wide, so stack the columns when shown.
+        inline:
+          values.length === 1 &&
+          !showTeams &&
+          (status === "confirmed" || status === "tentative" || status === "declined"),
+      });
     });
   }
 
+  // Short totals line, in the compact board's style, above the team lists.
+  const checkedIn = (grouped.confirmed ?? []).length;
+  const notRacing = (grouped.declined ?? []).length;
+
   const embed: Record<string, unknown> = {
     title: `${roundLabel(round)} — Division ${divisionCode}`,
-    description: `${trackLine}\n${lightsRow(raceStateName, lit)} ${state.text}`,
+    description:
+      `${trackLine}\n${lightsRow(raceStateName, lit)} ${state.text}\n` +
+      `✅ ${checkedIn} checked in · ❌ ${notRacing} not racing`,
     color: state.color,
     fields,
     footer: {
@@ -521,10 +550,13 @@ export function buildCheckinEmbed(args: {
     embed.thumbnail = { url: `https://flagcdn.com/w160/${flag.code}.png` };
   }
 
-  // No card image: the team blocks above already carry each team's logo beside
-  // its name as a server emoji, so the board image at the bottom of the post was
-  // a second copy of the same list. The card route still renders a check-in
-  // board for links already posted before this, but new posts do not attach it.
+  if (cardUrl) {
+    embed.image = { url: cardUrl };
+  }
+
+  // The board image shows the event times and the two attendance panels, with
+  // every team's logo. It is passed in by the caller, so a caller that cannot
+  // sign a URL still posts the text-only card.
 
   return embed;
 }

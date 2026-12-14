@@ -16,6 +16,7 @@ import {
   CHECKIN_STATUSES,
   type CheckinStatus,
 } from "../commands/checkin-embed";
+import { buildCardUrl } from "../card-url";
 import { handleAppealPromptComponent } from "../commands/appeal";
 import {
   handleSignupButton,
@@ -228,19 +229,82 @@ async function patchOriginalComponentMessage(
   }
 }
 
+// ── Interaction webhook ─────────────────────────────────────────────
+// Re-rendering the card takes a dozen-plus database round trips. Doing that
+// before answering Discord overruns its 3-second window on a cold start: the
+// response is dropped and the driver sees "This interaction failed", while the
+// row was already written — so the response was saved but never appeared on
+// the card. A click is therefore acknowledged at once with
+// DEFERRED_UPDATE_MESSAGE and the card is edited afterwards through the
+// interaction webhook, which stays valid for 15 minutes.
+function interactionWebhook(interaction: any): string | null {
+  const applicationId = interaction.application_id;
+  const token = interaction.token;
+  if (!applicationId || !token) return null;
+  return `${DISCORD_API_BASE}/webhooks/${applicationId}/${token}`;
+}
+
+/** Edits the message the button belongs to (the deferred update). */
+async function editOriginalMessage(interaction: any, body: Record<string, unknown>) {
+  const hook = interactionWebhook(interaction);
+  if (!hook) return;
+  const res = await fetch(`${hook}/messages/@original`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    console.error("[checkin_btn] edit original failed:", res.status, await res.text());
+  }
+}
+
+/** Tells the clicker why nothing changed, without posting to the channel. */
+async function followupError(interaction: any, content: string) {
+  const hook = interactionWebhook(interaction);
+  if (!hook) return;
+  const res = await fetch(hook, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content, flags: 64 }),
+  });
+  if (!res.ok) {
+    console.error("[checkin_btn] followup failed:", res.status, await res.text());
+  }
+}
+
 async function handleCheckinButton(interaction: any, customId: string) {
   const [, postId, status] = customId.split(":");
   if (!postId || !CHECKIN_STATUSES.includes(status as CheckinStatus)) {
     return ephemeralError("Malformed check-in button — ping the commissioner.");
   }
 
+  // Answer Discord first, do the work after — see interactionWebhook above.
+  waitUntil(applyCheckinResponse(interaction, postId, status as CheckinStatus));
+  return { type: InteractionResponseType.DEFERRED_UPDATE_MESSAGE };
+}
+
+async function applyCheckinResponse(
+  interaction: any,
+  postId: string,
+  status: CheckinStatus
+) {
+  try {
+    await saveCheckinResponse(interaction, postId, status);
+  } catch (err) {
+    console.error("[checkin_btn] unhandled failure:", err);
+    await followupError(interaction, "Something went wrong saving your response — try again.");
+  }
+}
+
+/** The work behind a click: save the response, then re-render the card. */
+async function saveCheckinResponse(interaction: any, postId: string, status: CheckinStatus) {
   const guildId: string = interaction.guild_id;
   const discordUserId: string = interaction.member?.user?.id ?? interaction.user?.id;
   const username: string | undefined = interaction.member?.user?.username;
 
   const league = await resolveLeagueFromGuild(guildId);
   if (!league) {
-    return ephemeralError("This server isn't linked to a PitBoss league.");
+    return followupError(interaction, "This server isn't linked to a PitBoss league.");
   }
 
   const supabase = createAdminClient();
@@ -256,14 +320,15 @@ async function handleCheckinButton(interaction: any, customId: string) {
 
   if (postError || !post) {
     console.error("[checkin_btn] post lookup failed:", postError);
-    return ephemeralError("Couldn't find this check-in — it may have been removed.");
+    return followupError(interaction, "Couldn't find this check-in — it may have been removed.");
   }
 
   // Lockout: no responses (or clears) from 15 minutes before the race.
   // Checked live on every click so it holds even if the cron re-render
   // that greys out the buttons hasn't landed yet.
   if (isCheckinLocked(post.race_time)) {
-    return ephemeralError(
+    return followupError(
+      interaction,
       "🔒 Check-in is locked — it closes 15 minutes before the race. Ask a steward if you need a change."
     );
   }
@@ -277,7 +342,7 @@ async function handleCheckinButton(interaction: any, customId: string) {
 
   if (divisionError || !division) {
     console.error("[checkin_btn] division lookup failed:", divisionError);
-    return ephemeralError("Couldn't resolve the division for this check-in.");
+    return followupError(interaction, "Couldn't resolve the division for this check-in.");
   }
 
   const { data: round, error: roundError } = await supabase
@@ -289,12 +354,12 @@ async function handleCheckinButton(interaction: any, customId: string) {
 
   if (roundError || !round) {
     console.error("[checkin_btn] round lookup failed:", roundError);
-    return ephemeralError("Couldn't resolve the round for this check-in.");
+    return followupError(interaction, "Couldn't resolve the round for this check-in.");
   }
 
   const driverResult = await getOrCreateDriver(discordUserId, username);
   if ("error" in driverResult) {
-    return ephemeralError(`Couldn't resolve your driver record: ${driverResult.error}`);
+    return followupError(interaction, `Couldn't resolve your driver record: ${driverResult.error}`);
   }
   const driverId = driverResult.driver.id;
 
@@ -308,7 +373,7 @@ async function handleCheckinButton(interaction: any, customId: string) {
     { guildId, discordUserId }
   );
   if (!memberCheck.ok) {
-    return ephemeralError(memberCheck.message);
+    return followupError(interaction, memberCheck.message);
   }
 
   const { data: existing, error: existingError } = await supabase
@@ -321,7 +386,7 @@ async function handleCheckinButton(interaction: any, customId: string) {
 
   if (existingError) {
     console.error("[checkin_btn] existing-response lookup failed:", existingError);
-    return ephemeralError(`Something went wrong checking your current response: ${existingError.message}`);
+    return followupError(interaction, `Something went wrong checking your current response: ${existingError.message}`);
   }
 
   if (existing && existing.status === status) {
@@ -334,7 +399,7 @@ async function handleCheckinButton(interaction: any, customId: string) {
 
     if (deleteError) {
       console.error("[checkin_btn] deselect delete failed:", deleteError);
-      return ephemeralError(`Something went wrong clearing your response: ${deleteError.message}`);
+      return followupError(interaction, `Something went wrong clearing your response: ${deleteError.message}`);
     }
   } else {
     const { error: upsertError } = await supabase
@@ -355,7 +420,7 @@ async function handleCheckinButton(interaction: any, customId: string) {
 
     if (upsertError) {
       console.error("[checkin_btn] upsert failed:", upsertError);
-      return ephemeralError(`Something went wrong saving your response: ${upsertError.message}`);
+      return followupError(interaction, `Something went wrong saving your response: ${upsertError.message}`);
     }
   }
 
@@ -368,7 +433,7 @@ async function handleCheckinButton(interaction: any, customId: string) {
 
   if (checkinsError) {
     console.error("[checkin_btn] refetch failed:", checkinsError);
-    return ephemeralError("Saved your response, but couldn't refresh the check-in list.");
+    return followupError(interaction, "Saved your response, but couldn't refresh the check-in list.");
   }
 
   const grouped: Partial<Record<CheckinStatus, string[]>> = {};
@@ -399,13 +464,20 @@ async function handleCheckinButton(interaction: any, customId: string) {
     allTeams,
     teamEmoji,
     driverNames,
+    cardUrl: buildCardUrl(
+      {
+        kind: "checkin",
+        league_id: league.id,
+        season: String(round.season_number ?? ""),
+        round: round.id,
+        division: division.division_code,
+      },
+      Date.now()
+    ),
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 
-  return {
-    type: InteractionResponseType.UPDATE_MESSAGE,
-    data: { embeds: [embed], components },
-  };
+  await editOriginalMessage(interaction, { embeds: [embed], components });
 }
 
 function ephemeralError(content: string) {

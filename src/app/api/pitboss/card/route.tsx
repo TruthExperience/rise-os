@@ -12,7 +12,11 @@ import { computeExtraStats } from "@/lib/pitboss/driver-stats";
 import { standingsThrough } from "@/lib/pitboss/standings-through";
 import { scopeToDivision } from "@/lib/discord/division-label";
 import { seasonYearFor } from "@/lib/discord/season-year";
-import { renderCheckinBoard } from "@/lib/pitboss/checkin-board";
+import {
+  renderCheckinBoard,
+  type BoardLine,
+  type BoardTeam,
+} from "@/lib/pitboss/checkin-board";
 import { fetchTeamLogo } from "@/lib/discord/team-logo";
 
 export const runtime = "nodejs";
@@ -154,25 +158,28 @@ export async function GET(req: NextRequest) {
       return raw.length > 22 ? `${raw.slice(0, 21)}…` : raw;
     };
 
-    // ---- Driver board ------------------------------------------------------
-    // The check-in URL carries the calendar round id, so the card can put every
-    // checked-in driver beside their team's logo. The embed's text fields can't
-    // hold an image per line, which is why this is rendered here. A URL without
-    // a round (a post from before this existed) falls back to the plain strip
-    // below, so old signatures keep working.
+    // ---- Attendance board ---------------------------------------------------
+    // The check-in URL carries the calendar round id, so the card can show the
+    // event times, every driver who responded with their team, and a strip of
+    // every team in the division. A URL without a round (a post from before
+    // this existed) falls back to the plain strip below, so old signatures keep
+    // working.
     const roundId =
       roundRaw && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(roundRaw)
         ? roundRaw
         : null;
 
-    type BoardDriver = { name: string; status: string };
-    type BoardTeam = {
-      name: string;
-      logo: { src: string; w: number; h: number } | null;
-      drivers: BoardDriver[];
+    type Hybrid = {
+      checkedIn: BoardLine[];
+      notRacing: BoardLine[];
+      otherCount: number;
+      teams: BoardTeam[];
+      weather: string | null;
+      raceStart: string | null;
+      checkinCloses: string | null;
     };
 
-    let board: BoardTeam[] | null = null;
+    let hybrid: Hybrid | null = null;
     let roundLine: string | null = null;
 
     if (roundId) {
@@ -180,7 +187,7 @@ export async function GET(req: NextRequest) {
         supabase
           .schema("rise_os")
           .from("league_divisions")
-          .select("id")
+          .select("id, race_timezone")
           .eq("league_id", leagueId)
           .eq("division_code", division ?? "")
           .maybeSingle(),
@@ -220,53 +227,82 @@ export async function GET(req: NextRequest) {
           if (!franchiseByDriver.has(r.driver_id)) franchiseByDriver.set(r.driver_id, r.franchise_id);
         }
 
-        const byTeam = new Map<string, BoardDriver[]>();
-        const noTeam: BoardDriver[] = [];
-        for (const r of rows) {
+        const teamNameById = new Map(teams.map((t) => [t.id, t.name]));
+        const entries = rows.map((r) => {
           const driver = r.drivers as any;
           const name = String(driver?.display_name || driver?.discord_username || "Driver").trim();
           const franchiseId = franchiseByDriver.get(r.driver_id as string);
-          const teamName = franchiseId ? teams.find((t) => t.id === franchiseId)?.name : undefined;
-          const entry = { name, status: String(r.status) };
-          if (teamName) {
-            const list = byTeam.get(teamName) ?? [];
-            list.push(entry);
-            byTeam.set(teamName, list);
-          } else {
-            noTeam.push(entry);
-          }
-        }
+          const team = (franchiseId ? teamNameById.get(franchiseId) : undefined) ?? "No team";
+          return { name, team, status: String(r.status) };
+        });
+        const byTeamName = (a: { team: string; name: string }, b: { team: string; name: string }) =>
+          a.team.localeCompare(b.team) || a.name.localeCompare(b.name);
+        const linesFor = (status: string): BoardLine[] =>
+          entries
+            .filter((e) => e.status === status)
+            .sort(byTeamName)
+            .map((e) => ({ name: e.name, team: e.team }));
 
-        const statusRank = (status: string) => {
-          const i = ["confirmed", "tentative", "healer", "damage", "declined"].indexOf(status);
-          return i === -1 ? 99 : i;
-        };
-        const sortDrivers = (list: BoardDriver[]) =>
-          [...list].sort((a, b) => statusRank(a.status) - statusRank(b.status) || a.name.localeCompare(b.name));
+        const checkedIn = linesFor("confirmed");
+        const notRacing = linesFor("declined");
+        const otherCount = entries.length - checkedIn.length - notRacing.length;
 
-        const blocks: BoardTeam[] = teams.map((t, i) => ({
+        const countByTeam = new Map<string, number>();
+        for (const e of entries) countByTeam.set(e.team, (countByTeam.get(e.team) ?? 0) + 1);
+        const strip: BoardTeam[] = teams.map((t, i) => ({
           name: t.name,
           logo: logos[i],
-          drivers: sortDrivers(byTeam.get(t.name) ?? []),
+          count: countByTeam.get(t.name) ?? 0,
         }));
-        // A whole-league fallback (a division whose teams carry no matching
-        // label) can be dozens of teams; past 18 rows the board shows only the
-        // teams that actually have responses.
-        const shown = blocks.length <= 18 ? blocks : blocks.filter((b) => b.drivers.length > 0);
-        if (noTeam.length > 0) {
-          shown.push({ name: "No team", logo: null, drivers: sortDrivers(noTeam) });
+        if ((countByTeam.get("No team") ?? 0) > 0) {
+          strip.push({ name: "No team", logo: null, count: countByTeam.get("No team")! });
         }
-        board = shown.slice(0, 24);
+
+        // Event line: the posted race time, in the division's own timezone.
+        const { data: postRow } = await supabase
+          .schema("pitboss")
+          .from("round_checkin_posts")
+          .select("weather_text, race_time")
+          .eq("round_id", roundId)
+          .eq("division_id", divisionRow.id)
+          .maybeSingle();
+        const zone = (divisionRow as { race_timezone?: string | null }).race_timezone || "Europe/London";
+        const raceMs = postRow?.race_time ? Date.parse(postRow.race_time) : NaN;
+        const clock = (ms: number) =>
+          Number.isNaN(ms)
+            ? null
+            : new Intl.DateTimeFormat("en-GB", {
+                timeZone: zone,
+                hour: "2-digit",
+                minute: "2-digit",
+                hourCycle: "h23",
+              }).format(new Date(ms));
+
+        hybrid = {
+          checkedIn,
+          notRacing,
+          otherCount,
+          teams: strip,
+          weather: (postRow as { weather_text?: string | null } | null)?.weather_text ?? null,
+          raceStart: clock(raceMs),
+          checkinCloses: clock(raceMs - 15 * 60 * 1000),
+        };
         roundLine = `Round ${roundRow.round_number ?? "—"} — ${roundRow.name}`;
       }
     }
 
-    if (board) {
+    if (hybrid) {
       return renderCheckinBoard({
         leagueName: league?.name ?? "League",
         division,
         roundLine,
-        teams: board,
+        weather: hybrid.weather,
+        raceStart: hybrid.raceStart,
+        checkinCloses: hybrid.checkinCloses,
+        checkedIn: hybrid.checkedIn,
+        notRacing: hybrid.notRacing,
+        otherCount: hybrid.otherCount,
+        teams: hybrid.teams,
       });
     }
 
