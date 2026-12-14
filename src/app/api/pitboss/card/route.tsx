@@ -15,8 +15,10 @@ import { seasonYearFor } from "@/lib/discord/season-year";
 import {
   renderCheckinBoard,
   type BoardLine,
+  type BoardLogo,
   type BoardTeam,
 } from "@/lib/pitboss/checkin-board";
+import { trackMapFor, type TrackMap } from "@/lib/pitboss/track-maps";
 import { fetchTeamLogo } from "@/lib/discord/team-logo";
 
 export const runtime = "nodejs";
@@ -175,6 +177,10 @@ export async function GET(req: NextRequest) {
       notAnswered: BoardLine[];
       otherCount: number;
       teams: BoardTeam[];
+      circuit: string | null;
+      country: string | null;
+      flag: string | null;
+      trackMap: TrackMap | null;
       weather: string | null;
       raceStart: string | null;
       checkinCloses: string | null;
@@ -195,7 +201,7 @@ export async function GET(req: NextRequest) {
         supabase
           .schema("rise_os")
           .from("calendar_rounds")
-          .select("name, round_number")
+          .select("name, round_number, circuit, country, flag_emoji")
           .eq("id", roundId)
           .maybeSingle(),
       ]);
@@ -235,12 +241,16 @@ export async function GET(req: NextRequest) {
         const allTeamNameById = new Map(
           ((teamRows ?? []) as TeamRow[]).map((t) => [t.id, t.name])
         );
+        // The board shows a driver's team as its logo, so each line needs the
+        // logo of the team the strip already fetched.
+        const logoByTeamName = new Map<string, BoardLogo | null>();
+        teams.forEach((t, i) => logoByTeamName.set(t.name, logos[i] ?? null));
         const entries = rows.map((r) => {
           const driver = r.drivers as any;
           const name = String(driver?.display_name || driver?.discord_username || "Driver").trim();
           const franchiseId = franchiseByDriver.get(r.driver_id as string);
           const team = (franchiseId ? teamNameById.get(franchiseId) : undefined) ?? "No team";
-          return { name, team, status: String(r.status) };
+          return { name, team, logo: logoByTeamName.get(team) ?? null, status: String(r.status) };
         });
         const byTeamName = (a: { team: string; name: string }, b: { team: string; name: string }) =>
           a.team.localeCompare(b.team) || a.name.localeCompare(b.name);
@@ -248,7 +258,7 @@ export async function GET(req: NextRequest) {
           entries
             .filter((e) => e.status === status)
             .sort(byTeamName)
-            .map((e) => ({ name: e.name, team: e.team }));
+            .map((e) => ({ name: e.name, team: e.team, logo: e.logo }));
 
         const checkedIn = linesFor("confirmed");
         const notRacing = linesFor("declined");
@@ -312,7 +322,7 @@ export async function GET(req: NextRequest) {
             const franchiseId = seatTeam.get(id) ?? null;
             const team =
               (franchiseId ? allTeamNameById.get(franchiseId) : undefined) ?? "No team";
-            return { name: pendingName.get(id) ?? "Driver", team };
+            return { name: pendingName.get(id) ?? "Driver", team, logo: logoByTeamName.get(team) ?? null };
           })
           .sort(byTeamName);
 
@@ -353,6 +363,10 @@ export async function GET(req: NextRequest) {
           notAnswered,
           otherCount,
           teams: strip,
+          circuit: roundRow.circuit ?? null,
+          country: roundRow.country ?? null,
+          flag: roundRow.flag_emoji ?? null,
+          trackMap: trackMapFor(roundRow.circuit),
           weather: (postRow as { weather_text?: string | null } | null)?.weather_text ?? null,
           raceStart: clock(raceMs),
           checkinCloses: clock(raceMs - 15 * 60 * 1000),
@@ -366,6 +380,10 @@ export async function GET(req: NextRequest) {
         leagueName: league?.name ?? "League",
         division,
         roundLine,
+        circuit: hybrid.circuit,
+        country: hybrid.country,
+        flag: hybrid.flag,
+        trackMap: hybrid.trackMap,
         weather: hybrid.weather,
         raceStart: hybrid.raceStart,
         checkinCloses: hybrid.checkinCloses,
