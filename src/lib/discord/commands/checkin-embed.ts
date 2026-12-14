@@ -550,13 +550,21 @@ export function buildCheckinEmbed(args: {
     embed.thumbnail = { url: `https://flagcdn.com/w160/${flag.code}.png` };
   }
 
+  // The board image already shows everything above: the round, the circuit,
+  // the times, every team and every driver. When it is passed in, it REPLACES
+  // the text card instead of sitting under it — no title, description, fields
+  // or flag thumbnail, so the board is the top of the message. Only the footer
+  // hint stays, because it is about the buttons below the image.
+  //
+  // A caller that cannot sign a URL (no internal key) passes no cardUrl and
+  // still gets the text card.
   if (cardUrl) {
-    embed.image = { url: cardUrl };
+    return {
+      color: state.color,
+      image: { url: cardUrl },
+      footer: embed.footer,
+    };
   }
-
-  // The board image shows the event times and the two attendance panels, with
-  // every team's logo. It is passed in by the caller, so a caller that cannot
-  // sign a URL still posts the text-only card.
 
   return embed;
 }
