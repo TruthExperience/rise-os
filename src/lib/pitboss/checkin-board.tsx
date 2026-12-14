@@ -179,7 +179,7 @@ function LineCell({ line, width }: { line: BoardLine; width: number }) {
       <div
         style={{
           display: "flex",
-          fontSize: 15,
+          fontSize: 16,
           color: TEXT,
           maxWidth: width - LINE_LOGO_W - 6,
           whiteSpace: "nowrap",
