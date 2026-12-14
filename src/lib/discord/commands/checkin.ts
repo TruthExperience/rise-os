@@ -1,4 +1,5 @@
 import { registerCommand } from "./registry";
+import { buildCardUrl } from "../card-url";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
 import { resolveDriverRole } from "../driver-role";
@@ -998,6 +999,18 @@ registerCommand("checkin-create", async (ctx) => {
     allTeams,
     teamEmoji,
     driverNames,
+    // A fresh cache-buster per render, so a click that changes the list also
+    // changes the image URL and Discord fetches the new board.
+    cardUrl: buildCardUrl(
+      {
+        kind: "checkin",
+        league_id: leagueId,
+        season: String(round.season_number ?? ""),
+        round: round.id,
+        division: division.division_code,
+      },
+      Date.now()
+    ),
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 
