@@ -172,6 +172,7 @@ export async function GET(req: NextRequest) {
     type Hybrid = {
       checkedIn: BoardLine[];
       notRacing: BoardLine[];
+      notAnswered: BoardLine[];
       otherCount: number;
       teams: BoardTeam[];
       weather: string | null;
@@ -187,7 +188,7 @@ export async function GET(req: NextRequest) {
         supabase
           .schema("rise_os")
           .from("league_divisions")
-          .select("id, race_timezone")
+          .select("id, race_timezone, roster_division")
           .eq("league_id", leagueId)
           .eq("division_code", division ?? "")
           .maybeSingle(),
@@ -228,6 +229,12 @@ export async function GET(req: NextRequest) {
         }
 
         const teamNameById = new Map(teams.map((t) => [t.id, t.name]));
+        // Team names for the roster lines come from every franchise of the
+        // league: a driver's seat can sit on a team the division strip leaves
+        // out, and "No team" would be wrong for them.
+        const allTeamNameById = new Map(
+          ((teamRows ?? []) as TeamRow[]).map((t) => [t.id, t.name])
+        );
         const entries = rows.map((r) => {
           const driver = r.drivers as any;
           const name = String(driver?.display_name || driver?.discord_username || "Driver").trim();
@@ -246,6 +253,68 @@ export async function GET(req: NextRequest) {
         const checkedIn = linesFor("confirmed");
         const notRacing = linesFor("declined");
         const otherCount = entries.length - checkedIn.length - notRacing.length;
+
+        // ---- Who has not answered yet ------------------------------------
+        // Every seat on the roster (plus the division's reserves) that has no
+        // round_checkins row, so a card posted before anyone answers still
+        // names the whole field. The season is deliberately not filtered:
+        // rosters carry the season they were signed in ("2"), while the
+        // calendar round carries its own number (1), and W11's active seats
+        // are split across both - filtering matched 3 of its 39 drivers.
+        const answered = new Set(driverIds);
+        const rosterDivision = ((divisionRow as { roster_division?: string | null })
+          .roster_division ?? "")
+          .trim()
+          .toLowerCase();
+        const [seatRes, reserveRes] = await Promise.all([
+          supabase
+            .schema("pitboss")
+            .from("franchise_rosters")
+            .select("driver_id, franchise_id, division, created_at")
+            .eq("league_id", leagueId)
+            .is("released_at", null)
+            .order("created_at", { ascending: false }),
+          supabase
+            .schema("pitboss")
+            .from("division_reserves")
+            .select("driver_id")
+            .eq("division_id", divisionRow.id)
+            .eq("active", true),
+        ]);
+
+        // Newest seat wins, the same rule the check-in embed uses.
+        const seatTeam = new Map<string, string | null>();
+        for (const r of (seatRes.data ?? []) as any[]) {
+          const label = String(r.division ?? "").trim().toLowerCase();
+          if (rosterDivision && label && label !== rosterDivision) continue;
+          if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, r.franchise_id ?? null);
+        }
+        for (const r of (reserveRes.data ?? []) as any[]) {
+          if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, null);
+        }
+
+        const pendingIds = [...seatTeam.keys()].filter((id) => !answered.has(id));
+        const { data: pendingDrivers } = pendingIds.length
+          ? await supabase
+              .schema("pitboss")
+              .from("drivers")
+              .select("id, display_name, discord_username")
+              .in("id", pendingIds)
+          : { data: [] as any[] };
+        const pendingName = new Map<string, string>(
+          ((pendingDrivers ?? []) as any[]).map((d) => [
+            d.id,
+            String(d.display_name || d.discord_username || "Driver").trim(),
+          ])
+        );
+        const notAnswered: BoardLine[] = pendingIds
+          .map((id) => {
+            const franchiseId = seatTeam.get(id) ?? null;
+            const team =
+              (franchiseId ? allTeamNameById.get(franchiseId) : undefined) ?? "No team";
+            return { name: pendingName.get(id) ?? "Driver", team };
+          })
+          .sort(byTeamName);
 
         const countByTeam = new Map<string, number>();
         for (const e of entries) countByTeam.set(e.team, (countByTeam.get(e.team) ?? 0) + 1);
@@ -281,6 +350,7 @@ export async function GET(req: NextRequest) {
         hybrid = {
           checkedIn,
           notRacing,
+          notAnswered,
           otherCount,
           teams: strip,
           weather: (postRow as { weather_text?: string | null } | null)?.weather_text ?? null,
@@ -301,6 +371,7 @@ export async function GET(req: NextRequest) {
         checkinCloses: hybrid.checkinCloses,
         checkedIn: hybrid.checkedIn,
         notRacing: hybrid.notRacing,
+        notAnswered: hybrid.notAnswered,
         otherCount: hybrid.otherCount,
         teams: hybrid.teams,
       });

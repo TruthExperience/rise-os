@@ -1,7 +1,9 @@
-// Renders the check-in card image: a race header, the event times, the two
-// attendance panels (checked in / not racing) and a strip of every team with
-// its logo. Discord embeds hold one image and no per-field icons, so a logo
-// beside each team can only exist in a rendered board like this.
+// Renders the check-in card image: a race header, the event times, the
+// attendance panels (checked in / not racing, then everyone on the roster who
+// has not answered yet) and a strip of every team with its logo. Discord embeds
+// hold one image and no per-field icons, so a logo beside each team can only
+// exist in a rendered board like this. The third panel is why a card posted
+// before anyone answers still names every driver.
 import { ImageResponse } from "next/og";
 
 /** Logo as fetched by the card route: its own pixel size drives its width. */
@@ -23,9 +25,16 @@ const LOGO_MAX_W = 88;
 const LOGO_GAP = 8;
 const TEAM_CELL_W = Math.floor((W - PAD * 2) / 4);
 const TEAM_CELL_H = 46;
+// The "no answer yet" panel runs the full width in three columns, so a whole
+// division's roster fits without making the card very tall.
+const FULL_W = W - PAD * 2;
+const THIRD_GAP = 12;
+const THIRD_CELL_W = Math.floor((FULL_W - 32 - THIRD_GAP * 2) / 3);
+const THIRD_COLUMNS = 3;
 
 const GREEN = "#2ecc71";
 const RED = "#e74c3c";
+const AMBER = "#f0a83c";
 const PANEL_BG = "#101218";
 const MUTED = "#8b93a1";
 const LABEL = "#6f7787";
@@ -58,15 +67,56 @@ function InfoCell({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** One driver line: name, then team, sized for the column it sits in. */
+function LineCell({ line, width }: { line: BoardLine; width: number }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", width, height: LINE_H, paddingRight: 6 }}>
+      <div
+        style={{
+          display: "flex",
+          fontSize: 15,
+          color: TEXT,
+          maxWidth: Math.round(width * 0.56),
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+        }}
+      >
+        {clip(line.name, 24)}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          fontSize: 12,
+          color: MUTED,
+          marginLeft: 6,
+          maxWidth: Math.round(width * 0.4),
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+        }}
+      >
+        {clip(line.team, 18)}
+      </div>
+    </div>
+  );
+}
+
 function Panel({
   title,
+  subtitle,
   colour,
   lines,
+  width,
+  columns = 1,
+  emptyText,
   height,
 }: {
   title: string;
+  subtitle: string;
   colour: string;
   lines: BoardLine[];
+  width: number;
+  columns?: number;
+  emptyText: string;
   height: number;
 }) {
   return (
@@ -74,7 +124,7 @@ function Panel({
       style={{
         display: "flex",
         flexDirection: "column",
-        width: PANEL_W,
+        width,
         height,
         background: PANEL_BG,
         border: `1px solid rgba(255,255,255,0.08)`,
@@ -88,40 +138,16 @@ function Panel({
         <div style={{ display: "flex", fontSize: 21, fontWeight: 700, marginLeft: 8 }}>{title}</div>
       </div>
       <div style={{ display: "flex", fontSize: 14, color: MUTED, marginTop: 3, marginBottom: 8 }}>
-        {`${lines.length} responded`}
+        {subtitle}
       </div>
       {lines.length === 0 ? (
-        <div style={{ display: "flex", fontSize: 15, color: "#6b7280" }}>Nobody yet</div>
+        <div style={{ display: "flex", fontSize: 15, color: "#6b7280" }}>{emptyText}</div>
       ) : (
-        lines.map((line, i) => (
-          <div key={i} style={{ display: "flex", alignItems: "center", height: LINE_H }}>
-            <div
-              style={{
-                display: "flex",
-                fontSize: 16,
-                color: TEXT,
-                maxWidth: 250,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-              }}
-            >
-              {clip(line.name, 26)}
-            </div>
-            <div
-              style={{
-                display: "flex",
-                fontSize: 13,
-                color: MUTED,
-                marginLeft: 8,
-                maxWidth: 170,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-              }}
-            >
-              {clip(line.team, 24)}
-            </div>
-          </div>
-        ))
+        <div style={{ display: "flex", flexDirection: "row", flexWrap: "wrap" }}>
+          {lines.map((line, i) => (
+            <LineCell key={i} line={line} width={columns > 1 ? THIRD_CELL_W : width - 34} />
+          ))}
+        </div>
       )}
     </div>
   );
@@ -136,6 +162,12 @@ export function renderCheckinBoard(args: {
   checkinCloses: string | null;
   checkedIn: BoardLine[];
   notRacing: BoardLine[];
+  /**
+   * Everyone on the division's roster who has no response yet, with their
+   * team, so a fresh card lists every driver from the start. Null hides the
+   * panel (the roster could not be read).
+   */
+  notAnswered?: BoardLine[] | null;
   /** Tentative / healer / damage responses, counted but not listed. */
   otherCount: number;
   /** Every team in the division, A-Z, with the number who responded. */
@@ -150,17 +182,31 @@ export function renderCheckinBoard(args: {
     checkinCloses,
     checkedIn,
     notRacing,
+    notAnswered = null,
     otherCount,
     teams,
   } = args;
 
   const maxLines = Math.max(checkedIn.length, notRacing.length, 1);
   const panelH = 16 * 2 + 28 + 25 + maxLines * LINE_H + 4;
+  const thirdRows = notAnswered ? Math.max(1, Math.ceil(notAnswered.length / THIRD_COLUMNS)) : 0;
+  const thirdH = notAnswered ? 16 * 2 + 28 + 25 + thirdRows * LINE_H + 4 : 0;
   const teamRows = Math.max(1, Math.ceil(teams.length / 4));
   const headerH = 84;
   const infoH = 62;
   const height =
-    PAD + headerH + infoH + 26 + 36 + 8 + panelH + 16 + 30 + (teams.length ? 20 + teamRows * TEAM_CELL_H : 0) + PAD;
+    PAD +
+    headerH +
+    infoH +
+    26 +
+    36 +
+    8 +
+    panelH +
+    (notAnswered ? 16 + thirdH : 0) +
+    16 +
+    30 +
+    (teams.length ? 20 + teamRows * TEAM_CELL_H : 0) +
+    PAD;
 
   return new ImageResponse(
     (
@@ -211,10 +257,41 @@ export function renderCheckinBoard(args: {
         </div>
 
         <div style={{ display: "flex", flexDirection: "row", marginTop: 4 }}>
-          <Panel title="Checked In" colour={GREEN} lines={checkedIn} height={panelH} />
+          <Panel
+            title="Checked In"
+            subtitle={`${checkedIn.length} responded`}
+            colour={GREEN}
+            lines={checkedIn}
+            width={PANEL_W}
+            emptyText="Nobody yet"
+            height={panelH}
+          />
           <div style={{ display: "flex", width: PANEL_GAP }} />
-          <Panel title="Not Racing" colour={RED} lines={notRacing} height={panelH} />
+          <Panel
+            title="Not Racing"
+            subtitle={`${notRacing.length} responded`}
+            colour={RED}
+            lines={notRacing}
+            width={PANEL_W}
+            emptyText="Nobody yet"
+            height={panelH}
+          />
         </div>
+
+        {notAnswered ? (
+          <div style={{ display: "flex", flexDirection: "row", marginTop: 16 }}>
+            <Panel
+              title="No Answer Yet"
+              subtitle={`${notAnswered.length} driver${notAnswered.length === 1 ? "" : "s"} still to respond`}
+              colour={AMBER}
+              lines={notAnswered}
+              width={FULL_W}
+              columns={THIRD_COLUMNS}
+              emptyText="Everyone on the roster has responded"
+              height={thirdH}
+            />
+          </div>
+        ) : null}
 
         <div style={{ display: "flex", alignItems: "center", marginTop: 16 }}>
           <div style={{ display: "flex", fontSize: 20, fontWeight: 700, color: GREEN }}>
@@ -224,6 +301,14 @@ export function renderCheckinBoard(args: {
           <div style={{ display: "flex", fontSize: 20, fontWeight: 700, color: RED }}>
             {`Total Not Racing: ${notRacing.length}`}
           </div>
+          {notAnswered ? (
+            <>
+              <div style={{ display: "flex", fontSize: 20, color: LABEL, margin: "0 10px" }}>·</div>
+              <div style={{ display: "flex", fontSize: 20, fontWeight: 700, color: AMBER }}>
+                {`No Answer Yet: ${notAnswered.length}`}
+              </div>
+            </>
+          ) : null}
           {otherCount > 0 ? (
             <div style={{ display: "flex", fontSize: 17, color: MUTED, marginLeft: 12 }}>
               {`${otherCount} tentative / other`}
