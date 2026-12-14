@@ -1,9 +1,9 @@
 // Renders the check-in card image: a race header, the event times, the
 // attendance panels (checked in / not racing, then everyone on the roster who
 // has not answered yet) and a strip of every team with its logo. Discord embeds
-// hold one image and no per-field icons, so a logo beside each team can only
-// exist in a rendered board like this. The third panel is why a card posted
-// before anyone answers still names every driver.
+// hold one image and no per-field icons, so a panel style like Race Director's
+// tinted boxes can only exist in a rendered board like this. The third panel is
+// why a card posted before anyone answers still names every driver.
 import { ImageResponse } from "next/og";
 
 /** Logo as fetched by the card route: its own pixel size drives its width. */
@@ -19,7 +19,7 @@ const W = 1000;
 const PAD = 28;
 const PANEL_GAP = 16;
 const PANEL_W = Math.floor((W - PAD * 2 - PANEL_GAP) / 2);
-const LINE_H = 24;
+const LINE_H = 26;
 const LOGO_H = 24;
 const LOGO_MAX_W = 88;
 const LOGO_GAP = 8;
@@ -31,14 +31,27 @@ const FULL_W = W - PAD * 2;
 const THIRD_GAP = 12;
 const THIRD_CELL_W = Math.floor((FULL_W - 32 - THIRD_GAP * 2) / 3);
 const THIRD_COLUMNS = 3;
+// Panel chrome: 16px padding top and bottom, the icon + title row, and the
+// "N responded" pill with its breathing room.
+const PANEL_PAD = 16;
+const ICON_ROW = 24;
+const PILL_ROW = 44;
 
-const GREEN = "#2ecc71";
-const RED = "#e74c3c";
+// Race Director style: the whole box is tinted in the panel's colour, with a
+// matching border, instead of a plain dark box with a coloured top edge.
+const GREEN = "#22c55e";
+const RED = "#ef4444";
 const AMBER = "#f0a83c";
-const PANEL_BG = "#101218";
-const MUTED = "#8b93a1";
+const GREEN_BG = "#0f2318";
+const GREEN_BORDER = "#1f7a4c";
+const RED_BG = "#251417";
+const RED_BORDER = "#7c2d36";
+const AMBER_BG = "#231b0f";
+const AMBER_BORDER = "#8a6322";
+const MUTED = "#9aa3b2";
 const LABEL = "#6f7787";
 const TEXT = "#e7eaf0";
+const PILL_BG = "rgba(255,255,255,0.08)";
 
 /** Logos are drawn at LOGO_H and as wide as their aspect ratio makes them. */
 function logoWidth(logo: BoardLogo | null): number {
@@ -49,6 +62,75 @@ function logoWidth(logo: BoardLogo | null): number {
 
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/**
+ * Coloured rounded square with a white mark. The marks are drawn as shapes:
+ * the image font has no tick or cross glyph, and drawing them keeps the icon
+ * identical on every render.
+ */
+function IconBox({ colour, mark }: { colour: string; mark: "check" | "cross" | "dot" }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: 24,
+        height: 24,
+        borderRadius: 6,
+        background: colour,
+        flexShrink: 0,
+      }}
+    >
+      {mark === "check" ? (
+        <div
+          style={{
+            display: "flex",
+            width: 6,
+            height: 11,
+            borderRight: "2.5px solid #ffffff",
+            borderBottom: "2.5px solid #ffffff",
+            transform: "rotate(45deg)",
+            marginTop: -3,
+          }}
+        />
+      ) : mark === "cross" ? (
+        <div style={{ display: "flex", position: "relative", width: 12, height: 12 }}>
+          <div
+            style={{
+              display: "flex",
+              position: "absolute",
+              top: 5,
+              left: 0,
+              width: 12,
+              height: 2.5,
+              background: "#ffffff",
+              borderRadius: 2,
+              transform: "rotate(45deg)",
+            }}
+          />
+          <div
+            style={{
+              display: "flex",
+              position: "absolute",
+              top: 5,
+              left: 0,
+              width: 12,
+              height: 2.5,
+              background: "#ffffff",
+              borderRadius: 2,
+              transform: "rotate(-45deg)",
+            }}
+          />
+        </div>
+      ) : (
+        <div
+          style={{ display: "flex", width: 8, height: 8, borderRadius: 4, background: "#ffffff" }}
+        />
+      )}
+    </div>
+  );
 }
 
 function InfoCell({ label, value }: { label: string; value: string }) {
@@ -67,6 +149,18 @@ function InfoCell({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** One total in the summary row: icon box, then bold white label. */
+function Total({ colour, mark, text }: { colour: string; mark: "check" | "cross" | "dot"; text: string }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", marginRight: 20 }}>
+      <IconBox colour={colour} mark={mark} />
+      <div style={{ display: "flex", fontSize: 20, fontWeight: 700, color: "#ffffff", marginLeft: 8 }}>
+        {text}
+      </div>
+    </div>
+  );
+}
+
 /** One driver line: name, then team, sized for the column it sits in. */
 function LineCell({ line, width }: { line: BoardLine; width: number }) {
   return (
@@ -74,7 +168,7 @@ function LineCell({ line, width }: { line: BoardLine; width: number }) {
       <div
         style={{
           display: "flex",
-          fontSize: 15,
+          fontSize: 16,
           color: TEXT,
           maxWidth: Math.round(width * 0.56),
           whiteSpace: "nowrap",
@@ -86,7 +180,7 @@ function LineCell({ line, width }: { line: BoardLine; width: number }) {
       <div
         style={{
           display: "flex",
-          fontSize: 12,
+          fontSize: 13,
           color: MUTED,
           marginLeft: 6,
           maxWidth: Math.round(width * 0.4),
@@ -104,6 +198,9 @@ function Panel({
   title,
   subtitle,
   colour,
+  mark,
+  bg,
+  border,
   lines,
   width,
   columns = 1,
@@ -113,6 +210,9 @@ function Panel({
   title: string;
   subtitle: string;
   colour: string;
+  mark: "check" | "cross" | "dot";
+  bg: string;
+  border: string;
   lines: BoardLine[];
   width: number;
   columns?: number;
@@ -126,26 +226,38 @@ function Panel({
         flexDirection: "column",
         width,
         height,
-        background: PANEL_BG,
-        border: `1px solid rgba(255,255,255,0.08)`,
-        borderTop: `3px solid ${colour}`,
+        background: bg,
+        border: `1.5px solid ${border}`,
         borderRadius: 14,
-        padding: 16,
+        padding: PANEL_PAD,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <div style={{ display: "flex", width: 10, height: 10, borderRadius: 5, background: colour }} />
-        <div style={{ display: "flex", fontSize: 21, fontWeight: 700, marginLeft: 8 }}>{title}</div>
+      <div style={{ display: "flex", alignItems: "center", height: ICON_ROW }}>
+        <IconBox colour={colour} mark={mark} />
+        <div style={{ display: "flex", fontSize: 21, fontWeight: 700, marginLeft: 10, color: "#ffffff" }}>
+          {title}
+        </div>
       </div>
-      <div style={{ display: "flex", fontSize: 14, color: MUTED, marginTop: 3, marginBottom: 8 }}>
-        {subtitle}
+      <div style={{ display: "flex", marginTop: 10 }}>
+        <div
+          style={{
+            display: "flex",
+            fontSize: 13,
+            color: "#cfd4dd",
+            background: PILL_BG,
+            borderRadius: 6,
+            padding: "3px 9px",
+          }}
+        >
+          {subtitle}
+        </div>
       </div>
       {lines.length === 0 ? (
-        <div style={{ display: "flex", fontSize: 15, color: "#6b7280" }}>{emptyText}</div>
+        <div style={{ display: "flex", fontSize: 15, color: "#7a8272", marginTop: 10 }}>{emptyText}</div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "row", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", marginTop: 10 }}>
           {lines.map((line, i) => (
-            <LineCell key={i} line={line} width={columns > 1 ? THIRD_CELL_W : width - 34} />
+            <LineCell key={i} line={line} width={columns > 1 ? THIRD_CELL_W : width - PANEL_PAD * 2} />
           ))}
         </div>
       )}
@@ -188,9 +300,9 @@ export function renderCheckinBoard(args: {
   } = args;
 
   const maxLines = Math.max(checkedIn.length, notRacing.length, 1);
-  const panelH = 16 * 2 + 28 + 25 + maxLines * LINE_H + 4;
+  const panelH = PANEL_PAD * 2 + ICON_ROW + PILL_ROW + maxLines * LINE_H + 4;
   const thirdRows = notAnswered ? Math.max(1, Math.ceil(notAnswered.length / THIRD_COLUMNS)) : 0;
-  const thirdH = notAnswered ? 16 * 2 + 28 + 25 + thirdRows * LINE_H + 4 : 0;
+  const thirdH = notAnswered ? PANEL_PAD * 2 + ICON_ROW + PILL_ROW + thirdRows * LINE_H + 4 : 0;
   const teamRows = Math.max(1, Math.ceil(teams.length / 4));
   const headerH = 84;
   const infoH = 62;
@@ -199,12 +311,12 @@ export function renderCheckinBoard(args: {
     headerH +
     infoH +
     26 +
-    36 +
+    40 +
     8 +
     panelH +
     (notAnswered ? 16 + thirdH : 0) +
-    16 +
-    30 +
+    18 +
+    34 +
     (teams.length ? 20 + teamRows * TEAM_CELL_H : 0) +
     PAD;
 
@@ -233,7 +345,7 @@ export function renderCheckinBoard(args: {
             display: "flex",
             alignItems: "center",
             height: infoH,
-            background: PANEL_BG,
+            background: "#101218",
             border: "1px solid rgba(255,255,255,0.08)",
             borderRadius: 14,
           }}
@@ -247,20 +359,23 @@ export function renderCheckinBoard(args: {
           style={{
             display: "flex",
             alignItems: "center",
-            height: 36,
+            height: 40,
             marginTop: 26,
-            fontSize: 28,
+            fontSize: 30,
             fontWeight: 800,
           }}
         >
           Attendance
         </div>
 
-        <div style={{ display: "flex", flexDirection: "row", marginTop: 4 }}>
+        <div style={{ display: "flex", flexDirection: "row", marginTop: 8 }}>
           <Panel
             title="Checked In"
             subtitle={`${checkedIn.length} responded`}
             colour={GREEN}
+            mark="check"
+            bg={GREEN_BG}
+            border={GREEN_BORDER}
             lines={checkedIn}
             width={PANEL_W}
             emptyText="Nobody yet"
@@ -271,6 +386,9 @@ export function renderCheckinBoard(args: {
             title="Not Racing"
             subtitle={`${notRacing.length} responded`}
             colour={RED}
+            mark="cross"
+            bg={RED_BG}
+            border={RED_BORDER}
             lines={notRacing}
             width={PANEL_W}
             emptyText="Nobody yet"
@@ -284,6 +402,9 @@ export function renderCheckinBoard(args: {
               title="No Answer Yet"
               subtitle={`${notAnswered.length} driver${notAnswered.length === 1 ? "" : "s"} still to respond`}
               colour={AMBER}
+              mark="dot"
+              bg={AMBER_BG}
+              border={AMBER_BORDER}
               lines={notAnswered}
               width={FULL_W}
               columns={THIRD_COLUMNS}
@@ -293,24 +414,14 @@ export function renderCheckinBoard(args: {
           </div>
         ) : null}
 
-        <div style={{ display: "flex", alignItems: "center", marginTop: 16 }}>
-          <div style={{ display: "flex", fontSize: 20, fontWeight: 700, color: GREEN }}>
-            {`Total Checked In: ${checkedIn.length}`}
-          </div>
-          <div style={{ display: "flex", fontSize: 20, color: LABEL, margin: "0 10px" }}>·</div>
-          <div style={{ display: "flex", fontSize: 20, fontWeight: 700, color: RED }}>
-            {`Total Not Racing: ${notRacing.length}`}
-          </div>
+        <div style={{ display: "flex", alignItems: "center", marginTop: 18, height: 28 }}>
+          <Total colour={GREEN} mark="check" text={`Total Checked In: ${checkedIn.length}`} />
+          <Total colour={RED} mark="cross" text={`Total Not Racing: ${notRacing.length}`} />
           {notAnswered ? (
-            <>
-              <div style={{ display: "flex", fontSize: 20, color: LABEL, margin: "0 10px" }}>·</div>
-              <div style={{ display: "flex", fontSize: 20, fontWeight: 700, color: AMBER }}>
-                {`No Answer Yet: ${notAnswered.length}`}
-              </div>
-            </>
+            <Total colour={AMBER} mark="dot" text={`No Answer Yet: ${notAnswered.length}`} />
           ) : null}
           {otherCount > 0 ? (
-            <div style={{ display: "flex", fontSize: 17, color: MUTED, marginLeft: 12 }}>
+            <div style={{ display: "flex", fontSize: 17, color: MUTED, marginLeft: 4 }}>
               {`${otherCount} tentative / other`}
             </div>
           ) : null}
