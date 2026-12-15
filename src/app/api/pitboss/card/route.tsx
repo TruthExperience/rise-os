@@ -119,6 +119,37 @@ async function roleNames(leagueId: string, raw: string): Promise<string[]> {
   }
 }
 
+const normTeamName = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * The team a role name names, among one division's teams. A Discord team role
+ * is often shorter than the franchise name ("Prema" for "PREMA Racing", "ART"
+ * for "ART Grand Prix"), so a role matches when the names are equal, or when
+ * one is the other plus extra words at either end.
+ */
+function teamForRoleName(
+  roleName: string,
+  teams: { name: string; abbreviation: string | null }[]
+): { name: string; abbreviation: string | null } | null {
+  const r = normTeamName(roleName);
+  if (!r) return null;
+  const namesOf = (t: { name: string; abbreviation: string | null }) =>
+    [normTeamName(t.name), normTeamName(t.abbreviation ?? "")].filter(Boolean);
+  const exact = teams.find((t) => namesOf(t).includes(r));
+  if (exact) return exact;
+  return (
+    teams.find((t) =>
+      namesOf(t).some(
+        (n) =>
+          n.startsWith(`${r} `) ||
+          n.endsWith(` ${r}`) ||
+          r.startsWith(`${n} `) ||
+          r.endsWith(` ${n}`)
+      )
+    ) ?? null
+  );
+}
+
 // Team logos are fetched by the shared helper, which asks for the trimmed PNG
 // variant and reports its real pixel size (see src/lib/discord/team-logo.ts).
 async function logoData(url?: string | null): Promise<string | null> {
@@ -256,7 +287,7 @@ export async function GET(req: NextRequest) {
         const { data: checkins } = await supabase
           .schema("pitboss")
           .from("round_checkins")
-          .select("status, driver_id, drivers(display_name, discord_username)")
+          .select("status, driver_id, drivers(display_name, discord_username, discord_id)")
           .eq("round_id", roundId)
           .eq("division_id", divisionRow.id);
 
@@ -273,14 +304,97 @@ export async function GET(req: NextRequest) {
               .order("created_at", { ascending: false })
           : { data: [] as any[] };
 
-        // Newest roster row wins if a driver somehow has more than one, the
-        // same rule the embed's team labels use.
-        const franchiseByDriver = new Map<string, string>();
+        const teamNameById = new Map(teams.map((t) => [t.id, t.name]));
+        // Newest seat in THIS division wins if a driver somehow has more than
+        // one. A seat on another series' team (W11 F1 and F2 share one roster
+        // table) is not this card's team, so it is skipped.
+        const teamByDriver = new Map<string, string>();
         for (const r of (rosterRows ?? []) as any[]) {
-          if (!franchiseByDriver.has(r.driver_id)) franchiseByDriver.set(r.driver_id, r.franchise_id);
+          if (!divisionTeamIds.has(r.franchise_id)) continue;
+          if (!teamByDriver.has(r.driver_id)) {
+            teamByDriver.set(r.driver_id, teamNameById.get(r.franchise_id) ?? "No team");
+          }
         }
 
-        const teamNameById = new Map(teams.map((t) => [t.id, t.name]));
+        // A driver with no seat in this division can still be on one of its
+        // teams: drivers hold their team's Discord role (W11 F2: "Prema")
+        // before any F2 roster seat exists. Read the roles live from the guild
+        // first, then from the synced snapshot, and match a role name to one
+        // of this division's teams.
+        const missingTeam = rows.filter((r) => !teamByDriver.has(r.driver_id as string));
+        if (missingTeam.length > 0) {
+          const { data: leagueMeta } = await supabase
+            .schema("rise_os")
+            .from("leagues")
+            .select("discord_server_id")
+            .eq("id", leagueId)
+            .maybeSingle();
+          const guildId =
+            (leagueMeta as { discord_server_id?: string | null } | null)?.discord_server_id ?? null;
+          const token = process.env.PITBOSS_DISCORD_BOT_TOKEN;
+          const roleNameById = new Map<string, string>();
+          if (guildId && token) {
+            try {
+              const res = await fetch(`${DISCORD_API}/guilds/${guildId}/roles`, {
+                headers: { Authorization: `Bot ${token}` },
+                next: { revalidate: 300 },
+              });
+              if (res.ok) {
+                for (const role of (await res.json()) as { id: string; name: string }[]) {
+                  roleNameById.set(role.id, role.name);
+                }
+              }
+            } catch (err) {
+              console.error("[card] guild roles lookup failed:", err);
+            }
+          }
+          const syncedIds = missingTeam.map((r) => r.driver_id as string);
+          const { data: syncedRows } = await supabase
+            .schema("pitboss")
+            .from("driver_leagues")
+            .select("driver_id, discord_roles")
+            .eq("league_id", leagueId)
+            .in("driver_id", syncedIds);
+          const syncedRolesByDriver = new Map<string, string[]>();
+          for (const row of (syncedRows ?? []) as { driver_id: string; discord_roles: unknown }[]) {
+            const list = Array.isArray(row.discord_roles) ? (row.discord_roles as { name?: string }[]) : [];
+            syncedRolesByDriver.set(
+              row.driver_id,
+              list.map((x) => String(x?.name ?? "").trim()).filter(Boolean)
+            );
+          }
+          for (const r of missingTeam) {
+            const driver = r.drivers as any;
+            const discordId = String(driver?.discord_id ?? "").trim();
+            const names: string[] = [];
+            if (guildId && token && discordId) {
+              try {
+                const res = await fetch(`${DISCORD_API}/guilds/${guildId}/members/${discordId}`, {
+                  headers: { Authorization: `Bot ${token}` },
+                  next: { revalidate: 300 },
+                });
+                if (res.ok) {
+                  const member = (await res.json()) as { roles?: string[] };
+                  for (const id of member.roles ?? []) {
+                    const nm = roleNameById.get(id);
+                    if (nm) names.push(nm);
+                  }
+                }
+              } catch (err) {
+                console.error("[card] guild member roles lookup failed:", err);
+              }
+            }
+            names.push(...(syncedRolesByDriver.get(r.driver_id as string) ?? []));
+            for (const roleName of names) {
+              const hit = teamForRoleName(roleName, teams);
+              if (hit) {
+                teamByDriver.set(r.driver_id as string, hit.name);
+                break;
+              }
+            }
+          }
+        }
+
         // Team names for the roster lines come from every franchise of the
         // league: a driver's seat can sit on a team the division strip leaves
         // out, and "No team" would be wrong for them.
@@ -294,8 +408,7 @@ export async function GET(req: NextRequest) {
         const entries = rows.map((r) => {
           const driver = r.drivers as any;
           const name = String(driver?.display_name || driver?.discord_username || "Driver").trim();
-          const franchiseId = franchiseByDriver.get(r.driver_id as string);
-          const team = (franchiseId ? teamNameById.get(franchiseId) : undefined) ?? "No team";
+          const team = teamByDriver.get(r.driver_id as string) ?? "No team";
           return { name, team, logo: logoByTeamName.get(team) ?? null, status: String(r.status) };
         });
         const byTeamName = (a: { team: string; name: string }, b: { team: string; name: string }) =>
