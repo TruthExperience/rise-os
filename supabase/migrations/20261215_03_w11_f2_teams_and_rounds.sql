@@ -42,7 +42,9 @@ where not exists (
     and f.name = v.name
 );
 
--- The same 10 rounds as F1, all scheduled: F2 has no results yet.
+-- F2 season 1: 12 rounds, all scheduled (F2 has no results yet). Race dates
+-- are left empty until the league sets them; the check-in card reads its clock
+-- from the post's race time, not from this column.
 insert into rise_os.calendar_rounds (
   league_id,
   season_number,
@@ -52,31 +54,40 @@ insert into rise_os.calendar_rounds (
   circuit,
   country,
   flag_emoji,
-  race_date,
   is_sprint,
   status,
   division_id
 )
 select
-  r.league_id,
-  r.season_number,
-  r.round_number,
-  r.type,
-  r.name,
-  r.circuit,
-  r.country,
-  r.flag_emoji,
-  r.race_date,
-  r.is_sprint,
+  'a3758f45-0cc1-4110-9e5f-49b3cceb7307',
+  1,
+  v.round_number,
+  'race',
+  v.name,
+  v.circuit,
+  v.country,
+  v.flag_emoji,
+  false,
   'scheduled',
   '8fd3b61d-aca8-40c1-b8c4-c6fa0f4d9e79'
-from rise_os.calendar_rounds r
-where r.league_id = 'a3758f45-0cc1-4110-9e5f-49b3cceb7307'
-  and r.division_id = '4cabbd6d-b65b-42a2-af3d-0a2054cceefa'
-  and not exists (
-    select 1
-    from rise_os.calendar_rounds x
-    where x.league_id = r.league_id
-      and x.division_id = '8fd3b61d-aca8-40c1-b8c4-c6fa0f4d9e79'
-      and x.round_number = r.round_number
-  );
+from (values
+  (1, 'Japan', 'Suzuka International Racing Course', 'Japan', '🇯🇵'),
+  (2, 'Saudi Arabia', 'Jeddah Corniche Circuit', 'Saudi Arabia', '🇸🇦'),
+  (3, 'Miami', 'Miami International Autodrome', 'United States', '🇺🇸'),
+  (4, 'Australia', 'Albert Park Circuit', 'Australia', '🇦🇺'),
+  (5, 'Austria', 'Red Bull Ring', 'Austria', '🇦🇹'),
+  (6, 'Netherlands', 'Circuit Zandvoort', 'Netherlands', '🇳🇱'),
+  (7, 'Qatar', 'Lusail International Circuit', 'Qatar', '🇶🇦'),
+  (8, 'Barcelona', 'Circuit de Barcelona-Catalunya', 'Spain', '🇪🇸'),
+  (9, 'Singapore', 'Marina Bay Street Circuit', 'Singapore', '🇸🇬'),
+  (10, 'Abu Dhabi', 'Yas Marina Circuit', 'United Arab Emirates', '🇦🇪'),
+  (11, 'Mexico', 'Autódromo Hermanos Rodríguez', 'Mexico', '🇲🇽'),
+  (12, 'Brazil', 'Autódromo José Carlos Pace', 'Brazil', '🇧🇷')
+) as v(round_number, name, circuit, country, flag_emoji)
+where not exists (
+  select 1
+  from rise_os.calendar_rounds x
+  where x.league_id = 'a3758f45-0cc1-4110-9e5f-49b3cceb7307'
+    and x.division_id = '8fd3b61d-aca8-40c1-b8c4-c6fa0f4d9e79'
+    and x.round_number = v.round_number
+);

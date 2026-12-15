@@ -82,6 +82,7 @@ const ALIASES: Record<string, string> = {
   "johannesburg": "kyalami grand prix circuit",
   "las vegas": "las vegas street circuit",
   "lusail": "losail international circuit",
+  "lusail international circuit": "losail international circuit",
   "singapore": "marina bay street circuit",
   "miami": "miami international autodrome",
   "nurburg": "nurburgring",
