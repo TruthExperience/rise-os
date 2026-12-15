@@ -3,6 +3,8 @@ import { createAdminClient } from "@/lib/supabase/server";
 import {
   buildCheckinEmbed,
   buildCheckinComponents,
+  buildCheckinContent,
+  isCheckinLocked,
   fetchTeamLabels,
   fetchLeagueTeamNames,
   fetchTeamEmojiMarks,
@@ -12,6 +14,7 @@ import {
   type CheckinStatus,
 } from "@/lib/discord/commands/checkin-embed";
 import { buildCardUrl } from "@/lib/discord/card-url";
+import { checkinForm, fetchCardPng } from "@/lib/discord/checkin-post";
 
 // Called by pg_cron via pitboss.dispatch_checkin_reminders() every minute.
 // Auth is a shared secret (Supabase vault: checkin_reminder_cron_secret),
@@ -194,6 +197,18 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
         ])
       : [{}, [] as string[], {} as Record<string, string>, {} as Record<string, string>];
 
+    const cardUrl = leagueId
+      ? buildCardUrl(
+          {
+            kind: "checkin",
+            league_id: leagueId,
+            season: String(roundRes.data.season_number ?? ""),
+            round: roundRes.data.id,
+            division: divisionRes.data.division_code,
+          },
+          Date.now()
+        )
+      : null;
     const embed = buildCheckinEmbed({
       round: roundRes.data,
       divisionCode: divisionRes.data.division_code,
@@ -203,30 +218,26 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
       allTeams,
       teamEmoji,
       driverNames,
-      cardUrl: leagueId
-        ? buildCardUrl(
-            {
-              kind: "checkin",
-              league_id: leagueId,
-              season: String(roundRes.data.season_number ?? ""),
-              round: roundRes.data.id,
-              division: divisionRes.data.division_code,
-            },
-            Date.now()
-          )
-        : null,
+      cardUrl,
     });
+    const components = buildCheckinComponents(post_id, postRes.data.race_time);
+    const content = buildCheckinContent({ locked: isCheckinLocked(postRes.data.race_time) });
 
+    // Plain attachment, so the card is not drawn inside an embed box.
+    const png = await fetchCardPng(cardUrl);
     const patchRes = await fetch(
       `${DISCORD_API_BASE}/channels/${discord_channel_id}/messages/${discord_message_id}`,
-      {
-        method: "PATCH",
-        headers: discordHeaders(token),
-        body: JSON.stringify({
-          embeds: [embed],
-          components: buildCheckinComponents(post_id, postRes.data.race_time),
-        }),
-      }
+      png
+        ? {
+            method: "PATCH",
+            headers: { Authorization: `Bot ${token}` },
+            body: checkinForm({ png, content, components }),
+          }
+        : {
+            method: "PATCH",
+            headers: discordHeaders(token),
+            body: JSON.stringify({ embeds: [embed], components }),
+          }
     );
 
     if (!patchRes.ok) {

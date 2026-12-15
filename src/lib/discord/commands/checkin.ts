@@ -1,11 +1,13 @@
 import { registerCommand } from "./registry";
 import { buildCardUrl } from "../card-url";
+import { checkinForm, fetchCardPng } from "../checkin-post";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
 import { resolveDriverRole } from "../driver-role";
 import {
   buildCheckinEmbed,
   buildCheckinComponents,
+  buildCheckinContent,
   isCheckinLocked,
   roundLabel,
   fetchTeamLabels,
@@ -999,6 +1001,19 @@ registerCommand("checkin-create", async (ctx) => {
     fetchDriverNames(checkedInIds),
   ]);
 
+  // A fresh cache-buster per render, so a re-render always draws the current
+  // list. The PNG is downloaded and posted as a plain attachment: Discord draws
+  // any embed inside a box, and the card should not sit in one.
+  const cardUrl = buildCardUrl(
+    {
+      kind: "checkin",
+      league_id: leagueId,
+      season: String(round.season_number ?? ""),
+      round: round.id,
+      division: division.division_code,
+    },
+    Date.now()
+  );
   const embed = buildCheckinEmbed({
     round,
     divisionCode: division.division_code,
@@ -1008,20 +1023,11 @@ registerCommand("checkin-create", async (ctx) => {
     allTeams,
     teamEmoji,
     driverNames,
-    // A fresh cache-buster per render, so a click that changes the list also
-    // changes the image URL and Discord fetches the new board.
-    cardUrl: buildCardUrl(
-      {
-        kind: "checkin",
-        league_id: leagueId,
-        season: String(round.season_number ?? ""),
-        round: round.id,
-        division: division.division_code,
-      },
-      Date.now()
-    ),
+    cardUrl,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
+  const png = await fetchCardPng(cardUrl);
+  const cardContent = buildCheckinContent({ locked: isCheckinLocked(post.race_time) });
 
   const token = process.env.PITBOSS_DISCORD_BOT_TOKEN;
   if (!token) {
@@ -1042,11 +1048,17 @@ registerCommand("checkin-create", async (ctx) => {
   ) {
     const patchRes = await fetch(
       `${DISCORD_API_BASE}/channels/${existingPost.discord_channel_id}/messages/${existingPost.discord_message_id}`,
-      {
-        method: "PATCH",
-        headers,
-        body: JSON.stringify({ embeds: [embed], components }),
-      }
+      png
+        ? {
+            method: "PATCH",
+            headers: { Authorization: `Bot ${token}` },
+            body: checkinForm({ png, content: cardContent, components }),
+          }
+        : {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({ embeds: [embed], components }),
+          }
     );
 
     if (patchRes.ok) {
@@ -1059,11 +1071,20 @@ registerCommand("checkin-create", async (ctx) => {
   }
 
   // ── New post ───────────────────────────────────────────────────
-  const res = await fetch(`${DISCORD_API_BASE}/channels/${division.discord_checkin_channel_id}/messages`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ embeds: [embed], components }),
-  });
+  const res = await fetch(
+    `${DISCORD_API_BASE}/channels/${division.discord_checkin_channel_id}/messages`,
+    png
+      ? {
+          method: "POST",
+          headers: { Authorization: `Bot ${token}` },
+          body: checkinForm({ png, content: cardContent, components }),
+        }
+      : {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ embeds: [embed], components }),
+        }
+  );
 
   if (!res.ok) {
     console.error("[checkin-create] channel post failed:", res.status, await res.text());
