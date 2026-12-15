@@ -488,7 +488,9 @@ async function saveCheckinResponse(interaction: any, postId: string, status: Che
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 
-  await editOriginalMessage(interaction, { embeds: [embed], components });
+  // content: "" drops any text left by an older build (it unfurled into link
+  // previews under the card).
+  await editOriginalMessage(interaction, { content: "", embeds: [embed], components });
 }
 
 function ephemeralError(content: string) {

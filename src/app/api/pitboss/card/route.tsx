@@ -424,7 +424,14 @@ export async function GET(req: NextRequest) {
           trackMap: trackMapFor(roundRow.circuit),
           weather: post?.weather_text || "TBC",
           lineup: post?.lineup_text || `Division ${division ?? "—"}`,
-          reminders: post?.ping_delivery || "Channel only",
+          // ping_delivery is stored as raw mentions ("<@&123>"); the header
+          // cell needs a readable word, not a role id.
+          reminders: (() => {
+            const raw = (post?.ping_delivery || "Channel only").trim();
+            if (/<@&\d+>/.test(raw)) return "Role ping";
+            if (/<@!?\d+>/.test(raw)) return "Member ping";
+            return raw;
+          })(),
           raceStart: timing(raceMs, "Started"),
           checkinCloses: timing(lockMs, "Locked"),
         };

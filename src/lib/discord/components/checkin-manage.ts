@@ -182,7 +182,13 @@ function cardBody(ctx: PostContext, leagueId: string) {
       Date.now()
     ),
   });
-  return { embeds: [embed], components: buildCheckinComponents(ctx.post.id, ctx.post.race_time) };
+  // content: "" clears text left by an older build, which Discord drew as
+  // link previews under the card.
+  return {
+    content: "",
+    embeds: [embed],
+    components: buildCheckinComponents(ctx.post.id, ctx.post.race_time),
+  };
 }
 
 /** Re-renders the posted card after a steward change. */

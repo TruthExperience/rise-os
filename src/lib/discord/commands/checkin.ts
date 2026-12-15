@@ -1045,7 +1045,9 @@ registerCommand("checkin-create", async (ctx) => {
       {
         method: "PATCH",
         headers,
-        body: JSON.stringify({ embeds: [embed], components }),
+        // content: "" clears text left by an older build (it unfurled into
+        // link previews under the card).
+        body: JSON.stringify({ content: "", embeds: [embed], components }),
       }
     );
 
@@ -1062,7 +1064,9 @@ registerCommand("checkin-create", async (ctx) => {
   const res = await fetch(`${DISCORD_API_BASE}/channels/${division.discord_checkin_channel_id}/messages`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ embeds: [embed], components }),
+    // content: "" clears text left by an older build (it unfurled into
+        // link previews under the card).
+        body: JSON.stringify({ content: "", embeds: [embed], components }),
   });
 
   if (!res.ok) {
