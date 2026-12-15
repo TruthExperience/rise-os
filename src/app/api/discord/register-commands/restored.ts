@@ -125,20 +125,12 @@ export const RESTORED_COMMANDS: DiscordCommandDefinition[] = [
             "value": "confirmed"
           },
           {
-            "name": "Tentative",
-            "value": "tentative"
-          },
-          {
             "name": "Declined",
             "value": "declined"
           },
           {
-            "name": "Healer (D2 / reserve / TP)",
-            "value": "healer"
-          },
-          {
-            "name": "Damage (commentator)",
-            "value": "damage"
+            "name": "Reserve (standby)",
+            "value": "reserve"
           }
         ]
       },
@@ -227,6 +219,12 @@ export const RESTORED_COMMANDS: DiscordCommandDefinition[] = [
         "type": 3,
         "name": "ping_delivery",
         "description": "How pings are delivered for this race (e.g. 'Channel only', 'Role ping')",
+        "required": false
+      },
+      {
+        "type": 3,
+        "name": "lineup",
+        "description": "Lineup cell on the card (e.g. 'Open social race'). Defaults to the division name",
         "required": false
       },
       {
