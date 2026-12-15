@@ -83,6 +83,42 @@ const statCell = (row: any, key: string) => {
   return String(v);
 };
 
+const DISCORD_API = process.env.DISCORD_API_BASE ?? "https://discord.com/api/v10";
+
+/**
+ * Names for the roles in ping_delivery, which stores raw mentions such as
+ * "<@&1234>". A role id means nothing on the card, so the REMINDERS cell shows
+ * the names. Returns [] when the token, the server or the role is missing, and
+ * the caller then falls back to "Role ping".
+ */
+async function roleNames(leagueId: string, raw: string): Promise<string[]> {
+  const ids = [...new Set([...raw.matchAll(/<@&(\d+)>/g)].map((m) => m[1]))];
+  const token = process.env.PITBOSS_DISCORD_BOT_TOKEN;
+  if (ids.length === 0 || !token) return [];
+  try {
+    const { data: row } = await createAdminClient()
+      .schema("rise_os")
+      .from("leagues")
+      .select("discord_server_id")
+      .eq("id", leagueId)
+      .maybeSingle();
+    const guild = (row as { discord_server_id?: string | null } | null)?.discord_server_id;
+    if (!guild) return [];
+    const res = await fetch(`${DISCORD_API}/guilds/${guild}/roles`, {
+      headers: { Authorization: `Bot ${token}` },
+      next: { revalidate: 300 },
+    });
+    if (!res.ok) return [];
+    const roles = (await res.json()) as { id: string; name: string }[];
+    return ids
+      .map((id) => roles.find((r) => r.id === id)?.name)
+      .filter((n): n is string => Boolean(n));
+  } catch (err) {
+    console.error("[card] role name lookup failed:", err);
+    return [];
+  }
+}
+
 // Team logos are fetched by the shared helper, which asks for the trimmed PNG
 // variant and reports its real pixel size (see src/lib/discord/team-logo.ts).
 async function logoData(url?: string | null): Promise<string | null> {
@@ -425,10 +461,13 @@ export async function GET(req: NextRequest) {
           weather: post?.weather_text || "TBC",
           lineup: post?.lineup_text || `Division ${division ?? "—"}`,
           // ping_delivery is stored as raw mentions ("<@&123>"); the header
-          // cell needs a readable word, not a role id.
-          reminders: (() => {
+          // cell shows the role names, or "Role ping" when the lookup fails.
+          reminders: await (async () => {
             const raw = (post?.ping_delivery || "Channel only").trim();
-            if (/<@&\d+>/.test(raw)) return "Role ping";
+            if (/<@&\d+>/.test(raw)) {
+              const names = await roleNames(leagueId, raw);
+              return names.length > 0 ? names.join(", ") : "Role ping";
+            }
             if (/<@!?\d+>/.test(raw)) return "Member ping";
             return raw;
           })(),
