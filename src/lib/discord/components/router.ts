@@ -19,7 +19,7 @@ import {
 import { buildCardUrl } from "../card-url";
 // Clear and Manage live in their own module; only their two button prefixes
 // are registered here, so the deferred status-button path above is untouched.
-import { handleCheckinClear, handleCheckinManage } from "./checkin-manage";
+import { handleCheckinClear, handleCheckinDelete, handleCheckinManage } from "./checkin-manage";
 import { handleAppealPromptComponent } from "../commands/appeal";
 import {
   handleSignupButton,
@@ -63,6 +63,10 @@ export async function routeComponent(interaction: any) {
 
   if (customId.startsWith("checkin_manage:")) {
     return handleCheckinManage(interaction, customId);
+  }
+
+  if (customId.startsWith("checkin_delete:")) {
+    return handleCheckinDelete(interaction, customId);
   }
 
   if (customId.startsWith("appeal_prompt:")) {
