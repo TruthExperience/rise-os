@@ -366,6 +366,48 @@ export async function checkDivisionMembership(
 
   if (reserve) return { ok: true };
 
+  // Holding this division's own Discord role is membership. The role is what
+  // admits a driver to the division's check-in channel (W11 F2: "Friday
+  // Pitlane Driver"), so a driver who has it can check in even when their main
+  // seat or reserve row is in another division, or they were never written to
+  // division_members. Check Discord live first: a role granted since the last
+  // /roles sync is not in driver_leagues.discord_roles yet.
+  const { data: thisDivision } = await supabase
+    .schema("rise_os")
+    .from("league_divisions")
+    .select("discord_checkin_role_id")
+    .eq("id", divisionId)
+    .maybeSingle();
+  const divisionRoleId = (thisDivision?.discord_checkin_role_id as string | null) ?? null;
+  if (divisionRoleId) {
+    const token = process.env.PITBOSS_DISCORD_BOT_TOKEN;
+    if (token && caller?.guildId && caller?.discordUserId) {
+      try {
+        const res = await fetch(
+          `https://discord.com/api/v10/guilds/${caller.guildId}/members/${caller.discordUserId}`,
+          { headers: { Authorization: `Bot ${token}` } }
+        );
+        if (res.ok) {
+          const member = (await res.json()) as { roles?: string[] };
+          if ((member.roles ?? []).includes(divisionRoleId)) return { ok: true };
+        }
+      } catch (err) {
+        console.error("[checkin] guild member division role lookup failed:", err);
+      }
+    }
+    const { data: synced } = await supabase
+      .schema("pitboss")
+      .from("driver_leagues")
+      .select("discord_roles")
+      .eq("driver_id", driverId)
+      .eq("league_id", leagueId)
+      .maybeSingle();
+    const syncedRoles = (synced?.discord_roles ?? []) as { id?: string }[] | null;
+    if (Array.isArray(syncedRoles) && syncedRoles.some((r) => r?.id === divisionRoleId)) {
+      return { ok: true };
+    }
+  }
+
   if (data?.division_id) {
     const { data: other } = await supabase
       .schema("rise_os")
