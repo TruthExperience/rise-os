@@ -28,13 +28,11 @@ import { getOrCreateDriver } from "../commands/checkin";
 import {
   buildCheckinEmbed,
   buildCheckinComponents,
-  buildCheckinContent,
   isCheckinLocked,
   CHECKIN_STATUSES,
   type CheckinStatus,
 } from "../commands/checkin-embed";
 import { buildCardUrl } from "../card-url";
-import { checkinForm, fetchCardPng } from "../checkin-post";
 
 const DISCORD_API_BASE = "https://discord.com/api/v10";
 
@@ -100,14 +98,13 @@ function interactionWebhook(interaction: any): string | null {
 }
 
 /** Edits the message the component belongs to (the deferred update). */
-async function editOriginalMessage(interaction: any, body: Record<string, unknown> | FormData) {
+async function editOriginalMessage(interaction: any, body: Record<string, unknown>) {
   const hook = interactionWebhook(interaction);
   if (!hook) return;
-  const isForm = body instanceof FormData;
   const res = await fetch(`${hook}/messages/@original`, {
     method: "PATCH",
-    ...(isForm ? {} : { headers: { "Content-Type": "application/json" } }),
-    body: isForm ? (body as FormData) : JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     console.error("[checkin_clear] edit original failed:", res.status, await res.text());
@@ -166,31 +163,26 @@ async function loadPostContext(postId: string): Promise<PostContext | null> {
   return { post: post as PostRow, round: round as RoundRow, division: division as DivisionRow };
 }
 
-/** The card for one post, with a fresh image URL. */
+/** The card message body for one post, with a fresh image URL. */
 function cardBody(ctx: PostContext, leagueId: string) {
-  const cardUrl = buildCardUrl(
-    {
-      kind: "checkin",
-      league_id: leagueId,
-      season: String(ctx.round.season_number ?? ""),
-      round: ctx.round.id,
-      division: ctx.division.division_code,
-    },
-    // A new cache-buster, so the card is redrawn after this change.
-    Date.now()
-  );
   const embed = buildCheckinEmbed({
     round: ctx.round,
     divisionCode: ctx.division.division_code,
     post: ctx.post,
     grouped: {},
-    cardUrl,
+    cardUrl: buildCardUrl(
+      {
+        kind: "checkin",
+        league_id: leagueId,
+        season: String(ctx.round.season_number ?? ""),
+        round: ctx.round.id,
+        division: ctx.division.division_code,
+      },
+      // A new cache-buster, so Discord refetches the image after this change.
+      Date.now()
+    ),
   });
-  return {
-    cardUrl,
-    embed,
-    components: buildCheckinComponents(ctx.post.id, ctx.post.race_time),
-  };
+  return { embeds: [embed], components: buildCheckinComponents(ctx.post.id, ctx.post.race_time) };
 }
 
 /** Re-renders the posted card after a steward change. */
@@ -201,26 +193,14 @@ async function refreshCardMessage(ctx: PostContext, leagueId: string) {
     return;
   }
   if (!ctx.post.discord_message_id) return;
-  const card = cardBody(ctx, leagueId);
-  const png = await fetchCardPng(card.cardUrl);
-  const url = `${DISCORD_API_BASE}/channels/${ctx.post.discord_channel_id}/messages/${ctx.post.discord_message_id}`;
+  const body = cardBody(ctx, leagueId);
   const res = await fetch(
-    url,
-    png
-      ? {
-          method: "PATCH",
-          headers: { Authorization: `Bot ${token}` },
-          body: checkinForm({
-            png,
-            content: buildCheckinContent({ locked: isCheckinLocked(ctx.post.race_time) }),
-            components: card.components,
-          }),
-        }
-      : {
-          method: "PATCH",
-          headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ embeds: [card.embed], components: card.components }),
-        }
+    `${DISCORD_API_BASE}/channels/${ctx.post.discord_channel_id}/messages/${ctx.post.discord_message_id}`,
+    {
+      method: "PATCH",
+      headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }
   );
   if (!res.ok) {
     console.error("[checkin_manage] card refresh failed:", res.status, await res.text());
@@ -279,18 +259,7 @@ async function clearOwnResponse(interaction: any, postId: string) {
       return followupError(interaction, `Something went wrong clearing your response: ${error.message}`);
     }
 
-    const card = cardBody(ctx, league.id);
-    const png = await fetchCardPng(card.cardUrl);
-    await editOriginalMessage(
-      interaction,
-      png
-        ? checkinForm({
-            png,
-            content: buildCheckinContent({ locked: false }),
-            components: card.components,
-          })
-        : { embeds: [card.embed], components: card.components }
-    );
+    await editOriginalMessage(interaction, cardBody(ctx, league.id));
   } catch (err) {
     console.error("[checkin_clear] unhandled failure:", err);
     await followupError(interaction, "Something went wrong clearing your response — try again.");
