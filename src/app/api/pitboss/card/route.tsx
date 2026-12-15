@@ -198,7 +198,7 @@ export async function GET(req: NextRequest) {
         supabase
           .schema("rise_os")
           .from("league_divisions")
-          .select("id, race_timezone, roster_division")
+          .select("id, race_timezone, roster_division, series_label")
           .eq("league_id", leagueId)
           .eq("division_code", division ?? "")
           .maybeSingle(),
@@ -403,7 +403,13 @@ export async function GET(req: NextRequest) {
         const post = postRow as
           | { weather_text?: string | null; ping_delivery?: string | null; lineup_text?: string | null }
           | null;
-        const seriesName = `${league?.name ?? "League"} ${seasonYear}`.trim();
+        // "W11 Racing Series F1": the league name plus the division's series
+        // label (rise_os.league_divisions.series_label). A division without a
+        // label shows the league name alone.
+        const seriesLabel = (
+          (divisionRow as { series_label?: string | null }).series_label ?? ""
+        ).trim();
+        const seriesName = [league?.name ?? "League", seriesLabel].filter(Boolean).join(" ");
 
         hybrid = {
           seriesName,
