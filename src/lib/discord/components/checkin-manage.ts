@@ -12,6 +12,14 @@
 //   checkin_manage:<postId>  (user select)     driver picked -> status buttons
 //   checkin_manage:<postId>:<discordId>:<status>  apply on that driver's behalf
 //
+//   checkin_delete:<postId>                    first tap -> confirm delete
+//   checkin_delete:<postId>:confirm            delete the card + responses
+//   checkin_delete:<postId>:cancel             dismiss the prompt
+//
+// Delete removes the public check-in card from Discord and clears the stored
+// post and every response for that round + division, so the round can be
+// posted fresh with /checkin-create. Steward/admin only.
+//
 // Manage is steward/admin only. The picker replies ephemerally, so nothing is
 // posted in the channel, and a steward can still change a response after the
 // 15 minute lockout — that is the point of the button.
@@ -29,6 +37,7 @@ import {
   buildCheckinEmbed,
   buildCheckinComponents,
   isCheckinLocked,
+  roundLabel,
   CHECKIN_STATUSES,
   type CheckinStatus,
 } from "../commands/checkin-embed";
@@ -79,10 +88,10 @@ type PostContext = {
   division: DivisionRow;
 };
 
-function ephemeral(content: string) {
+function ephemeral(content: string, components: unknown[] = []) {
   return {
     type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-    data: { content, flags: 64 },
+    data: { content, flags: 64, ...(components.length ? { components } : {}) },
   };
 }
 
@@ -323,6 +332,18 @@ function showDriverPicker(interaction: any, postId: string) {
         },
       ],
     },
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 4, // danger (red)
+          label: "Delete check-in",
+          emoji: { name: "🗑️" },
+          custom_id: `checkin_delete:${postId}`,
+        },
+      ],
+    },
   ];
   // The public card has no ephemeral flag, so the first tap must CREATE the
   // private message; a later tap edits the one the steward already has.
@@ -417,4 +438,150 @@ async function applyManagedResponse(
       },
     ]
   );
+}
+
+// ── Delete (stewards) ──────────────────────────────────────────────
+
+async function checkDeleteAdmin(
+  interaction: any
+): Promise<{ ok: true } | { message: string }> {
+  const guildId: string | undefined = interaction.guild_id;
+  const discordUserId: string | undefined =
+    interaction.member?.user?.id ?? interaction.user?.id;
+  if (!guildId || !discordUserId) {
+    return { message: "Delete only works inside the league server." };
+  }
+  const league = await resolveLeagueFromGuild(guildId);
+  if (!league) return { message: "This server isn't linked to a PitBoss league." };
+  const membership = await getLeagueMembership(discordUserId, league.id);
+  if (!hasAnyFlag(membership, [...ADMIN_FLAGS])) {
+    return { message: "Only stewards and admins can delete a check-in." };
+  }
+  return { ok: true };
+}
+
+export async function handleCheckinDelete(interaction: any, customId: string) {
+  const [, postId, action] = customId.split(":");
+  if (!postId) return ephemeral("Malformed Delete button — ping the commissioner.");
+
+  const admin = await checkDeleteAdmin(interaction);
+  if ("message" in admin) return ephemeral(admin.message);
+
+  if (action === "cancel") return updateEphemeral("Check-in deletion cancelled.");
+
+  if (action === "confirm") {
+    waitUntil(deleteCheckinCard(interaction, postId));
+    return { type: InteractionResponseType.DEFERRED_UPDATE_MESSAGE };
+  }
+
+  const ctx = await loadPostContext(postId);
+  if (!ctx) return ephemeral("Couldn't find this check-in — it may have been removed.");
+
+  const content =
+    `Delete the check-in for **${roundLabel(ctx.round)}** — Division **${ctx.division.division_code}**?\n` +
+    "This removes the card from Discord and clears every response for this round. It cannot be undone.";
+  const components = [
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 4, // danger (red)
+          label: "Delete check-in",
+          emoji: { name: "🗑️" },
+          custom_id: `checkin_delete:${postId}:confirm`,
+        },
+        {
+          type: 2,
+          style: 2, // grey
+          label: "Cancel",
+          custom_id: `checkin_delete:${postId}:cancel`,
+        },
+      ],
+    },
+  ];
+
+  const inEphemeral = Boolean((interaction.message?.flags ?? 0) & 64);
+  if (inEphemeral) return updateEphemeral(content, components);
+  return ephemeral(content, components);
+}
+
+async function deleteCheckinCard(interaction: any, postId: string) {
+  try {
+    const ctx = await loadPostContext(postId);
+    if (!ctx) {
+      await editOriginalMessage(interaction, {
+        content: "This check-in was already removed.",
+        components: [],
+      });
+      return;
+    }
+
+    const token = process.env.PITBOSS_DISCORD_BOT_TOKEN;
+    if (!token) {
+      console.error("[checkin_delete] PITBOSS_DISCORD_BOT_TOKEN not set");
+      await editOriginalMessage(interaction, {
+        content: "❌ Bot token is not set — the card was not deleted.",
+        components: [],
+      });
+      return;
+    }
+
+    if (ctx.post.discord_message_id) {
+      const res = await fetch(
+        `${DISCORD_API_BASE}/channels/${ctx.post.discord_channel_id}/messages/${ctx.post.discord_message_id}`,
+        { method: "DELETE", headers: { Authorization: `Bot ${token}` } }
+      );
+      if (!res.ok) {
+        const text = await res.text();
+        // 404 / 10008 = the message is already gone; clear the stale row.
+        if (res.status !== 404 && !text.includes("10008")) {
+          console.error("[checkin_delete] discord delete failed:", res.status, text);
+          await editOriginalMessage(interaction, {
+            content: `❌ Couldn't delete the Discord card (${res.status}). Nothing was changed — try again.`,
+            components: [],
+          });
+          return;
+        }
+      }
+    }
+
+    const supabase = createAdminClient();
+    const { error: checkinsError } = await supabase
+      .schema("pitboss")
+      .from("round_checkins")
+      .delete()
+      .eq("round_id", ctx.post.round_id)
+      .eq("division_id", ctx.post.division_id);
+    if (checkinsError) {
+      console.error("[checkin_delete] checkins delete failed:", checkinsError);
+      await editOriginalMessage(interaction, {
+        content: `The card was deleted, but its responses could not be cleared: ${checkinsError.message}`,
+        components: [],
+      });
+      return;
+    }
+
+    const { error: postError } = await supabase
+      .schema("pitboss")
+      .from("round_checkin_posts")
+      .delete()
+      .eq("id", postId);
+    if (postError) {
+      console.error("[checkin_delete] post delete failed:", postError);
+      await editOriginalMessage(interaction, {
+        content: `The card was deleted, but its stored record could not be removed: ${postError.message}`,
+        components: [],
+      });
+      return;
+    }
+
+    await editOriginalMessage(interaction, {
+      content: "🗑️ Check-in deleted — the card and its responses are removed.",
+      components: [],
+    });
+  } catch (err) {
+    console.error("[checkin_delete] unhandled failure:", err);
+    await followupError(interaction, "Something went wrong deleting this check-in — try again.");
+  }
 }
