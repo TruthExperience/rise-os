@@ -365,6 +365,24 @@ const CHECKIN_HINT =
   "Confirmed to race · Declined to sit out · Reserve to be on standby · Clear to undo your response.";
 
 /**
+ * Message text that sits above the card image. The card is posted as a plain
+ * attachment (Discord boxes every embed), so this text takes the place of the
+ * footer — and here the links are clickable.
+ */
+export function buildCheckinContent(opts?: { locked?: boolean; prefix?: string }): string {
+  const base = appUrl();
+  const lines = [
+    `✅ Confirmed to race · ❌ Declined to sit out · 🔁 Reserve to be on standby · 🗑️ Clear to undo your response.`,
+    `[Website](${base}) · [WebUI](${base}/pitboss) · [Circuit map credit](https://github.com/bacinger/f1-circuits) · Powered by PitBoss`,
+  ];
+  if (opts?.locked) {
+    lines.push("🔒 Check-in is locked — a steward can still change a response with Manage.");
+  }
+  const text = lines.join("\n");
+  return opts?.prefix ? `${opts.prefix}\n${text}` : text;
+}
+
+/**
  * Footer text. Discord footers are plain text — no markdown and no clickable
  * links — so the URLs are written out to be copied, and the circuit data
  * credit rides along with them (the outlines in track-maps.ts are MIT from
