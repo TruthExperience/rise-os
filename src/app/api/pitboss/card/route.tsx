@@ -17,6 +17,7 @@ import {
   type BoardLine,
   type BoardLogo,
   type BoardTeam,
+  type BoardTime,
 } from "@/lib/pitboss/checkin-board";
 import { trackMapFor, type TrackMap } from "@/lib/pitboss/track-maps";
 import { fetchTeamLogo } from "@/lib/discord/team-logo";
@@ -172,22 +173,25 @@ export async function GET(req: NextRequest) {
         : null;
 
     type Hybrid = {
-      checkedIn: BoardLine[];
-      notRacing: BoardLine[];
-      notAnswered: BoardLine[];
-      otherCount: number;
+      seriesName: string;
+      confirmed: BoardLine[];
+      declined: BoardLine[];
+      reserve: BoardLine[];
+      noAnswer: BoardLine[];
       teams: BoardTeam[];
       circuit: string | null;
       country: string | null;
       flag: string | null;
       trackMap: TrackMap | null;
-      weather: string | null;
-      raceStart: string | null;
-      checkinCloses: string | null;
+      weather: string;
+      lineup: string;
+      reminders: string;
+      raceStart: BoardTime;
+      checkinCloses: BoardTime;
     };
 
     let hybrid: Hybrid | null = null;
-    let roundLine: string | null = null;
+    let roundTitle: string | null = null;
 
     if (roundId) {
       const [{ data: divisionRow }, { data: roundRow }] = await Promise.all([
@@ -201,7 +205,7 @@ export async function GET(req: NextRequest) {
         supabase
           .schema("rise_os")
           .from("calendar_rounds")
-          .select("name, round_number, circuit, country, flag_emoji")
+          .select("name, round_number, circuit, country, flag_emoji, season_number")
           .eq("id", roundId)
           .maybeSingle(),
       ]);
@@ -260,9 +264,12 @@ export async function GET(req: NextRequest) {
             .sort(byTeamName)
             .map((e) => ({ name: e.name, team: e.team, logo: e.logo }));
 
-        const checkedIn = linesFor("confirmed");
-        const notRacing = linesFor("declined");
-        const otherCount = entries.length - checkedIn.length - notRacing.length;
+        // The card shows three responses. A row in any other status (an old
+        // tentative row that the migration has not swept yet) still counts as
+        // answered, so that driver is not listed as "No Answer Yet".
+        const confirmed = linesFor("confirmed");
+        const declined = linesFor("declined");
+        const reserve = linesFor("reserve");
 
         // ---- Who has not answered yet ------------------------------------
         // Every seat on the roster (plus the division's reserves) that has no
@@ -337,16 +344,22 @@ export async function GET(req: NextRequest) {
           strip.push({ name: "No team", logo: null, count: countByTeam.get("No team")! });
         }
 
-        // Event line: the posted race time, in the division's own timezone.
+        // Event header: the posted race time and the check-in lock (15 minutes
+        // before it), both in the division's own timezone. The relative lines
+        // ("in 4 days") are fixed at render time; the card is redrawn on every
+        // button press and on each automated reminder.
         const { data: postRow } = await supabase
           .schema("pitboss")
           .from("round_checkin_posts")
-          .select("weather_text, race_time")
+          .select("weather_text, ping_delivery, race_time, lineup_text")
           .eq("round_id", roundId)
           .eq("division_id", divisionRow.id)
           .maybeSingle();
         const zone = (divisionRow as { race_timezone?: string | null }).race_timezone || "Europe/London";
         const raceMs = postRow?.race_time ? Date.parse(postRow.race_time) : NaN;
+        const lockMs = Number.isNaN(raceMs) ? NaN : raceMs - 15 * 60 * 1000;
+        const now = Date.now();
+
         const clock = (ms: number) =>
           Number.isNaN(ms)
             ? null
@@ -356,41 +369,81 @@ export async function GET(req: NextRequest) {
                 minute: "2-digit",
                 hourCycle: "h23",
               }).format(new Date(ms));
+        // "Sat 19 Dec · GMT"
+        const stamp = (ms: number) => {
+          if (Number.isNaN(ms)) return null;
+          const parts = new Intl.DateTimeFormat("en-GB", {
+            timeZone: zone,
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            timeZoneName: "short",
+          }).formatToParts(new Date(ms));
+          const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+          return `${get("weekday")} ${get("day")} ${get("month")} · ${get("timeZoneName")}`;
+        };
+        // "in 40 min", "in 3 hours", "in 4 days".
+        const relative = (ms: number, past: string) => {
+          if (Number.isNaN(ms)) return "TBC";
+          const diff = ms - now;
+          if (diff <= 0) return past;
+          const mins = Math.round(diff / 60000);
+          if (mins < 60) return `in ${mins} min`;
+          const hours = Math.round(mins / 60);
+          if (hours < 36) return `in ${hours} hour${hours === 1 ? "" : "s"}`;
+          const days = Math.round(hours / 24);
+          return `in ${days} day${days === 1 ? "" : "s"}`;
+        };
+        const timing = (ms: number, past: string): BoardTime => {
+          const time = clock(ms);
+          if (!time) return null;
+          return { time, relative: relative(ms, past), date: stamp(ms) ?? "" };
+        };
+
+        const post = postRow as
+          | { weather_text?: string | null; ping_delivery?: string | null; lineup_text?: string | null }
+          | null;
+        const seriesName = `${league?.name ?? "League"} ${seasonYear}`.trim();
 
         hybrid = {
-          checkedIn,
-          notRacing,
-          notAnswered,
-          otherCount,
+          seriesName,
+          confirmed,
+          declined,
+          reserve,
+          noAnswer: notAnswered,
           teams: strip,
           circuit: roundRow.circuit ?? null,
           country: roundRow.country ?? null,
           flag: roundRow.flag_emoji ?? null,
           trackMap: trackMapFor(roundRow.circuit),
-          weather: (postRow as { weather_text?: string | null } | null)?.weather_text ?? null,
-          raceStart: clock(raceMs),
-          checkinCloses: clock(raceMs - 15 * 60 * 1000),
+          weather: post?.weather_text || "TBC",
+          lineup: post?.lineup_text || `Division ${division ?? "—"}`,
+          reminders: post?.ping_delivery || "Channel only",
+          raceStart: timing(raceMs, "Started"),
+          checkinCloses: timing(lockMs, "Locked"),
         };
-        roundLine = `Round ${roundRow.round_number ?? "—"} — ${roundRow.name}`;
+        roundTitle = `🏁 Round ${roundRow.round_number ?? "—"} · ${roundRow.country ?? roundRow.name}`;
       }
     }
 
     if (hybrid) {
       return renderCheckinBoard({
-        leagueName: league?.name ?? "League",
+        seriesName: hybrid.seriesName,
         division,
-        roundLine,
+        roundTitle: roundTitle ?? `${league?.name ?? "League"} check-in`,
         circuit: hybrid.circuit,
         country: hybrid.country,
         flag: hybrid.flag,
         trackMap: hybrid.trackMap,
         weather: hybrid.weather,
+        lineup: hybrid.lineup,
+        reminders: hybrid.reminders,
         raceStart: hybrid.raceStart,
         checkinCloses: hybrid.checkinCloses,
-        checkedIn: hybrid.checkedIn,
-        notRacing: hybrid.notRacing,
-        notAnswered: hybrid.notAnswered,
-        otherCount: hybrid.otherCount,
+        confirmed: hybrid.confirmed,
+        declined: hybrid.declined,
+        reserve: hybrid.reserve,
+        noAnswer: hybrid.noAnswer,
         teams: hybrid.teams,
       });
     }

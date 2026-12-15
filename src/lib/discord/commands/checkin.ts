@@ -71,11 +71,11 @@ function localTimeOfDay(iso: string, timeZone: string): string {
 //   rise_os.league_divisions   (new — added for per-division check-in channels)
 //   pitboss.round_checkin_posts (new — tracks the posted embed per round+division)
 //
-// round_checkins.status CHECK extended to also allow 'healer' and 'damage'
-// (matching the Discord button labels), on top of the original
-// confirmed/tentative/declined/no_response. round_checkins also gained a
-// division_id column (FK -> rise_os.league_divisions) so a response is
-// scoped to D1 or D2.
+// round_checkins.status is now exactly confirmed / declined / reserve, and
+// round_checkins has a division_id column (FK -> rise_os.league_divisions) so a
+// response is scoped to D1 or D2. The old tentative / healer / damage values
+// were mapped by migration 20261214_01_checkin_three_statuses.sql (tentative ->
+// reserve, healer and damage -> declined).
 //
 // division_id now exists on calendar_rounds too, and D1/D2 rows reuse the
 // same round_number (e.g. two separate "round 5" rows with different
@@ -523,6 +523,15 @@ registerCommand("checkin", async (ctx) => {
   if (!status) {
     return { content: "status is required.", ephemeral: true };
   }
+  // The choices are confirmed / declined / reserve. Discord can cache an older
+  // choice list after a deploy, so old values are refused here instead of
+  // reaching the narrowed DB check constraint.
+  if (!CHECKIN_STATUSES.includes(status)) {
+    return {
+      content: "status must be `confirmed`, `declined` or `reserve`.",
+      ephemeral: true,
+    };
+  }
 
   const divisionResult = await resolveDivisionByChannel(leagueId, channelId);
   if ("error" in divisionResult) {
@@ -647,10 +656,8 @@ registerCommand("checkin-status", async (ctx) => {
 
   const byStatus: Record<CheckinStatus, string[]> = {
     confirmed: [],
-    tentative: [],
     declined: [],
-    healer: [],
-    damage: [],
+    reserve: [],
   };
   for (const row of checkins ?? []) {
     const discordId = (row as any).drivers?.discord_id;
@@ -662,10 +669,8 @@ registerCommand("checkin-status", async (ctx) => {
   const lines = [
     `**Check-in status — ${roundLabel(round)} — Division ${division.division_code}**`,
     `Confirmed (${byStatus.confirmed.length}): ${byStatus.confirmed.join(", ") || "none"}`,
-    `Tentative (${byStatus.tentative.length}): ${byStatus.tentative.join(", ") || "none"}`,
     `Declined (${byStatus.declined.length}): ${byStatus.declined.join(", ") || "none"}`,
-    `Healer (${byStatus.healer.length}): ${byStatus.healer.join(", ") || "none"}`,
-    `Damage (${byStatus.damage.length}): ${byStatus.damage.join(", ") || "none"}`,
+    `Reserve (${byStatus.reserve.length}): ${byStatus.reserve.join(", ") || "none"}`,
   ];
 
   return { content: lines.join("\n"), ephemeral: true };
@@ -882,7 +887,7 @@ registerCommand("checkin-create", async (ctx) => {
     .schema("pitboss")
     .from("round_checkin_posts")
     .select(
-      "race_time, weather_text, ping_delivery, track_override, country_override, flag_override, discord_channel_id, discord_message_id"
+      "race_time, weather_text, ping_delivery, lineup_text, track_override, country_override, flag_override, discord_channel_id, discord_message_id"
     )
     .eq("round_id", round.id)
     .eq("division_id", division.id)
@@ -901,6 +906,9 @@ registerCommand("checkin-create", async (ctx) => {
     pick(ctx.options.ping_delivery, existingPost?.ping_delivery) ??
     division.default_ping_delivery ??
     "Channel only";
+  // LINEUP cell on the card header: "Open social race", "Closed grid", …
+  // Null falls back to the division name when the card renders.
+  const lineupText = pick(ctx.options.lineup, existingPost?.lineup_text);
   const trackOverride = pick(ctx.options.track, existingPost?.track_override);
   const countryOverride = pick(ctx.options.country, existingPost?.country_override);
   const flagOverride = pick(ctx.options.flag, existingPost?.flag_override);
@@ -933,6 +941,7 @@ registerCommand("checkin-create", async (ctx) => {
     discord_channel_id: division.discord_checkin_channel_id,
     weather_text: weatherText,
     ping_delivery: pingDelivery,
+    lineup_text: lineupText,
     race_time: raceTime,
     track_override: trackOverride,
     country_override: countryOverride,

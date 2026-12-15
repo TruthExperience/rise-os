@@ -1,9 +1,13 @@
-// Renders the check-in card image: a round card at the top (with the circuit
-// map and the event times), then three attendance cards - checked in, not
-// racing, and every driver on the roster who has not answered yet - and a strip
-// of every team with its logo. Discord embeds hold one image and no per-field
-// icons, so a panel style like Race Director's tinted boxes can only exist in a
-// rendered board like this.
+// Renders the check-in attendance card: a Race Director style header (round,
+// circuit, series, WEATHER / LINEUP / REMINDERS, race start and check-in close
+// with countdowns), a wide circuit hero band, then the attendance panel in two
+// rows of two — Confirmed, Declined, Reserve and No Answer Yet — a totals line
+// and a strip of every team with its logo.
+//
+// Discord embeds hold one image and cannot put a logo or a tinted panel on a
+// text line, so this layout only exists as a rendered image. Column widths are
+// fixed and driver rows are one line high, capped at MAX_LINES with "+N more",
+// so a 37+ driver field stays readable on a phone instead of shrinking.
 import { ImageResponse } from "next/og";
 import type { TrackMap } from "./track-maps";
 
@@ -16,13 +20,18 @@ export type BoardLine = { name: string; team: string; logo?: BoardLogo | null };
 /** One cell of the team strip: name, logo and how many drivers responded. */
 export type BoardTeam = { name: string; logo: BoardLogo | null; count: number };
 
+/** One timing cell: clock time, relative countdown and the dated stamp. */
+export type BoardTime = { time: string; relative: string; date: string } | null;
+
 const W = 1000;
-const PAD = 28;
+const PAD = 24;
 const INNER_W = W - PAD * 2;
-const CARD_GAP = 16;
-// Three equal attendance cards, as on the Race Director card.
-const CARD_W = Math.floor((INNER_W - CARD_GAP * 2) / 3);
+const GAP = 16;
+// Two attendance columns per row: wide enough for a name plus its team logo.
+const PANEL_W = Math.floor((INNER_W - GAP) / 2);
 const LINE_H = 26;
+// Cap per column: 12 rows keeps the whole card near 1,600px on a full field.
+const MAX_LINES = 12;
 const LOGO_H = 24;
 const LOGO_MAX_W = 88;
 const LINE_LOGO_H = 18;
@@ -32,19 +41,23 @@ const TEAM_CELL_W = Math.floor(INNER_W / 4);
 const TEAM_CELL_H = 44;
 const PANEL_PAD = 16;
 const ICON_ROW = 24;
-const PILL_ROW = 44;
+const PILL_H = 22;
+// Fixed header height: title block, WEATHER row and the two timing cells.
+const HEADER_H = 372;
+const HERO_H = 170;
 
-// Race Director style: the whole box is tinted in the panel's colour, with a
-// matching border.
 const GREEN = "#22c55e";
 const RED = "#ef4444";
-const AMBER = "#f0a83c";
+const BLUE = "#3b82f6";
+const GREY = "#94a3b8";
 const GREEN_BG = "#0f2318";
 const GREEN_BORDER = "#1f7a4c";
 const RED_BG = "#251417";
 const RED_BORDER = "#7c2d36";
-const AMBER_BG = "#231b0f";
-const AMBER_BORDER = "#8a6322";
+const BLUE_BG = "#101a2b";
+const BLUE_BORDER = "#2f5fa8";
+const GREY_BG = "#16181d";
+const GREY_BORDER = "#3a3f4a";
 const CARD_BG = "#101218";
 const CARD_BORDER = "1px solid rgba(255,255,255,0.08)";
 const MUTED = "#9aa3b2";
@@ -65,8 +78,8 @@ function clip(text: string, max: number): string {
 
 /**
  * Coloured rounded square with a white mark. The marks are drawn as shapes:
- * the image font has no tick or cross glyph, and drawing them keeps the icon
- * identical on every render.
+ * the image font has no tick, cross or clock glyph, and drawing them keeps the
+ * icon identical on every render.
  */
 function IconBox({
   colour,
@@ -74,11 +87,12 @@ function IconBox({
   size = 24,
 }: {
   colour: string;
-  mark: "check" | "cross" | "dot";
+  mark: "check" | "cross" | "dot" | "clock" | "lock";
   size?: number;
 }) {
   const bar = Math.max(2, Math.round(size * 0.1));
   const arm = Math.round(size * 0.5);
+  const clockBox = size * 0.52;
   return (
     <div
       style={{
@@ -133,6 +147,63 @@ function IconBox({
             }}
           />
         </div>
+      ) : mark === "clock" ? (
+        <div
+          style={{
+            display: "flex",
+            position: "relative",
+            width: clockBox,
+            height: clockBox,
+            border: `${bar}px solid #ffffff`,
+            borderRadius: size,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              position: "absolute",
+              left: clockBox / 2 - bar / 2,
+              top: 1,
+              width: bar,
+              height: clockBox * 0.3,
+              background: "#ffffff",
+            }}
+          />
+          <div
+            style={{
+              display: "flex",
+              position: "absolute",
+              left: clockBox / 2,
+              top: clockBox / 2 - bar / 2,
+              width: clockBox * 0.3,
+              height: bar,
+              background: "#ffffff",
+            }}
+          />
+        </div>
+      ) : mark === "lock" ? (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+          <div
+            style={{
+              display: "flex",
+              width: size * 0.4,
+              height: size * 0.26,
+              borderTopLeftRadius: size * 0.22,
+              borderTopRightRadius: size * 0.22,
+              border: `${bar}px solid #ffffff`,
+              borderBottom: "none",
+            }}
+          />
+          <div
+            style={{
+              display: "flex",
+              width: size * 0.58,
+              height: size * 0.34,
+              background: "#ffffff",
+              borderRadius: 2,
+            }}
+          />
+        </div>
       ) : (
         <div
           style={{
@@ -159,9 +230,9 @@ function Total({
   text: string;
 }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", marginRight: 20 }}>
-      <IconBox colour={colour} mark={mark} size={22} />
-      <div style={{ display: "flex", fontSize: 19, fontWeight: 700, color: "#ffffff", marginLeft: 8 }}>
+    <div style={{ display: "flex", alignItems: "center", marginRight: 18 }}>
+      <IconBox colour={colour} mark={mark} size={20} />
+      <div style={{ display: "flex", fontSize: 18, fontWeight: 700, color: "#ffffff", marginLeft: 7 }}>
         {text}
       </div>
     </div>
@@ -186,7 +257,7 @@ function LineCell({ line, width }: { line: BoardLine; width: number }) {
           overflow: "hidden",
         }}
       >
-        {clip(line.name, 26)}
+        {clip(line.name, 30)}
       </div>
       {line.logo ? (
         <div style={{ display: "flex", alignItems: "center", marginLeft: "auto", flexShrink: 0 }}>
@@ -205,16 +276,30 @@ function LineCell({ line, width }: { line: BoardLine; width: number }) {
             fontSize: 11,
             color: MUTED,
             marginLeft: 6,
-            maxWidth: 74,
+            maxWidth: 110,
             whiteSpace: "nowrap",
             overflow: "hidden",
             flexShrink: 0,
           }}
         >
-          {clip(line.team, 12)}
+          {clip(line.team, 18)}
         </div>
       )}
     </div>
+  );
+}
+
+/** Height one column needs for its longest list, including a "+N more" row. */
+function panelHeight(n: number): number {
+  return (
+    PANEL_PAD * 2 +
+    ICON_ROW +
+    8 +
+    PILL_H +
+    10 +
+    Math.max(1, Math.min(n, MAX_LINES)) * LINE_H +
+    6 +
+    (n > MAX_LINES ? 22 : 0)
   );
 }
 
@@ -239,13 +324,15 @@ function Panel({
   emptyText: string;
   height: number;
 }) {
-  const cellW = CARD_W - PANEL_PAD * 2;
+  const cellW = PANEL_W - PANEL_PAD * 2;
+  const shown = lines.slice(0, MAX_LINES);
+  const hidden = lines.length - shown.length;
   return (
     <div
       style={{
         display: "flex",
         flexDirection: "column",
-        width: CARD_W,
+        width: PANEL_W,
         height,
         background: bg,
         border: `1.5px solid ${border}`,
@@ -255,31 +342,39 @@ function Panel({
     >
       <div style={{ display: "flex", alignItems: "center", height: ICON_ROW }}>
         <IconBox colour={colour} mark={mark} />
-        <div style={{ display: "flex", fontSize: 21, fontWeight: 700, marginLeft: 10, color: "#ffffff" }}>
+        <div style={{ display: "flex", fontSize: 20, fontWeight: 700, marginLeft: 10, color: "#ffffff" }}>
           {title}
         </div>
-      </div>
-      <div style={{ display: "flex", marginTop: 10 }}>
         <div
           style={{
             display: "flex",
-            fontSize: 13,
+            marginLeft: "auto",
+            fontSize: 12,
             color: "#cfd4dd",
             background: PILL_BG,
             borderRadius: 6,
             padding: "3px 9px",
+            height: PILL_H - 6,
+            alignItems: "center",
           }}
         >
           {subtitle}
         </div>
       </div>
       {lines.length === 0 ? (
-        <div style={{ display: "flex", fontSize: 15, color: "#7a8272", marginTop: 10 }}>{emptyText}</div>
+        <div style={{ display: "flex", alignItems: "center", height: LINE_H, marginTop: 10 + 8, fontSize: 15, color: "#8a919c" }}>
+          {emptyText}
+        </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", marginTop: 10 }}>
-          {lines.map((line, i) => (
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 10 + 8 }}>
+          {shown.map((line, i) => (
             <LineCell key={i} line={line} width={cellW} />
           ))}
+          {hidden > 0 ? (
+            <div style={{ display: "flex", alignItems: "center", height: 22, fontSize: 13, color: MUTED }}>
+              {`+${hidden} more`}
+            </div>
+          ) : null}
         </div>
       )}
     </div>
@@ -292,87 +387,124 @@ function InfoTile({ label, value }: { label: string; value: string }) {
       style={{
         display: "flex",
         flexDirection: "column",
+        justifyContent: "center",
         width: Math.floor(INNER_W / 3),
+        height: 60,
         paddingLeft: 16,
         borderLeft: "1px solid rgba(255,255,255,0.07)",
       }}
     >
       <div style={{ display: "flex", fontSize: 11, color: LABEL, letterSpacing: 1.5 }}>{label}</div>
-      <div style={{ display: "flex", fontSize: 21, fontWeight: 700, marginTop: 4 }}>{value}</div>
+      <div
+        style={{
+          display: "flex",
+          fontSize: 20,
+          fontWeight: 700,
+          marginTop: 5,
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+        }}
+      >
+        {clip(value, 26)}
+      </div>
+    </div>
+  );
+}
+
+/** RACE STARTS / CHECK-IN CLOSES: clock time, countdown, then date + zone. */
+function TimeTile({
+  label,
+  value,
+  colour,
+  mark,
+}: {
+  label: string;
+  value: BoardTime;
+  colour: string;
+  mark: "clock" | "lock";
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        width: Math.floor(INNER_W / 2),
+        height: 90,
+        paddingLeft: 16,
+        borderLeft: "1px solid rgba(255,255,255,0.07)",
+      }}
+    >
+      <IconBox colour={colour} mark={mark} size={30} />
+      <div style={{ display: "flex", flexDirection: "column", marginLeft: 12 }}>
+        <div style={{ display: "flex", fontSize: 11, color: LABEL, letterSpacing: 1.5 }}>{label}</div>
+        <div style={{ display: "flex", alignItems: "baseline", marginTop: 4 }}>
+          <div style={{ display: "flex", fontSize: 24, fontWeight: 800 }}>{value?.time ?? "TBC"}</div>
+          {value?.relative ? (
+            <div style={{ display: "flex", fontSize: 14, color: MUTED, marginLeft: 10 }}>{value.relative}</div>
+          ) : null}
+        </div>
+        <div style={{ display: "flex", fontSize: 13, color: LABEL, marginTop: 3 }}>
+          {value?.date ?? "Date TBC"}
+        </div>
+      </div>
     </div>
   );
 }
 
 export function renderCheckinBoard(args: {
-  leagueName: string;
+  /** e.g. "W11 Racing Series 2026" — the series line under the round. */
+  seriesName: string;
   division: string | null;
-  roundLine: string | null;
+  /** e.g. "🏁 Round 10 · Brazil". */
+  roundTitle: string;
   circuit: string | null;
   country: string | null;
   flag: string | null;
   trackMap: TrackMap | null;
-  weather: string | null;
-  raceStart: string | null;
-  checkinCloses: string | null;
-  checkedIn: BoardLine[];
-  notRacing: BoardLine[];
-  /**
-   * Everyone on the division's roster who has no response yet, with their
-   * team, so a fresh card lists every driver from the start. Null hides the
-   * card (the roster could not be read).
-   */
-  notAnswered?: BoardLine[] | null;
-  /** Tentative / healer / damage responses, counted but not listed. */
-  otherCount: number;
+  weather: string;
+  lineup: string;
+  reminders: string;
+  raceStart: BoardTime;
+  checkinCloses: BoardTime;
+  confirmed: BoardLine[];
+  declined: BoardLine[];
+  reserve: BoardLine[];
+  /** Everyone on the roster with no response yet — kept from our own card. */
+  noAnswer: BoardLine[];
   /** Every team in the division, A-Z, with the number who responded. */
   teams: BoardTeam[];
 }): ImageResponse {
   const {
-    leagueName,
+    seriesName,
     division,
-    roundLine,
+    roundTitle,
     circuit,
     country,
     flag,
     trackMap,
     weather,
+    lineup,
+    reminders,
     raceStart,
     checkinCloses,
-    checkedIn,
-    notRacing,
-    notAnswered = null,
-    otherCount,
+    confirmed,
+    declined,
+    reserve,
+    noAnswer,
     teams,
   } = args;
 
-  // Each card is as tall as its own list: the three sit side by side at the
-  // top, so a full roster makes the "no answer" card taller without stretching
-  // the two quiet ones to match.
-  const panelHeight = (n: number) =>
-    PANEL_PAD * 2 + ICON_ROW + PILL_ROW + Math.max(1, n) * LINE_H + 4;
-  const panelH = Math.max(
-    panelHeight(checkedIn.length),
-    panelHeight(notRacing.length),
-    notAnswered ? panelHeight(notAnswered.length) : 0
-  );
+  const row1H = Math.max(panelHeight(confirmed.length), panelHeight(declined.length));
+  const row2H = Math.max(panelHeight(reserve.length), panelHeight(noAnswer.length));
   const teamRows = Math.max(1, Math.ceil(teams.length / 4));
-  const headerH = 249;
+  const teamsH = teams.length ? 16 + 14 + 8 + teamRows * TEAM_CELL_H : 0;
   const height =
-    PAD +
-    headerH +
-    18 +
-    34 +
-    10 +
-    panelH +
-    14 +
-    28 +
-    16 +
-    12 +
-    8 +
-    (teams.length ? teamRows * TEAM_CELL_H : 0) +
-    PAD;
+    PAD + HEADER_H + 16 + HERO_H + 20 + 34 + 10 + row1H + GAP + row2H + 16 + 30 + teamsH + PAD;
 
-  const mapScale = trackMap ? Math.min(150 / trackMap.width, 118 / trackMap.height) : 0;
+  const headMapScale = trackMap ? Math.min(150 / trackMap.width, 104 / trackMap.height) : 0;
+  const heroMapScale = trackMap
+    ? Math.min(360 / trackMap.width, (HERO_H - 34) / trackMap.height)
+    : 0;
 
   return new ImageResponse(
     (
@@ -387,34 +519,50 @@ export function renderCheckinBoard(args: {
           padding: PAD,
         }}
       >
-        {/* Round card: name, circuit, map, then the event times. */}
+        {/* ── Header: round, circuit, series, info row, timing row ─────── */}
         <div
           style={{
             display: "flex",
             flexDirection: "column",
-            height: headerH,
+            height: HEADER_H,
             background: CARD_BG,
             border: CARD_BORDER,
             borderRadius: 16,
-            padding: 20,
+            padding: 22,
           }}
         >
-          <div style={{ display: "flex", flexDirection: "row", width: "100%", height: 132 }}>
+          <div style={{ display: "flex", flexDirection: "row", width: "100%", height: 120 }}>
             <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, paddingRight: 16 }}>
-              <div style={{ display: "flex", fontSize: 34, fontWeight: 800 }}>
-                {roundLine ?? leagueName}
+              <div
+                style={{
+                  display: "flex",
+                  fontSize: 30,
+                  fontWeight: 800,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                }}
+              >
+                {clip(roundTitle, 44)}
               </div>
-              <div style={{ display: "flex", alignItems: "center", marginTop: 10 }}>
-                {flag ? <div style={{ display: "flex", fontSize: 24, marginRight: 10 }}>{flag}</div> : null}
-                <div style={{ display: "flex", fontSize: 21, fontWeight: 700 }}>
-                  {circuit ?? "Circuit TBC"}
+              <div style={{ display: "flex", alignItems: "center", marginTop: 12 }}>
+                {flag ? <div style={{ display: "flex", fontSize: 22, marginRight: 10 }}>{flag}</div> : null}
+                <div
+                  style={{
+                    display: "flex",
+                    fontSize: 19,
+                    fontWeight: 700,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                  }}
+                >
+                  {clip(circuit ?? "Circuit TBC", 40)}
                 </div>
               </div>
-              <div style={{ display: "flex", fontSize: 17, color: MUTED, marginTop: 6 }}>
-                {country ?? ""}
+              <div style={{ display: "flex", fontSize: 15, color: MUTED, marginTop: 6 }}>
+                {clip(country ?? "Location TBC", 40)}
               </div>
-              <div style={{ display: "flex", fontSize: 16, color: MUTED, marginTop: 8 }}>
-                {`${leagueName} · Division ${division ?? "—"}`}
+              <div style={{ display: "flex", fontSize: 14, color: LABEL, marginTop: 8 }}>
+                {clip(`${seriesName} · Division ${division ?? "—"}`, 70)}
               </div>
             </div>
             {trackMap ? (
@@ -423,15 +571,15 @@ export function renderCheckinBoard(args: {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  width: 174,
-                  height: 132,
+                  width: 168,
+                  height: 120,
                   background: "rgba(255,255,255,0.03)",
                   borderRadius: 12,
                 }}
               >
                 <svg
-                  width={Math.round(trackMap.width * mapScale)}
-                  height={Math.round(trackMap.height * mapScale)}
+                  width={Math.round(trackMap.width * headMapScale)}
+                  height={Math.round(trackMap.height * headMapScale)}
                   viewBox={`-3 -3 ${trackMap.width + 6} ${trackMap.height + 6}`}
                   fill="none"
                 >
@@ -447,13 +595,68 @@ export function renderCheckinBoard(args: {
             ) : null}
           </div>
 
-          <div style={{ display: "flex", height: 1, background: "rgba(255,255,255,0.08)", margin: "14px 0" }} />
+          <div style={{ display: "flex", height: 1, background: "rgba(255,255,255,0.08)", margin: "14px 0 0" }} />
 
-          <div style={{ display: "flex", flexDirection: "row", alignItems: "center" }}>
-            <InfoTile label="WEATHER" value={weather ?? "TBC"} />
-            <InfoTile label="RACE STARTS" value={raceStart ?? "TBC"} />
-            <InfoTile label="CHECK-IN CLOSES" value={checkinCloses ?? "TBC"} />
+          <div style={{ display: "flex", flexDirection: "row", alignItems: "center", height: 60, marginTop: 0 }}>
+            <InfoTile label="WEATHER" value={weather} />
+            <InfoTile label="LINEUP" value={lineup} />
+            <InfoTile label="REMINDERS" value={reminders} />
           </div>
+
+          <div style={{ display: "flex", height: 1, background: "rgba(255,255,255,0.08)", margin: "14px 0 0" }} />
+
+          <div style={{ display: "flex", flexDirection: "row", alignItems: "center", height: 90, marginTop: 14 }}>
+            <TimeTile label="RACE STARTS" value={raceStart} colour={BLUE} mark="clock" />
+            <TimeTile label="CHECK-IN CLOSES" value={checkinCloses} colour={GREEN} mark="lock" />
+          </div>
+        </div>
+
+        {/* ── Hero band: the circuit, big, with the event on the left ───── */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "row",
+            alignItems: "center",
+            width: INNER_W,
+            height: HERO_H,
+            marginTop: 16,
+            borderRadius: 16,
+            border: CARD_BORDER,
+            background: "linear-gradient(115deg, #17202f 0%, #0b0e14 72%)",
+            padding: "0 24px",
+            overflow: "hidden",
+          }}
+        >
+          <div style={{ display: "flex", flexDirection: "column", flexGrow: 1 }}>
+            <div style={{ display: "flex", fontSize: 12, color: LABEL, letterSpacing: 2 }}>
+              RACE WEEKEND
+            </div>
+            <div style={{ display: "flex", alignItems: "center", marginTop: 8 }}>
+              {flag ? <div style={{ display: "flex", fontSize: 26, marginRight: 12 }}>{flag}</div> : null}
+              <div style={{ display: "flex", fontSize: 34, fontWeight: 800 }}>
+                {clip(country ?? circuit ?? "Circuit TBC", 28)}
+              </div>
+            </div>
+            <div style={{ display: "flex", fontSize: 15, color: MUTED, marginTop: 8 }}>
+              {clip(seriesName, 60)}
+            </div>
+          </div>
+          {trackMap ? (
+            <svg
+              width={Math.round(trackMap.width * heroMapScale)}
+              height={Math.round(trackMap.height * heroMapScale)}
+              viewBox={`-3 -3 ${trackMap.width + 6} ${trackMap.height + 6}`}
+              fill="none"
+            >
+              <path
+                d={trackMap.path}
+                stroke="rgba(255,255,255,0.32)"
+                strokeWidth={4}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            </svg>
+          ) : null}
         </div>
 
         <div
@@ -461,65 +664,72 @@ export function renderCheckinBoard(args: {
             display: "flex",
             alignItems: "center",
             height: 34,
-            marginTop: 18,
-            fontSize: 28,
+            marginTop: 20,
+            fontSize: 26,
             fontWeight: 800,
           }}
         >
           Attendance
         </div>
 
-        <div style={{ display: "flex", flexDirection: "row", alignItems: "flex-start", marginTop: 10 }}>
+        {/* ── Attendance: Confirmed / Declined, then Reserve / No Answer ── */}
+        <div style={{ display: "flex", flexDirection: "row", marginTop: 10 }}>
           <Panel
-            title="Checked In"
-            subtitle={`${checkedIn.length} responded`}
+            title="Confirmed"
+            subtitle={`${confirmed.length} responded`}
             colour={GREEN}
             mark="check"
             bg={GREEN_BG}
             border={GREEN_BORDER}
-            lines={checkedIn}
+            lines={confirmed}
             emptyText="Nobody yet"
-            height={panelHeight(checkedIn.length)}
+            height={panelHeight(confirmed.length)}
           />
-          <div style={{ display: "flex", width: CARD_GAP }} />
+          <div style={{ display: "flex", width: GAP }} />
           <Panel
-            title="Not Racing"
-            subtitle={`${notRacing.length} responded`}
+            title="Declined"
+            subtitle={`${declined.length} responded`}
             colour={RED}
             mark="cross"
             bg={RED_BG}
             border={RED_BORDER}
-            lines={notRacing}
+            lines={declined}
             emptyText="Nobody yet"
-            height={panelHeight(notRacing.length)}
+            height={panelHeight(declined.length)}
           />
-          <div style={{ display: "flex", width: CARD_GAP }} />
-          {notAnswered ? (
-            <Panel
-              title="No Answer Yet"
-              subtitle={`${notAnswered.length} still to respond`}
-              colour={AMBER}
-              mark="dot"
-              bg={AMBER_BG}
-              border={AMBER_BORDER}
-              lines={notAnswered}
-              emptyText="All responded"
-              height={panelHeight(notAnswered.length)}
-            />
-          ) : (
-            <div style={{ display: "flex", width: CARD_W }} />
-          )}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", marginTop: 14, height: 28 }}>
-          <Total colour={GREEN} mark="check" text={`Total Checked In: ${checkedIn.length}`} />
-          <Total colour={RED} mark="cross" text={`Total Not Racing: ${notRacing.length}`} />
-          {notAnswered ? <Total colour={AMBER} mark="dot" text={`No Answer Yet: ${notAnswered.length}`} /> : null}
-          {otherCount > 0 ? (
-            <div style={{ display: "flex", fontSize: 17, color: MUTED, marginLeft: 4 }}>
-              {`${otherCount} tentative / other`}
-            </div>
-          ) : null}
+        <div style={{ display: "flex", flexDirection: "row", marginTop: GAP }}>
+          <Panel
+            title="Reserve"
+            subtitle={`${reserve.length} responded`}
+            colour={BLUE}
+            mark="dot"
+            bg={BLUE_BG}
+            border={BLUE_BORDER}
+            lines={reserve}
+            emptyText="No reserves"
+            height={panelHeight(reserve.length)}
+          />
+          <div style={{ display: "flex", width: GAP }} />
+          <Panel
+            title="No Answer Yet"
+            subtitle={`${noAnswer.length} still to respond`}
+            colour={GREY}
+            mark="dot"
+            bg={GREY_BG}
+            border={GREY_BORDER}
+            lines={noAnswer}
+            emptyText="All responded"
+            height={panelHeight(noAnswer.length)}
+          />
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", marginTop: 16, height: 30 }}>
+          <Total colour={GREEN} mark="check" text={`Confirmed: ${confirmed.length}`} />
+          <Total colour={RED} mark="cross" text={`Declined: ${declined.length}`} />
+          <Total colour={BLUE} mark="dot" text={`Reserve: ${reserve.length}`} />
+          <Total colour={GREY} mark="dot" text={`No Answer: ${noAnswer.length}`} />
         </div>
 
         {teams.length > 0 ? (
@@ -546,7 +756,23 @@ export function renderCheckinBoard(args: {
                       style={{ objectFit: "contain", flexShrink: 0 }}
                     />
                   ) : (
-                    <div style={{ display: "flex", width: 30, height: LOGO_H, flexShrink: 0 }} />
+                    // No logo on file: show the team name so the strip still
+                    // says which team the count belongs to.
+                    <div
+                      style={{
+                        display: "flex",
+                        width: 108,
+                        height: LOGO_H,
+                        flexShrink: 0,
+                        alignItems: "center",
+                        fontSize: 11,
+                        color: MUTED,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                      }}
+                    >
+                      {clip(team.name, 16)}
+                    </div>
                   )}
                   <div
                     style={{

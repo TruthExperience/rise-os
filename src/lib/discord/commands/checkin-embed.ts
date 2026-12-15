@@ -13,13 +13,10 @@ import { scopeToDivision } from "../division-label";
 import { seasonYearFor } from "../season-year";
 import { teamEmojiMarks } from "../team-emojis";
 
-export const CHECKIN_STATUSES = [
-  "confirmed",
-  "tentative",
-  "declined",
-  "healer",
-  "damage",
-] as const;
+// Three statuses, as on the Race Director card. Tentative, healer and damage
+// were raid-bot leftovers: the migration 20261214_01 maps old rows and narrows
+// the DB CHECK to exactly these three.
+export const CHECKIN_STATUSES = ["confirmed", "declined", "reserve"] as const;
 
 export type CheckinStatus = (typeof CHECKIN_STATUSES)[number];
 
@@ -38,6 +35,8 @@ export interface CheckinRound {
 export interface CheckinPost {
   weather_text: string | null;
   ping_delivery: string | null;
+  /** LINEUP cell of the card header; null shows the division name. */
+  lineup_text?: string | null;
   race_time: string | null;
   track_override?: string | null;
   country_override?: string | null;
@@ -242,10 +241,8 @@ const STATUS_META: Record<
   { label: string; emoji: string; style: 1 | 2 | 3 | 4 }
 > = {
   confirmed: { label: "Confirmed", emoji: "✅", style: 3 }, // success
-  tentative: { label: "Tentative", emoji: "❔", style: 1 }, // primary
   declined: { label: "Declined", emoji: "❌", style: 4 }, // danger
-  healer: { label: "Healer", emoji: "🩹", style: 2 }, // secondary
-  damage: { label: "Damage", emoji: "💥", style: 2 }, // secondary
+  reserve: { label: "Reserve", emoji: "🔁", style: 1 }, // primary (blue)
 };
 
 /** "Round 5 — Japanese Grand Prix" (falls back to just the name). */
@@ -351,6 +348,37 @@ const STATE_DISPLAY: Record<RaceState, { text: string; color: number }> = {
 };
 
 // ── Embed ──────────────────────────────────────────────────────────
+
+/** Public app origin for the footer links. Never throws. */
+function appUrl(): string {
+  const env = process.env;
+  const prod = (env.VERCEL_PROJECT_PRODUCTION_URL || "").trim();
+  if (prod) return `https://${prod.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
+  const explicit = (env.NEXT_PUBLIC_APP_URL || "").trim();
+  if (explicit) {
+    return (/^https?:\/\//.test(explicit) ? explicit : `https://${explicit}`).replace(/\/+$/, "");
+  }
+  return "https://rise-os-gules.vercel.app";
+}
+
+const CHECKIN_HINT =
+  "Confirmed to race · Declined to sit out · Reserve to be on standby · Clear to undo your response.";
+
+/**
+ * Footer text. Discord footers are plain text — no markdown and no clickable
+ * links — so the URLs are written out to be copied, and the circuit data
+ * credit rides along with them (the outlines in track-maps.ts are MIT from
+ * github.com/bacinger/f1-circuits).
+ */
+function footerText(locked: boolean): string {
+  const base = appUrl();
+  const lines = [
+    CHECKIN_HINT,
+    `WebUI ${base}/pitboss · Website ${base} · Circuit map: github.com/bacinger/f1-circuits (MIT) · Powered by PitBoss`,
+  ];
+  if (locked) lines.push("🔒 Check-in is locked — a steward can still change a response with Manage.");
+  return lines.join("\n");
+}
 
 /** Discord field values cap at 1024 chars; keep a margin. */
 const FIELD_LIMIT = 1000;
@@ -520,10 +548,7 @@ export function buildCheckinEmbed(args: {
             : `${meta.emoji} ${meta.label} (cont. ${i + 1}/${values.length})`,
         value,
         // Team names make entries wide, so stack the columns when shown.
-        inline:
-          values.length === 1 &&
-          !showTeams &&
-          (status === "confirmed" || status === "tentative" || status === "declined"),
+        inline: values.length === 1 && !showTeams && status !== "reserve",
       });
     });
   }
@@ -540,9 +565,7 @@ export function buildCheckinEmbed(args: {
     color: state.color,
     fields,
     footer: {
-      text: locked
-        ? "Check-in is locked — ask a steward if you need a change."
-        : "Tap a button to respond — tap it again to clear your response. Locks 15 min before the race.",
+      text: footerText(locked),
     },
   };
 
@@ -571,24 +594,57 @@ export function buildCheckinEmbed(args: {
 
 // ── Buttons ────────────────────────────────────────────────────────
 
-/** custom_id format is parsed by components/router.ts: checkin_btn:<postId>:<status> */
+/**
+ * Two button rows:
+ *   1. Confirmed (green) · Declined (red) · Reserve (blue)
+ *   2. Clear (grey) · Manage (blurple, stewards only — checked by the handler)
+ *
+ * Buttons cannot be hidden per user, so Manage is always drawn and the handler
+ * refuses anyone without a steward flag. The three status buttons and Clear
+ * grey out once check-in locks; Manage stays live because a steward can still
+ * correct a response after the lock.
+ *
+ * custom_id formats are parsed by components/router.ts:
+ *   checkin_btn:<postId>:<status>   checkin_clear:<postId>   checkin_manage:<postId>
+ */
 export function buildCheckinComponents(
   postId: string,
   /** Pass the post's race_time so the buttons grey out once check-in locks. */
   raceTime?: string | null
 ): Record<string, unknown>[] {
   const disabled = isCheckinLocked(raceTime);
+  const statusButton = (status: CheckinStatus) => ({
+    type: 2, // button
+    style: STATUS_META[status].style,
+    label: STATUS_META[status].label,
+    emoji: { name: STATUS_META[status].emoji },
+    custom_id: `checkin_btn:${postId}:${status}`,
+    ...(disabled ? { disabled: true } : {}),
+  });
   return [
     {
       type: 1, // action row (max 5 buttons)
-      components: CHECKIN_STATUSES.map((status) => ({
-        type: 2, // button
-        style: STATUS_META[status].style,
-        label: STATUS_META[status].label,
-        emoji: { name: STATUS_META[status].emoji },
-        custom_id: `checkin_btn:${postId}:${status}`,
-        ...(disabled ? { disabled: true } : {}),
-      })),
+      components: CHECKIN_STATUSES.map(statusButton),
+    },
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 2, // secondary (grey)
+          label: "Clear",
+          emoji: { name: "🗑️" },
+          custom_id: `checkin_clear:${postId}`,
+          ...(disabled ? { disabled: true } : {}),
+        },
+        {
+          type: 2,
+          style: 1, // primary (blurple)
+          label: "Manage",
+          emoji: { name: "🛠️" },
+          custom_id: `checkin_manage:${postId}`,
+        },
+      ],
     },
   ];
 }
