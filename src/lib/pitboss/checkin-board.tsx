@@ -31,22 +31,21 @@ const GAP = 16;
 const PANEL_W = Math.floor((INNER_W - GAP) / 2);
 // Bigger rows and type than the first draft: Discord scales the card down to
 // the message width, so 16px names shrank to a few pixels on a phone.
-const LINE_H = 32;
-// Cap per column: 10 rows keeps the whole card near 1,600px on a full field.
+const LINE_H = 34;
+// Cap per column: 10 rows keeps the whole card near 1,400px on a full field.
 const MAX_LINES = 10;
-const LOGO_H = 24;
+const LOGO_H = 26;
 const LOGO_MAX_W = 88;
 const LINE_LOGO_H = 18;
 const LINE_LOGO_W = 40;
 const LOGO_GAP = 8;
 const TEAM_CELL_W = Math.floor(INNER_W / 4);
-const TEAM_CELL_H = 44;
+const TEAM_CELL_H = 50;
 const PANEL_PAD = 16;
-const ICON_ROW = 24;
-const PILL_H = 28;
+const ICON_ROW = 26;
+const PILL_H = 30;
 // Fixed header height: title block, WEATHER row and the two timing cells.
-const HEADER_H = 372;
-const HERO_H = 170;
+const HEADER_H = 376;
 
 const GREEN = "#22c55e";
 const RED = "#ef4444";
@@ -232,9 +231,9 @@ function Total({
   text: string;
 }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", marginRight: 18 }}>
-      <IconBox colour={colour} mark={mark} size={20} />
-      <div style={{ display: "flex", fontSize: 21, fontWeight: 700, color: "#ffffff", marginLeft: 7 }}>
+    <div style={{ display: "flex", alignItems: "center", marginRight: 22 }}>
+      <IconBox colour={colour} mark={mark} size={22} />
+      <div style={{ display: "flex", fontSize: 24, fontWeight: 700, color: "#ffffff", marginLeft: 8 }}>
         {text}
       </div>
     </div>
@@ -248,13 +247,14 @@ function Total({
  */
 function LineCell({ line, width }: { line: BoardLine; width: number }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", width, height: LINE_H, paddingRight: 4 }}>
+    <div style={{ display: "flex", alignItems: "center", width, height: LINE_H }}>
       <div
         style={{
           display: "flex",
-          fontSize: 21,
+          fontSize: 22,
           color: TEXT,
-          maxWidth: width - LINE_LOGO_W - 6,
+          // Leave the logo its width plus a gap, or it hangs over the border.
+          maxWidth: width - LINE_LOGO_W - LOGO_GAP - 4,
           whiteSpace: "nowrap",
           overflow: "hidden",
         }}
@@ -275,10 +275,10 @@ function LineCell({ line, width }: { line: BoardLine; width: number }) {
         <div
           style={{
             display: "flex",
-            fontSize: 11,
+            fontSize: 13,
             color: MUTED,
             marginLeft: 6,
-            maxWidth: 110,
+            maxWidth: 140,
             whiteSpace: "nowrap",
             overflow: "hidden",
             flexShrink: 0,
@@ -292,16 +292,17 @@ function LineCell({ line, width }: { line: BoardLine; width: number }) {
 }
 
 /** Height one column needs for its longest list, including a "+N more" row. */
-function panelHeight(n: number): number {
+/** Height one panel needs for its list, in one or more name columns. */
+function panelHeight(n: number, cols = 1): number {
+  const shown = Math.min(n, MAX_LINES * cols);
+  const rows = n === 0 ? 1 : Math.ceil(shown / cols);
   return (
     PANEL_PAD * 2 +
     ICON_ROW +
-    8 +
-    PILL_H +
-    10 +
-    Math.max(1, Math.min(n, MAX_LINES)) * LINE_H +
-    6 +
-    (n > MAX_LINES ? 22 : 0)
+    18 +
+    rows * LINE_H +
+    4 +
+    (n > shown ? 24 : 0)
   );
 }
 
@@ -314,7 +315,8 @@ function Panel({
   border,
   lines,
   emptyText,
-  height,
+  width,
+  cols = 1,
 }: {
   title: string;
   subtitle: string;
@@ -324,17 +326,25 @@ function Panel({
   border: string;
   lines: BoardLine[];
   emptyText: string;
-  height: number;
+  width: number;
+  /** Name columns: a wide panel splits its list so the card stays short. */
+  cols?: number;
 }) {
-  const cellW = PANEL_W - PANEL_PAD * 2;
-  const shown = lines.slice(0, MAX_LINES);
+  const height = panelHeight(lines.length, cols);
+  const colW = Math.floor((width - PANEL_PAD * 2 - (cols - 1) * GAP) / cols);
+  const cellW = colW - 12;
+  const shown = lines.slice(0, MAX_LINES * cols);
   const hidden = lines.length - shown.length;
+  const chunks: BoardLine[][] = [];
+  for (let i = 0; i < cols; i++) {
+    chunks.push(shown.slice(Math.ceil(shown.length / cols) * i, Math.ceil(shown.length / cols) * (i + 1)));
+  }
   return (
     <div
       style={{
         display: "flex",
         flexDirection: "column",
-        width: PANEL_W,
+        width,
         height,
         background: bg,
         border: `1.5px solid ${border}`,
@@ -344,18 +354,18 @@ function Panel({
     >
       <div style={{ display: "flex", alignItems: "center", height: ICON_ROW }}>
         <IconBox colour={colour} mark={mark} />
-        <div style={{ display: "flex", fontSize: 23, fontWeight: 700, marginLeft: 10, color: "#ffffff" }}>
+        <div style={{ display: "flex", fontSize: 26, fontWeight: 700, marginLeft: 10, color: "#ffffff" }}>
           {title}
         </div>
         <div
           style={{
             display: "flex",
             marginLeft: "auto",
-            fontSize: 14,
+            fontSize: 15,
             color: "#cfd4dd",
             background: PILL_BG,
             borderRadius: 6,
-            padding: "3px 9px",
+            padding: "3px 10px",
             height: PILL_H - 6,
             alignItems: "center",
           }}
@@ -364,21 +374,25 @@ function Panel({
         </div>
       </div>
       {lines.length === 0 ? (
-        <div style={{ display: "flex", alignItems: "center", height: LINE_H, marginTop: 10 + 8, fontSize: 18, color: "#8a919c" }}>
+        <div style={{ display: "flex", alignItems: "center", height: LINE_H, marginTop: 18, fontSize: 20, color: "#8a919c" }}>
           {emptyText}
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", marginTop: 10 + 8 }}>
-          {shown.map((line, i) => (
-            <LineCell key={i} line={line} width={cellW} />
-          ))}
-          {hidden > 0 ? (
-            <div style={{ display: "flex", alignItems: "center", height: 24, fontSize: 16, color: MUTED }}>
-              {`+${hidden} more`}
+        <div style={{ display: "flex", flexDirection: "row", marginTop: 18 }}>
+          {chunks.map((chunk, c) => (
+            <div key={c} style={{ display: "flex", flexDirection: "column", width: colW }}>
+              {chunk.map((line, i) => (
+                <LineCell key={i} line={line} width={cellW} />
+              ))}
             </div>
-          ) : null}
+          ))}
         </div>
       )}
+      {hidden > 0 ? (
+        <div style={{ display: "flex", alignItems: "center", height: 24, fontSize: 18, color: MUTED }}>
+          {`+${hidden} more`}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -496,17 +510,18 @@ export function renderCheckinBoard(args: {
     teams,
   } = args;
 
-  const row1H = Math.max(panelHeight(confirmed.length), panelHeight(declined.length));
-  const row2H = Math.max(panelHeight(reserve.length), panelHeight(noAnswer.length));
+  const thinW = Math.floor((INNER_W - GAP * 2) / 3);
+  const row1H = Math.max(
+    panelHeight(confirmed.length),
+    panelHeight(declined.length),
+    panelHeight(reserve.length)
+  );
+  const row2H = panelHeight(noAnswer.length, 2);
   const teamRows = Math.max(1, Math.ceil(teams.length / 4));
   const teamsH = teams.length ? 16 + 14 + 8 + teamRows * TEAM_CELL_H : 0;
-  const height =
-    PAD + HEADER_H + 16 + HERO_H + 20 + 34 + 10 + row1H + GAP + row2H + 16 + 30 + teamsH + PAD;
+  const height = PAD + HEADER_H + 22 + 38 + 10 + row1H + GAP + row2H + 18 + 34 + teamsH + PAD;
 
   const headMapScale = trackMap ? Math.min(150 / trackMap.width, 104 / trackMap.height) : 0;
-  const heroMapScale = trackMap
-    ? Math.min(360 / trackMap.width, (HERO_H - 34) / trackMap.height)
-    : 0;
 
   return new ImageResponse(
     (
@@ -538,7 +553,7 @@ export function renderCheckinBoard(args: {
               <div
                 style={{
                   display: "flex",
-                  fontSize: 30,
+                  fontSize: 36,
                   fontWeight: 800,
                   whiteSpace: "nowrap",
                   overflow: "hidden",
@@ -613,107 +628,59 @@ export function renderCheckinBoard(args: {
           </div>
         </div>
 
-        {/* ── Hero band: the circuit, big, with the event on the left ───── */}
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "row",
-            alignItems: "center",
-            width: INNER_W,
-            height: HERO_H,
-            marginTop: 16,
-            borderRadius: 16,
-            border: CARD_BORDER,
-            background: "linear-gradient(115deg, #17202f 0%, #0b0e14 72%)",
-            padding: "0 24px",
-            overflow: "hidden",
-          }}
-        >
-          <div style={{ display: "flex", flexDirection: "column", flexGrow: 1 }}>
-            <div style={{ display: "flex", fontSize: 12, color: LABEL, letterSpacing: 2 }}>
-              RACE WEEKEND
-            </div>
-            <div style={{ display: "flex", alignItems: "center", marginTop: 8 }}>
-              {flag ? <div style={{ display: "flex", fontSize: 26, marginRight: 12 }}>{flag}</div> : null}
-              <div style={{ display: "flex", fontSize: 34, fontWeight: 800 }}>
-                {clip(country ?? circuit ?? "Circuit TBC", 28)}
-              </div>
-            </div>
-            <div style={{ display: "flex", fontSize: 15, color: MUTED, marginTop: 8 }}>
-              {clip(seriesName, 60)}
-            </div>
-          </div>
-          {trackMap ? (
-            <svg
-              width={Math.round(trackMap.width * heroMapScale)}
-              height={Math.round(trackMap.height * heroMapScale)}
-              viewBox={`-3 -3 ${trackMap.width + 6} ${trackMap.height + 6}`}
-              fill="none"
-            >
-              <path
-                d={trackMap.path}
-                stroke="rgba(255,255,255,0.32)"
-                strokeWidth={4}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            </svg>
-          ) : null}
-        </div>
-
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            height: 34,
-            marginTop: 20,
-            fontSize: 26,
+            height: 38,
+            marginTop: 22,
+            fontSize: 30,
             fontWeight: 800,
           }}
         >
           Attendance
         </div>
 
-        {/* ── Attendance: Confirmed / Declined, then Reserve / No Answer ── */}
-        <div style={{ display: "flex", flexDirection: "row", marginTop: 10 }}>
+        {/* ── Attendance: the three replies side by side, then no answer ── */}
+        <div style={{ display: "flex", flexDirection: "row", alignItems: "flex-start", marginTop: 10 }}>
           <Panel
             title="Confirmed"
-            subtitle={`${confirmed.length} responded`}
+            subtitle={`${confirmed.length}`}
             colour={GREEN}
             mark="check"
             bg={GREEN_BG}
             border={GREEN_BORDER}
             lines={confirmed}
             emptyText="Nobody yet"
-            height={panelHeight(confirmed.length)}
+            width={thinW}
           />
           <div style={{ display: "flex", width: GAP }} />
           <Panel
             title="Declined"
-            subtitle={`${declined.length} responded`}
+            subtitle={`${declined.length}`}
             colour={RED}
             mark="cross"
             bg={RED_BG}
             border={RED_BORDER}
             lines={declined}
             emptyText="Nobody yet"
-            height={panelHeight(declined.length)}
+            width={thinW}
           />
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "row", marginTop: GAP }}>
+          <div style={{ display: "flex", width: GAP }} />
           <Panel
             title="Reserve"
-            subtitle={`${reserve.length} responded`}
+            subtitle={`${reserve.length}`}
             colour={BLUE}
             mark="dot"
             bg={BLUE_BG}
             border={BLUE_BORDER}
             lines={reserve}
             emptyText="No reserves"
-            height={panelHeight(reserve.length)}
+            width={thinW}
           />
-          <div style={{ display: "flex", width: GAP }} />
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "row", alignItems: "flex-start", marginTop: GAP }}>
           <Panel
             title="No Answer Yet"
             subtitle={`${noAnswer.length} still to respond`}
@@ -723,11 +690,12 @@ export function renderCheckinBoard(args: {
             border={GREY_BORDER}
             lines={noAnswer}
             emptyText="All responded"
-            height={panelHeight(noAnswer.length)}
+            width={INNER_W}
+            cols={2}
           />
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", marginTop: 16, height: 30 }}>
+        <div style={{ display: "flex", alignItems: "center", marginTop: 18, height: 34 }}>
           <Total colour={GREEN} mark="check" text={`Confirmed: ${confirmed.length}`} />
           <Total colour={RED} mark="cross" text={`Declined: ${declined.length}`} />
           <Total colour={BLUE} mark="dot" text={`Reserve: ${reserve.length}`} />
@@ -736,7 +704,7 @@ export function renderCheckinBoard(args: {
 
         {teams.length > 0 ? (
           <div style={{ display: "flex", flexDirection: "column", marginTop: 16 }}>
-            <div style={{ display: "flex", fontSize: 14, color: LABEL, letterSpacing: 1.5 }}>TEAMS</div>
+            <div style={{ display: "flex", fontSize: 15, color: LABEL, letterSpacing: 1.5 }}>TEAMS</div>
             <div style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", marginTop: 8 }}>
               {teams.map((team, i) => (
                 <div
@@ -767,7 +735,7 @@ export function renderCheckinBoard(args: {
                         height: LOGO_H,
                         flexShrink: 0,
                         alignItems: "center",
-                        fontSize: 11,
+                        fontSize: 13,
                         color: MUTED,
                         whiteSpace: "nowrap",
                         overflow: "hidden",
@@ -779,7 +747,8 @@ export function renderCheckinBoard(args: {
                   <div
                     style={{
                       display: "flex",
-                      fontSize: 13,
+                      fontSize: 17,
+                      fontWeight: 700,
                       color: MUTED,
                       marginLeft: LOGO_GAP,
                     }}
