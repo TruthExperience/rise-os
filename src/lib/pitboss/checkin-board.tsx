@@ -29,9 +29,11 @@ const INNER_W = W - PAD * 2;
 const GAP = 16;
 // Two attendance columns per row: wide enough for a name plus its team logo.
 const PANEL_W = Math.floor((INNER_W - GAP) / 2);
-const LINE_H = 26;
-// Cap per column: 12 rows keeps the whole card near 1,600px on a full field.
-const MAX_LINES = 12;
+// Bigger rows and type than the first draft: Discord scales the card down to
+// the message width, so 16px names shrank to a few pixels on a phone.
+const LINE_H = 32;
+// Cap per column: 10 rows keeps the whole card near 1,600px on a full field.
+const MAX_LINES = 10;
 const LOGO_H = 24;
 const LOGO_MAX_W = 88;
 const LINE_LOGO_H = 18;
@@ -41,7 +43,7 @@ const TEAM_CELL_W = Math.floor(INNER_W / 4);
 const TEAM_CELL_H = 44;
 const PANEL_PAD = 16;
 const ICON_ROW = 24;
-const PILL_H = 22;
+const PILL_H = 28;
 // Fixed header height: title block, WEATHER row and the two timing cells.
 const HEADER_H = 372;
 const HERO_H = 170;
@@ -232,7 +234,7 @@ function Total({
   return (
     <div style={{ display: "flex", alignItems: "center", marginRight: 18 }}>
       <IconBox colour={colour} mark={mark} size={20} />
-      <div style={{ display: "flex", fontSize: 18, fontWeight: 700, color: "#ffffff", marginLeft: 7 }}>
+      <div style={{ display: "flex", fontSize: 21, fontWeight: 700, color: "#ffffff", marginLeft: 7 }}>
         {text}
       </div>
     </div>
@@ -250,14 +252,14 @@ function LineCell({ line, width }: { line: BoardLine; width: number }) {
       <div
         style={{
           display: "flex",
-          fontSize: 16,
+          fontSize: 21,
           color: TEXT,
           maxWidth: width - LINE_LOGO_W - 6,
           whiteSpace: "nowrap",
           overflow: "hidden",
         }}
       >
-        {clip(line.name, 30)}
+        {clip(line.name, 26)}
       </div>
       {line.logo ? (
         <div style={{ display: "flex", alignItems: "center", marginLeft: "auto", flexShrink: 0 }}>
@@ -342,14 +344,14 @@ function Panel({
     >
       <div style={{ display: "flex", alignItems: "center", height: ICON_ROW }}>
         <IconBox colour={colour} mark={mark} />
-        <div style={{ display: "flex", fontSize: 20, fontWeight: 700, marginLeft: 10, color: "#ffffff" }}>
+        <div style={{ display: "flex", fontSize: 23, fontWeight: 700, marginLeft: 10, color: "#ffffff" }}>
           {title}
         </div>
         <div
           style={{
             display: "flex",
             marginLeft: "auto",
-            fontSize: 12,
+            fontSize: 14,
             color: "#cfd4dd",
             background: PILL_BG,
             borderRadius: 6,
@@ -362,7 +364,7 @@ function Panel({
         </div>
       </div>
       {lines.length === 0 ? (
-        <div style={{ display: "flex", alignItems: "center", height: LINE_H, marginTop: 10 + 8, fontSize: 15, color: "#8a919c" }}>
+        <div style={{ display: "flex", alignItems: "center", height: LINE_H, marginTop: 10 + 8, fontSize: 18, color: "#8a919c" }}>
           {emptyText}
         </div>
       ) : (
@@ -371,7 +373,7 @@ function Panel({
             <LineCell key={i} line={line} width={cellW} />
           ))}
           {hidden > 0 ? (
-            <div style={{ display: "flex", alignItems: "center", height: 22, fontSize: 13, color: MUTED }}>
+            <div style={{ display: "flex", alignItems: "center", height: 24, fontSize: 16, color: MUTED }}>
               {`+${hidden} more`}
             </div>
           ) : null}
@@ -394,11 +396,11 @@ function InfoTile({ label, value }: { label: string; value: string }) {
         borderLeft: "1px solid rgba(255,255,255,0.07)",
       }}
     >
-      <div style={{ display: "flex", fontSize: 11, color: LABEL, letterSpacing: 1.5 }}>{label}</div>
+      <div style={{ display: "flex", fontSize: 13, color: LABEL, letterSpacing: 1.5 }}>{label}</div>
       <div
         style={{
           display: "flex",
-          fontSize: 20,
+          fontSize: 23,
           fontWeight: 700,
           marginTop: 5,
           whiteSpace: "nowrap",
@@ -436,14 +438,14 @@ function TimeTile({
     >
       <IconBox colour={colour} mark={mark} size={30} />
       <div style={{ display: "flex", flexDirection: "column", marginLeft: 12 }}>
-        <div style={{ display: "flex", fontSize: 11, color: LABEL, letterSpacing: 1.5 }}>{label}</div>
+        <div style={{ display: "flex", fontSize: 13, color: LABEL, letterSpacing: 1.5 }}>{label}</div>
         <div style={{ display: "flex", alignItems: "baseline", marginTop: 4 }}>
-          <div style={{ display: "flex", fontSize: 24, fontWeight: 800 }}>{value?.time ?? "TBC"}</div>
+          <div style={{ display: "flex", fontSize: 27, fontWeight: 800 }}>{value?.time ?? "TBC"}</div>
           {value?.relative ? (
-            <div style={{ display: "flex", fontSize: 14, color: MUTED, marginLeft: 10 }}>{value.relative}</div>
+            <div style={{ display: "flex", fontSize: 16, color: MUTED, marginLeft: 10 }}>{value.relative}</div>
           ) : null}
         </div>
-        <div style={{ display: "flex", fontSize: 13, color: LABEL, marginTop: 3 }}>
+        <div style={{ display: "flex", fontSize: 15, color: LABEL, marginTop: 3 }}>
           {value?.date ?? "Date TBC"}
         </div>
       </div>
@@ -734,7 +736,7 @@ export function renderCheckinBoard(args: {
 
         {teams.length > 0 ? (
           <div style={{ display: "flex", flexDirection: "column", marginTop: 16 }}>
-            <div style={{ display: "flex", fontSize: 12, color: LABEL, letterSpacing: 1.5 }}>TEAMS</div>
+            <div style={{ display: "flex", fontSize: 14, color: LABEL, letterSpacing: 1.5 }}>TEAMS</div>
             <div style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", marginTop: 8 }}>
               {teams.map((team, i) => (
                 <div

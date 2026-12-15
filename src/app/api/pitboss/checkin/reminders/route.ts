@@ -223,6 +223,8 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
         method: "PATCH",
         headers: discordHeaders(token),
         body: JSON.stringify({
+          // content: "" clears text left by an older build (link previews).
+          content: "",
           embeds: [embed],
           components: buildCheckinComponents(post_id, postRes.data.race_time),
         }),
