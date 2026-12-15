@@ -35,7 +35,7 @@ const LINE_H = 34;
 // Cap per column: 10 rows keeps the whole card near 1,400px on a full field.
 const MAX_LINES = 10;
 const LOGO_H = 26;
-const LOGO_MAX_W = 88;
+const LOGO_MAX_W = 76;
 const LINE_LOGO_H = 18;
 const LINE_LOGO_W = 40;
 const LOGO_GAP = 8;
@@ -380,7 +380,17 @@ function Panel({
       ) : (
         <div style={{ display: "flex", flexDirection: "row", marginTop: 18 }}>
           {chunks.map((chunk, c) => (
-            <div key={c} style={{ display: "flex", flexDirection: "column", width: colW }}>
+            <div
+              key={c}
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                width: colW,
+                // Keep the columns apart, or the first column's logo reads as
+                // part of the second column's line.
+                marginRight: c < cols - 1 ? GAP : 0,
+              }}
+            >
               {chunk.map((line, i) => (
                 <LineCell key={i} line={line} width={cellW} />
               ))}
@@ -751,6 +761,7 @@ export function renderCheckinBoard(args: {
                       fontWeight: 700,
                       color: MUTED,
                       marginLeft: LOGO_GAP,
+                      flexShrink: 0,
                     }}
                   >
                     {`${team.count}`}

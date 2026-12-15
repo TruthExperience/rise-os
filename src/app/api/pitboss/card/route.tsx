@@ -171,6 +171,20 @@ export async function GET(req: NextRequest) {
       .order("name");
 
     type TeamRow = { id: string; name: string; abbreviation: string | null; logo_url: string | null; division: string | null };
+    // The URL carries the division code ("T1", "F2"), but franchises are
+    // labelled by series ("F1_26", "F2_26"). The division's series label is
+    // what both sides share, so it scopes the strip; without it a league with
+    // two series would show both grids on every card.
+    const { data: divisionRow } = await supabase
+      .schema("rise_os")
+      .from("league_divisions")
+      .select("id, race_timezone, roster_division, series_label")
+      .eq("league_id", leagueId)
+      .eq("division_code", division ?? "")
+      .maybeSingle();
+    const scopeLabel =
+      ((divisionRow as { series_label?: string | null } | null)?.series_label ?? "").trim() ||
+      division;
     // Year-less franchise labels ("F1") are placed in the round's season when
     // the URL carries one, otherwise the league's active season. Reading the
     // clock here would unpick TRL's "F1" from "T1 F1 26" once the calendar
@@ -178,10 +192,11 @@ export async function GET(req: NextRequest) {
     const seasonYear = await seasonYearFor(leagueId, kind === "checkin" ? season : undefined);
     const teams = scopeToDivision(
       (teamRows ?? []) as TeamRow[],
-      division,
+      scopeLabel,
       (t) => t.division,
       seasonYear
     ).filter((t) => !!(t.name ?? "").trim());
+    const divisionTeamIds = new Set(teams.map((t) => t.id));
 
     const COLS = 4;
     const CELL_W = 236;
@@ -230,21 +245,12 @@ export async function GET(req: NextRequest) {
     let roundTitle: string | null = null;
 
     if (roundId) {
-      const [{ data: divisionRow }, { data: roundRow }] = await Promise.all([
-        supabase
-          .schema("rise_os")
-          .from("league_divisions")
-          .select("id, race_timezone, roster_division, series_label")
-          .eq("league_id", leagueId)
-          .eq("division_code", division ?? "")
-          .maybeSingle(),
-        supabase
-          .schema("rise_os")
-          .from("calendar_rounds")
-          .select("name, round_number, circuit, country, flag_emoji, season_number")
-          .eq("id", roundId)
-          .maybeSingle(),
-      ]);
+      const { data: roundRow } = await supabase
+        .schema("rise_os")
+        .from("calendar_rounds")
+        .select("name, round_number, circuit, country, flag_emoji, season_number")
+        .eq("id", roundId)
+        .maybeSingle();
 
       if (divisionRow && roundRow) {
         const { data: checkins } = await supabase
@@ -340,6 +346,9 @@ export async function GET(req: NextRequest) {
         for (const r of (seatRes.data ?? []) as any[]) {
           const label = String(r.division ?? "").trim().toLowerCase();
           if (rosterDivision && label && label !== rosterDivision) continue;
+          // A seat on a team outside this division is not part of this field:
+          // W11 runs F1 and F2 off one roster table.
+          if (r.franchise_id && !divisionTeamIds.has(r.franchise_id)) continue;
           if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, r.franchise_id ?? null);
         }
         for (const r of (reserveRes.data ?? []) as any[]) {
