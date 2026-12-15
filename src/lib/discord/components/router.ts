@@ -7,6 +7,7 @@ import { checkDivisionMembership, getOrCreateDriver } from "../commands/checkin"
 import {
   buildCheckinEmbed,
   buildCheckinComponents,
+  buildCheckinContent,
   isCheckinLocked,
   fetchTeamLabels,
   fetchLeagueTeamNames,
@@ -17,6 +18,7 @@ import {
   type CheckinStatus,
 } from "../commands/checkin-embed";
 import { buildCardUrl } from "../card-url";
+import { checkinForm, fetchCardPng } from "../checkin-post";
 // Clear and Manage live in their own module; only their two button prefixes
 // are registered here, so the deferred status-button path above is untouched.
 import { handleCheckinClear, handleCheckinManage } from "./checkin-manage";
@@ -255,14 +257,18 @@ function interactionWebhook(interaction: any): string | null {
   return `${DISCORD_API_BASE}/webhooks/${applicationId}/${token}`;
 }
 
-/** Edits the message the button belongs to (the deferred update). */
-async function editOriginalMessage(interaction: any, body: Record<string, unknown>) {
+/**
+ * Edits the message the button belongs to (the deferred update). A FormData
+ * body carries the card as an attachment; fetch sets its own content type.
+ */
+async function editOriginalMessage(interaction: any, body: Record<string, unknown> | FormData) {
   const hook = interactionWebhook(interaction);
   if (!hook) return;
+  const isForm = body instanceof FormData;
   const res = await fetch(`${hook}/messages/@original`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    ...(isForm ? {} : { headers: { "Content-Type": "application/json" } }),
+    body: isForm ? (body as FormData) : JSON.stringify(body),
   });
   if (!res.ok) {
     console.error("[checkin_btn] edit original failed:", res.status, await res.text());
@@ -466,6 +472,16 @@ async function saveCheckinResponse(interaction: any, postId: string, status: Che
     fetchDriverNames(checkedInIds),
   ]);
 
+  const cardUrl = buildCardUrl(
+    {
+      kind: "checkin",
+      league_id: league.id,
+      season: String(round.season_number ?? ""),
+      round: round.id,
+      division: division.division_code,
+    },
+    Date.now()
+  );
   const embed = buildCheckinEmbed({
     round,
     divisionCode: division.division_code,
@@ -475,20 +491,22 @@ async function saveCheckinResponse(interaction: any, postId: string, status: Che
     allTeams,
     teamEmoji,
     driverNames,
-    cardUrl: buildCardUrl(
-      {
-        kind: "checkin",
-        league_id: league.id,
-        season: String(round.season_number ?? ""),
-        round: round.id,
-        division: division.division_code,
-      },
-      Date.now()
-    ),
+    cardUrl,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 
-  await editOriginalMessage(interaction, { embeds: [embed], components });
+  // A plain attachment, not embed.image: Discord draws embeds in a box.
+  const png = await fetchCardPng(cardUrl);
+  await editOriginalMessage(
+    interaction,
+    png
+      ? checkinForm({
+          png,
+          content: buildCheckinContent({ locked: isCheckinLocked(post.race_time) }),
+          components,
+        })
+      : { embeds: [embed], components }
+  );
 }
 
 function ephemeralError(content: string) {

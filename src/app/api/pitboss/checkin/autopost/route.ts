@@ -15,10 +15,12 @@ import { createAdminClient } from "@/lib/supabase/server";
 import {
   buildCheckinEmbed,
   buildCheckinComponents,
+  buildCheckinContent,
   fetchLeagueTeamNames,
   fetchTeamEmojiMarks,
 } from "@/lib/discord/commands/checkin-embed";
 import { buildCardUrl } from "@/lib/discord/card-url";
+import { checkinForm, fetchCardPng } from "@/lib/discord/checkin-post";
 
 const DISCORD_API_BASE = "https://discord.com/api/v10";
 
@@ -96,6 +98,18 @@ export async function POST(req: NextRequest) {
       ])
     : [[] as string[], {} as Record<string, string>];
 
+  const cardUrl = leagueId
+    ? buildCardUrl(
+        {
+          kind: "checkin",
+          league_id: leagueId,
+          season: String(round.season_number ?? ""),
+          round: round.id,
+          division: divisionRes.data.division_code,
+        },
+        Date.now()
+      )
+    : null;
   const embed = buildCheckinEmbed({
     round,
     divisionCode: divisionRes.data.division_code,
@@ -104,18 +118,7 @@ export async function POST(req: NextRequest) {
     teams: {},
     allTeams,
     teamEmoji,
-    cardUrl: leagueId
-      ? buildCardUrl(
-          {
-            kind: "checkin",
-            league_id: leagueId,
-            season: String(round.season_number ?? ""),
-            round: round.id,
-            division: divisionRes.data.division_code,
-          },
-          Date.now()
-        )
-      : null,
+    cardUrl,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 
@@ -129,16 +132,33 @@ export async function POST(req: NextRequest) {
     (ts ? ` · <t:${ts}:F> (<t:${ts}:R>)` : "") +
     `\nUse the buttons below to respond.`;
 
-  const res = await fetch(`${DISCORD_API_BASE}/channels/${post.discord_channel_id}/messages`, {
-    method: "POST",
-    headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      content,
-      embeds: [embed],
-      components,
-      allowed_mentions: { parse: [], roles: roleIds },
-    }),
-  });
+  // The card goes out as a plain attachment (no embed box) with the hint text
+  // as the message content. A failed card fetch falls back to the text card.
+  const png = await fetchCardPng(cardUrl);
+  const res = await fetch(
+    `${DISCORD_API_BASE}/channels/${post.discord_channel_id}/messages`,
+    png
+      ? {
+          method: "POST",
+          headers: { Authorization: `Bot ${token}` },
+          body: checkinForm({
+            png,
+            content: `${content}\n${buildCheckinContent()}`,
+            components,
+            allowedMentions: { parse: [], roles: roleIds },
+          }),
+        }
+      : {
+          method: "POST",
+          headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content,
+            embeds: [embed],
+            components,
+            allowed_mentions: { parse: [], roles: roleIds },
+          }),
+        }
+  );
 
   if (!res.ok) {
     const text = await res.text();
