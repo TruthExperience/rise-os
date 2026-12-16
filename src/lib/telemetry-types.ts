@@ -40,12 +40,21 @@ export interface TelemetryLap {
   airTemp: number;
   carSetup: Record<string, unknown>;
   frames: TelemetryFrame[];
+  /** Live UDP lap fields from telemetry_laps. Uploaded laps leave these unset. */
+  fuelRemainingKg?: number | null;
+  topSpeedKph?: number | null;
 }
+
+export type TelemetrySessionSource = "upload" | "live_udp";
 
 export interface TelemetrySession {
   sessionUid: string; // kept as text throughout — never round-tripped through a JS number
   driverId: string | null; // setup_telemetry_uploads.driver_id is nullable in the DB
   laps: TelemetryLap[];
+  /** Where the session came from. Undefined on older payloads means upload. */
+  source?: TelemetrySessionSource;
+  /** Latest full packet snapshot for live UDP sessions (all packet types). */
+  liveData?: Record<string, unknown> | null;
 }
 
 /** Average of the 4 corners — used as the default trace before a corner is picked. */

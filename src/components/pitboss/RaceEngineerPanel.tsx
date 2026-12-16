@@ -12,8 +12,15 @@ import type { TelemetrySession } from "@/lib/telemetry-types";
 import {
   buildRaceEngineer,
   engineerLapsFromSession,
+  type EngineerCall,
   type EngineerCallLevel,
 } from "@/lib/pitboss/race-engineer";
+import {
+  buildLapAnalyses,
+  lapDataNotices,
+  type LapAnalysis,
+} from "@/lib/pitboss/lap-analysis";
+import type { SpeedUnit, TempUnit } from "@/lib/pitboss/telemetry-units";
 import { answerEngineerQuestion } from "@/lib/pitboss/telemetry-qa";
 import { speakLines, stopSpeaking } from "@/lib/pitboss/browser-speech";
 import VoiceMicButton from "@/components/pitboss/VoiceMicButton";
@@ -48,14 +55,36 @@ const buttonStyle: React.CSSProperties = {
 export default function RaceEngineerPanel({
   session,
   shareToken,
+  lapAnalyses,
+  speedUnit = "kmh",
+  tempUnit = "c",
 }: {
   session: TelemetrySession;
   shareToken?: string;
+  lapAnalyses?: LapAnalysis[];
+  speedUnit?: SpeedUnit;
+  tempUnit?: TempUnit;
 }) {
-  const plan = useMemo(
+  const analyses = useMemo(
+    () => lapAnalyses ?? buildLapAnalyses(session, { speedUnit, tempUnit }),
+    [lapAnalyses, session, speedUnit, tempUnit]
+  );
+  const basePlan = useMemo(
     () => buildRaceEngineer(engineerLapsFromSession(session)),
     [session]
   );
+  const plan = useMemo(() => {
+    const dataCalls: EngineerCall[] = lapDataNotices(analyses).map((n) => ({
+      lapNum: n.lapNum,
+      level: "info",
+      kind: "data",
+      text: n.text,
+    }));
+    return {
+      ...basePlan,
+      calls: [...basePlan.calls, ...dataCalls].sort((a, b) => a.lapNum - b.lapNum),
+    };
+  }, [basePlan, analyses]);
   const lapNums = useMemo(
     () => [...new Set(session.laps.map((l) => l.lapNum))].sort((a, b) => a - b),
     [session]
@@ -68,7 +97,12 @@ export default function RaceEngineerPanel({
   const [playing, setPlaying] = useState(false);
   const [voiceOn, setVoiceOn] = useState(false);
   const [exchange, setExchange] = useState<{ q: string; a: string } | null>(null);
+  const [speechTick, setSpeechTick] = useState(0);
   const lastSpokenRef = useRef(revealed);
+  const lastCompletedRef = useRef(-1);
+  const restartAfterSpeechRef = useRef(false);
+  const playingRef = useRef(playing);
+  const speakingRef = useRef(false);
   const feedRef = useRef<HTMLDivElement | null>(null);
 
   const currentLapNum = total > 0 ? lapNums[Math.min(Math.max(revealed, 1), total) - 1] : null;
@@ -77,30 +111,65 @@ export default function RaceEngineerPanel({
     [plan.calls, currentLapNum]
   );
 
-  // Auto-advance one lap at a time while playing.
+  // Auto-advance one lap at a time while playing. With voice on, the speech
+  // effect below advances only after the current lap's full reading ends.
   useEffect(() => {
     if (!playing) return;
+    if (voiceOn && typeof window !== "undefined" && "speechSynthesis" in window) return;
     if (revealed >= total) {
+      playingRef.current = false;
       setPlaying(false);
       return;
     }
     const id = window.setTimeout(() => setRevealed((n) => Math.min(total, n + 1)), PLAY_INTERVAL_MS);
     return () => window.clearTimeout(id);
-  }, [playing, revealed, total]);
+  }, [playing, revealed, total, voiceOn]);
 
-  // Read the new lap's calls aloud when stepping with voice on. Turning voice
-  // on reads the current lap directly in toggleVoice, then marks it as spoken
-  // here so it is not read twice.
+  // Read every call and data notice for the current lap, in full. A new lap
+  // waits for the previous lap's speech to finish instead of cancelling it.
   useEffect(() => {
     if (!voiceOn || typeof window === "undefined" || !("speechSynthesis" in window)) {
       lastSpokenRef.current = revealed;
       return;
     }
     if (lastSpokenRef.current === revealed) return;
-    lastSpokenRef.current = revealed;
+    if (speakingRef.current) return;
     if (currentLapNum == null) return;
-    speakLines(plan.calls.filter((c) => c.lapNum === currentLapNum).map((c) => c.text));
-  }, [revealed, voiceOn, currentLapNum, plan.calls]);
+    lastSpokenRef.current = revealed;
+    speakingRef.current = true;
+    const lines = plan.calls.filter((c) => c.lapNum === currentLapNum).map((c) => c.text);
+    speakLines(lines, (completed) => {
+      speakingRef.current = false;
+      if (!completed) {
+        restartAfterSpeechRef.current = false;
+        if (playingRef.current) {
+          playingRef.current = false;
+          setPlaying(false);
+        }
+        return;
+      }
+      lastCompletedRef.current = revealed;
+      if (restartAfterSpeechRef.current) {
+        // Play was pressed while the last lap was speaking. Finish that lap
+        // first, then start the walkthrough again from lap 1.
+        restartAfterSpeechRef.current = false;
+        lastSpokenRef.current = -1;
+        lastCompletedRef.current = -1;
+        setSpeechTick((t) => t + 1);
+        setRevealed(total > 0 ? 1 : 0);
+        return;
+      }
+      setSpeechTick((t) => t + 1);
+      if (playingRef.current) {
+        if (revealed >= total) {
+          playingRef.current = false;
+          setPlaying(false);
+        } else {
+          setRevealed((n) => Math.min(total, n + 1));
+        }
+      }
+    });
+  }, [revealed, voiceOn, currentLapNum, plan.calls, total, speechTick]);
 
   // Stop any speech when the panel goes away.
   useEffect(() => () => stopSpeaking(), []);
@@ -110,52 +179,88 @@ export default function RaceEngineerPanel({
     if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight;
   }, [revealed]);
 
-  const stopVoice = () => stopSpeaking();
+  const stopVoice = () => {
+    speakingRef.current = false;
+    restartAfterSpeechRef.current = false;
+    stopSpeaking();
+  };
 
   const startOver = () => {
+    playingRef.current = false;
+    restartAfterSpeechRef.current = false;
     stopVoice();
     setPlaying(false);
+    lastCompletedRef.current = -1;
     const target = total > 0 ? 1 : 0;
     setRevealed(target);
-    // If we are already on lap 1 the step effect will not run, so read it here.
-    if (voiceOn && revealed === target && lapNums[0] != null) {
-      lastSpokenRef.current = target;
-      speakLines(plan.calls.filter((c) => c.lapNum === lapNums[0]).map((c) => c.text));
+    if (voiceOn) {
+      lastSpokenRef.current = -1;
+      setSpeechTick((t) => t + 1);
     }
   };
 
   const step = (delta: number) => {
+    playingRef.current = false;
+    restartAfterSpeechRef.current = false;
     setPlaying(false);
-    stopVoice();
+    // With voice on, let the current lap finish. The speech effect reads the
+    // new lap after the current utterance ends.
+    if (!voiceOn) stopVoice();
     setRevealed((n) => Math.max(1, Math.min(total, n + delta)));
   };
 
   const togglePlay = () => {
     if (playing) {
+      playingRef.current = false;
+      restartAfterSpeechRef.current = false;
       stopVoice();
       setPlaying(false);
       return;
     }
-    // Pressing play at the end starts the walkthrough again from lap 1.
-    if (revealed >= total) setRevealed(total > 0 ? 1 : 0);
-    setPlaying(true);
-  };
 
-  const speakCurrentLap = () => {
-    const lines =
-      currentLapNum == null
-        ? []
-        : plan.calls.filter((c) => c.lapNum === currentLapNum).map((c) => c.text);
-    // Make sure the latest advice or action the engineer noticed is spoken too,
-    // even when it landed on an earlier lap than the one on screen.
-    const latestAdvice = [...plan.calls].reverse().find((c) => c.level !== "info");
-    if (latestAdvice && !lines.includes(latestAdvice.text)) lines.push(latestAdvice.text);
-    if (lines.length > 0) speakLines(lines);
+    const hasSpeech = voiceOn && typeof window !== "undefined" && "speechSynthesis" in window;
+
+    // Pressing play at the end starts the walkthrough again from lap 1.
+    if (revealed >= total) {
+      if (hasSpeech && speakingRef.current) {
+        // Do not cut off the last lap. After it finishes, restart at lap 1.
+        restartAfterSpeechRef.current = true;
+        playingRef.current = true;
+        setPlaying(true);
+        return;
+      }
+      playingRef.current = true;
+      lastCompletedRef.current = -1;
+      if (voiceOn) {
+        lastSpokenRef.current = -1;
+        setSpeechTick((t) => t + 1);
+      }
+      setRevealed(total > 0 ? 1 : 0);
+      setPlaying(true);
+      return;
+    }
+
+    playingRef.current = true;
+    setPlaying(true);
+    if (voiceOn) {
+      if (speakingRef.current) return; // current lap finishes, then advances
+      if (lastCompletedRef.current === revealed) {
+        // The current lap was already read in full while paused. Continue
+        // with the next lap instead of repeating it.
+        lastSpokenRef.current = revealed;
+        setRevealed(revealed + 1);
+        return;
+      }
+      lastSpokenRef.current = -1;
+      setSpeechTick((t) => t + 1);
+    }
   };
 
   const askEngineer = (question: string) => {
     const answer = answerEngineerQuestion(plan, question);
     setExchange({ q: question, a: answer });
+    playingRef.current = false;
+    setPlaying(false);
     speakLines([answer]);
   };
 
@@ -165,11 +270,11 @@ export default function RaceEngineerPanel({
       setVoiceOn(false);
       return;
     }
-    // Turning voice on should read the lap on screen right away, not wait for
-    // the next step. Mark it as spoken so the step effect does not read it twice.
-    lastSpokenRef.current = revealed;
+    // Turning voice on reads the current lap right away. The speech effect
+    // runs the full reading and advances only after it finishes.
+    lastSpokenRef.current = -1;
     setVoiceOn(true);
-    speakCurrentLap();
+    setSpeechTick((t) => t + 1);
   };
 
   return (
@@ -206,7 +311,7 @@ export default function RaceEngineerPanel({
             Race Engineer
           </div>
           <div style={{ fontFamily: MONO, fontSize: 11, color: "#5B6572", marginTop: 2 }}>
-            radio calls lap by lap · pace, tyres, fuel and stops
+            radio calls lap by lap · pace, lap data, tyres, fuel and stops
           </div>
         </div>
         {total > 0 && (
@@ -251,7 +356,7 @@ export default function RaceEngineerPanel({
                 borderColor: voiceOn ? "#00B8D9" : "#262B33",
                 color: voiceOn ? "#00B8D9" : "#9AA3AF",
               }}
-              title={voiceOn ? "Turn read-aloud off" : "Read the calls aloud in this browser"}
+              title={voiceOn ? "Turn read-aloud off" : "Read every call and lap data aloud in this browser"}
             >
               Voice {voiceOn ? "on" : "off"}
             </button>
@@ -259,7 +364,7 @@ export default function RaceEngineerPanel({
               label="Ask"
               shareToken={shareToken}
               onText={askEngineer}
-              title="Talk to the engineer: best lap, tyres, fuel, pit plan, lap N"
+              title="Talk to the engineer: best lap, tyres, fuel, pit plan, lap N or lap data"
             />
             <span style={{ fontFamily: MONO, fontSize: 11, color: "#5B6572" }}>
               Lap {currentLapNum} · {Math.min(revealed, total)}/{total}
@@ -303,7 +408,11 @@ export default function RaceEngineerPanel({
               paddingRight: 4,
             }}
           >
-            {visibleCalls.map((call, i) => (
+            {visibleCalls.map((call, i) => {
+              const isData = call.kind === "data";
+              const callColor = isData ? "#00B8D9" : LEVEL_COLOR[call.level];
+              const callLabel = isData ? "Data" : LEVEL_LABEL[call.level];
+              return (
               <div
                 key={`${call.lapNum}-${i}`}
                 style={{
@@ -311,7 +420,7 @@ export default function RaceEngineerPanel({
                   gap: 10,
                   alignItems: "baseline",
                   background: "#0B0E11",
-                  borderLeft: `3px solid ${LEVEL_COLOR[call.level]}`,
+                  borderLeft: `3px solid ${callColor}`,
                   borderRadius: 4,
                   padding: "7px 10px",
                 }}
@@ -330,19 +439,20 @@ export default function RaceEngineerPanel({
                   style={{
                     fontFamily: MONO,
                     fontSize: 10,
-                    color: LEVEL_COLOR[call.level],
+                    color: callColor,
                     minWidth: 48,
                     textTransform: "uppercase",
                     letterSpacing: "0.05em",
                   }}
                 >
-                  {LEVEL_LABEL[call.level]}
+                  {callLabel}
                 </span>
                 <span style={{ fontFamily: MONO, fontSize: 12, color: "#E7EAEE", lineHeight: 1.5 }}>
                   {call.text}
                 </span>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div

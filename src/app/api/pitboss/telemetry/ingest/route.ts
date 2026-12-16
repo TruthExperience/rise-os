@@ -64,16 +64,19 @@ export async function POST(req: NextRequest) {
   let accepted = 0;
 
   async function sessionId(driverId: string, leagueId: string | null, e: any, create: boolean) {
-    const key = `${driverId}:${e.sessionUid}`;
+    // F1's raw session UID is shared by every car in the session. Store it
+    // with the driver ID, like uploaded session UIDs, so each driver gets a
+    // unique link and the telemetry loader can pick the right session.
+    const key = `${driverId}:${String(e.sessionUid)}`;
     const cached = sessionIds.get(key);
     if (cached) return cached;
-    const find = () => db.from("telemetry_sessions").select("id").eq("driver_id", driverId).eq("session_uid", String(e.sessionUid)).maybeSingle();
+    const find = () => db.from("telemetry_sessions").select("id").eq("driver_id", driverId).eq("session_uid", key).maybeSingle();
     let id: string | null = (await find()).data?.id ?? null;
     if (!id && create) {
       const ins = await db.from("telemetry_sessions").insert({
         driver_id: driverId, league_id: leagueId, game: "f1", game_version: `f1_${int(e.year, 99) ?? 25}`,
         session_type: sessionType(Number(e.sessionType)), track: `udp_track_${int(e.trackId, 255) ?? "unknown"}`,
-        source: "live_udp", status: "active", started_at: new Date().toISOString(), session_uid: String(e.sessionUid),
+        source: "live_udp", status: "active", started_at: new Date().toISOString(), session_uid: key,
       }).select("id").single();
       id = ins.data?.id ?? (await find()).data?.id ?? null; // lost a race on the unique index
     }
@@ -97,6 +100,17 @@ export async function POST(req: NextRequest) {
           fuel_remaining_kg: dec(e.fuelKg, 200), top_speed_kph: dec(e.topSpeedKph, 500),
         }, { onConflict: "session_id,lap_number" });
         if (!le) accepted++;
+      } else if (e.type === "data") {
+        const sid = await sessionId(t.driver_id, t.league_id, e, false);
+        if (sid && e.data && typeof e.data === "object") {
+          const { error: snapshotError } = await db.from("telemetry_live_data").upsert({
+            session_id: sid,
+            data: e.data,
+            updated_at: new Date().toISOString(),
+          }, { onConflict: "session_id" });
+          if (!snapshotError) accepted++;
+          else console.error("[telemetry/ingest] live snapshot failed", snapshotError.message);
+        }
       } else if (e.type === "end") {
         const sid = await sessionId(t.driver_id, t.league_id, e, false);
         if (sid) { await db.from("telemetry_sessions").update({ status: "completed", ended_at: new Date().toISOString() }).eq("id", sid); accepted++; }

@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import BulkTelemetryImport from "./BulkTelemetryImport";
+import BulkTelemetryImport, { type BulkTelemetryImportHandle } from "./BulkTelemetryImport";
 import CsvTelemetryImport from "./CsvTelemetryImport";
+import { extractTelemetryLaps, getSingleRawLap } from "@/lib/pitboss/telemetry-session-file";
 
 const CAR_CLASSES = [
   { value: "F1_2023", label: "F1 2023" },
@@ -93,6 +94,7 @@ export default function TelemetryUploadPage() {
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [autoDetected, setAutoDetected] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const bulkRef = useRef<BulkTelemetryImportHandle | null>(null);
 
   // Returns true when the upload succeeded, so callers can act on the result
   // directly (reading `status` after an await sees a stale value).
@@ -138,7 +140,31 @@ export default function TelemetryUploadPage() {
       return;
     }
 
-    const inferred = inferCarClassCode(parsedLap, carClassCode);
+    const singleRawLap = getSingleRawLap(parsedLap);
+    if (!singleRawLap) {
+      const extracted = extractTelemetryLaps(parsedLap);
+      if (extracted.laps.length > 0) {
+        const file = new File([raw], "pasted-telemetry.json", { type: "application/json" });
+        const count = await bulkRef.current?.addFiles([file], true) ?? 0;
+        setStatus("success");
+        setMessage(
+          `Found ${count} lap${count === 1 ? "" : "s"}${extracted.multiDriver ? " from more than one driver" : ""}. Importing them below.`
+        );
+        setDetail(
+          extracted.multiDriver
+            ? "Each driver is kept as a separate session. Watch the import list for results."
+            : "Watch the import list for results."
+        );
+        setRaw("");
+        return;
+      }
+      setStatus("error");
+      setMessage("No laps found in that JSON.");
+      setDetail("Use a lap export, an array of laps, or a full session file with laps.");
+      return;
+    }
+
+    const inferred = inferCarClassCode(singleRawLap, carClassCode);
     if (inferred !== carClassCode) {
       setCarClassCode(inferred);
       setAutoDetected(true);
@@ -151,7 +177,7 @@ export default function TelemetryUploadPage() {
         body: JSON.stringify({
           car_class_code: inferred,
           league_id: leagueId.trim() || null,
-          telemetry: parsedLap,
+          telemetry: singleRawLap,
         }),
       });
       // Only clear the pasted JSON when the upload worked, so a failed upload
@@ -176,18 +202,46 @@ export default function TelemetryUploadPage() {
     setDetail(null);
 
     let inferred = carClassCode;
+    let routedToBulk = false;
+    let bulkCount = 0;
+    let bulkMultiDriver = false;
     try {
       const text = await file.text();
-      const parsedLap = JSON.parse(text);
-      inferred = inferCarClassCode(parsedLap, carClassCode);
-      if (inferred !== carClassCode) {
-        setCarClassCode(inferred);
-        setAutoDetected(true);
+      const parsed = JSON.parse(text);
+      const singleRawLap = getSingleRawLap(parsed);
+      if (singleRawLap) {
+        inferred = inferCarClassCode(singleRawLap, carClassCode);
+        if (inferred !== carClassCode) {
+          setCarClassCode(inferred);
+          setAutoDetected(true);
+        }
+      } else {
+        const extracted = extractTelemetryLaps(parsed);
+        if (extracted.laps.length > 0) {
+          bulkCount = (await bulkRef.current?.addFiles([file], true)) ?? 0;
+          bulkMultiDriver = extracted.multiDriver;
+          routedToBulk = bulkCount > 0;
+        }
       }
     } catch {
       // Not valid JSON, or couldn't be read/parsed client-side — let the
       // server do real validation and report the actual error; don't
       // block the upload attempt just because inference failed.
+    }
+
+    if (routedToBulk) {
+      setStatus("success");
+      setMessage(
+        `Found ${bulkCount} lap${bulkCount === 1 ? "" : "s"}${bulkMultiDriver ? " from more than one driver" : ""} in ${file.name}. Importing them below.`
+      );
+      setDetail(
+        bulkMultiDriver
+          ? "Each driver is kept as a separate session. Watch the import list for results."
+          : "Watch the import list for results."
+      );
+      setSelectedFileName(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
     }
 
     try {
@@ -229,13 +283,14 @@ export default function TelemetryUploadPage() {
     <main className="min-h-screen bg-rise-black text-white px-4 py-8 flex flex-col gap-6 max-w-xl mx-auto">
       <header className="flex flex-col gap-1">
         <span className="text-xs uppercase tracking-widest text-white/40">
-          Setups / Telemetry
+          Telemetry / Upload
         </span>
-        <h1 className="text-2xl font-bold">Upload a lap</h1>
+        <h1 className="text-2xl font-bold">Upload a lap or session</h1>
         <p className="text-sm text-white/60">
-          Upload the raw telemetry JSON from your session, or paste it below. You can also
-          import a CSV with one row per lap. Track and car are resolved automatically — just
-          confirm the car class first.
+          Upload the raw telemetry JSON from your session, or paste it below. A full session
+          JSON file can hold laps from more than one driver. You can also import a CSV with
+          one row per lap. Track and car are resolved automatically — just confirm the car
+          class first.
         </p>
       </header>
 
@@ -297,6 +352,7 @@ export default function TelemetryUploadPage() {
       </section>
 
       <BulkTelemetryImport
+        ref={bulkRef}
         carClassCode={carClassCode}
         leagueId={leagueId}
         inferCarClass={inferCarClassCode}
@@ -324,7 +380,7 @@ export default function TelemetryUploadPage() {
           value={raw}
           onChange={(e) => setRaw(e.target.value)}
           disabled={isSubmitting}
-          placeholder="Paste the full lap JSON here"
+          placeholder="Paste a lap JSON or a full session JSON here"
           rows={10}
           spellCheck={false}
           autoCapitalize="off"

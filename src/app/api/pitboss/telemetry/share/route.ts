@@ -22,10 +22,28 @@ async function canManageSession(requesterId: string, sessionUid: string): Promis
     .limit(1)
     .maybeSingle();
 
-  if (!upload) return "not_found";
-  if ((upload as any).driver_id === requesterId) return "ok";
+  let ownerId: string | null = null;
+  let leagueId: string | null = null;
 
-  const leagueId = (upload as any)?.setup_submissions?.league_id ?? null;
+  if (upload) {
+    ownerId = (upload as any).driver_id ?? null;
+    leagueId = (upload as any)?.setup_submissions?.league_id ?? null;
+  } else {
+    const { data: live } = await admin
+      .schema("pitboss")
+      .from("telemetry_sessions")
+      .select("driver_id, league_id")
+      .eq("session_uid", sessionUid)
+      .order("started_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!live) return "not_found";
+    ownerId = live.driver_id ?? null;
+    leagueId = live.league_id ?? null;
+  }
+
+  if (ownerId === requesterId) return "ok";
+
   if (leagueId) {
     const { data: membership } = await admin
       .schema("pitboss")

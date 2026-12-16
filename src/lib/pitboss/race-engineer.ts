@@ -23,6 +23,8 @@ export interface EngineerCall {
   lapNum: number;
   level: EngineerCallLevel;
   text: string;
+  /** Present on lap-data reader notes; strategy calls leave this undefined. */
+  kind?: "data";
 }
 
 /** One lap as the engineer sees it. Fuel and wear are null when frames are missing. */
@@ -79,6 +81,12 @@ function normCompound(c: string | null): string | null {
 function displayCompound(c: string | null): string {
   const raw = (c ?? "").trim();
   if (!raw) return "unknown tyres";
+  const key = raw.toLowerCase();
+  if (key === "f2soft") return "F2 soft";
+  if (key === "f2medium") return "F2 medium";
+  if (key === "f2hard") return "F2 hard";
+  if (key === "f2supersoft") return "F2 super soft";
+  if (key === "f2wet") return "F2 wet";
   return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
@@ -89,47 +97,65 @@ function average(xs: number[]): number | null {
 // ─── Session -> engineer laps ────────────────────────────────────────────────
 
 export function engineerLapsFromSession(session: TelemetrySession): EngineerLap[] {
-  return [...session.laps]
-    .sort((a, b) => a.lapNum - b.lapNum)
-    .map((lap) => {
-      const frames = lap.frames;
-      let fuelEndKg: number | null = null;
-      let fuelUsedKg: number | null = null;
-      let wearPct: number | null = null;
-      let wearAddedPct: number | null = null;
+  const ordered = [...session.laps].sort((a, b) => a.lapNum - b.lapNum);
+  let prevFuelEnd: number | null = null;
+  let prevLapNum: number | null = null;
 
-      if (frames.length > 0) {
-        const first = frames[0];
-        const last = frames[frames.length - 1];
+  return ordered.map((lap) => {
+    const frames = lap.frames;
+    let fuelEndKg: number | null = null;
+    let fuelUsedKg: number | null = null;
+    let wearPct: number | null = null;
+    let wearAddedPct: number | null = null;
 
-        const end = Number(last.fuel);
-        if (Number.isFinite(end) && end > 0) fuelEndKg = end;
+    if (frames.length > 0) {
+      const first = frames[0];
+      const last = frames[frames.length - 1];
 
-        const used = Number(first.fuel) - Number(last.fuel);
-        if (Number.isFinite(used) && used > 0.01) fuelUsedKg = used;
+      const end = Number(last.fuel);
+      if (Number.isFinite(end) && end > 0) fuelEndKg = end;
 
-        if (last.tyreWear) {
-          const endWear = cornerAvg(last.tyreWear);
-          if (Number.isFinite(endWear) && endWear > 0) wearPct = endWear;
-          const startWear = first.tyreWear ? cornerAvg(first.tyreWear) : null;
-          if (startWear != null) {
-            const added = endWear - startWear;
-            if (Number.isFinite(added) && added > 0.001) wearAddedPct = added;
-          }
+      const used = Number(first.fuel) - Number(last.fuel);
+      if (Number.isFinite(used) && used > 0.01) fuelUsedKg = used;
+
+      if (last.tyreWear) {
+        const endWear = cornerAvg(last.tyreWear);
+        if (Number.isFinite(endWear) && endWear > 0) wearPct = endWear;
+        const startWear = first.tyreWear ? cornerAvg(first.tyreWear) : null;
+        if (startWear != null) {
+          const added = endWear - startWear;
+          if (Number.isFinite(added) && added > 0.001) wearAddedPct = added;
         }
       }
+    } else if (lap.fuelRemainingKg != null && Number.isFinite(lap.fuelRemainingKg)) {
+      // Live UDP lap: fuel remaining comes from the lap summary. Fuel used is
+      // the drop from the previous consecutive lap when both values exist.
+      if (lap.fuelRemainingKg > 0) fuelEndKg = lap.fuelRemainingKg;
+      if (
+        prevFuelEnd != null &&
+        prevLapNum != null &&
+        prevLapNum === lap.lapNum - 1 &&
+        lap.fuelRemainingKg > 0
+      ) {
+        const used = prevFuelEnd - lap.fuelRemainingKg;
+        if (Number.isFinite(used) && used > 0.01) fuelUsedKg = used;
+      }
+    }
 
-      return {
-        lapNum: lap.lapNum,
-        lapTime: lap.lapTime,
-        valid: lap.lapValid,
-        compound: lap.tyres ?? null,
-        fuelEndKg,
-        fuelUsedKg,
-        wearPct,
-        wearAddedPct,
-      };
-    });
+    prevFuelEnd = fuelEndKg;
+    prevLapNum = lap.lapNum;
+
+    return {
+      lapNum: lap.lapNum,
+      lapTime: lap.lapTime,
+      valid: lap.lapValid,
+      compound: lap.tyres ?? null,
+      fuelEndKg,
+      fuelUsedKg,
+      wearPct,
+      wearAddedPct,
+    };
+  });
 }
 
 // ─── Engineer ────────────────────────────────────────────────────────────────
@@ -180,44 +206,65 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
       say(
         lap.lapNum,
         "advice",
-        `Boxed: ${displayCompound(prev.compound)} to ${displayCompound(lap.compound)}. New stint from lap ${lap.lapNum}.`
+        `Boxed: changed from ${displayCompound(prev.compound)} to ${displayCompound(lap.compound)}. New stint starts on lap ${lap.lapNum}.`
       );
     }
 
     // ── Pace ──
     if (lap.lapTime > 0) {
       if (!lap.valid) {
-        say(lap.lapNum, "advice", `Lap ${lap.lapNum} is invalid. It will not count as a benchmark.`);
+        say(
+          lap.lapNum,
+          "advice",
+          `Lap ${lap.lapNum} is invalid at ${fmtLapTime(lap.lapTime)}. It will not count as a benchmark.`
+            + (bestLapNum != null && bestLap != null
+              ? ` Your fastest valid lap is still lap ${bestLapNum} at ${fmtLapTime(bestLap)}.`
+              : "")
+        );
       } else if (stoppedThisLap) {
-        say(lap.lapNum, "info", `Out lap on ${displayCompound(lap.compound)}: ${fmtLapTime(lap.lapTime)}.`);
+        say(
+          lap.lapNum,
+          "info",
+          `Out lap on ${displayCompound(lap.compound)}: ${fmtLapTime(lap.lapTime)}. This lap includes time in the pit lane; next lap is the first timed lap on this set.`
+        );
       } else if (bestLap == null) {
         bestLap = lap.lapTime;
         bestLapNum = lap.lapNum;
-        say(lap.lapNum, "info", `Baseline set: ${fmtLapTime(lap.lapTime)} on ${displayCompound(lap.compound)}.`);
+        say(
+          lap.lapNum,
+          "info",
+          `Lap ${lap.lapNum} baseline: ${fmtLapTime(lap.lapTime)} on ${displayCompound(lap.compound)}. Use this lap as your reference until you set a faster valid lap.`
+        );
       } else if (lap.lapTime < bestLap - 0.0005) {
-        const gain = bestLap - lap.lapTime;
+        const oldBest = bestLap;
+        const oldBestNum = bestLapNum;
+        const gain = oldBest - lap.lapTime;
         bestLap = lap.lapTime;
         bestLapNum = lap.lapNum;
-        say(lap.lapNum, "info", `Purple: new best ${fmtLapTime(lap.lapTime)} (${gain.toFixed(3)}s faster).`);
+        say(
+          lap.lapNum,
+          "info",
+          `New fastest lap on lap ${lap.lapNum}: ${fmtLapTime(lap.lapTime)}. It is ${gain.toFixed(3)}s faster than ${oldBestNum != null ? `lap ${oldBestNum} (${fmtLapTime(oldBest)})` : "your previous best"}.`
+        );
       } else {
         const delta = lap.lapTime - bestLap;
         if (delta <= STEADY_DELTA_S) {
           say(
             lap.lapNum,
             "info",
-            `Lap ${lap.lapNum}: ${fmtLapTime(lap.lapTime)}, steady at +${delta.toFixed(1)}s off your best.`
+            `Lap ${lap.lapNum}: ${fmtLapTime(lap.lapTime)}, ${delta.toFixed(3)}s slower than your fastest lap (lap ${bestLapNum}, ${fmtLapTime(bestLap)}). Hold this pace.`
           );
         } else if (delta <= SLOW_DELTA_S) {
           say(
             lap.lapNum,
             "advice",
-            `Lap ${lap.lapNum}: ${fmtLapTime(lap.lapTime)}, ${delta.toFixed(1)}s off your best. Watch the tyres.`
+            `Lap ${lap.lapNum}: ${fmtLapTime(lap.lapTime)}, ${delta.toFixed(3)}s slower than your fastest lap (lap ${bestLapNum}, ${fmtLapTime(bestLap)}). Find ${delta.toFixed(2)}s on the next lap. Repeat your lap ${bestLapNum} braking points and get back on throttle earlier.`
           );
         } else {
           say(
             lap.lapNum,
             "advice",
-            `Lap ${lap.lapNum}: ${fmtLapTime(lap.lapTime)}, ${delta.toFixed(1)}s off your best. Traffic or a big drop-off, check the tyres.`
+            `Lap ${lap.lapNum}: ${fmtLapTime(lap.lapTime)}, ${delta.toFixed(3)}s slower than your fastest lap (lap ${bestLapNum}, ${fmtLapTime(bestLap)}). That is a large loss. Check for traffic or a mistake, and next lap copy your lap ${bestLapNum} braking points.`
           );
         }
       }
@@ -231,17 +278,26 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
     const fuelPerLap = average(fuelSamples);
     if (lap.fuelEndKg != null && fuelPerLap != null && fuelPerLap > 0.05) {
       const lapsInTank = lap.fuelEndKg / fuelPerLap;
+      const lapsRemaining = Math.max(0, ordered[ordered.length - 1].lapNum - lap.lapNum);
+      const targetFuelPerLap = lapsRemaining > 0 ? lap.fuelEndKg / lapsRemaining : null;
+      const savePerLap = targetFuelPerLap != null ? Math.max(0, fuelPerLap - targetFuelPerLap) : null;
       if (lapsInTank < FUEL_CRITICAL_LAPS) {
         say(
           lap.lapNum,
           "action",
-          `Fuel critical: ${lapsInTank.toFixed(1)} laps in hand at ${fuelPerLap.toFixed(2)} kg/lap. Lift and coast now.`
+          `Fuel critical: ${lap.fuelEndKg.toFixed(2)} kg left, ${lapsInTank.toFixed(1)} laps at ${fuelPerLap.toFixed(2)} kg per lap.`
+            + (lapsRemaining > 0 && savePerLap != null
+              ? ` You still need ${lapsRemaining} lap${lapsRemaining === 1 ? "" : "s"}. Lift and coast now and cut use to ${targetFuelPerLap!.toFixed(2)} kg per lap.`
+              : " Lift and coast now.")
         );
       } else if (lapsInTank < FUEL_SAVE_LAPS) {
         say(
           lap.lapNum,
           "advice",
-          `Fuel: ${lapsInTank.toFixed(1)} laps in hand at ${fuelPerLap.toFixed(2)} kg/lap. Save a little.`
+          `Fuel: ${lap.fuelEndKg.toFixed(2)} kg left, ${lapsInTank.toFixed(1)} laps at ${fuelPerLap.toFixed(2)} kg per lap.`
+            + (lapsRemaining > 0 && savePerLap != null && savePerLap > 0.01
+              ? ` You need ${lapsRemaining} lap${lapsRemaining === 1 ? "" : "s"}. Save ${savePerLap.toFixed(2)} kg per lap by lifting earlier on the straights.`
+              : " Save a little fuel on the next lap.")
         );
       }
     }
@@ -260,14 +316,14 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
         say(
           lap.lapNum,
           "action",
-          `Tyres are at ${Math.round(lap.wearPct)}% with about ${left} lap${left === 1 ? "" : "s"} left on this set. Box this lap.`
+          `Tyres are ${Math.round(lap.wearPct)}% worn with about ${left} lap${left === 1 ? "" : "s"} left at ${wearPerLap.toFixed(2)}% wear per lap. Box this lap for fresh tyres.`
         );
       } else if (!boxWarned && !planWarned && lapsOnSet <= TYRE_PLAN_LAPS) {
         planWarned = true;
         say(
           lap.lapNum,
           "advice",
-          `Tyres: ${Math.round(lap.wearPct)}% wear, about ${left} laps left on this set. Start planning the stop.`
+          `Tyres: ${Math.round(lap.wearPct)}% worn with about ${left} laps left at ${wearPerLap.toFixed(2)}% wear per lap. Plan to box within the next ${Math.max(1, left - 1)} lap${left - 1 === 1 ? "" : "s"}.`
         );
       } else if (!boxWarned && !degCalled && wearSamples.length >= 2) {
         degCalled = true;
@@ -275,7 +331,7 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
         say(
           lap.lapNum,
           "advice",
-          `Tyre deg on ${displayCompound(lap.compound)}: ${wearPerLap.toFixed(2)}%/lap. This set should last about ${setLaps} laps in total.`
+          `Tyre wear on ${displayCompound(lap.compound)}: ${wearPerLap.toFixed(2)}% per lap. This set has about ${left} laps left and should last about ${setLaps} laps in total.`
         );
       }
     }

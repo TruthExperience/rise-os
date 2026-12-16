@@ -1469,7 +1469,8 @@ function buildSparseDataReport(
   referenceLapNum: number | null,
   frameCount: number,
   lapTimeSeconds: number,
-  speedUnit: SpeedUnit
+  speedUnit: SpeedUnit,
+  source?: TelemetrySession['source']
 ): CoachingReport {
   const density = lapTimeSeconds > 0 ? frameCount / lapTimeSeconds : 0;
   return {
@@ -1479,7 +1480,12 @@ function buildSparseDataReport(
     corners: [],
     straights: [],
     issues: [],
-    summaryText: `Lap ${lapNum}: telemetry capture for this lap is too sparse to analyze reliably (${frameCount} frames over ${lapTimeSeconds.toFixed(1)}s, ~${density.toFixed(1)} frames/sec — below the ${MIN_FRAMES_PER_SECOND}/sec floor needed to trust corner detection and lap comparison). This is likely dropped UDP packets during capture, not a real driving event. No corner, straight, or comparison analysis was run for this lap.`,
+    summaryText:
+      frameCount === 0
+        ? source === 'live_udp'
+          ? `Lap ${lapNum}: this live UDP lap has no recorded frame samples, so corner and frame-based analysis is unavailable. The lap data reader still shows timing, sectors, tyre compound, top speed and fuel remaining from the live lap.`
+          : `Lap ${lapNum}: this lap has no recorded telemetry frames, so corner and frame-based analysis is unavailable. It was probably added by CSV import or a lap-only upload. The lap data reader still shows timing, sectors and tyre compound.`
+        : `Lap ${lapNum}: telemetry capture for this lap is too sparse to analyze reliably (${frameCount} frames over ${lapTimeSeconds.toFixed(1)}s, ~${density.toFixed(1)} frames/sec — below the ${MIN_FRAMES_PER_SECOND}/sec floor needed to trust corner detection and lap comparison). This is likely dropped UDP packets during capture, not a real driving event. No corner, straight, or comparison analysis was run for this lap.`,
     suggestions: [],
     narrativeSource: 'deterministic',
     speedUnit,
@@ -1507,8 +1513,18 @@ export async function buildCoachingReport(
   // being analyzed (not the reference lap — a sparse reference lap still
   // degrades comparison quality but doesn't invalidate this lap's own
   // corner/straight/issue analysis the way sparse data on THIS lap does).
-  if (lap.lapTime > 0 && lap.frames.length / lap.lapTime < MIN_FRAMES_PER_SECOND) {
-    return buildSparseDataReport(lapNum, effectiveReferenceLapNum, lap.frames.length, lap.lapTime, speedUnit);
+  if (
+    lap.frames.length === 0 ||
+    (lap.lapTime > 0 && lap.frames.length / lap.lapTime < MIN_FRAMES_PER_SECOND)
+  ) {
+    return buildSparseDataReport(
+      lapNum,
+      effectiveReferenceLapNum,
+      lap.frames.length,
+      lap.lapTime,
+      speedUnit,
+      session.source
+    );
   }
 
   const comparison = referenceLap && lap.frames.length > 0 ? compareLaps(referenceLap, lap) : null;

@@ -4,6 +4,7 @@
 
 import type { RaceEngineerPlan } from "./race-engineer";
 import type { CoachingReport } from "./telemetry-coach-types";
+import type { LapAnalysis } from "./lap-analysis";
 
 function fmtLapTime(t: number): string {
   const m = Math.floor(t / 60);
@@ -45,11 +46,16 @@ export function answerEngineerQuestion(plan: RaceEngineerPlan, rawQuestion: stri
     return `No engineer calls for lap ${lapNum}.`;
   }
 
+  if (/\b(data|analysis|readout|reader|notice|notices|observed|observe|sector|sectors|top speed|full throttle|braking|coasting|average speed|tyre temp|tyre temps|tire temp|tire temps)\b/.test(q)) {
+    const dataCalls = plan.calls.filter((c) => c.kind === "data");
+    if (dataCalls.length > 0) return dataCalls[dataCalls.length - 1].text;
+  }
+
   if (/\b(fuel|gas|petrol)\b/.test(q)) {
     const call = lastMatching(plan, /fuel/);
     return call
       ? call.text
-      : "No fuel calls in this session. Fuel data needs frame data.";
+      : "No fuel calls in this session. Fuel data needs frame data or live lap fuel data.";
   }
 
   if (/\b(stint|stints|compound|compounds|strategy)\b/.test(q)) {
@@ -63,7 +69,7 @@ export function answerEngineerQuestion(plan: RaceEngineerPlan, rawQuestion: stri
     const call = lastMatching(plan, /tyre|tire|box|pit|stop|deg/);
     return call
       ? call.text
-      : "No tyre or pit calls in this session. Tyre calls need frame data.";
+      : "No tyre or pit calls in this session. Tyre calls need frame data or live lap compound data.";
   }
 
   if (/\b(plan|advice|next|should|do)\b/.test(q)) {
@@ -92,7 +98,11 @@ export function answerEngineerQuestion(plan: RaceEngineerPlan, rawQuestion: stri
   return plan.calls[plan.calls.length - 1].text;
 }
 
-export function answerCoachQuestion(report: CoachingReport, rawQuestion: string): string {
+export function answerCoachQuestion(
+  report: CoachingReport,
+  rawQuestion: string,
+  lapAnalysis?: LapAnalysis
+): string {
   const q = rawQuestion.toLowerCase().trim();
   if (!q) return "Ask me about a corner, where you lost time, or what to change next lap.";
 
@@ -117,7 +127,20 @@ export function answerCoachQuestion(report: CoachingReport, rawQuestion: string)
     return `${all.length} issue${all.length === 1 ? "" : "s"} detected: ${summary}. First at ${Math.round(all[0].dist)}m: ${all[0].note}`;
   }
 
-  if (/\b(compare|comparison|delta|lose|lost|loss|gain|gained|sector|sectors|where|reference)\b/.test(q)) {
+  // Advice and comparison questions must win over the data-summary branch.
+  // Words like "sector", "tyre" and "lap time" appear in both, so checking
+  // the summary first swallowed uploaded-lap comparisons and tips.
+  if (/\b(suggest|suggestion|suggestions|tip|tips|next lap|what should|what do i change|what can i change|change|improve|faster|advice|recommend)\b/.test(q)) {
+    if (report.suggestions.length > 0) {
+      return `Top tips: ${report.suggestions.slice(0, 3).map((s, i) => `${i + 1}. ${s}`).join(" ")}`;
+    }
+    return report.summaryText || "No suggestions for this lap.";
+  }
+
+  if (
+    /\b(compare|comparison|delta|lose|lost|loss|gain|gained|reference|sector|sectors)\b/.test(q) ||
+    /\bwhere\b.*\b(lose|lost|time|delta|gain|gained|slower|slow)\b/.test(q)
+  ) {
     const cmp = report.comparison;
     if (!cmp) return `No comparison lap for this lap. ${report.summaryText}`;
     const parts = [
@@ -136,6 +159,13 @@ export function answerCoachQuestion(report: CoachingReport, rawQuestion: string)
     return parts.join(" ");
   }
 
+  if (
+    lapAnalysis &&
+    /\b(notice|data|readout|reader|observe|observed|top speed|full throttle|braking|coasting|average speed|fuel|tyre temp|tyre temps|tire temp|tire temps|compound|tyre|tyres|tire|tires|sector|sectors|lap time|timing|live|what do you see|what did you notice)\b/.test(q)
+  ) {
+    return lapAnalysis.spokenSummary;
+  }
+
   if (/\b(straight|straights|top speed|drs)\b/.test(q)) {
     if (report.straights.length === 0) return "No straights were detected on this lap.";
     const worst = [...report.straights]
@@ -146,13 +176,6 @@ export function answerCoachQuestion(report: CoachingReport, rawQuestion: string)
       )[0];
     const pick = worst ?? report.straights[0];
     return [pick.coachingNote, pick.suggestion].filter(Boolean).join(" ");
-  }
-
-  if (/\b(suggest|suggestion|suggestions|tip|tips|next lap|what should|change|improve|faster)\b/.test(q)) {
-    if (report.suggestions.length > 0) {
-      return `Top tips: ${report.suggestions.slice(0, 3).map((s, i) => `${i + 1}. ${s}`).join(" ")}`;
-    }
-    return report.summaryText || "No suggestions for this lap.";
   }
 
   if (report.corners.length === 0 && /\b(corner|turn|brak|throttle|apex)\b/.test(q)) {

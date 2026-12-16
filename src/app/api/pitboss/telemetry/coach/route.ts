@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTelemetrySession } from "@/lib/telemetry";
+import { getTelemetrySession, getTelemetrySessionLeagueId } from "@/lib/telemetry";
 import { buildCoachingReport } from "@/lib/pitboss/telemetry-coach";
 import { getCachedCoachingReport, persistCoachingReport } from "@/lib/pitboss/coaching-history";
 import { getAuthedDriver } from "@/lib/supabase/server";
@@ -64,15 +64,7 @@ export async function GET(req: NextRequest) {
     // keep these two routes' access rules in sync if either changes.
     if (!allowedByShare && session.driverId !== requester!.id) {
       const admin = createAdminClient();
-      const { data: upload } = await admin
-        .schema("pitboss")
-        .from("setup_telemetry_uploads")
-        .select("submission_id, setup_submissions(league_id)")
-        .eq("session_uid", sessionUid)
-        .limit(1)
-        .maybeSingle();
-
-      const leagueId = (upload as any)?.setup_submissions?.league_id ?? null;
+      const leagueId = await getTelemetrySessionLeagueId(session);
 
       let isSteward = false;
       if (leagueId) {
@@ -91,7 +83,13 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const cached = await getCachedCoachingReport(sessionUid, lapNum, referenceLapNum ?? null);
+    const isLive = session.source === "live_udp";
+    // Live session UIDs are shared by every driver in the F1 session and
+    // have no uploaded setup/track IDs, so keep them out of the upload-only
+    // coaching cache and trends table.
+    const cached = isLive
+      ? null
+      : await getCachedCoachingReport(sessionUid, lapNum, referenceLapNum ?? null);
     if (cached) {
       return NextResponse.json(cached);
     }
@@ -104,35 +102,37 @@ export async function GET(req: NextRequest) {
     // the response; the driver still gets their report either way, just
     // without it feeding the trend history this one time.
     let savedId: string | null = null;
-    try {
-      const admin = createAdminClient();
-      const { data: uploadRow } = await admin
-        .schema("pitboss")
-        .from("setup_telemetry_uploads")
-        .select("track_id, car_class_id, lap_time_seconds")
-        .eq("session_uid", sessionUid)
-        .eq("lap_num", lapNum)
-        .maybeSingle();
+    if (!isLive) {
+      try {
+        const admin = createAdminClient();
+        const { data: uploadRow } = await admin
+          .schema("pitboss")
+          .from("setup_telemetry_uploads")
+          .select("track_id, car_class_id, lap_time_seconds")
+          .eq("session_uid", sessionUid)
+          .eq("lap_num", lapNum)
+          .maybeSingle();
 
-      if (session.driverId) {
-        const lapValid = session.laps.find((l) => l.lapNum === lapNum)?.lapValid ?? true;
-        savedId = await persistCoachingReport({
-          driverId: session.driverId,
-          trackId: uploadRow?.track_id ?? null,
-          carClassId: uploadRow?.car_class_id ?? null,
-          sessionUid,
-          lapNum,
-          referenceLapNum: referenceLapNum ?? null,
-          lapTimeSeconds: uploadRow?.lap_time_seconds != null ? Number(uploadRow.lap_time_seconds) : null,
-          lapValid,
-          report,
-        });
+        if (session.driverId) {
+          const lapValid = session.laps.find((l) => l.lapNum === lapNum)?.lapValid ?? true;
+          savedId = await persistCoachingReport({
+            driverId: session.driverId,
+            trackId: uploadRow?.track_id ?? null,
+            carClassId: uploadRow?.car_class_id ?? null,
+            sessionUid,
+            lapNum,
+            referenceLapNum: referenceLapNum ?? null,
+            lapTimeSeconds: uploadRow?.lap_time_seconds != null ? Number(uploadRow.lap_time_seconds) : null,
+            lapValid,
+            report,
+          });
+        }
+      } catch (cacheErr) {
+        console.error(
+          "[pitboss/telemetry/coach] cache write failed (report still returned):",
+          cacheErr instanceof Error ? cacheErr.message : cacheErr
+        );
       }
-    } catch (cacheErr) {
-      console.error(
-        "[pitboss/telemetry/coach] cache write failed (report still returned):",
-        cacheErr instanceof Error ? cacheErr.message : cacheErr
-      );
     }
 
     return NextResponse.json(savedId ? { ...report, id: savedId } : report);

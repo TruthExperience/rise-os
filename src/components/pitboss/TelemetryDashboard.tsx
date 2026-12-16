@@ -11,6 +11,7 @@ import TelemetryReplay from "@/components/pitboss/TelemetryReplay";
 import CoachingTrendsPanel from "@/components/pitboss/CoachingTrendsPanel";
 import RaceEngineerPanel from "@/components/pitboss/RaceEngineerPanel";
 import EngineerLinkControl from "@/components/pitboss/EngineerLinkControl";
+import { buildLapAnalyses } from "@/lib/pitboss/lap-analysis";
 import {
   convertSpeed,
   convertTemp,
@@ -239,7 +240,7 @@ export default function TelemetryDashboard({
 
   const laps = useMemo(() => session?.laps.map(l => l.lapNum) ?? [], [session]);
   const fastest = useMemo(() => {
-    if (!session) return null;
+    if (!session || session.laps.length === 0) return null;
     return session.laps.reduce((a, b) => (a.lapTime < b.lapTime ? a : b)).lapNum;
   }, [session]);
 
@@ -350,12 +351,29 @@ export default function TelemetryDashboard({
       .filter((x): x is { lapNum: number; stats: LapStats } => x !== null);
   }, [session, selected]);
 
+  const lapAnalyses = useMemo(
+    () => (session ? buildLapAnalyses(session, { speedUnit, tempUnit }) : []),
+    [session, speedUnit, tempUnit]
+  );
+
   if (loadError) {
     return <div style={{ padding: 40, color: "#FF5C77", fontFamily: "'JetBrains Mono', monospace" }}>
       Failed to load telemetry: {loadError}
     </div>;
   }
-  if (!session || fastest == null || refLap == null) {
+  if (!session) {
+    return <div style={{ padding: 40, color: "#5B6572", fontFamily: "'JetBrains Mono', monospace" }}>
+      Loading telemetry…
+    </div>;
+  }
+  if (session.laps.length === 0) {
+    return <div style={{ padding: 40, color: "#5B6572", fontFamily: "'JetBrains Mono', monospace" }}>
+      {session.source === "live_udp"
+        ? "No completed laps in this live UDP session yet. Keep the session running; laps appear here after each timing lap is saved."
+        : "No laps in this session."}
+    </div>;
+  }
+  if (fastest == null || refLap == null) {
     return <div style={{ padding: 40, color: "#5B6572", fontFamily: "'JetBrains Mono', monospace" }}>
       Loading telemetry…
     </div>;
@@ -379,6 +397,7 @@ export default function TelemetryDashboard({
   const bestLapTime = Math.min(...session.laps.map(m => m.lapTime));
   const lapsArr = [...selected].sort((a, b) => a - b);
   const firstLap = session.laps[0];
+  const hasTemps = firstLap.trackTemp > 0 || firstLap.airTemp > 0;
 
   function sessionFileBase() {
     const trackSlug = (session?.laps[0]?.track ?? "session")
@@ -445,7 +464,9 @@ export default function TelemetryDashboard({
             {(firstLap.track ?? "").toUpperCase()} <span style={{ color: "#5B6572", fontWeight: 400 }}>· TELEMETRY</span>
           </div>
           <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: "#5B6572", marginTop: 4 }}>
-            {(firstLap.tyres ?? "").toUpperCase()} · Track {convertTemp(firstLap.trackTemp, tempUnit).toFixed(0)}{tempUnitLabel(tempUnit)} / Air {convertTemp(firstLap.airTemp, tempUnit).toFixed(0)}{tempUnitLabel(tempUnit)}
+            {(firstLap.tyres ?? "").toUpperCase()}
+            {hasTemps && ` · Track ${convertTemp(firstLap.trackTemp, tempUnit).toFixed(0)}${tempUnitLabel(tempUnit)} / Air ${convertTemp(firstLap.airTemp, tempUnit).toFixed(0)}${tempUnitLabel(tempUnit)}`}
+            {session.source === "live_udp" && " · live UDP lap data (no frames)"}
             {shared && " · shared engineer link (read-only)"}
           </div>
         </div>
@@ -480,8 +501,14 @@ export default function TelemetryDashboard({
       {/* Lap replay: playhead-driven track map, live gauges and every channel */}
       <TelemetryReplay session={session} defaultLap={refLap} speedUnit={speedUnit} tempUnit={tempUnit} />
 
-      {/* Race engineer: radio calls lap by lap (pace, tyres, fuel, stops) */}
-      <RaceEngineerPanel session={session} shareToken={shareToken} />
+      {/* Race engineer: radio calls and lap data notices lap by lap */}
+      <RaceEngineerPanel
+        session={session}
+        shareToken={shareToken}
+        lapAnalyses={lapAnalyses}
+        speedUnit={speedUnit}
+        tempUnit={tempUnit}
+      />
 
       {/* Timing tower */}
       <Panel
@@ -763,6 +790,7 @@ export default function TelemetryDashboard({
               referenceLapNum={refForCoach}
               shareToken={shareToken}
               readOnly={shared}
+              lapAnalysis={lapAnalyses.find((a) => a.lapNum === lapForCoach)}
             />
           </>
         );

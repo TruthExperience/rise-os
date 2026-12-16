@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTelemetrySession } from "@/lib/telemetry";
+import { getTelemetrySession, getTelemetrySessionLeagueId } from "@/lib/telemetry";
 import { getAuthedDriver } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -22,15 +22,7 @@ export async function GET(req: NextRequest) {
 
     if (session.driverId !== requester.id) {
       const admin = createAdminClient();
-      const { data: upload } = await admin
-        .schema("pitboss")
-        .from("setup_telemetry_uploads")
-        .select("submission_id, setup_submissions(league_id)")
-        .eq("session_uid", sessionUid)
-        .limit(1)
-        .maybeSingle();
-
-      const leagueId = (upload as any)?.setup_submissions?.league_id ?? null;
+      const leagueId = await getTelemetrySessionLeagueId(session);
 
       let isSteward = false;
       if (leagueId) {

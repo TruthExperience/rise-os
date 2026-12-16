@@ -8,6 +8,7 @@ import type {
   DetectedIssue,
 } from "@/lib/pitboss/telemetry-coach-types";
 import { answerCoachQuestion } from "@/lib/pitboss/telemetry-qa";
+import type { LapAnalysis } from "@/lib/pitboss/lap-analysis";
 import { speakLines, stopSpeaking } from "@/lib/pitboss/browser-speech";
 import VoiceMicButton from "@/components/pitboss/VoiceMicButton";
 
@@ -348,6 +349,7 @@ interface CoachingPanelProps {
   referenceLapNum?: number;
   shareToken?: string;
   readOnly?: boolean;
+  lapAnalysis?: LapAnalysis;
 }
 
 export default function CoachingPanel({
@@ -356,6 +358,7 @@ export default function CoachingPanel({
   referenceLapNum,
   shareToken,
   readOnly = false,
+  lapAnalysis,
 }: CoachingPanelProps) {
   const [report, setReport] = useState<CoachingReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -503,7 +506,7 @@ export default function CoachingPanel({
   if (!report) return null;
 
   const askCoach = (question: string) => {
-    const answer = answerCoachQuestion(report, question);
+    const answer = answerCoachQuestion(report, question, lapAnalysis);
     setExchange({ q: question, a: answer });
     speakLines([answer]);
   };
@@ -530,10 +533,10 @@ export default function CoachingPanel({
           label="Ask the coach"
           shareToken={shareToken}
           onText={askCoach}
-          title="Ask about a corner, where you lost time, or what to change next lap"
+          title="Ask about a corner, what you notice on this lap, where you lost time, or what to change next lap"
         />
         <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: "#5B6572" }}>
-          Try: &quot;what should I change in corner 3?&quot; or &quot;where did I lose time?&quot;
+          Try: &quot;what did you notice on this lap?&quot;, &quot;what should I change in corner 3?&quot; or &quot;where did I lose time?&quot;
         </span>
       </div>
 
@@ -545,6 +548,43 @@ export default function CoachingPanel({
         }}>
           <div style={{ color: "#5B6572", marginBottom: 4 }}>You: {exchange.q}</div>
           <div style={{ color: "#00B8D9" }}>Coach: {exchange.a}</div>
+        </div>
+      )}
+
+      {lapAnalysis && (
+        <div style={{
+          background: "#0E1116", border: "1px solid #1D2229", borderRadius: 6,
+          padding: "12px 14px", marginBottom: 16,
+        }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
+            <div style={{
+              fontFamily: "'Titillium Web', sans-serif", fontWeight: 700, fontSize: 11.5,
+              letterSpacing: "0.06em", textTransform: "uppercase", color: "#00B8D9",
+            }}>
+              Lap data reader · lap {lapAnalysis.lapNum}
+            </div>
+            <button
+              type="button"
+              onClick={() => speakLines([lapAnalysis.spokenSummary])}
+              style={{
+                background: "transparent", color: "#00B8D9", border: "1px solid #00B8D9",
+                borderRadius: 4, padding: "3px 9px", fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 11, cursor: "pointer",
+              }}
+            >
+              Read aloud
+            </button>
+          </div>
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {lapAnalysis.notes.map((note, i) => (
+              <li key={i} style={{
+                fontFamily: "'Inter', sans-serif", fontSize: 12.5, color: "#E7EAEE",
+                lineHeight: 1.5, marginBottom: i < lapAnalysis.notes.length - 1 ? 4 : 0,
+              }}>
+                {note}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
