@@ -104,6 +104,18 @@ function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
   URL.revokeObjectURL(url);
 }
 
+function downloadJson(filename: string, data: unknown) {
+  const text = JSON.stringify(data, null, 2);
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 // ─── Per-lap stats from recorded frames ─────────────────────────────────────
 
 interface LapStats {
@@ -368,6 +380,19 @@ export default function TelemetryDashboard({
   const lapsArr = [...selected].sort((a, b) => a - b);
   const firstLap = session.laps[0];
 
+  function sessionFileBase() {
+    const trackSlug = (session?.laps[0]?.track ?? "session")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "session";
+    return `pitboss-${trackSlug}-${session?.sessionUid.slice(-8) ?? "session"}`;
+  }
+
+  function exportSessionJson() {
+    if (!session) return;
+    downloadJson(`${sessionFileBase()}-session.json`, session);
+  }
+
   function exportLapsCsv() {
     if (!session) return;
     const speedKey = speedUnit === "mph" ? "mph" : "kph";
@@ -398,11 +423,7 @@ export default function TelemetryDashboard({
         m.frames.length,
       ];
     });
-    const trackSlug = (session.laps[0]?.track ?? "session")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "session";
-    downloadCsv(`pitboss-${trackSlug}-${session.sessionUid.slice(-8)}-laps.csv`, [header, ...rows]);
+    downloadCsv(`${sessionFileBase()}-laps.csv`, [header, ...rows]);
   }
 
   return (
@@ -465,7 +486,12 @@ export default function TelemetryDashboard({
       {/* Timing tower */}
       <Panel
         title="Timing Tower"
-        action={<button onClick={exportLapsCsv} style={ghostButtonStyle} title="Download every lap in this session as CSV">Laps CSV</button>}
+        action={
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button onClick={exportLapsCsv} style={ghostButtonStyle} title="Download every lap in this session as CSV">Laps CSV</button>
+            <button onClick={exportSessionJson} style={ghostButtonStyle} title="Download the full session, including every lap frame, as JSON">Session JSON</button>
+          </div>
+        }
         style={{ marginBottom: 18, overflowX: "auto" }}
       >
         <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, minWidth: 520 }}>
