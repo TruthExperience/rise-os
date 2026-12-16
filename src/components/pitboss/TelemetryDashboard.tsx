@@ -5,10 +5,11 @@ import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   ScatterChart, Scatter, Cell, ReferenceLine
 } from "recharts";
-import { CORNERS, cornerAvg, type Corner, type TelemetrySession } from "@/lib/telemetry-types";
+import { CORNERS, cornerAvg, type Corner, type TelemetryLap, type TelemetrySession } from "@/lib/telemetry-types";
 import CoachingPanel from "@/components/pitboss/CoachingPanel";
 import TelemetryReplay from "@/components/pitboss/TelemetryReplay";
 import CoachingTrendsPanel from "@/components/pitboss/CoachingTrendsPanel";
+import RaceEngineerPanel from "@/components/pitboss/RaceEngineerPanel";
 
 const LAP_COLORS: Record<number, string> = {
   2: "#9B5DE5", 3: "#00C853", 4: "#FFC400",
@@ -40,25 +41,110 @@ function speedColor(v: number, min: number, max: number) {
   return `rgb(${r},${g},${bl})`;
 }
 
-function Panel({ title, subtitle, children, style }: { title: string; subtitle?: string; children: React.ReactNode; style?: React.CSSProperties }) {
+function Panel({ title, subtitle, action, children, style }: { title: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode; style?: React.CSSProperties }) {
   return (
     <div style={{
       background: "#14181D", border: "1px solid #262B33", borderRadius: 6,
       padding: "16px 18px", ...style
     }}>
-      <div style={{ marginBottom: 10 }}>
-        <div style={{
-          fontFamily: "'Titillium Web', sans-serif", fontWeight: 700, fontSize: 13,
-          letterSpacing: "0.08em", textTransform: "uppercase", color: "#E7EAEE"
-        }}>{title}</div>
-        {subtitle && <div style={{
-          fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: "#5B6572", marginTop: 2
-        }}>{subtitle}</div>}
+      <div style={{ marginBottom: 10, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+        <div>
+          <div style={{
+            fontFamily: "'Titillium Web', sans-serif", fontWeight: 700, fontSize: 13,
+            letterSpacing: "0.08em", textTransform: "uppercase", color: "#E7EAEE"
+          }}>{title}</div>
+          {subtitle && <div style={{
+            fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: "#5B6572", marginTop: 2
+          }}>{subtitle}</div>}
+        </div>
+        {action}
       </div>
       {children}
     </div>
   );
 }
+
+const ghostButtonStyle: React.CSSProperties = {
+  background: "transparent", color: "#9AA3AF", border: "1px solid #2B313A", borderRadius: 4,
+  padding: "5px 10px", fontFamily: "'JetBrains Mono', monospace", fontSize: 11, cursor: "pointer",
+};
+
+// ─── Lap CSV export ──────────────────────────────────────────────────────────
+
+function csvCell(value: string | number): string {
+  const s = String(value);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
+  const text = rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// ─── Per-lap stats from recorded frames ─────────────────────────────────────
+
+interface LapStats {
+  topSpeed: number;
+  minSpeed: number;
+  avgSpeed: number;
+  fullThrottlePct: number;
+  brakingPct: number;
+  coastingPct: number;
+  gearChanges: number;
+  peakLatG: number;
+  peakLongG: number;
+  fuelUsedKg: number;
+  frames: number;
+}
+
+/** Frame-count shares: throttle >= 98% is full throttle, brake > 5% is braking, both under 5% is coasting. */
+function computeLapStats(lap: TelemetryLap): LapStats | null {
+  const frames = lap.frames;
+  if (frames.length === 0) return null;
+  let topSpeed = -Infinity, minSpeed = Infinity, sumSpeed = 0;
+  let full = 0, braking = 0, coasting = 0, gearChanges = 0, peakLatG = 0, peakLongG = 0;
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i];
+    if (f.speed > topSpeed) topSpeed = f.speed;
+    if (f.speed < minSpeed) minSpeed = f.speed;
+    sumSpeed += f.speed;
+    if (f.throttle >= 0.98) full++;
+    if (f.brake > 0.05) braking++;
+    if (f.throttle < 0.05 && f.brake <= 0.05) coasting++;
+    if (i > 0 && f.gear !== frames[i - 1].gear) gearChanges++;
+    peakLatG = Math.max(peakLatG, Math.abs(f.gLat));
+    peakLongG = Math.max(peakLongG, Math.abs(f.gLon));
+  }
+  const n = frames.length;
+  return {
+    topSpeed, minSpeed, avgSpeed: sumSpeed / n,
+    fullThrottlePct: (full / n) * 100, brakingPct: (braking / n) * 100, coastingPct: (coasting / n) * 100,
+    gearChanges, peakLatG, peakLongG,
+    fuelUsedKg: frames[0].fuel - frames[n - 1].fuel,
+    frames: n,
+  };
+}
+
+const LAP_STAT_ROWS: Array<{ label: string; format: (s: LapStats) => string }> = [
+  { label: "Top speed", format: (s) => `${Math.round(s.topSpeed)} km/h` },
+  { label: "Min speed", format: (s) => `${Math.round(s.minSpeed)} km/h` },
+  { label: "Avg speed", format: (s) => `${Math.round(s.avgSpeed)} km/h` },
+  { label: "Full throttle", format: (s) => `${s.fullThrottlePct.toFixed(0)}%` },
+  { label: "Braking", format: (s) => `${s.brakingPct.toFixed(0)}%` },
+  { label: "Coasting", format: (s) => `${s.coastingPct.toFixed(0)}%` },
+  { label: "Gear changes", format: (s) => String(s.gearChanges) },
+  { label: "Peak lat G", format: (s) => s.peakLatG.toFixed(2) },
+  { label: "Peak long G", format: (s) => s.peakLongG.toFixed(2) },
+  { label: "Fuel used", format: (s) => `${s.fuelUsedKg.toFixed(2)} kg` },
+  { label: "Samples", format: (s) => String(s.frames) },
+];
 
 const chipStyle = (active: boolean, color: string): React.CSSProperties => ({
   display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer",
@@ -211,6 +297,18 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
     return lap ? lap.frames.map(f => ({ x: f.gLat, y: f.gLon })) : [];
   }, [session, refLap]);
 
+  const selectedStats = useMemo(() => {
+    if (!session) return [];
+    return [...selected]
+      .sort((a, b) => a - b)
+      .map((num) => {
+        const lap = session.laps.find((l) => l.lapNum === num);
+        const stats = lap ? computeLapStats(lap) : null;
+        return stats ? { lapNum: num, stats } : null;
+      })
+      .filter((x): x is { lapNum: number; stats: LapStats } => x !== null);
+  }, [session, selected]);
+
   if (loadError) {
     return <div style={{ padding: 40, color: "#FF5C77", fontFamily: "'JetBrains Mono', monospace" }}>
       Failed to load telemetry: {loadError}
@@ -222,14 +320,59 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
     </div>;
   }
 
-  const bestSector = {
-    s1: Math.min(...session.laps.map(m => m.sector1)),
-    s2: Math.min(...session.laps.map(m => m.sector2)),
-    s3: Math.min(...session.laps.map(m => m.sector3)),
-  };
+  // Best sector times drive both the purple highlighting and the optimal lap.
+  // Only clean laps with all three sectors present can contribute: a zero
+  // sector would otherwise look like the fastest one and shrink the optimal.
+  const sectorSource = session.laps.filter(
+    (m) => m.lapValid && m.sector1 > 0 && m.sector2 > 0 && m.sector3 > 0
+  );
+  const bestSector = sectorSource.length > 0
+    ? {
+        s1: Math.min(...sectorSource.map((m) => m.sector1)),
+        s2: Math.min(...sectorSource.map((m) => m.sector2)),
+        s3: Math.min(...sectorSource.map((m) => m.sector3)),
+      }
+    : { s1: 0, s2: 0, s3: 0 };
+  const optimalSum = bestSector.s1 + bestSector.s2 + bestSector.s3;
+  const optimalLap = optimalSum > 0 ? optimalSum : null;
   const bestLapTime = Math.min(...session.laps.map(m => m.lapTime));
   const lapsArr = [...selected].sort((a, b) => a - b);
   const firstLap = session.laps[0];
+
+  function exportLapsCsv() {
+    if (!session) return;
+    const header = [
+      "lap", "lap_time_s", "sector1_s", "sector2_s", "sector3_s", "gap_to_best_s",
+      "valid", "compound", "track", "air_temp_c", "track_temp_c",
+      "top_speed_kph", "fuel_used_kg", "frames",
+    ];
+    const rows: Array<Array<string | number>> = session.laps.map((m) => {
+      let top = 0;
+      for (const f of m.frames) if (f.speed > top) top = f.speed;
+      const hasFrames = m.frames.length > 0;
+      return [
+        m.lapNum,
+        m.lapTime.toFixed(3),
+        m.sector1.toFixed(3),
+        m.sector2.toFixed(3),
+        m.sector3.toFixed(3),
+        (m.lapTime - bestLapTime).toFixed(3),
+        m.lapValid ? "yes" : "no",
+        m.tyres ?? "",
+        m.track ?? "",
+        m.airTemp,
+        m.trackTemp,
+        hasFrames ? Math.round(top) : "",
+        hasFrames ? (m.frames[0].fuel - m.frames[m.frames.length - 1].fuel).toFixed(3) : "",
+        m.frames.length,
+      ];
+    });
+    const trackSlug = (session.laps[0]?.track ?? "session")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "session";
+    downloadCsv(`pitboss-${trackSlug}-${session.sessionUid.slice(-8)}-laps.csv`, [header, ...rows]);
+  }
 
   return (
     <div style={{
@@ -253,16 +396,31 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
             {(firstLap.tyres ?? "").toUpperCase()} · Track {firstLap.trackTemp}°C / Air {firstLap.airTemp}°C
           </div>
         </div>
-        <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: "#9B5DE5", border: "1px solid #9B5DE5", borderRadius: 4, padding: "6px 10px" }}>
-          BEST LAP {fmtTime(bestLapTime)} — L{fastest}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: "#9B5DE5", border: "1px solid #9B5DE5", borderRadius: 4, padding: "6px 10px" }}>
+            BEST LAP {fmtTime(bestLapTime)} — L{fastest}
+          </div>
+          {optimalLap != null && (
+            <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: "#00B8D9", border: "1px solid #00B8D9", borderRadius: 4, padding: "6px 10px" }}>
+              OPTIMAL {fmtTime(optimalLap)}
+              {optimalLap < bestLapTime ? ` · ${(bestLapTime - optimalLap).toFixed(3)}s quicker` : ""}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Lap replay: playhead-driven track map, live gauges and every channel */}
       <TelemetryReplay session={session} defaultLap={refLap} />
 
+      {/* Race engineer: radio calls lap by lap (pace, tyres, fuel, stops) */}
+      <RaceEngineerPanel session={session} />
+
       {/* Timing tower */}
-      <Panel title="Timing Tower" style={{ marginBottom: 18, overflowX: "auto" }}>
+      <Panel
+        title="Timing Tower"
+        action={<button onClick={exportLapsCsv} style={ghostButtonStyle} title="Download every lap in this session as CSV">Laps CSV</button>}
+        style={{ marginBottom: 18, overflowX: "auto" }}
+      >
         <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, minWidth: 520 }}>
           <thead>
             <tr style={{ color: "#5B6572", textAlign: "right" }}>
@@ -427,6 +585,40 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
           </LineChart>
         </ResponsiveContainer>
       </Panel>
+
+      {/* Per-lap stats for the laps ticked in the lap selector above. */}
+      {selectedStats.length > 0 && (
+        <Panel
+          title="Lap Stats"
+          subtitle="from recorded frames · selected laps"
+          style={{ marginBottom: 18, overflowX: "auto" }}
+        >
+          <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'JetBrains Mono', monospace", fontSize: 12.5, minWidth: 420 }}>
+            <thead>
+              <tr style={{ color: "#5B6572" }}>
+                <th style={{ textAlign: "left", padding: "4px 8px" }}></th>
+                {selectedStats.map((s) => (
+                  <th key={s.lapNum} style={{ textAlign: "right", padding: "4px 8px", color: LAP_COLORS[s.lapNum] ?? "#E7EAEE" }}>
+                    L{s.lapNum}{s.lapNum === fastest ? " ★" : ""}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {LAP_STAT_ROWS.map((row) => (
+                <tr key={row.label} style={{ borderTop: "1px solid #1D2229" }}>
+                  <td style={{ padding: "6px 8px", color: "#5B6572" }}>{row.label}</td>
+                  {selectedStats.map((s) => (
+                    <td key={s.lapNum} style={{ padding: "6px 8px", textAlign: "right", color: "#E7EAEE" }}>
+                      {row.format(s.stats)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+      )}
 
       {/* Coaching — pick any lap and any comparison lap. Defaults: the
           track-map lap, compared against the fastest lap (a lap is never

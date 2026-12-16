@@ -395,7 +395,8 @@ function Trace({
 
 // ─── Main component ─────────────────────────────────────────────────────────
 
-const RATES = [0.25, 0.5, 1, 2, 4];
+const RATES = [0.25, 0.5, 1, 2, 4, 8, 16];
+const SKIP_SECONDS = 10;
 
 const selectStyle: React.CSSProperties = {
   background: "#0B0E11",
@@ -486,6 +487,10 @@ export default function TelemetryReplay({
   }
 
   const cur = sampleAtTime(primary, t);
+  // Clamp to the lap: a skip past either end stops there instead of wrapping.
+  const skip = (delta: number) => {
+    setT((prev) => Math.max(0, Math.min(primary.totalTime, prev + delta)));
+  };
   const ghostCur = ghost ? sampleAtTime(ghost, t) : null;
   const maxDist = Math.max(primary.totalDist, ghost ? ghost.totalDist : 0) || 1;
 
@@ -510,6 +515,12 @@ export default function TelemetryReplay({
           </button>
           <button onClick={() => { setPlaying(false); setT(0); }} style={selectStyle}>
             Restart
+          </button>
+          <button onClick={() => skip(-SKIP_SECONDS)} style={selectStyle} title={`Back ${SKIP_SECONDS} seconds`}>
+            −{SKIP_SECONDS}s
+          </button>
+          <button onClick={() => skip(SKIP_SECONDS)} style={selectStyle} title={`Forward ${SKIP_SECONDS} seconds`}>
+            +{SKIP_SECONDS}s
           </button>
           <label style={{ fontFamily: MONO, fontSize: 11, color: "#5B6572" }}>
             Lap{" "}
