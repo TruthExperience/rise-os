@@ -42,14 +42,25 @@ const buttonStyle: React.CSSProperties = {
   cursor: "pointer",
 };
 
+// Kept at module level so the browser does not garbage-collect an utterance
+// while it is still queued to be spoken (a known Chrome bug).
+let pendingUtterances: SpeechSynthesisUtterance[] = [];
+
 function speak(lines: string[]) {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
+  const synth = window.speechSynthesis;
+  synth.cancel();
+  pendingUtterances = [];
+  if (synth.paused) synth.resume();
+  const voices = synth.getVoices();
+  const voice = voices.find((v) => v.lang === "en-GB") ?? voices.find((v) => v.lang.startsWith("en"));
   for (const line of lines) {
     const utterance = new SpeechSynthesisUtterance(line);
     utterance.rate = 1.05;
     utterance.lang = "en-GB";
-    window.speechSynthesis.speak(utterance);
+    if (voice) utterance.voice = voice;
+    pendingUtterances.push(utterance);
+    synth.speak(utterance);
   }
 }
 
@@ -89,8 +100,9 @@ export default function RaceEngineerPanel({ session }: { session: TelemetrySessi
     return () => window.clearTimeout(id);
   }, [playing, revealed, total]);
 
-  // Read the new lap's calls aloud when stepping with voice on. Toggling voice
-  // does not re-read the current lap; the next step does.
+  // Read the new lap's calls aloud when stepping with voice on. Turning voice
+  // on reads the current lap directly in toggleVoice, then marks it as spoken
+  // here so it is not read twice.
   useEffect(() => {
     if (!voiceOn || typeof window === "undefined" || !("speechSynthesis" in window)) {
       lastSpokenRef.current = revealed;
@@ -146,9 +158,22 @@ export default function RaceEngineerPanel({ session }: { session: TelemetrySessi
     setPlaying(true);
   };
 
+  const speakCurrentLap = () => {
+    if (currentLapNum == null) return;
+    speak(plan.calls.filter((c) => c.lapNum === currentLapNum).map((c) => c.text));
+  };
+
   const toggleVoice = () => {
-    if (voiceOn) stopVoice();
-    setVoiceOn((v) => !v);
+    if (voiceOn) {
+      stopVoice();
+      setVoiceOn(false);
+      return;
+    }
+    // Turning voice on should read the lap on screen right away, not wait for
+    // the next step. Mark it as spoken so the step effect does not read it twice.
+    lastSpokenRef.current = revealed;
+    setVoiceOn(true);
+    speakCurrentLap();
   };
 
   return (

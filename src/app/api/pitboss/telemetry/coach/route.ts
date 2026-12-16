@@ -87,6 +87,7 @@ export async function GET(req: NextRequest) {
     // trends endpoint — can pick it up. A failure here must not affect
     // the response; the driver still gets their report either way, just
     // without it feeding the trend history this one time.
+    let savedId: string | null = null;
     try {
       const admin = createAdminClient();
       const { data: uploadRow } = await admin
@@ -99,7 +100,7 @@ export async function GET(req: NextRequest) {
 
       if (session.driverId) {
         const lapValid = session.laps.find((l) => l.lapNum === lapNum)?.lapValid ?? true;
-        await persistCoachingReport({
+        savedId = await persistCoachingReport({
           driverId: session.driverId,
           trackId: uploadRow?.track_id ?? null,
           carClassId: uploadRow?.car_class_id ?? null,
@@ -118,7 +119,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    return NextResponse.json(report);
+    return NextResponse.json(savedId ? { ...report, id: savedId } : report);
   } catch (err) {
     // buildCoachingReport throws a plain Error (not a DB/auth failure) when
     // the requested lap number doesn't exist in this session — surface that

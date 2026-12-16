@@ -24,10 +24,6 @@ type RatingMap = Record<string, Rating>;
 const fbKey = (kind: FeedbackKind, index: number) =>
   `${kind}:${kind === "summary" ? -1 : index}`;
 
-// The saved report's id is what the feedback route keys on. Optional here so
-// this compiles whether or not CoachingReport already declares it.
-type ReportWithId = CoachingReport & { id?: string };
-
 const FEEDBACK_URL = "/api/pitboss/telemetry/coach/feedback";
 const SETUP_SUGGESTIONS_URL = "/api/pitboss/telemetry/coach/setup-suggestions";
 
@@ -359,7 +355,7 @@ export default function CoachingPanel({ sessionUid, lapNum, referenceLapNum }: C
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [setupSuggestions, setSetupSuggestions] = useState<SetupSuggestionsResponse | null>(null);
 
-  const reportId = report ? (report as ReportWithId).id : undefined;
+  const reportId = report?.id;
 
   useEffect(() => {
     let cancelled = false;
