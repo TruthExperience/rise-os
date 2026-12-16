@@ -113,7 +113,13 @@ export interface EventDetails {
 
 export function parseEvent(buf: Buffer, year: number): PacketEventData {
   const header = parseHeader(buf);
-  const code = buf.toString('latin1', HEADER_SIZE_BYTES, HEADER_SIZE_BYTES + 4);
+  // Event codes are printable ASCII. Strip zero padding / control bytes so a
+  // malformed packet cannot put NUL characters into the stored JSON snapshot
+  // (Postgres JSONB rejects them with "unsupported Unicode escape sequence").
+  const code = buf
+    .toString('latin1', HEADER_SIZE_BYTES, HEADER_SIZE_BYTES + 4)
+    .replace(/[^\x20-\x7E]/g, '')
+    .trim();
   const detailsOffset = HEADER_SIZE_BYTES + 4;
   const raw = buf.subarray(detailsOffset).toString('hex');
   const r = new Reader(buf, detailsOffset);

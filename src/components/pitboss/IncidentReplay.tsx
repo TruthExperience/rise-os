@@ -139,7 +139,7 @@ export function IncidentReplay({
   const [rate, setRate] = useState(1);
   const [t, setT] = useState(0);
   const [savingMarker, setSavingMarker] = useState(false);
-  const [markerSaved, setMarkerSaved] = useState(false);
+  const [savedMarkerDist, setSavedMarkerDist] = useState<number | null>(null);
   const [markerError, setMarkerError] = useState("");
   const rafRef = useRef(0);
   const lastTsRef = useRef(0);
@@ -160,8 +160,11 @@ export function IncidentReplay({
   useEffect(() => {
     setT(clipStart);
     setPlaying(false);
-    setMarkerSaved(false);
   }, [lap.lapNum, markerDist, clipStart]);
+
+  useEffect(() => {
+    setSavedMarkerDist(null);
+  }, [lap.lapNum]);
 
   useEffect(() => {
     if (!playing || !prepared) return;
@@ -226,6 +229,8 @@ export function IncidentReplay({
   const markerPct = cap((markerTime - clipStart) / Math.max(0.01, clipEnd - clipStart)) * 100;
   const curPct = cap((t - clipStart) / Math.max(0.01, clipEnd - clipStart)) * 100;
   const toMarker = markerTime - t;
+  const markerSaved =
+    savedMarkerDist != null && Math.abs(markerDist - savedMarkerDist) < 0.5;
 
   async function handleSetMarker() {
     if (!onSetMarker) return;
@@ -233,7 +238,7 @@ export function IncidentReplay({
     setMarkerError("");
     try {
       await onSetMarker(cur.dist);
-      setMarkerSaved(true);
+      setSavedMarkerDist(cur.dist);
     } catch (err: any) {
       setMarkerError(err?.message ?? "Could not save the incident marker");
     } finally {

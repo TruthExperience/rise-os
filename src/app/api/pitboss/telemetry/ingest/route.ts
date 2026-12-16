@@ -17,6 +17,21 @@ const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 const int = (v: unknown, max = 3_600_000) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : null);
 const dec = (v: unknown, max: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? v : null);
 
+// Postgres JSONB rejects NUL characters in strings. Parsed packet data can
+// carry them from zero padding in a bad packet, so drop them before saving.
+function stripNullChars<T>(value: T): T {
+  if (typeof value === "string") return value.replace(/\u0000/g, "") as T;
+  if (Array.isArray(value)) return value.map((v) => stripNullChars(v)) as T;
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k.replace(/\u0000/g, "")] = stripNullChars(v);
+    }
+    return out as T;
+  }
+  return value;
+}
+
 function authorised(req: NextRequest): boolean {
   const want = process.env.TELEMETRY_INGEST_SECRET;
   const got = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -105,7 +120,7 @@ export async function POST(req: NextRequest) {
         if (sid && e.data && typeof e.data === "object") {
           const { error: snapshotError } = await db.from("telemetry_live_data").upsert({
             session_id: sid,
-            data: e.data,
+            data: stripNullChars(e.data),
             updated_at: new Date().toISOString(),
           }, { onConflict: "session_id" });
           if (!snapshotError) accepted++;

@@ -384,7 +384,11 @@ export function IncidentDetail({ id }: { id: string }) {
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(data.error ?? 'Failed to save incident marker')
-    await loadIncidentTelemetry()
+    const updatedDistance =
+      typeof data?.linked?.markerDistanceM === 'number' ? data.linked.markerDistanceM : distanceM
+    setLinkedTelemetry((prev) =>
+      prev ? { ...prev, markerDistanceM: updatedDistance } : prev
+    )
   }
 
   async function handleAnalyse() {
