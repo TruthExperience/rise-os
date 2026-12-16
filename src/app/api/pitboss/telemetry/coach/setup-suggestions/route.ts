@@ -192,7 +192,14 @@ export async function GET(req: NextRequest) {
 
   const lapTime = Number(row.lap_time_seconds);
   const current = submission?.setup_values as Record<string, number> | undefined;
-  if (!current || !row.track_id || !row.car_class_id || !row.session_type || !Number.isFinite(lapTime)) {
+  if (
+    !current ||
+    Object.keys(current).length === 0 ||
+    !row.track_id ||
+    !row.car_class_id ||
+    !row.session_type ||
+    !Number.isFinite(lapTime)
+  ) {
     return respond("no_setup");
   }
 

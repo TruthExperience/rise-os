@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import BulkTelemetryImport from "./BulkTelemetryImport";
+import CsvTelemetryImport from "./CsvTelemetryImport";
 
 const CAR_CLASSES = [
   { value: "F1_2023", label: "F1 2023" },
@@ -232,8 +233,9 @@ export default function TelemetryUploadPage() {
         </span>
         <h1 className="text-2xl font-bold">Upload a lap</h1>
         <p className="text-sm text-white/60">
-          Upload the raw telemetry JSON from your session, or paste it below. Track and car are
-          resolved automatically — just confirm the car class first.
+          Upload the raw telemetry JSON from your session, or paste it below. You can also
+          import a CSV with one row per lap. Track and car are resolved automatically — just
+          confirm the car class first.
         </p>
       </header>
 
@@ -298,6 +300,12 @@ export default function TelemetryUploadPage() {
         carClassCode={carClassCode}
         leagueId={leagueId}
         inferCarClass={inferCarClassCode}
+        disabled={isSubmitting}
+      />
+
+      <CsvTelemetryImport
+        carClassCode={carClassCode}
+        leagueId={leagueId}
         disabled={isSubmitting}
       />
 

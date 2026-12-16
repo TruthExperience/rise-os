@@ -16,6 +16,7 @@ export interface PitBossOmniSessionOptions {
   wakePhrase?: string;
   recordingMaxMs?: number; // safety cap on command recording length
   mimeType?: string; // MediaRecorder mimeType
+  transcribeEndpoint?: string; // defaults to TRANSCRIBE_ENDPOINT
 }
 
 const TRANSCRIBE_ENDPOINT = '/api/pitboss/voice/transcribe';
@@ -36,6 +37,7 @@ export class PitBossOmniSession {
   private mediaStream: MediaStream | null = null;
   private recorder: MediaRecorder | null = null;
   private chunks: BlobPart[] = [];
+  private recordedType = 'audio/webm';
   private wakeListening = false;
 
   constructor(options: PitBossOmniSessionOptions = {}) {
@@ -43,6 +45,7 @@ export class PitBossOmniSession {
       wakePhrase: (options.wakePhrase ?? 'hey pitboss').toLowerCase(),
       recordingMaxMs: options.recordingMaxMs ?? 15000,
       mimeType: options.mimeType ?? 'audio/webm',
+      transcribeEndpoint: options.transcribeEndpoint ?? TRANSCRIBE_ENDPOINT,
     };
   }
 
@@ -112,7 +115,15 @@ export class PitBossOmniSession {
 
     this.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     this.chunks = [];
-    this.recorder = new MediaRecorder(this.mediaStream, { mimeType: this.options.mimeType });
+    // Safari and some Chrome builds do not support audio/webm. Fall back to
+    // the browser's default recording type rather than throwing.
+    const supported = [this.options.mimeType, 'audio/webm', 'audio/mp4'].find(
+      (t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(t)
+    );
+    this.recorder = supported
+      ? new MediaRecorder(this.mediaStream, { mimeType: supported })
+      : new MediaRecorder(this.mediaStream);
+    this.recordedType = this.recorder.mimeType || supported || this.options.mimeType;
     this.recorder.ondataavailable = (e) => {
       if (e.data.size > 0) this.chunks.push(e.data);
     };
@@ -128,7 +139,7 @@ export class PitBossOmniSession {
     return new Promise((resolve) => {
       if (!this.recorder) return resolve(new Blob());
       this.recorder.onstop = () => {
-        const blob = new Blob(this.chunks, { type: this.options.mimeType });
+        const blob = new Blob(this.chunks, { type: this.recordedType });
         this.mediaStream?.getTracks().forEach((t) => t.stop());
         this.mediaStream = null;
         this.recorder = null;
@@ -149,9 +160,10 @@ export class PitBossOmniSession {
     }
 
     const formData = new FormData();
-    formData.append('audio', blob, 'command.webm');
+    const ext = this.recordedType.includes('mp4') ? 'm4a' : 'webm';
+    formData.append('audio', blob, `command.${ext}`);
 
-    const res = await fetch(TRANSCRIBE_ENDPOINT, {
+    const res = await fetch(this.options.transcribeEndpoint, {
       method: 'POST',
       body: formData,
     });

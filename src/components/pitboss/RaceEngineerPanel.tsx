@@ -14,6 +14,9 @@ import {
   engineerLapsFromSession,
   type EngineerCallLevel,
 } from "@/lib/pitboss/race-engineer";
+import { answerEngineerQuestion } from "@/lib/pitboss/telemetry-qa";
+import { speakLines, stopSpeaking } from "@/lib/pitboss/browser-speech";
+import VoiceMicButton from "@/components/pitboss/VoiceMicButton";
 
 const MONO = "'JetBrains Mono', monospace";
 const TITLE = "'Titillium Web', sans-serif";
@@ -42,29 +45,13 @@ const buttonStyle: React.CSSProperties = {
   cursor: "pointer",
 };
 
-// Kept at module level so the browser does not garbage-collect an utterance
-// while it is still queued to be spoken (a known Chrome bug).
-let pendingUtterances: SpeechSynthesisUtterance[] = [];
-
-function speak(lines: string[]) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  const synth = window.speechSynthesis;
-  synth.cancel();
-  pendingUtterances = [];
-  if (synth.paused) synth.resume();
-  const voices = synth.getVoices();
-  const voice = voices.find((v) => v.lang === "en-GB") ?? voices.find((v) => v.lang.startsWith("en"));
-  for (const line of lines) {
-    const utterance = new SpeechSynthesisUtterance(line);
-    utterance.rate = 1.05;
-    utterance.lang = "en-GB";
-    if (voice) utterance.voice = voice;
-    pendingUtterances.push(utterance);
-    synth.speak(utterance);
-  }
-}
-
-export default function RaceEngineerPanel({ session }: { session: TelemetrySession }) {
+export default function RaceEngineerPanel({
+  session,
+  shareToken,
+}: {
+  session: TelemetrySession;
+  shareToken?: string;
+}) {
   const plan = useMemo(
     () => buildRaceEngineer(engineerLapsFromSession(session)),
     [session]
@@ -80,6 +67,7 @@ export default function RaceEngineerPanel({ session }: { session: TelemetrySessi
   const [revealed, setRevealed] = useState(total);
   const [playing, setPlaying] = useState(false);
   const [voiceOn, setVoiceOn] = useState(false);
+  const [exchange, setExchange] = useState<{ q: string; a: string } | null>(null);
   const lastSpokenRef = useRef(revealed);
   const feedRef = useRef<HTMLDivElement | null>(null);
 
@@ -111,34 +99,29 @@ export default function RaceEngineerPanel({ session }: { session: TelemetrySessi
     if (lastSpokenRef.current === revealed) return;
     lastSpokenRef.current = revealed;
     if (currentLapNum == null) return;
-    speak(plan.calls.filter((c) => c.lapNum === currentLapNum).map((c) => c.text));
+    speakLines(plan.calls.filter((c) => c.lapNum === currentLapNum).map((c) => c.text));
   }, [revealed, voiceOn, currentLapNum, plan.calls]);
 
   // Stop any speech when the panel goes away.
-  useEffect(
-    () => () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    },
-    []
-  );
+  useEffect(() => () => stopSpeaking(), []);
 
   // Keep the newest calls in view while stepping.
   useEffect(() => {
     if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight;
   }, [revealed]);
 
-  const stopVoice = () => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-  };
+  const stopVoice = () => stopSpeaking();
 
   const startOver = () => {
     stopVoice();
     setPlaying(false);
-    setRevealed(total > 0 ? 1 : 0);
+    const target = total > 0 ? 1 : 0;
+    setRevealed(target);
+    // If we are already on lap 1 the step effect will not run, so read it here.
+    if (voiceOn && revealed === target && lapNums[0] != null) {
+      lastSpokenRef.current = target;
+      speakLines(plan.calls.filter((c) => c.lapNum === lapNums[0]).map((c) => c.text));
+    }
   };
 
   const step = (delta: number) => {
@@ -159,8 +142,21 @@ export default function RaceEngineerPanel({ session }: { session: TelemetrySessi
   };
 
   const speakCurrentLap = () => {
-    if (currentLapNum == null) return;
-    speak(plan.calls.filter((c) => c.lapNum === currentLapNum).map((c) => c.text));
+    const lines =
+      currentLapNum == null
+        ? []
+        : plan.calls.filter((c) => c.lapNum === currentLapNum).map((c) => c.text);
+    // Make sure the latest advice or action the engineer noticed is spoken too,
+    // even when it landed on an earlier lap than the one on screen.
+    const latestAdvice = [...plan.calls].reverse().find((c) => c.level !== "info");
+    if (latestAdvice && !lines.includes(latestAdvice.text)) lines.push(latestAdvice.text);
+    if (lines.length > 0) speakLines(lines);
+  };
+
+  const askEngineer = (question: string) => {
+    const answer = answerEngineerQuestion(plan, question);
+    setExchange({ q: question, a: answer });
+    speakLines([answer]);
   };
 
   const toggleVoice = () => {
@@ -259,12 +255,36 @@ export default function RaceEngineerPanel({ session }: { session: TelemetrySessi
             >
               Voice {voiceOn ? "on" : "off"}
             </button>
+            <VoiceMicButton
+              label="Ask"
+              shareToken={shareToken}
+              onText={askEngineer}
+              title="Talk to the engineer: best lap, tyres, fuel, pit plan, lap N"
+            />
             <span style={{ fontFamily: MONO, fontSize: 11, color: "#5B6572" }}>
               Lap {currentLapNum} · {Math.min(revealed, total)}/{total}
             </span>
           </div>
         )}
       </div>
+
+      {exchange && (
+        <div
+          style={{
+            background: "#0B0E11",
+            border: "1px solid #262B33",
+            borderRadius: 4,
+            padding: "8px 10px",
+            marginBottom: 10,
+            fontFamily: MONO,
+            fontSize: 12,
+            lineHeight: 1.5,
+          }}
+        >
+          <div style={{ color: "#5B6572" }}>You: {exchange.q}</div>
+          <div style={{ color: "#00B8D9" }}>Engineer: {exchange.a}</div>
+        </div>
+      )}
 
       {total === 0 || plan.calls.length === 0 ? (
         <div style={{ fontFamily: MONO, fontSize: 12, color: "#5B6572" }}>

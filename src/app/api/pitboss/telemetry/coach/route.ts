@@ -33,8 +33,24 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // A valid engineer share link for this exact session allows the read-only
+  // coach report without sign-in. Everything else still needs the owner or a
+  // steward in the upload's league.
+  const shareToken = req.nextUrl.searchParams.get("share_token");
+  let allowedByShare = false;
+  if (shareToken) {
+    const admin = createAdminClient();
+    const { data: link } = await admin
+      .schema("pitboss")
+      .from("telemetry_share_links")
+      .select("session_uid")
+      .eq("token", shareToken)
+      .maybeSingle();
+    allowedByShare = link?.session_uid === sessionUid;
+  }
+
   const requester = await getAuthedDriver();
-  if (!requester) {
+  if (!requester && !allowedByShare) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
@@ -46,7 +62,7 @@ export async function GET(req: NextRequest) {
 
     // Same own-session-or-steward check as GET /api/pitboss/telemetry —
     // keep these two routes' access rules in sync if either changes.
-    if (session.driverId !== requester.id) {
+    if (!allowedByShare && session.driverId !== requester!.id) {
       const admin = createAdminClient();
       const { data: upload } = await admin
         .schema("pitboss")
@@ -64,7 +80,7 @@ export async function GET(req: NextRequest) {
           .schema("pitboss")
           .from("driver_leagues")
           .select("is_steward, is_head_steward")
-          .eq("driver_id", requester.id)
+          .eq("driver_id", requester!.id)
           .eq("league_id", leagueId)
           .maybeSingle();
         isSteward = !!(membership?.is_steward || membership?.is_head_steward);

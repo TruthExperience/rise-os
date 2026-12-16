@@ -10,6 +10,15 @@ import CoachingPanel from "@/components/pitboss/CoachingPanel";
 import TelemetryReplay from "@/components/pitboss/TelemetryReplay";
 import CoachingTrendsPanel from "@/components/pitboss/CoachingTrendsPanel";
 import RaceEngineerPanel from "@/components/pitboss/RaceEngineerPanel";
+import EngineerLinkControl from "@/components/pitboss/EngineerLinkControl";
+import {
+  convertSpeed,
+  convertTemp,
+  speedUnitLabel,
+  tempUnitLabel,
+  type SpeedUnit,
+  type TempUnit,
+} from "@/lib/pitboss/telemetry-units";
 
 const LAP_COLORS: Record<number, string> = {
   2: "#9B5DE5", 3: "#00C853", 4: "#FFC400",
@@ -68,6 +77,13 @@ const ghostButtonStyle: React.CSSProperties = {
   background: "transparent", color: "#9AA3AF", border: "1px solid #2B313A", borderRadius: 4,
   padding: "5px 10px", fontFamily: "'JetBrains Mono', monospace", fontSize: 11, cursor: "pointer",
 };
+
+const unitButtonStyle = (active: boolean): React.CSSProperties => ({
+  background: active ? "#1D2229" : "transparent",
+  color: active ? "#00B8D9" : "#5B6572",
+  border: "none", padding: "6px 10px", fontFamily: "'JetBrains Mono', monospace",
+  fontSize: 11, cursor: "pointer", fontWeight: active ? 700 : 400,
+});
 
 // ─── Lap CSV export ──────────────────────────────────────────────────────────
 
@@ -132,10 +148,10 @@ function computeLapStats(lap: TelemetryLap): LapStats | null {
   };
 }
 
-const LAP_STAT_ROWS: Array<{ label: string; format: (s: LapStats) => string }> = [
-  { label: "Top speed", format: (s) => `${Math.round(s.topSpeed)} km/h` },
-  { label: "Min speed", format: (s) => `${Math.round(s.minSpeed)} km/h` },
-  { label: "Avg speed", format: (s) => `${Math.round(s.avgSpeed)} km/h` },
+const LAP_STAT_ROWS: Array<{ label: string; format: (s: LapStats, unit: SpeedUnit) => string }> = [
+  { label: "Top speed", format: (s, u) => `${Math.round(convertSpeed(s.topSpeed, u))} ${speedUnitLabel(u)}` },
+  { label: "Min speed", format: (s, u) => `${Math.round(convertSpeed(s.minSpeed, u))} ${speedUnitLabel(u)}` },
+  { label: "Avg speed", format: (s, u) => `${Math.round(convertSpeed(s.avgSpeed, u))} ${speedUnitLabel(u)}` },
   { label: "Full throttle", format: (s) => `${s.fullThrottlePct.toFixed(0)}%` },
   { label: "Braking", format: (s) => `${s.brakingPct.toFixed(0)}%` },
   { label: "Coasting", format: (s) => `${s.coastingPct.toFixed(0)}%` },
@@ -178,15 +194,28 @@ function CustomTooltip({ active, payload, label, unit }: any) {
 type CornerSelection = "avg" | Corner;
 const CORNER_OPTIONS: CornerSelection[] = ["avg", ...CORNERS];
 
-export default function TelemetryDashboard({ sessionUid }: { sessionUid: string }) {
+export default function TelemetryDashboard({
+  sessionUid,
+  shareToken,
+  shared = false,
+}: {
+  sessionUid: string;
+  shareToken?: string;
+  shared?: boolean;
+}) {
   const [session, setSession] = useState<TelemetrySession | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tyreCorner, setTyreCorner] = useState<CornerSelection>("avg");
   const [brakeCorner, setBrakeCorner] = useState<CornerSelection>("avg");
+  const [speedUnit, setSpeedUnit] = useState<SpeedUnit>("kmh");
+  const [tempUnit, setTempUnit] = useState<TempUnit>("c");
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/pitboss/telemetry?session_uid=${encodeURIComponent(sessionUid)}`)
+    const url = shareToken
+      ? `/api/pitboss/telemetry/shared?token=${encodeURIComponent(shareToken)}`
+      : `/api/pitboss/telemetry?session_uid=${encodeURIComponent(sessionUid)}`;
+    fetch(url)
       .then(async (res) => {
         if (!res.ok) throw new Error((await res.json()).error ?? "failed to load telemetry");
         return res.json();
@@ -194,7 +223,7 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
       .then((data: TelemetrySession) => { if (!cancelled) setSession(data); })
       .catch((err) => { if (!cancelled) setLoadError(String(err.message ?? err)); });
     return () => { cancelled = true; };
-  }, [sessionUid]);
+  }, [sessionUid, shareToken]);
 
   const laps = useMemo(() => session?.laps.map(l => l.lapNum) ?? [], [session]);
   const fastest = useMemo(() => {
@@ -265,11 +294,11 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
       lapsArr.forEach(l => {
         const row = nearestFrame(l, d);
         if (!row) return;
-        speedPoint[`lap${l}`] = row.speed;
+        speedPoint[`lap${l}`] = convertSpeed(row.speed, speedUnit);
         tbPoint[`throttle${l}`] = row.throttle * 100;
         tbPoint[`brake${l}`] = row.brake * 100;
-        tyrePoint[`lap${l}`] = cornerValue(row.tyreTemp, tyreCorner);
-        brakePoint[`lap${l}`] = cornerValue(row.brakeTemp, brakeCorner);
+        tyrePoint[`lap${l}`] = convertTemp(cornerValue(row.tyreTemp, tyreCorner), tempUnit);
+        brakePoint[`lap${l}`] = convertTemp(cornerValue(row.brakeTemp, brakeCorner), tempUnit);
       });
       out.speed.push(speedPoint);
       out.throttleBrake.push(tbPoint);
@@ -277,7 +306,7 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
       out.brakeTemp.push(brakePoint);
     });
     return out;
-  }, [session, selected, tyreCorner, brakeCorner]);
+  }, [session, selected, tyreCorner, brakeCorner, speedUnit, tempUnit]);
 
   const trackPoints = useMemo(() => {
     if (!session || refLap == null) return [];
@@ -341,10 +370,12 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
 
   function exportLapsCsv() {
     if (!session) return;
+    const speedKey = speedUnit === "mph" ? "mph" : "kph";
+    const tempKey = tempUnit === "f" ? "f" : "c";
     const header = [
       "lap", "lap_time_s", "sector1_s", "sector2_s", "sector3_s", "gap_to_best_s",
-      "valid", "compound", "track", "air_temp_c", "track_temp_c",
-      "top_speed_kph", "fuel_used_kg", "frames",
+      "valid", "compound", "track", `air_temp_${tempKey}`, `track_temp_${tempKey}`,
+      `top_speed_${speedKey}`, "fuel_used_kg", "frames",
     ];
     const rows: Array<Array<string | number>> = session.laps.map((m) => {
       let top = 0;
@@ -360,9 +391,9 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
         m.lapValid ? "yes" : "no",
         m.tyres ?? "",
         m.track ?? "",
-        m.airTemp,
-        m.trackTemp,
-        hasFrames ? Math.round(top) : "",
+        convertTemp(m.airTemp, tempUnit).toFixed(1),
+        convertTemp(m.trackTemp, tempUnit).toFixed(1),
+        hasFrames ? Math.round(convertSpeed(top, speedUnit)) : "",
         hasFrames ? (m.frames[0].fuel - m.frames[m.frames.length - 1].fuel).toFixed(3) : "",
         m.frames.length,
       ];
@@ -393,10 +424,26 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
             {(firstLap.track ?? "").toUpperCase()} <span style={{ color: "#5B6572", fontWeight: 400 }}>· TELEMETRY</span>
           </div>
           <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: "#5B6572", marginTop: 4 }}>
-            {(firstLap.tyres ?? "").toUpperCase()} · Track {firstLap.trackTemp}°C / Air {firstLap.airTemp}°C
+            {(firstLap.tyres ?? "").toUpperCase()} · Track {convertTemp(firstLap.trackTemp, tempUnit).toFixed(0)}{tempUnitLabel(tempUnit)} / Air {convertTemp(firstLap.airTemp, tempUnit).toFixed(0)}{tempUnitLabel(tempUnit)}
+            {shared && " · shared engineer link (read-only)"}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          {!shared && <EngineerLinkControl sessionUid={sessionUid} />}
+          <div style={{ display: "flex", border: "1px solid #262B33", borderRadius: 4, overflow: "hidden" }}>
+            {(["kmh", "mph"] as SpeedUnit[]).map((u) => (
+              <button key={u} onClick={() => setSpeedUnit(u)} style={unitButtonStyle(speedUnit === u)}>
+                {speedUnitLabel(u)}
+              </button>
+            ))}
+          </div>
+          <div style={{ display: "flex", border: "1px solid #262B33", borderRadius: 4, overflow: "hidden" }}>
+            {(["c", "f"] as TempUnit[]).map((u) => (
+              <button key={u} onClick={() => setTempUnit(u)} style={unitButtonStyle(tempUnit === u)}>
+                {tempUnitLabel(u)}
+              </button>
+            ))}
+          </div>
           <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: "#9B5DE5", border: "1px solid #9B5DE5", borderRadius: 4, padding: "6px 10px" }}>
             BEST LAP {fmtTime(bestLapTime)} — L{fastest}
           </div>
@@ -410,10 +457,10 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
       </div>
 
       {/* Lap replay: playhead-driven track map, live gauges and every channel */}
-      <TelemetryReplay session={session} defaultLap={refLap} />
+      <TelemetryReplay session={session} defaultLap={refLap} speedUnit={speedUnit} tempUnit={tempUnit} />
 
       {/* Race engineer: radio calls lap by lap (pace, tyres, fuel, stops) */}
-      <RaceEngineerPanel session={session} />
+      <RaceEngineerPanel session={session} shareToken={shareToken} />
 
       {/* Timing tower */}
       <Panel
@@ -462,13 +509,13 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
       </div>
 
       {/* Speed trace */}
-      <Panel title="Speed Trace" subtitle="km/h vs distance (m)" style={{ marginBottom: 18 }}>
+      <Panel title="Speed Trace" subtitle={`${speedUnitLabel(speedUnit)} vs distance (m)`} style={{ marginBottom: 18 }}>
         <ResponsiveContainer width="100%" height={220}>
           <LineChart data={metricSeries.speed} syncId="tel" margin={{ top: 4, right: 12, left: -14, bottom: 0 }}>
             <CartesianGrid stroke="#1D2229" vertical={false} />
             <XAxis dataKey="dist" tick={axisStyle} tickFormatter={v => String(Math.round(v))} stroke="#262B33" />
-            <YAxis tick={axisStyle} stroke="#262B33" domain={[0, 340]} />
-            <Tooltip content={<CustomTooltip unit=" km/h" />} />
+            <YAxis tick={axisStyle} stroke="#262B33" domain={[0, speedUnit === "mph" ? 220 : 340]} />
+            <Tooltip content={<CustomTooltip unit={` ${speedUnitLabel(speedUnit)}`} />} />
             {lapsArr.map(l => (
               <Line key={l} type="monotone" dataKey={`lap${l}`} stroke={LAP_COLORS[l]} dot={false} strokeWidth={l === fastest ? 2.4 : 1.4} isAnimationActive={false} />
             ))}
@@ -538,7 +585,7 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
       {/* Tyre temps — per-corner selector, default avg */}
       <Panel
         title="Tyre Surface Temperature"
-        subtitle={`°C vs distance (m) · ${tyreCorner === "avg" ? "avg of 4 corners" : tyreCorner}`}
+        subtitle={`${tempUnitLabel(tempUnit)} vs distance (m) · ${tyreCorner === "avg" ? "avg of 4 corners" : tyreCorner}`}
         style={{ marginBottom: 18 }}
       >
         <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
@@ -553,7 +600,7 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
             <CartesianGrid stroke="#1D2229" vertical={false} />
             <XAxis dataKey="dist" tick={axisStyle} tickFormatter={v => String(Math.round(v))} stroke="#262B33" />
             <YAxis tick={axisStyle} stroke="#262B33" domain={["dataMin - 5", "dataMax + 5"]} />
-            <Tooltip content={<CustomTooltip unit="°C" />} />
+            <Tooltip content={<CustomTooltip unit={tempUnitLabel(tempUnit)} />} />
             {lapsArr.map(l => (
               <Line key={l} type="monotone" dataKey={`lap${l}`} stroke={LAP_COLORS[l]} dot={false} strokeWidth={l === fastest ? 2.4 : 1.4} isAnimationActive={false} />
             ))}
@@ -564,7 +611,7 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
       {/* Brake temps — same per-corner pattern */}
       <Panel
         title="Brake Temperature"
-        subtitle={`°C vs distance (m) · ${brakeCorner === "avg" ? "avg of 4 corners" : brakeCorner}`}
+        subtitle={`${tempUnitLabel(tempUnit)} vs distance (m) · ${brakeCorner === "avg" ? "avg of 4 corners" : brakeCorner}`}
       >
         <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
           {CORNER_OPTIONS.map(c => (
@@ -578,7 +625,7 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
             <CartesianGrid stroke="#1D2229" vertical={false} />
             <XAxis dataKey="dist" tick={axisStyle} tickFormatter={v => String(Math.round(v))} stroke="#262B33" />
             <YAxis tick={axisStyle} stroke="#262B33" domain={["dataMin - 20", "dataMax + 20"]} />
-            <Tooltip content={<CustomTooltip unit="°C" />} />
+            <Tooltip content={<CustomTooltip unit={tempUnitLabel(tempUnit)} />} />
             {lapsArr.map(l => (
               <Line key={l} type="monotone" dataKey={`lap${l}`} stroke={LAP_COLORS[l]} dot={false} strokeWidth={l === fastest ? 2.4 : 1.4} isAnimationActive={false} />
             ))}
@@ -610,7 +657,7 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
                   <td style={{ padding: "6px 8px", color: "#5B6572" }}>{row.label}</td>
                   {selectedStats.map((s) => (
                     <td key={s.lapNum} style={{ padding: "6px 8px", textAlign: "right", color: "#E7EAEE" }}>
-                      {row.format(s.stats)}
+                      {row.format(s.stats, speedUnit)}
                     </td>
                   ))}
                 </tr>
@@ -688,6 +735,8 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
               sessionUid={session.sessionUid}
               lapNum={lapForCoach}
               referenceLapNum={refForCoach}
+              shareToken={shareToken}
+              readOnly={shared}
             />
           </>
         );
@@ -698,7 +747,7 @@ export default function TelemetryDashboard({ sessionUid }: { sessionUid: string 
           is track-scoped so it's omitted here (no track_id available
           client-side, only the track name string) — lap-time and issue-
           frequency trends still work fine across all tracks. */}
-      {session.driverId && (
+      {!shared && session.driverId && (
         <CoachingTrendsPanel driverId={session.driverId} />
       )}
 
