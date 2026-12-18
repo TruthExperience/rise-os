@@ -77,9 +77,9 @@ export interface PersistCoachingReportParams {
  * coach GET route) should wrap this in try/catch and never let a
  * persistence failure block the actual report from reaching the caller.
  */
-export async function persistCoachingReport(params: PersistCoachingReportParams): Promise<void> {
+export async function persistCoachingReport(params: PersistCoachingReportParams): Promise<string | null> {
   const supabase = createAdminClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .schema('pitboss')
     .from('coaching_reports')
     .upsert(
@@ -99,11 +99,14 @@ export async function persistCoachingReport(params: PersistCoachingReportParams)
         generated_at: new Date().toISOString(),
       },
       { onConflict: 'session_uid,lap_num' }
-    );
+    )
+    .select('id')
+    .maybeSingle();
 
   if (error) {
     throw new Error(`Failed to persist coaching report: ${error.message}`);
   }
+  return (data?.id as string | undefined) ?? null;
 }
 
 /**
@@ -122,7 +125,7 @@ export async function getCachedCoachingReport(
   const { data, error } = await supabase
     .schema('pitboss')
     .from('coaching_reports')
-    .select('reference_lap_num, full_report')
+    .select('id, reference_lap_num, full_report')
     .eq('session_uid', sessionUid)
     .eq('lap_num', lapNum)
     .maybeSingle();
@@ -134,7 +137,7 @@ export async function getCachedCoachingReport(
   if (!data) return null;
   if ((data.reference_lap_num ?? null) !== (referenceLapNum ?? null)) return null;
 
-  return data.full_report as CoachingReport;
+  return { ...(data.full_report as CoachingReport), id: data.id as string };
 }
 
 export interface CornerTrendPoint {

@@ -142,6 +142,8 @@ export interface StraightCoaching {
 }
 
 export interface CoachingReport {
+  /** coaching_reports row id, set once the report is saved. Used for thumbs feedback. */
+  id?: string;
   lapNum: number;
   referenceLapNum: number | null;
   comparison: LapComparison | null;

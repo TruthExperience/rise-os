@@ -123,6 +123,11 @@ import type { SessionType } from '@/lib/pitboss/setup-engine';
 import { getTelemetrySession } from '@/lib/telemetry';
 import { buildCoachingReport } from '@/lib/pitboss/telemetry-coach';
 import { persistCoachingReport } from '@/lib/pitboss/coaching-history';
+import {
+  buildDriverScopedSessionUid,
+  cleanRawSessionUid,
+  sanitizeDriverKey,
+} from '@/lib/pitboss/telemetry-session-file';
 
 export const dynamic = 'force-dynamic';
 
@@ -266,6 +271,7 @@ interface LapPayload {
 interface WrappedBody {
   league_id?: string | null;
   car_class_code?: string;
+  driver_key?: string | null;
   telemetry: LapPayload;
 }
 
@@ -273,6 +279,7 @@ interface ExtractedBody {
   json: any;
   formCarClassCode?: string;
   formLeagueId?: string;
+  formDriverKey?: string;
 }
 
 // A single-lap export is a few MB at most. Cap uploads and frame counts so one
@@ -286,17 +293,23 @@ const MAX_FRAMES = 20000;
 // duplicate check does not bound this.
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_UPLOADS = 20;
+// Multi-driver session imports send every lap as its own request and skip the
+// automatic LLM coaching pass, so they only need a bound on database writes.
+const RATE_MAX_BATCH_UPLOADS = 300;
 const uploadHits = new Map<string, number[]>();
-function uploadRateLimited(key: string): boolean {
-  const now = Date.now();
+function recentUploads(key: string, now: number): number[] {
   const recent = (uploadHits.get(key) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
-  if (recent.length >= RATE_MAX_UPLOADS) {
-    uploadHits.set(key, recent);
-    return true;
-  }
+  uploadHits.set(key, recent);
+  return recent;
+}
+function uploadRateLimited(key: string, max: number): boolean {
+  return recentUploads(key, Date.now()).length >= max;
+}
+function recordUpload(key: string): void {
+  const now = Date.now();
+  const recent = recentUploads(key, now);
   recent.push(now);
   uploadHits.set(key, recent);
-  return false;
 }
 
 async function extractBody(req: NextRequest): Promise<ExtractedBody> {
@@ -327,10 +340,12 @@ async function extractBody(req: NextRequest): Promise<ExtractedBody> {
 
     const formCarClassCode = formData.get('car_class_code');
     const formLeagueId = formData.get('league_id');
+    const formDriverKey = formData.get('driver_key');
     return {
       json,
       formCarClassCode: typeof formCarClassCode === 'string' ? formCarClassCode : undefined,
       formLeagueId: typeof formLeagueId === 'string' ? formLeagueId : undefined,
+      formDriverKey: typeof formDriverKey === 'string' ? formDriverKey : undefined,
     };
   }
 
@@ -344,7 +359,7 @@ export async function POST(req: NextRequest) {
   if (!driver) {
     return NextResponse.json({ error: 'Could not resolve driver identity for this session' }, { status: 401 });
   }
-  if (uploadRateLimited(driver.id)) {
+  if (uploadRateLimited(driver.id, RATE_MAX_BATCH_UPLOADS)) {
     return NextResponse.json({ error: 'Too many uploads. Please wait a minute.' }, { status: 429 });
   }
 
@@ -371,10 +386,18 @@ export async function POST(req: NextRequest) {
     extracted.formCarClassCode ||
     (!isRawShape ? (rawBody as WrappedBody)?.car_class_code : undefined) ||
     DEFAULT_CAR_CLASS_CODE;
+  const driverKey = sanitizeDriverKey(
+    extracted.formDriverKey ??
+      (!isRawShape ? (rawBody as WrappedBody)?.driver_key : undefined)
+  );
+  if (uploadRateLimited(driver.id, driverKey ? RATE_MAX_BATCH_UPLOADS : RATE_MAX_UPLOADS)) {
+    return NextResponse.json({ error: 'Too many uploads. Please wait a minute.' }, { status: 429 });
+  }
+  recordUpload(driver.id);
 
   if (!lap || !lap.carSetup || !lap.track || !lap.telemetry || !Array.isArray(lap.telemetry)) {
     return NextResponse.json(
-      { error: 'Missing or malformed telemetry payload — expected the full single-lap F1 25 export' },
+      { error: 'Missing or malformed telemetry payload — expected a lap from the F1 telemetry export' },
       { status: 400 }
     );
   }
@@ -409,31 +432,40 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const sessionType = resolveSessionType(lap.sessionType, lap.tyres?.tyreCompound);
+  const rawSessionType = typeof lap.sessionType === 'string' ? lap.sessionType : '';
+  const sessionType = resolveSessionType(rawSessionType, lap.tyres?.tyreCompound);
   if (!sessionType) {
-    return NextResponse.json({ error: `Unrecognized session_type in payload: ${lap.sessionType}` }, { status: 400 });
+    return NextResponse.json(
+      { error: `Unrecognized session_type in payload: ${lap.sessionType ?? '(missing)'}` },
+      { status: 400 }
+    );
   }
 
   if (lap.sessionUID == null || String(lap.sessionUID).trim() === '') {
     return NextResponse.json({ error: 'Payload is missing sessionUID' }, { status: 400 });
   }
-  const rawSessionUid = String(lap.sessionUID);
+  const rawSessionUid = cleanRawSessionUid(String(lap.sessionUID));
+  if (!rawSessionUid) {
+    return NextResponse.json({ error: 'Payload is missing sessionUID' }, { status: 400 });
+  }
 
   // The game's session UID is the same for every player in a multiplayer
   // session, but this table is unique on (session_uid, lap_num) and the
   // telemetry pages treat one session_uid as one driver's laps. So two
   // drivers in the same lobby collided: the second upload overwrote the
   // first, and dashboards mixed their laps. Storing the UID namespaced by
-  // driver keeps each driver's laps separate with no schema change. Rows
-  // saved before this change keep the plain UID and are still found below.
-  const session_uid = `${driver.id}:${rawSessionUid}`;
+  // uploader keeps each uploader's laps separate. A full-session file with
+  // several drivers adds a per-driver suffix so every driver also has their
+  // own session. Rows saved before this change keep the plain UID and are
+  // still found below.
+  const session_uid = buildDriverScopedSessionUid(driver.id, rawSessionUid, driverKey);
 
   // IDEMPOTENCY CHECK — must happen before any insert.
   const { data: existingUpload, error: existingUploadError } = await supabaseAdmin
     .schema('pitboss')
     .from('setup_telemetry_uploads')
     .select('id, submission_id, driver_id')
-    .in('session_uid', [session_uid, rawSessionUid])
+    .in('session_uid', driverKey ? [session_uid] : [session_uid, rawSessionUid])
     .eq('lap_num', lap.lapNum)
     .eq('driver_id', driver.id)
     .limit(1)
@@ -576,7 +608,7 @@ export async function POST(req: NextRequest) {
       session_type: sessionType,
       setup_values,
       source: 'telemetry',
-      source_name: `Telemetry: ${lap.driver?.shortName ?? driver.id}`,
+      source_name: `Telemetry: ${lap.driver?.shortName ?? lap.driver?.name ?? driver.id}`,
       source_url: null,
       confidence: TELEMETRY_CONFIDENCE,
       verified: true,
@@ -637,7 +669,9 @@ export async function POST(req: NextRequest) {
   // telemetry ingest into a failed response; the driver can still get a
   // report later via the on-demand GET route, which falls back to
   // computing fresh on a cache miss.
-  if (lap.lapValid) {
+  // Multi-driver session imports skip the automatic LLM pass; their reports
+  // stay available on demand from the coach route.
+  if (lap.lapValid && !driverKey) {
     try {
       const session = await getTelemetrySession(session_uid);
       if (session) {

@@ -19,9 +19,17 @@ export default async function TelemetryListPage() {
 
   return (
     <div className="mx-auto max-w-4xl p-6">
-      <h1 className="mb-6 font-mono text-lg uppercase tracking-widest text-[#E7EAEE]">
-        Telemetry Sessions
-      </h1>
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <h1 className="font-mono text-lg uppercase tracking-widest text-[#E7EAEE]">
+          Telemetry Sessions
+        </h1>
+        <Link
+          href="/pitboss/telemetry/upload"
+          className="rounded-md bg-[#E8284A] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#C91E3B]"
+        >
+          Upload telemetry
+        </Link>
+      </div>
 
       <TelemetryConnectionPanel
         host={process.env.TELEMETRY_UDP_HOST?.trim() || null}
@@ -41,10 +49,14 @@ export default async function TelemetryListPage() {
               <div>
                 <div className="font-mono text-sm text-[#E7EAEE]">
                   {s.trackName ?? "Unknown Circuit"}
+                  {s.driverName && (
+                    <span className="text-[#5B6572]"> · {s.driverName}</span>
+                  )}
                 </div>
                 <div className="font-mono text-xs text-[#5B6572]">
                   {s.lapCount} lap{s.lapCount === 1 ? "" : "s"} ·{" "}
                   {new Date(s.uploadedAt).toLocaleString()}
+                  {s.source === "live_udp" && ` · live UDP${s.status ? ` · ${s.status}` : ""}`}
                   {s.driverId !== driver.id && " · steward view"}
                 </div>
               </div>

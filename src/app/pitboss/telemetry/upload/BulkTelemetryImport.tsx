@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from "react";
+import { extractTelemetryLaps } from "@/lib/pitboss/telemetry-session-file";
 
-// Bulk import for single-lap F1 telemetry exports. Each lap is posted, one at a
-// time, to the existing ingest route, so every lap gets the same validation,
-// track/car-class resolution, setup submission, archive row, coaching pass and
-// (session_uid, lap_num) duplicate protection as a normal upload. Re-running the
+// Bulk import for F1 telemetry exports, including full session files with laps
+// from more than one driver. Each lap is posted, one at a time, to the existing
+// ingest route, so every lap gets the same validation, track/car-class
+// resolution, setup submission, archive row and (session_uid, lap_num)
+// duplicate protection as a normal upload. Multi-driver laps also send a
+// driver_key so each driver is stored as a separate session. Re-running the
 // same files is safe: laps already imported come back as "already imported".
 //
 // The car class is worked out per lap with the page's inferCarClass (F2 laps are
@@ -29,6 +32,12 @@ interface Item {
   message?: string;
   lapTime?: number;
   carClass?: string;
+  driverKey?: string | null;
+  multiDriver?: boolean;
+}
+
+export interface BulkTelemetryImportHandle {
+  addFiles: (files: File[], autoRun?: boolean) => Promise<number>;
 }
 
 interface BulkTelemetryImportProps {
@@ -62,30 +71,18 @@ const STATUS_CLASS: Record<ItemStatus, string> = {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-// Accepts: one lap, an array of laps, { laps: [...] }, or the wrapped
-// { telemetry: <lap> } form the ingest route also understands.
-function toLap(x: any): any | null {
-  if (x && typeof x.lapNum === "number" && Array.isArray(x.telemetry)) return x;
-  if (x?.telemetry && typeof x.telemetry.lapNum === "number") return x.telemetry;
-  return null;
-}
-
-function extractLaps(json: any): any[] {
-  const list: any[] = Array.isArray(json) ? json : Array.isArray(json?.laps) ? json.laps : [json];
-  return list.map(toLap).filter((l): l is any => l !== null);
-}
-
 // Lap errors that retrying can never fix: marked skipped, not failed.
 function isPermanentSkip(message: string): boolean {
   return message.startsWith("Lap is not valid") || message.startsWith("Telemetry frame array is empty");
 }
 
-export default function BulkTelemetryImport({
+const BulkTelemetryImport = forwardRef<BulkTelemetryImportHandle, BulkTelemetryImportProps>(
+function BulkTelemetryImport({
   carClassCode,
   leagueId,
   inferCarClass,
   disabled = false,
-}: BulkTelemetryImportProps) {
+}: BulkTelemetryImportProps, ref) {
   const [items, setItems] = useState<Item[]>([]);
   const [running, setRunning] = useState(false);
 
@@ -101,47 +98,12 @@ export default function BulkTelemetryImport({
 
   const commit = () => setItems([...itemsRef.current]);
 
-  async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = "";
-    const added: Item[] = [];
-
-    for (const file of files) {
-      try {
-        const json = JSON.parse(await file.text());
-        const laps = extractLaps(json);
-        if (laps.length === 0) {
-          throw new Error("No lap found. Expected a single-lap export, an array of laps, or { laps: [...] }.");
-        }
-        for (const lap of laps) {
-          added.push({
-            id: `item-${counterRef.current++}`,
-            label: laps.length > 1 ? `${file.name} · lap ${lap.lapNum}` : file.name,
-            lap,
-            status: "queued",
-            lapTime: typeof lap.lapTime === "number" ? lap.lapTime : undefined,
-          });
-        }
-      } catch (err) {
-        added.push({
-          id: `item-${counterRef.current++}`,
-          label: file.name,
-          lap: null,
-          status: "skipped",
-          message: err instanceof Error ? err.message : "Could not read this file",
-        });
-      }
-    }
-
-    itemsRef.current = [...itemsRef.current, ...added];
-    commit();
-  }
-
-  async function postLap(lap: any, carClass: string): Promise<{ status: number; data: any }> {
+  async function postLap(item: Item, carClass: string): Promise<{ status: number; data: any }> {
     const body = JSON.stringify({
-      telemetry: lap,
+      telemetry: item.lap,
       car_class_code: carClass,
       league_id: propsRef.current.leagueId.trim() || null,
+      driver_key: item.multiDriver && item.driverKey ? item.driverKey : undefined,
     });
     if (body.length > MAX_BODY_CHARS) {
       return { status: 413, data: { error: "Lap is too large to upload (over 4 MB)" } };
@@ -187,7 +149,7 @@ export default function BulkTelemetryImport({
       let attempt = 0;
       for (;;) {
         try {
-          const { status, data } = await postLap(item.lap, carClass);
+          const { status, data } = await postLap(item, carClass);
 
           if (status === 429 && attempt < MAX_RATE_LIMIT_RETRIES && !cancelRef.current) {
             attempt++;
@@ -228,6 +190,61 @@ export default function BulkTelemetryImport({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const addFiles = useCallback(
+    async (files: File[], autoRun = false): Promise<number> => {
+      const added: Item[] = [];
+
+      for (const file of files) {
+        try {
+          const json = JSON.parse(await file.text());
+          const extracted = extractTelemetryLaps(json);
+          if (extracted.laps.length === 0) {
+            throw new Error(
+              "No laps found. Expected a lap export, an array of laps, or a full session file with laps."
+            );
+          }
+          const multiLap = extracted.laps.length > 1 || extracted.multiDriver;
+          for (const entry of extracted.laps) {
+            const parts = [file.name];
+            if (extracted.multiDriver && entry.driverLabel) parts.push(entry.driverLabel);
+            if (multiLap) parts.push(`lap ${entry.lapNum}`);
+            added.push({
+              id: `item-${counterRef.current++}`,
+              label: parts.join(" · "),
+              lap: entry.lap,
+              status: "queued",
+              lapTime: entry.lapTime,
+              driverKey: extracted.multiDriver ? entry.driverKey : null,
+              multiDriver: extracted.multiDriver,
+            });
+          }
+        } catch (err) {
+          added.push({
+            id: `item-${counterRef.current++}`,
+            label: file.name,
+            lap: null,
+            status: "skipped",
+            message: err instanceof Error ? err.message : "Could not read this file",
+          });
+        }
+      }
+
+      itemsRef.current = [...itemsRef.current, ...added];
+      commit();
+      if (autoRun && added.some((it) => it.status === "queued" && it.lap)) run(false);
+      return added.length;
+    },
+    [run]
+  );
+
+  useImperativeHandle(ref, () => ({ addFiles }), [addFiles]);
+
+  async function onPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    await addFiles(files, false);
+  }
+
   function clearFinished() {
     itemsRef.current = itemsRef.current.filter((it) => it.status === "queued" || it.status === "uploading");
     commit();
@@ -242,10 +259,12 @@ export default function BulkTelemetryImport({
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-white/10 bg-gray-900/60 p-4">
       <div className="flex flex-col gap-1">
-        <h2 className="text-sm font-medium text-white/80">Import many laps</h2>
+        <h2 className="text-sm font-medium text-white/80">Import laps or a full session file</h2>
         <p className="text-xs text-white/40">
-          Pick several lap files at once. Laps already imported are refreshed, not duplicated.
-          Car class is detected per lap; otherwise the selection above is used.
+          Pick lap files or full session JSON files, including files with laps from more than
+          one driver. Each driver is kept as a separate session. Laps already imported are
+          refreshed, not duplicated. Car class is detected per lap; otherwise the selection
+          above is used.
         </p>
       </div>
 
@@ -348,4 +367,6 @@ export default function BulkTelemetryImport({
       )}
     </section>
   );
-}
+});
+
+export default BulkTelemetryImport;

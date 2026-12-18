@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import { setupParamLabel } from '@/lib/pitboss/setup-labels';
+import VoiceMicButton from '@/components/pitboss/VoiceMicButton';
 
 interface SetupAdjustment {
   param_key:  string;
@@ -83,9 +84,22 @@ export function SetupFeedbackPanel({
 
       <div className="rounded-xl border border-gray-800 bg-gray-900 p-4 space-y-4">
         <div>
-          <label htmlFor="setup-feedback" className="block text-xs text-gray-500 uppercase tracking-widest mb-2">
-            How does the car feel?
-          </label>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <label htmlFor="setup-feedback" className="block text-xs text-gray-500 uppercase tracking-widest">
+              How does the car feel?
+            </label>
+            <VoiceMicButton
+              label="Speak feedback"
+              className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+              disabled={submitting}
+              title="Speak your feedback and it will be added to the box below"
+              onText={(text) => {
+                setFeedbackText((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+                setResult(null);
+                setError(null);
+              }}
+            />
+          </div>
           <textarea
             id="setup-feedback"
             value={feedbackText}

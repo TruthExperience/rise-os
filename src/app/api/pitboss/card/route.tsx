@@ -12,7 +12,14 @@ import { computeExtraStats } from "@/lib/pitboss/driver-stats";
 import { standingsThrough } from "@/lib/pitboss/standings-through";
 import { scopeToDivision } from "@/lib/discord/division-label";
 import { seasonYearFor } from "@/lib/discord/season-year";
-import { renderCheckinBoard } from "@/lib/pitboss/checkin-board";
+import {
+  renderCheckinBoard,
+  type BoardLine,
+  type BoardLogo,
+  type BoardTeam,
+  type BoardTime,
+} from "@/lib/pitboss/checkin-board";
+import { trackMapFor, type TrackMap } from "@/lib/pitboss/track-maps";
 import { fetchTeamLogo } from "@/lib/discord/team-logo";
 
 export const runtime = "nodejs";
@@ -76,6 +83,73 @@ const statCell = (row: any, key: string) => {
   return String(v);
 };
 
+const DISCORD_API = process.env.DISCORD_API_BASE ?? "https://discord.com/api/v10";
+
+/**
+ * Names for the roles in ping_delivery, which stores raw mentions such as
+ * "<@&1234>". A role id means nothing on the card, so the REMINDERS cell shows
+ * the names. Returns [] when the token, the server or the role is missing, and
+ * the caller then falls back to "Role ping".
+ */
+async function roleNames(leagueId: string, raw: string): Promise<string[]> {
+  const ids = [...new Set([...raw.matchAll(/<@&(\d+)>/g)].map((m) => m[1]))];
+  const token = process.env.PITBOSS_DISCORD_BOT_TOKEN;
+  if (ids.length === 0 || !token) return [];
+  try {
+    const { data: row } = await createAdminClient()
+      .schema("rise_os")
+      .from("leagues")
+      .select("discord_server_id")
+      .eq("id", leagueId)
+      .maybeSingle();
+    const guild = (row as { discord_server_id?: string | null } | null)?.discord_server_id;
+    if (!guild) return [];
+    const res = await fetch(`${DISCORD_API}/guilds/${guild}/roles`, {
+      headers: { Authorization: `Bot ${token}` },
+      next: { revalidate: 300 },
+    });
+    if (!res.ok) return [];
+    const roles = (await res.json()) as { id: string; name: string }[];
+    return ids
+      .map((id) => roles.find((r) => r.id === id)?.name)
+      .filter((n): n is string => Boolean(n));
+  } catch (err) {
+    console.error("[card] role name lookup failed:", err);
+    return [];
+  }
+}
+
+const normTeamName = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * The team a role name names, among one division's teams. A Discord team role
+ * is often shorter than the franchise name ("Prema" for "PREMA Racing", "ART"
+ * for "ART Grand Prix"), so a role matches when the names are equal, or when
+ * one is the other plus extra words at either end.
+ */
+function teamForRoleName(
+  roleName: string,
+  teams: { name: string; abbreviation: string | null }[]
+): { name: string; abbreviation: string | null } | null {
+  const r = normTeamName(roleName);
+  if (!r) return null;
+  const namesOf = (t: { name: string; abbreviation: string | null }) =>
+    [normTeamName(t.name), normTeamName(t.abbreviation ?? "")].filter(Boolean);
+  const exact = teams.find((t) => namesOf(t).includes(r));
+  if (exact) return exact;
+  return (
+    teams.find((t) =>
+      namesOf(t).some(
+        (n) =>
+          n.startsWith(`${r} `) ||
+          n.endsWith(` ${r}`) ||
+          r.startsWith(`${n} `) ||
+          r.endsWith(` ${n}`)
+      )
+    ) ?? null
+  );
+}
+
 // Team logos are fetched by the shared helper, which asks for the trimmed PNG
 // variant and reports its real pixel size (see src/lib/discord/team-logo.ts).
 async function logoData(url?: string | null): Promise<string | null> {
@@ -128,6 +202,20 @@ export async function GET(req: NextRequest) {
       .order("name");
 
     type TeamRow = { id: string; name: string; abbreviation: string | null; logo_url: string | null; division: string | null };
+    // The URL carries the division code ("T1", "F2"), but franchises are
+    // labelled by series ("F1_26", "F2_26"). The division's series label is
+    // what both sides share, so it scopes the strip; without it a league with
+    // two series would show both grids on every card.
+    const { data: divisionRow } = await supabase
+      .schema("rise_os")
+      .from("league_divisions")
+      .select("id, race_timezone, roster_division, series_label")
+      .eq("league_id", leagueId)
+      .eq("division_code", division ?? "")
+      .maybeSingle();
+    const scopeLabel =
+      ((divisionRow as { series_label?: string | null } | null)?.series_label ?? "").trim() ||
+      division;
     // Year-less franchise labels ("F1") are placed in the round's season when
     // the URL carries one, otherwise the league's active season. Reading the
     // clock here would unpick TRL's "F1" from "T1 F1 26" once the calendar
@@ -135,10 +223,11 @@ export async function GET(req: NextRequest) {
     const seasonYear = await seasonYearFor(leagueId, kind === "checkin" ? season : undefined);
     const teams = scopeToDivision(
       (teamRows ?? []) as TeamRow[],
-      division,
+      scopeLabel,
       (t) => t.division,
       seasonYear
     ).filter((t) => !!(t.name ?? "").trim());
+    const divisionTeamIds = new Set(teams.map((t) => t.id));
 
     const COLS = 4;
     const CELL_W = 236;
@@ -154,49 +243,51 @@ export async function GET(req: NextRequest) {
       return raw.length > 22 ? `${raw.slice(0, 21)}…` : raw;
     };
 
-    // ---- Driver board ------------------------------------------------------
-    // The check-in URL carries the calendar round id, so the card can put every
-    // checked-in driver beside their team's logo. The embed's text fields can't
-    // hold an image per line, which is why this is rendered here. A URL without
-    // a round (a post from before this existed) falls back to the plain strip
-    // below, so old signatures keep working.
+    // ---- Attendance board ---------------------------------------------------
+    // The check-in URL carries the calendar round id, so the card can show the
+    // event times, every driver who responded with their team, and a strip of
+    // every team in the division. A URL without a round (a post from before
+    // this existed) falls back to the plain strip below, so old signatures keep
+    // working.
     const roundId =
       roundRaw && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(roundRaw)
         ? roundRaw
         : null;
 
-    type BoardDriver = { name: string; status: string };
-    type BoardTeam = {
-      name: string;
-      logo: { src: string; w: number; h: number } | null;
-      drivers: BoardDriver[];
+    type Hybrid = {
+      seriesName: string;
+      confirmed: BoardLine[];
+      declined: BoardLine[];
+      reserve: BoardLine[];
+      noAnswer: BoardLine[];
+      teams: BoardTeam[];
+      circuit: string | null;
+      country: string | null;
+      flag: string | null;
+      trackMap: TrackMap | null;
+      weather: string;
+      lineup: string;
+      reminders: string;
+      raceStart: BoardTime;
+      checkinCloses: BoardTime;
     };
 
-    let board: BoardTeam[] | null = null;
-    let roundLine: string | null = null;
+    let hybrid: Hybrid | null = null;
+    let roundTitle: string | null = null;
 
     if (roundId) {
-      const [{ data: divisionRow }, { data: roundRow }] = await Promise.all([
-        supabase
-          .schema("rise_os")
-          .from("league_divisions")
-          .select("id")
-          .eq("league_id", leagueId)
-          .eq("division_code", division ?? "")
-          .maybeSingle(),
-        supabase
-          .schema("rise_os")
-          .from("calendar_rounds")
-          .select("name, round_number")
-          .eq("id", roundId)
-          .maybeSingle(),
-      ]);
+      const { data: roundRow } = await supabase
+        .schema("rise_os")
+        .from("calendar_rounds")
+        .select("name, round_number, circuit, country, flag_emoji, season_number")
+        .eq("id", roundId)
+        .maybeSingle();
 
       if (divisionRow && roundRow) {
         const { data: checkins } = await supabase
           .schema("pitboss")
           .from("round_checkins")
-          .select("status, driver_id, drivers(display_name, discord_username)")
+          .select("status, driver_id, drivers(display_name, discord_username, discord_id)")
           .eq("round_id", roundId)
           .eq("division_id", divisionRow.id);
 
@@ -213,60 +304,321 @@ export async function GET(req: NextRequest) {
               .order("created_at", { ascending: false })
           : { data: [] as any[] };
 
-        // Newest roster row wins if a driver somehow has more than one, the
-        // same rule the embed's team labels use.
-        const franchiseByDriver = new Map<string, string>();
+        const teamNameById = new Map(teams.map((t) => [t.id, t.name]));
+        // Newest seat in THIS division wins if a driver somehow has more than
+        // one. A seat on another series' team (W11 F1 and F2 share one roster
+        // table) is not this card's team, so it is skipped.
+        const teamByDriver = new Map<string, string>();
         for (const r of (rosterRows ?? []) as any[]) {
-          if (!franchiseByDriver.has(r.driver_id)) franchiseByDriver.set(r.driver_id, r.franchise_id);
-        }
-
-        const byTeam = new Map<string, BoardDriver[]>();
-        const noTeam: BoardDriver[] = [];
-        for (const r of rows) {
-          const driver = r.drivers as any;
-          const name = String(driver?.display_name || driver?.discord_username || "Driver").trim();
-          const franchiseId = franchiseByDriver.get(r.driver_id as string);
-          const teamName = franchiseId ? teams.find((t) => t.id === franchiseId)?.name : undefined;
-          const entry = { name, status: String(r.status) };
-          if (teamName) {
-            const list = byTeam.get(teamName) ?? [];
-            list.push(entry);
-            byTeam.set(teamName, list);
-          } else {
-            noTeam.push(entry);
+          if (!divisionTeamIds.has(r.franchise_id)) continue;
+          if (!teamByDriver.has(r.driver_id)) {
+            teamByDriver.set(r.driver_id, teamNameById.get(r.franchise_id) ?? "No team");
           }
         }
 
-        const statusRank = (status: string) => {
-          const i = ["confirmed", "tentative", "healer", "damage", "declined"].indexOf(status);
-          return i === -1 ? 99 : i;
-        };
-        const sortDrivers = (list: BoardDriver[]) =>
-          [...list].sort((a, b) => statusRank(a.status) - statusRank(b.status) || a.name.localeCompare(b.name));
+        // A driver with no seat in this division can still be on one of its
+        // teams: drivers hold their team's Discord role (W11 F2: "Prema")
+        // before any F2 roster seat exists. Read the roles live from the guild
+        // first, then from the synced snapshot, and match a role name to one
+        // of this division's teams.
+        const missingTeam = rows.filter((r) => !teamByDriver.has(r.driver_id as string));
+        if (missingTeam.length > 0) {
+          const { data: leagueMeta } = await supabase
+            .schema("rise_os")
+            .from("leagues")
+            .select("discord_server_id")
+            .eq("id", leagueId)
+            .maybeSingle();
+          const guildId =
+            (leagueMeta as { discord_server_id?: string | null } | null)?.discord_server_id ?? null;
+          const token = process.env.PITBOSS_DISCORD_BOT_TOKEN;
+          const roleNameById = new Map<string, string>();
+          if (guildId && token) {
+            try {
+              const res = await fetch(`${DISCORD_API}/guilds/${guildId}/roles`, {
+                headers: { Authorization: `Bot ${token}` },
+                next: { revalidate: 300 },
+              });
+              if (res.ok) {
+                for (const role of (await res.json()) as { id: string; name: string }[]) {
+                  roleNameById.set(role.id, role.name);
+                }
+              }
+            } catch (err) {
+              console.error("[card] guild roles lookup failed:", err);
+            }
+          }
+          const syncedIds = missingTeam.map((r) => r.driver_id as string);
+          const { data: syncedRows } = await supabase
+            .schema("pitboss")
+            .from("driver_leagues")
+            .select("driver_id, discord_roles")
+            .eq("league_id", leagueId)
+            .in("driver_id", syncedIds);
+          const syncedRolesByDriver = new Map<string, string[]>();
+          for (const row of (syncedRows ?? []) as { driver_id: string; discord_roles: unknown }[]) {
+            const list = Array.isArray(row.discord_roles) ? (row.discord_roles as { name?: string }[]) : [];
+            syncedRolesByDriver.set(
+              row.driver_id,
+              list.map((x) => String(x?.name ?? "").trim()).filter(Boolean)
+            );
+          }
+          for (const r of missingTeam) {
+            const driver = r.drivers as any;
+            const discordId = String(driver?.discord_id ?? "").trim();
+            const names: string[] = [];
+            if (guildId && token && discordId) {
+              try {
+                const res = await fetch(`${DISCORD_API}/guilds/${guildId}/members/${discordId}`, {
+                  headers: { Authorization: `Bot ${token}` },
+                  next: { revalidate: 300 },
+                });
+                if (res.ok) {
+                  const member = (await res.json()) as { roles?: string[] };
+                  for (const id of member.roles ?? []) {
+                    const nm = roleNameById.get(id);
+                    if (nm) names.push(nm);
+                  }
+                }
+              } catch (err) {
+                console.error("[card] guild member roles lookup failed:", err);
+              }
+            }
+            names.push(...(syncedRolesByDriver.get(r.driver_id as string) ?? []));
+            for (const roleName of names) {
+              const hit = teamForRoleName(roleName, teams);
+              if (hit) {
+                teamByDriver.set(r.driver_id as string, hit.name);
+                break;
+              }
+            }
+          }
+        }
 
-        const blocks: BoardTeam[] = teams.map((t, i) => ({
+        // Team names for the roster lines come from every franchise of the
+        // league: a driver's seat can sit on a team the division strip leaves
+        // out, and "No team" would be wrong for them.
+        const allTeamNameById = new Map(
+          ((teamRows ?? []) as TeamRow[]).map((t) => [t.id, t.name])
+        );
+        // The board shows a driver's team as its logo, so each line needs the
+        // logo of the team the strip already fetched.
+        const logoByTeamName = new Map<string, BoardLogo | null>();
+        teams.forEach((t, i) => logoByTeamName.set(t.name, logos[i] ?? null));
+        const entries = rows.map((r) => {
+          const driver = r.drivers as any;
+          const name = String(driver?.display_name || driver?.discord_username || "Driver").trim();
+          const team = teamByDriver.get(r.driver_id as string) ?? "No team";
+          return { name, team, logo: logoByTeamName.get(team) ?? null, status: String(r.status) };
+        });
+        const byTeamName = (a: { team: string; name: string }, b: { team: string; name: string }) =>
+          a.team.localeCompare(b.team) || a.name.localeCompare(b.name);
+        const linesFor = (status: string): BoardLine[] =>
+          entries
+            .filter((e) => e.status === status)
+            .sort(byTeamName)
+            .map((e) => ({ name: e.name, team: e.team, logo: e.logo }));
+
+        // The card shows three responses. A row in any other status (an old
+        // tentative row that the migration has not swept yet) still counts as
+        // answered, so that driver is not listed as "No Answer Yet".
+        const confirmed = linesFor("confirmed");
+        const declined = linesFor("declined");
+        const reserve = linesFor("reserve");
+
+        // ---- Who has not answered yet ------------------------------------
+        // Every seat on the roster (plus the division's reserves) that has no
+        // round_checkins row, so a card posted before anyone answers still
+        // names the whole field. The season is deliberately not filtered:
+        // rosters carry the season they were signed in ("2"), while the
+        // calendar round carries its own number (1), and W11's active seats
+        // are split across both - filtering matched 3 of its 39 drivers.
+        const answered = new Set(driverIds);
+        const rosterDivision = ((divisionRow as { roster_division?: string | null })
+          .roster_division ?? "")
+          .trim()
+          .toLowerCase();
+        const [seatRes, reserveRes] = await Promise.all([
+          supabase
+            .schema("pitboss")
+            .from("franchise_rosters")
+            .select("driver_id, franchise_id, division, created_at")
+            .eq("league_id", leagueId)
+            .is("released_at", null)
+            .order("created_at", { ascending: false }),
+          supabase
+            .schema("pitboss")
+            .from("division_reserves")
+            .select("driver_id")
+            .eq("division_id", divisionRow.id)
+            .eq("active", true),
+        ]);
+
+        // Newest seat wins, the same rule the check-in embed uses.
+        const seatTeam = new Map<string, string | null>();
+        for (const r of (seatRes.data ?? []) as any[]) {
+          const label = String(r.division ?? "").trim().toLowerCase();
+          if (rosterDivision && label && label !== rosterDivision) continue;
+          // A seat on a team outside this division is not part of this field:
+          // W11 runs F1 and F2 off one roster table.
+          if (r.franchise_id && !divisionTeamIds.has(r.franchise_id)) continue;
+          if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, r.franchise_id ?? null);
+        }
+        for (const r of (reserveRes.data ?? []) as any[]) {
+          if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, null);
+        }
+
+        const pendingIds = [...seatTeam.keys()].filter((id) => !answered.has(id));
+        const { data: pendingDrivers } = pendingIds.length
+          ? await supabase
+              .schema("pitboss")
+              .from("drivers")
+              .select("id, display_name, discord_username")
+              .in("id", pendingIds)
+          : { data: [] as any[] };
+        const pendingName = new Map<string, string>(
+          ((pendingDrivers ?? []) as any[]).map((d) => [
+            d.id,
+            String(d.display_name || d.discord_username || "Driver").trim(),
+          ])
+        );
+        const notAnswered: BoardLine[] = pendingIds
+          .map((id) => {
+            const franchiseId = seatTeam.get(id) ?? null;
+            const team =
+              (franchiseId ? allTeamNameById.get(franchiseId) : undefined) ?? "No team";
+            return { name: pendingName.get(id) ?? "Driver", team, logo: logoByTeamName.get(team) ?? null };
+          })
+          .sort(byTeamName);
+
+        const countByTeam = new Map<string, number>();
+        for (const e of entries) countByTeam.set(e.team, (countByTeam.get(e.team) ?? 0) + 1);
+        const strip: BoardTeam[] = teams.map((t, i) => ({
           name: t.name,
           logo: logos[i],
-          drivers: sortDrivers(byTeam.get(t.name) ?? []),
+          count: countByTeam.get(t.name) ?? 0,
         }));
-        // A whole-league fallback (a division whose teams carry no matching
-        // label) can be dozens of teams; past 18 rows the board shows only the
-        // teams that actually have responses.
-        const shown = blocks.length <= 18 ? blocks : blocks.filter((b) => b.drivers.length > 0);
-        if (noTeam.length > 0) {
-          shown.push({ name: "No team", logo: null, drivers: sortDrivers(noTeam) });
+        if ((countByTeam.get("No team") ?? 0) > 0) {
+          strip.push({ name: "No team", logo: null, count: countByTeam.get("No team")! });
         }
-        board = shown.slice(0, 24);
-        roundLine = `Round ${roundRow.round_number ?? "—"} — ${roundRow.name}`;
+
+        // Event header: the posted race time and the check-in lock (15 minutes
+        // before it), both in the division's own timezone. The relative lines
+        // ("in 4 days") are fixed at render time; the card is redrawn on every
+        // button press and on each automated reminder.
+        const { data: postRow } = await supabase
+          .schema("pitboss")
+          .from("round_checkin_posts")
+          .select("weather_text, ping_delivery, race_time, lineup_text")
+          .eq("round_id", roundId)
+          .eq("division_id", divisionRow.id)
+          .maybeSingle();
+        const zone = (divisionRow as { race_timezone?: string | null }).race_timezone || "Europe/London";
+        const raceMs = postRow?.race_time ? Date.parse(postRow.race_time) : NaN;
+        const lockMs = Number.isNaN(raceMs) ? NaN : raceMs - 15 * 60 * 1000;
+        const now = Date.now();
+
+        const clock = (ms: number) =>
+          Number.isNaN(ms)
+            ? null
+            : new Intl.DateTimeFormat("en-GB", {
+                timeZone: zone,
+                hour: "2-digit",
+                minute: "2-digit",
+                hourCycle: "h23",
+              }).format(new Date(ms));
+        // "Sat 19 Dec · GMT"
+        const stamp = (ms: number) => {
+          if (Number.isNaN(ms)) return null;
+          const parts = new Intl.DateTimeFormat("en-GB", {
+            timeZone: zone,
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            timeZoneName: "short",
+          }).formatToParts(new Date(ms));
+          const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+          return `${get("weekday")} ${get("day")} ${get("month")} · ${get("timeZoneName")}`;
+        };
+        // "in 40 min", "in 3 hours", "in 4 days".
+        const relative = (ms: number, past: string) => {
+          if (Number.isNaN(ms)) return "TBC";
+          const diff = ms - now;
+          if (diff <= 0) return past;
+          const mins = Math.round(diff / 60000);
+          if (mins < 60) return `in ${mins} min`;
+          const hours = Math.round(mins / 60);
+          if (hours < 36) return `in ${hours} hour${hours === 1 ? "" : "s"}`;
+          const days = Math.round(hours / 24);
+          return `in ${days} day${days === 1 ? "" : "s"}`;
+        };
+        const timing = (ms: number, past: string): BoardTime => {
+          const time = clock(ms);
+          if (!time) return null;
+          return { time, relative: relative(ms, past), date: stamp(ms) ?? "" };
+        };
+
+        const post = postRow as
+          | { weather_text?: string | null; ping_delivery?: string | null; lineup_text?: string | null }
+          | null;
+        // "W11 Racing Series F1": the league name plus the division's series
+        // label (rise_os.league_divisions.series_label). A division without a
+        // label shows the league name alone.
+        const seriesLabel = (
+          (divisionRow as { series_label?: string | null }).series_label ?? ""
+        ).trim();
+        const seriesName = [league?.name ?? "League", seriesLabel].filter(Boolean).join(" ");
+
+        hybrid = {
+          seriesName,
+          confirmed,
+          declined,
+          reserve,
+          noAnswer: notAnswered,
+          teams: strip,
+          circuit: roundRow.circuit ?? null,
+          country: roundRow.country ?? null,
+          flag: roundRow.flag_emoji ?? null,
+          trackMap: trackMapFor(roundRow.circuit),
+          weather: post?.weather_text || "TBC",
+          lineup: post?.lineup_text || `Division ${division ?? "—"}`,
+          // ping_delivery is stored as raw mentions ("<@&123>"); the header
+          // cell shows the role names, or "Role ping" when the lookup fails.
+          reminders: await (async () => {
+            const raw = (post?.ping_delivery || "Channel only").trim();
+            if (/<@&\d+>/.test(raw)) {
+              const names = await roleNames(leagueId, raw);
+              return names.length > 0 ? names.join(", ") : "Role ping";
+            }
+            if (/<@!?\d+>/.test(raw)) return "Member ping";
+            return raw;
+          })(),
+          raceStart: timing(raceMs, "Started"),
+          checkinCloses: timing(lockMs, "Locked"),
+        };
+        roundTitle = `🏁 Round ${roundRow.round_number ?? "—"} · ${roundRow.country ?? roundRow.name}`;
       }
     }
 
-    if (board) {
+    if (hybrid) {
       return renderCheckinBoard({
-        leagueName: league?.name ?? "League",
+        seriesName: hybrid.seriesName,
         division,
-        roundLine,
-        teams: board,
+        roundTitle: roundTitle ?? `${league?.name ?? "League"} check-in`,
+        circuit: hybrid.circuit,
+        country: hybrid.country,
+        flag: hybrid.flag,
+        trackMap: hybrid.trackMap,
+        weather: hybrid.weather,
+        lineup: hybrid.lineup,
+        reminders: hybrid.reminders,
+        raceStart: hybrid.raceStart,
+        checkinCloses: hybrid.checkinCloses,
+        confirmed: hybrid.confirmed,
+        declined: hybrid.declined,
+        reserve: hybrid.reserve,
+        noAnswer: hybrid.noAnswer,
+        teams: hybrid.teams,
       });
     }
 

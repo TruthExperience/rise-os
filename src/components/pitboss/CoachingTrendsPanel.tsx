@@ -96,10 +96,10 @@ function CornerTrendRow({ point }: { point: CornerTrendPoint }) {
       fontFamily: "'JetBrains Mono', monospace", fontSize: 11.5, color: "#B7BFC9",
       padding: "6px 0", borderBottom: "1px solid #1D2229",
     }}>
-      <span style={{ color: "#E7EAEE" }}>T{point.cornerId} ({point.direction === "left" ? "L" : "R"})</span>
+      <span style={{ color: "#E7EAEE" }}>T{point.cornerId + 1} ({point.direction === "left" ? "L" : "R"})</span>
       <span title="Avg / best / worst min speed in corner across sampled laps">
         {point.avgMinSpeed.toFixed(0)} km/h avg
-        <span style={{ color: "#5B6572" }}> ({point.worstMinSpeed.toFixed(0)}\u2013{point.bestMinSpeed.toFixed(0)})</span>
+        <span style={{ color: "#5B6572" }}> ({point.worstMinSpeed.toFixed(0)}–{point.bestMinSpeed.toFixed(0)})</span>
       </span>
       <span title="Braking-point consistency — lower is more consistent lap to lap">
         {point.brakePointStdDev != null ? `±${point.brakePointStdDev.toFixed(1)}m brake pt` : "—"}

@@ -11,6 +11,7 @@ import {
   CHECKIN_STATUSES,
   type CheckinStatus,
 } from "@/lib/discord/commands/checkin-embed";
+import { buildCardUrl } from "@/lib/discord/card-url";
 
 // Called by pg_cron via pitboss.dispatch_checkin_reminders() every minute.
 // Auth is a shared secret (Supabase vault: checkin_reminder_cron_secret),
@@ -202,6 +203,18 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
       allTeams,
       teamEmoji,
       driverNames,
+      cardUrl: leagueId
+        ? buildCardUrl(
+            {
+              kind: "checkin",
+              league_id: leagueId,
+              season: String(roundRes.data.season_number ?? ""),
+              round: roundRes.data.id,
+              division: divisionRes.data.division_code,
+            },
+            Date.now()
+          )
+        : null,
     });
 
     const patchRes = await fetch(
@@ -210,6 +223,8 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
         method: "PATCH",
         headers: discordHeaders(token),
         body: JSON.stringify({
+          // content: "" clears text left by an older build (link previews).
+          content: "",
           embeds: [embed],
           components: buildCheckinComponents(post_id, postRes.data.race_time),
         }),

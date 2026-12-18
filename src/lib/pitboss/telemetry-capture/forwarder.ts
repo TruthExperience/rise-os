@@ -2,7 +2,8 @@
  * PitBoss — UDP telemetry forwarder (runs on the Oracle origin VPS, NOT on Vercel).
  *
  * Receives F1 UDP packets, derives session + completed-lap events for the PLAYER
- * car, and POSTs them in batches to /api/pitboss/telemetry/ingest.
+ * car, and keeps a snapshot of every packet type the game sends. Batches are
+ * POSTed to /api/pitboss/telemetry/ingest.
  *
  *   :30000-39999  one UDP port PER DRIVER (PS5 / Xbox / PC) -> the port identifies the driver.
  *   :20778        PC relay packets  -> "PBT1" | tokenLen(u8) | token | raw packet
@@ -22,14 +23,31 @@ const IP_TOKEN_MAP: Record<string, string> = safeJson(process.env.IP_TOKEN_MAP) 
 if (!INGEST_URL || !INGEST_SECRET) { console.error('INGEST_URL and INGEST_SECRET are required'); process.exit(1); }
 
 const MAX_SOURCES = 500, MAX_QUEUE = 5000, BATCH = 100, FLUSH_MS = 2000, IDLE_END_MS = 90_000, BLOCK_MS = 10 * 60_000;
+const SNAPSHOT_MS = 2000;
 const COMPOUND: Record<number, string> = { 16: 'soft', 17: 'medium', 18: 'hard', 7: 'inter', 8: 'wet' };
 
 // Same table as listener.ts — rejects packets whose length doesn't match the declared type.
 const SIZES: Record<number, Record<string, number>> = {
-  23: { session: 644, lapData: 1131, carTelemetry: 1352, carStatus: 1239 },
-  24: { session: 753, lapData: 1285, carTelemetry: 1352, carStatus: 1239 },
-  25: { session: 753, lapData: 1285, carTelemetry: 1352, carStatus: 1239 },
-  26: { session: 926, lapData: 1399, carTelemetry: 1448, carStatus: 1445 },
+  23: {
+    motion: 1349, session: 644, lapData: 1131, event: 45, participants: 1306, carSetups: 1107,
+    carTelemetry: 1352, carStatus: 1239, finalClassification: 1020, lobbyInfo: 1218, carDamage: 953,
+    sessionHistory: 1460, tyreSets: 231, motionEx: 217,
+  },
+  24: {
+    motion: 1349, session: 753, lapData: 1285, event: 45, participants: 1350, carSetups: 1133,
+    carTelemetry: 1352, carStatus: 1239, finalClassification: 1020, lobbyInfo: 1306, carDamage: 953,
+    sessionHistory: 1460, tyreSets: 231, motionEx: 237, timeTrial: 101,
+  },
+  25: {
+    motion: 1349, session: 753, lapData: 1285, event: 45, participants: 1284, carSetups: 1133,
+    carTelemetry: 1352, carStatus: 1239, finalClassification: 1042, lobbyInfo: 954, carDamage: 1041,
+    sessionHistory: 1460, tyreSets: 231, motionEx: 273, timeTrial: 101, lapPositions: 1131,
+  },
+  26: {
+    motion: 1325, session: 926, lapData: 1399, event: 45, participants: 1470, carSetups: 1233,
+    carTelemetry: 1448, carStatus: 1445, finalClassification: 1134, lobbyInfo: 1062, carDamage: 1133,
+    sessionHistory: 1460, tyreSets: 231, motionEx: 273, timeTrial: 104, lapPositions: 1231, carTelemetry2: 269,
+  },
 };
 
 type Id = { token: string } | { port: number };
@@ -37,12 +55,14 @@ const keyOf = (i: Id) => ('token' in i ? `t:${i.token}` : `p:${i.port}`);
 type Ev =
   | { type: 'session'; id: Id; sessionUid: string; year: number; sessionType: number; trackId: number }
   | { type: 'lap'; id: Id; sessionUid: string; lapNumber: number; lapTimeMs: number | null; s1: number | null; s2: number | null; s3: number | null; valid: boolean; compound: string | null; fuelKg: number | null; topSpeedKph: number | null }
+  | { type: 'data'; id: Id; sessionUid: string; data: { capturedAt: string; packets: Record<string, unknown> } }
   | { type: 'end'; id: Id; sessionUid: string };
 
 interface Src {
   ip: string; sessionUid: string; sessionSent: boolean; pendingLaps: Ev[];
   lapNum: number; s1: number; s2: number; invalid: boolean; topSpeed: number;
   fuel: number | null; compound: string | null; lastSeen: number;
+  packets: Record<string, unknown>; snapshotAt: number; snapshotSent: boolean;
 }
 const sources = new Map<string, Src>();
 const blocked = new Map<string, number>(); // key -> blocked-until
@@ -63,19 +83,30 @@ function handle(id: Id, ip: string, buf: Buffer) {
   try { p = parsePacket(buf); } catch { stats.bad++; return; }
   if (!p) return;
   const want = SIZES[p.year]?.[p.kind];
-  if (want !== undefined && want !== buf.length) { stats.bad++; return; }
-  if (!['session', 'lapData', 'carTelemetry', 'carStatus'].includes(p.kind)) return;
+  if (want === undefined || want !== buf.length) { stats.bad++; return; }
 
   const h = p.data.header, uid = String(h.sessionUid), idx = h.playerCarIndex;
-  if (idx == null || idx < 0 || idx > 21) return;
+  // Menus and the final SessionHistory bulk update use session UID 0. Never
+  // let those switch or close the live session.
+  if (uid === '0') return;
+  const maxCar = p.year === 26 ? 23 : 21;
+  const validIdx = typeof idx === 'number' && idx >= 0 && idx <= maxCar ? idx : null;
 
   let s = sources.get(key);
   // While a session is live, ignore other IPs sending to the same port/token (blocks mid-session hijack).
   if (s && s.ip !== ip && Date.now() - s.lastSeen < IDLE_END_MS) return;
-  if (s && s.sessionUid !== uid) { if (s.sessionSent) push({ type: 'end', id, sessionUid: s.sessionUid }); sources.delete(key); s = undefined; }
+  if (s && s.sessionUid !== uid) {
+    if (s.sessionSent) push({ type: 'end', id, sessionUid: s.sessionUid });
+    sources.delete(key);
+    s = undefined;
+  }
   if (!s) {
     if (sources.size >= MAX_SOURCES) return;
-    s = { ip, sessionUid: uid, sessionSent: false, pendingLaps: [], lapNum: 0, s1: 0, s2: 0, invalid: false, topSpeed: 0, fuel: null, compound: null, lastSeen: 0 };
+    s = {
+      ip, sessionUid: uid, sessionSent: false, pendingLaps: [], lapNum: 0, s1: 0, s2: 0,
+      invalid: false, topSpeed: 0, fuel: null, compound: null, lastSeen: 0,
+      packets: {}, snapshotAt: 0, snapshotSent: false,
+    };
     sources.set(key, s);
   }
   s.lastSeen = Date.now();
@@ -85,26 +116,42 @@ function handle(id: Id, ip: string, buf: Buffer) {
     push({ type: 'session', id, sessionUid: uid, year: p.year, sessionType: p.data.sessionType, trackId: p.data.trackId });
     for (const l of s.pendingLaps) push(l);
     s.pendingLaps = [];
-  } else if (p.kind === 'carTelemetry') {
-    const sp = num(p.data.carTelemetryData?.[idx]?.speed); if (sp !== null && sp > s.topSpeed) s.topSpeed = sp;
-  } else if (p.kind === 'carStatus') {
-    const c = p.data.carStatusData?.[idx]; if (c) { s.fuel = num(c.fuelInTank); s.compound = COMPOUND[c.visualTyreCompound] ?? null; }
-  } else if (p.kind === 'lapData') {
-    const ld = p.data.lapData?.[idx]; if (!ld) return;
-    const cur: number = ld.currentLapNum;
-    if (s.lapNum > 0 && cur > s.lapNum) {
-      const last = ld.lastLapTimeInMS > 0 ? ld.lastLapTimeInMS : null;
-      const s3 = last !== null && s.s1 > 0 && s.s2 > 0 ? last - s.s1 - s.s2 : null;
-      const lap: Ev = { type: 'lap', id, sessionUid: uid, lapNumber: s.lapNum, lapTimeMs: last, s1: s.s1 || null, s2: s.s2 || null,
-        s3: s3 !== null && s3 > 0 ? s3 : null, valid: !s.invalid, compound: s.compound, fuelKg: s.fuel, topSpeedKph: s.topSpeed || null };
-      s.sessionSent ? push(lap) : s.pendingLaps.push(lap);
-      s.s1 = s.s2 = 0; s.invalid = false; s.topSpeed = 0;
+  } else if (p.kind === 'carTelemetry' && validIdx != null) {
+    const sp = num(p.data.carTelemetryData?.[validIdx]?.speed); if (sp !== null && sp > s.topSpeed) s.topSpeed = sp;
+  } else if (p.kind === 'carStatus' && validIdx != null) {
+    const c = p.data.carStatusData?.[validIdx]; if (c) { s.fuel = num(c.fuelInTank); s.compound = COMPOUND[c.visualTyreCompound] ?? null; }
+  } else if (p.kind === 'lapData' && validIdx != null) {
+    const ld = p.data.lapData?.[validIdx]; if (ld) {
+      const cur: number = ld.currentLapNum;
+      if (s.lapNum > 0 && cur > s.lapNum) {
+        const last = ld.lastLapTimeInMS > 0 ? ld.lastLapTimeInMS : null;
+        const s3 = last !== null && s.s1 > 0 && s.s2 > 0 ? last - s.s1 - s.s2 : null;
+        const lap: Ev = { type: 'lap', id, sessionUid: uid, lapNumber: s.lapNum, lapTimeMs: last, s1: s.s1 || null, s2: s.s2 || null,
+          s3: s3 !== null && s3 > 0 ? s3 : null, valid: !s.invalid, compound: s.compound, fuelKg: s.fuel, topSpeedKph: s.topSpeed || null };
+        s.sessionSent ? push(lap) : s.pendingLaps.push(lap);
+        s.s1 = s.s2 = 0; s.invalid = false; s.topSpeed = 0;
+      }
+      s.lapNum = cur;
+      const a = ld.sector1TimeMSPart !== undefined ? ms(ld.sector1TimeMSPart, ld.sector1TimeMinutesPart) : ms(ld.sector1TimeInMS, ld.sector1TimeMinutes);
+      const b = ld.sector2TimeMSPart !== undefined ? ms(ld.sector2TimeMSPart, ld.sector2TimeMinutesPart) : ms(ld.sector2TimeInMS, ld.sector2TimeMinutes);
+      if (a > 0) s.s1 = a; if (b > 0) s.s2 = b;
+      if (ld.currentLapInvalid === 1) s.invalid = true;
     }
-    s.lapNum = cur;
-    const a = ld.sector1TimeMSPart !== undefined ? ms(ld.sector1TimeMSPart, ld.sector1TimeMinutesPart) : ms(ld.sector1TimeInMS, ld.sector1TimeMinutes);
-    const b = ld.sector2TimeMSPart !== undefined ? ms(ld.sector2TimeMSPart, ld.sector2TimeMinutesPart) : ms(ld.sector2TimeInMS, ld.sector2TimeMinutes);
-    if (a > 0) s.s1 = a; if (b > 0) s.s2 = b;
-    if (ld.currentLapInvalid === 1) s.invalid = true;
+  }
+
+  // Keep the latest decoded packet of every type. The ingest layer stores
+  // this snapshot on pitboss.telemetry_live_data every couple of seconds.
+  s.packets[p.kind] = p.data;
+  const now = Date.now();
+  if (s.sessionSent && (!s.snapshotSent || now - s.snapshotAt >= SNAPSHOT_MS)) {
+    push({
+      type: 'data',
+      id,
+      sessionUid: uid,
+      data: { capturedAt: new Date(now).toISOString(), packets: { ...s.packets } },
+    });
+    s.snapshotAt = now;
+    s.snapshotSent = true;
   }
 }
 
@@ -143,7 +190,12 @@ async function flush() {
   inflight = true;
   const batch = queue.splice(0, BATCH);
   try {
-    const res = await fetch(INGEST_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${INGEST_SECRET}` }, body: JSON.stringify({ events: batch }), signal: AbortSignal.timeout(10_000) });
+    const res = await fetch(INGEST_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${INGEST_SECRET}` },
+      body: JSON.stringify({ events: batch }, (_key, value) => (typeof value === 'bigint' ? value.toString() : value)),
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const j: any = await res.json().catch(() => ({}));
     for (const t of j.rejectedTokens ?? []) blocked.set(`t:${t}`, Date.now() + BLOCK_MS);

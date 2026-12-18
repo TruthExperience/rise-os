@@ -21,6 +21,14 @@ import {
   type TelemetryLap,
   type TelemetrySession,
 } from "@/lib/telemetry-types";
+import {
+  convertSpeed,
+  convertTemp,
+  speedUnitLabel,
+  tempUnitLabel,
+  type SpeedUnit,
+  type TempUnit,
+} from "@/lib/pitboss/telemetry-units";
 
 const PRIMARY = "#00B8D9";
 const GHOST = "#FFC400";
@@ -154,6 +162,7 @@ interface Channel {
   series: Series[];
   compare: boolean; // true: primary vs ghost; false: multi-series on the primary lap only
   digits: number;
+  convert?: "speed" | "temp";
 }
 
 function corners(get: (f: TelemetryFrame, c: Corner) => number): Series[] {
@@ -164,7 +173,7 @@ const GROUPS: { title: string; channels: Channel[] }[] = [
   {
     title: "Driver inputs",
     channels: [
-      { id: "speed", label: "Speed", unit: "km/h", series: [{ label: "Speed", get: (f) => f.speed }], compare: true, digits: 0 },
+      { id: "speed", label: "Speed", unit: "km/h", series: [{ label: "Speed", get: (f) => f.speed }], compare: true, digits: 0, convert: "speed" },
       { id: "throttle", label: "Throttle", unit: "%", series: [{ label: "Throttle", get: (f) => f.throttle * 100 }], compare: true, digits: 0 },
       { id: "brake", label: "Brake", unit: "%", series: [{ label: "Brake", get: (f) => f.brake * 100 }], compare: true, digits: 0 },
       { id: "gear", label: "Gear", unit: "", series: [{ label: "Gear", get: (f) => f.gear }], compare: true, digits: 0 },
@@ -176,7 +185,7 @@ const GROUPS: { title: string; channels: Channel[] }[] = [
     title: "Engine & energy",
     channels: [
       { id: "rpm", label: "RPM", unit: "rpm", series: [{ label: "RPM", get: (f) => f.rpm }], compare: true, digits: 0 },
-      { id: "engineTemp", label: "Engine temp", unit: "°C", series: [{ label: "Engine", get: (f) => f.engineTemp }], compare: true, digits: 0 },
+      { id: "engineTemp", label: "Engine temp", unit: "°C", series: [{ label: "Engine", get: (f) => f.engineTemp }], compare: true, digits: 0, convert: "temp" },
       { id: "ers", label: "ERS", unit: "", series: [{ label: "ERS", get: (f) => f.ers }], compare: true, digits: 0 },
       { id: "fuel", label: "Fuel", unit: "", series: [{ label: "Fuel", get: (f) => f.fuel }], compare: true, digits: 2 },
     ],
@@ -191,8 +200,8 @@ const GROUPS: { title: string; channels: Channel[] }[] = [
   {
     title: "Tyres",
     channels: [
-      { id: "tyreTemp", label: "Tyre surface temp", unit: "°C", series: corners((f, c) => f.tyreTemp[c]), compare: false, digits: 0 },
-      { id: "tyreTempInner", label: "Tyre inner temp", unit: "°C", series: corners((f, c) => f.tyreTempInner[c]), compare: false, digits: 0 },
+      { id: "tyreTemp", label: "Tyre surface temp", unit: "°C", series: corners((f, c) => f.tyreTemp[c]), compare: false, digits: 0, convert: "temp" },
+      { id: "tyreTempInner", label: "Tyre inner temp", unit: "°C", series: corners((f, c) => f.tyreTempInner[c]), compare: false, digits: 0, convert: "temp" },
       { id: "tyrePressure", label: "Tyre pressure", unit: "psi", series: corners((f, c) => f.tyrePressure[c]), compare: false, digits: 1 },
       { id: "tyreWear", label: "Tyre wear", unit: "%", series: corners((f, c) => f.tyreWear[c]), compare: false, digits: 1 },
     ],
@@ -200,7 +209,7 @@ const GROUPS: { title: string; channels: Channel[] }[] = [
   {
     title: "Brakes",
     channels: [
-      { id: "brakeTemp", label: "Brake temp", unit: "°C", series: corners((f, c) => f.brakeTemp[c]), compare: false, digits: 0 },
+      { id: "brakeTemp", label: "Brake temp", unit: "°C", series: corners((f, c) => f.brakeTemp[c]), compare: false, digits: 0, convert: "temp" },
     ],
   },
 ];
@@ -395,7 +404,8 @@ function Trace({
 
 // ─── Main component ─────────────────────────────────────────────────────────
 
-const RATES = [0.25, 0.5, 1, 2, 4];
+const RATES = [0.25, 0.5, 1, 2, 4, 8, 16];
+const SKIP_SECONDS = 10;
 
 const selectStyle: React.CSSProperties = {
   background: "#0B0E11",
@@ -410,9 +420,13 @@ const selectStyle: React.CSSProperties = {
 export default function TelemetryReplay({
   session,
   defaultLap,
+  speedUnit = "kmh",
+  tempUnit = "c",
 }: {
   session: TelemetrySession;
   defaultLap: number;
+  speedUnit?: SpeedUnit;
+  tempUnit?: TempUnit;
 }) {
   const prepared = useMemo(() => {
     const m = new Map<number, PreparedLap>();
@@ -475,6 +489,27 @@ export default function TelemetryReplay({
     return m;
   }, [primary]);
 
+  // Convert speed/temperature channels once per unit change, so every trace
+  // and cursor readout uses the same unit the picker shows.
+  const groups = useMemo(
+    () =>
+      GROUPS.map((g) => ({
+        ...g,
+        channels: g.channels.map((ch) => {
+          if (!ch.convert) return ch;
+          const conv = ch.convert === "speed"
+            ? (v: number) => convertSpeed(v, speedUnit)
+            : (v: number) => convertTemp(v, tempUnit);
+          return {
+            ...ch,
+            unit: ch.convert === "speed" ? speedUnitLabel(speedUnit) : tempUnitLabel(tempUnit),
+            series: ch.series.map((s) => ({ ...s, get: (f: TelemetryFrame) => conv(s.get(f)) })),
+          };
+        }),
+      })),
+    [speedUnit, tempUnit]
+  );
+
   if (!primary) {
     return (
       <Panel title="Lap replay" style={{ marginBottom: 18 }}>
@@ -486,6 +521,10 @@ export default function TelemetryReplay({
   }
 
   const cur = sampleAtTime(primary, t);
+  // Clamp to the lap: a skip past either end stops there instead of wrapping.
+  const skip = (delta: number) => {
+    setT((prev) => Math.max(0, Math.min(primary.totalTime, prev + delta)));
+  };
   const ghostCur = ghost ? sampleAtTime(ghost, t) : null;
   const maxDist = Math.max(primary.totalDist, ghost ? ghost.totalDist : 0) || 1;
 
@@ -510,6 +549,12 @@ export default function TelemetryReplay({
           </button>
           <button onClick={() => { setPlaying(false); setT(0); }} style={selectStyle}>
             Restart
+          </button>
+          <button onClick={() => skip(-SKIP_SECONDS)} style={selectStyle} title={`Back ${SKIP_SECONDS} seconds`}>
+            −{SKIP_SECONDS}s
+          </button>
+          <button onClick={() => skip(SKIP_SECONDS)} style={selectStyle} title={`Forward ${SKIP_SECONDS} seconds`}>
+            +{SKIP_SECONDS}s
           </button>
           <label style={{ fontFamily: MONO, fontSize: 11, color: "#5B6572" }}>
             Lap{" "}
@@ -579,7 +624,7 @@ export default function TelemetryReplay({
 
         <Panel title="Live" subtitle={`L${primary.lapNum}`}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginBottom: 12 }}>
-            <Stat label="Speed" value={`${Math.round(cur.speed)} km/h`} color={PRIMARY} />
+            <Stat label="Speed" value={`${Math.round(convertSpeed(cur.speed, speedUnit))} ${speedUnitLabel(speedUnit)}`} color={PRIMARY} />
             <Stat label="Gear" value={cur.gear <= 0 ? (cur.gear === 0 ? "N" : "R") : String(cur.gear)} />
             <Stat label="DRS" value={cur.drs ? "OPEN" : "closed"} color={cur.drs ? "#00C853" : "#5B6572"} />
             <Stat label="RPM" value={String(Math.round(cur.rpm))} />
@@ -587,7 +632,7 @@ export default function TelemetryReplay({
             <Stat label="Lon G" value={cur.gLon.toFixed(2)} />
             <Stat label="ERS" value={cur.ers.toFixed(0)} />
             <Stat label="Fuel" value={cur.fuel.toFixed(2)} />
-            <Stat label="Engine" value={`${Math.round(cur.engineTemp)}°C`} />
+            <Stat label="Engine" value={`${Math.round(convertTemp(cur.engineTemp, tempUnit))}${tempUnitLabel(tempUnit)}`} />
           </div>
           <Bar label="Throttle" value={cur.throttle} max={1} color="#00C853" />
           <Bar label="Brake" value={cur.brake} max={1} color="#FF5C77" />
@@ -615,19 +660,19 @@ export default function TelemetryReplay({
           </div>
         </Panel>
 
-        <Panel title="Tyres & brakes" subtitle="surface / inner °C · psi · wear %">
+        <Panel title="Tyres & brakes" subtitle={`surface / inner ${tempUnitLabel(tempUnit)} · psi · wear %`}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             {(["FL", "FR", "RL", "RR"] as Corner[]).map((c) => (
               <div key={c} style={{ background: "#0B0E11", borderRadius: 6, padding: 8, borderLeft: `3px solid ${CORNER_COLORS[c]}` }}>
                 <div style={{ fontFamily: MONO, fontSize: 10, color: CORNER_COLORS[c], marginBottom: 4 }}>{c}</div>
                 <div style={{ fontFamily: MONO, fontSize: 12 }}>
-                  {Math.round(cur.tyreTemp[c])} / {Math.round(cur.tyreTempInner[c])}°C
+                  {Math.round(convertTemp(cur.tyreTemp[c], tempUnit))} / {Math.round(convertTemp(cur.tyreTempInner[c], tempUnit))}{tempUnitLabel(tempUnit)}
                 </div>
                 <div style={{ fontFamily: MONO, fontSize: 11, color: "#9AA3AF", marginTop: 2 }}>
                   {cur.tyrePressure[c].toFixed(1)} psi · {cur.tyreWear[c].toFixed(1)}%
                 </div>
                 <div style={{ fontFamily: MONO, fontSize: 11, color: "#FF5C77", marginTop: 2 }}>
-                  brake {Math.round(cur.brakeTemp[c])}°C
+                  brake {Math.round(convertTemp(cur.brakeTemp[c], tempUnit))}{tempUnitLabel(tempUnit)}
                 </div>
               </div>
             ))}
@@ -636,7 +681,7 @@ export default function TelemetryReplay({
       </div>
 
       {/* Every channel, synced to the playhead */}
-      {GROUPS.map((g) => (
+      {groups.map((g) => (
         <details key={g.title} open style={{ marginBottom: 14 }}>
           <summary style={{ cursor: "pointer", fontFamily: "'Titillium Web', sans-serif", fontWeight: 700, fontSize: 12, letterSpacing: "0.1em", textTransform: "uppercase", color: "#9AA3AF", marginBottom: 8 }}>
             {g.title}

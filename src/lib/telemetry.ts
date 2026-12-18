@@ -4,6 +4,7 @@ import {
   type TelemetryFrame,
   type TelemetryLap,
   type TelemetrySession,
+  type TelemetrySessionSource,
 } from "@/lib/telemetry-types";
 
 // F1 UDP telemetry orders every four-wheel array as [RL, RR, FL, FR] (rears
@@ -41,9 +42,12 @@ function reshapeFrame(f: any): TelemetryFrame {
 }
 
 /**
- * Fetch every lap for a given session UID from pitboss.setup_telemetry_uploads
- * and reshape into TelemetrySession. session_uid is stored as text — pass it
- * as a string, never as a number (F1 session UIDs overflow JS number precision).
+ * Fetch every lap for a given session UID. Uploaded sessions live in
+ * pitboss.setup_telemetry_uploads and carry frame data; live UDP sessions
+ * live in pitboss.telemetry_sessions + pitboss.telemetry_laps and carry
+ * lap timing, sectors, compound, top speed and fuel remaining instead.
+ * session_uid is stored as text — pass it as a string, never as a number
+ * (F1 session UIDs overflow JS number precision).
  */
 export async function getTelemetrySession(sessionUid: string): Promise<TelemetrySession | null> {
   const supabase = createAdminClient();
@@ -56,43 +60,160 @@ export async function getTelemetrySession(sessionUid: string): Promise<Telemetry
     .order("lap_num", { ascending: true });
 
   if (error) throw error;
-  if (!data || data.length === 0) return null;
+  if (data && data.length > 0) {
+    const laps: TelemetryLap[] = data.map((row) => {
+      const payload = row.raw_payload as any;
+      const frames: TelemetryFrame[] = (payload?.telemetry ?? []).map(reshapeFrame);
 
-  const laps: TelemetryLap[] = data.map((row) => {
-    const payload = row.raw_payload as any;
-    const frames: TelemetryFrame[] = (payload?.telemetry ?? []).map(reshapeFrame);
+      return {
+        lapNum: row.lap_num,
+        lapTime: Number(row.lap_time_seconds),
+        sector1: Number(row.sector1_time_seconds),
+        sector2: Number(row.sector2_time_seconds),
+        sector3: Number(row.sector3_time_seconds),
+        lapValid: row.lap_valid,
+        tyres: row.tyre_compound,
+        // raw_payload.track is an object ({id, name, lengthInMeters, ...}),
+        // not a string — pull the name out here so consumers get a plain string.
+        track: payload?.track?.name ?? "unknown",
+        trackTemp: Number(row.track_temperature),
+        airTemp: Number(row.air_temperature),
+        carSetup: payload?.carSetup ?? {},
+        frames,
+      };
+    });
 
     return {
-      lapNum: row.lap_num,
-      lapTime: Number(row.lap_time_seconds),
-      sector1: Number(row.sector1_time_seconds),
-      sector2: Number(row.sector2_time_seconds),
-      sector3: Number(row.sector3_time_seconds),
-      lapValid: row.lap_valid,
-      tyres: row.tyre_compound,
-      // raw_payload.track is an object ({id, name, lengthInMeters, ...}),
-      // not a string — pull the name out here so consumers get a plain string.
-      track: payload?.track?.name ?? "unknown",
-      trackTemp: Number(row.track_temperature),
-      airTemp: Number(row.air_temperature),
-      carSetup: payload?.carSetup ?? {},
-      frames,
+      sessionUid,
+      driverId: data[0].driver_id,
+      laps,
+      source: "upload",
+    };
+  }
+
+  return getLiveTelemetrySession(sessionUid);
+}
+
+/**
+ * Load a live UDP session from pitboss.telemetry_sessions + telemetry_laps.
+ * Live session_uid is stored as driverId:rawSessionUid, so it is unique per
+ * driver. Laps have no frame samples; the live fields are enough for the lap
+ * data reader, engineer and coach timing analysis.
+ */
+async function getLiveTelemetrySession(sessionUid: string): Promise<TelemetrySession | null> {
+  const supabase = createAdminClient();
+
+  const { data: liveSession, error: sessionError } = await supabase
+    .schema("pitboss")
+    .from("telemetry_sessions")
+    .select("id, driver_id, track")
+    .eq("session_uid", sessionUid)
+    .order("started_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (sessionError) throw sessionError;
+  if (!liveSession) return null;
+
+  const { data: lapRows, error: lapError } = await supabase
+    .schema("pitboss")
+    .from("telemetry_laps")
+    .select("lap_number, lap_time_ms, sector_1_ms, sector_2_ms, sector_3_ms, valid, tyre_compound, fuel_remaining_kg, top_speed_kph")
+    .eq("session_id", liveSession.id)
+    .order("lap_number", { ascending: true });
+
+  if (lapError) throw lapError;
+
+  // Full packet snapshot written by the UDP forwarder (every packet type the
+  // game sends). Older live sessions may not have one yet.
+  let liveData: Record<string, unknown> | null = null;
+  try {
+    const { data: snapshot } = await supabase
+      .schema("pitboss")
+      .from("telemetry_live_data")
+      .select("data")
+      .eq("session_id", liveSession.id)
+      .maybeSingle();
+    if (snapshot?.data && typeof snapshot.data === "object") {
+      liveData = snapshot.data as Record<string, unknown>;
+    }
+  } catch (snapshotError) {
+    console.warn("[telemetry] live snapshot unavailable", snapshotError);
+  }
+
+  const track = liveSession.track ?? "unknown";
+  const laps: TelemetryLap[] = (lapRows ?? []).map((row) => {
+    const ms = (v: number | null | undefined) => (v != null ? Number(v) / 1000 : 0);
+    const dec = (v: number | string | null | undefined) =>
+      v != null && Number.isFinite(Number(v)) ? Number(v) : null;
+    return {
+      lapNum: Number(row.lap_number),
+      lapTime: ms(row.lap_time_ms),
+      sector1: ms(row.sector_1_ms),
+      sector2: ms(row.sector_2_ms),
+      sector3: ms(row.sector_3_ms),
+      lapValid: row.valid !== false,
+      tyres: row.tyre_compound ?? "",
+      track,
+      trackTemp: 0,
+      airTemp: 0,
+      carSetup: {},
+      frames: [],
+      fuelRemainingKg: dec(row.fuel_remaining_kg),
+      topSpeedKph: dec(row.top_speed_kph),
     };
   });
 
   return {
     sessionUid,
-    driverId: data[0].driver_id,
+    driverId: liveSession.driver_id,
     laps,
+    source: "live_udp",
+    liveData,
   };
+}
+
+/** League that owns this session, for steward access checks. */
+export async function getTelemetrySessionLeagueId(
+  session: Pick<TelemetrySession, "sessionUid" | "driverId" | "source">
+): Promise<string | null> {
+  const admin = createAdminClient();
+
+  if (session.source === "live_udp") {
+    let query = admin
+      .schema("pitboss")
+      .from("telemetry_sessions")
+      .select("league_id")
+      .eq("session_uid", session.sessionUid);
+    if (session.driverId) query = query.eq("driver_id", session.driverId);
+    const { data, error } = await query
+      .order("started_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    return data?.league_id ?? null;
+  }
+
+  const { data, error } = await admin
+    .schema("pitboss")
+    .from("setup_telemetry_uploads")
+    .select("submission_id, setup_submissions(league_id)")
+    .eq("session_uid", session.sessionUid)
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as any)?.setup_submissions?.league_id ?? null;
 }
 
 export interface TelemetrySessionSummary {
   sessionUid: string;
   driverId: string | null;
   trackName: string | null;
+  driverName?: string | null;
   lapCount: number;
   uploadedAt: string;
+  source?: TelemetrySessionSource;
+  status?: string;
 }
 
 /** League IDs where this driver is a steward or head steward. */
@@ -131,7 +252,7 @@ export async function listTelemetrySessionsForDriver(
   const { data, error } = await admin
     .schema("pitboss")
     .from("setup_telemetry_uploads")
-    .select("session_uid, driver_id, created_at, track_name:raw_payload->track->>name, submission_id, setup_submissions(league_id)")
+    .select("session_uid, driver_id, created_at, track_name:raw_payload->track->>name, driver_name:raw_payload->driver->>name, submission_id, setup_submissions(league_id)")
     .order("created_at", { ascending: false });
 
   if (error) throw error;
@@ -139,7 +260,7 @@ export async function listTelemetrySessionsForDriver(
 
   const bySession = new Map<
     string,
-    { driverId: string | null; track: string | null; uploadedAt: string; leagueId: string | null; lapCount: number }
+    { driverId: string | null; track: string | null; driverName: string | null; uploadedAt: string; leagueId: string | null; lapCount: number }
   >();
 
   for (const row of data as any[]) {
@@ -155,6 +276,7 @@ export async function listTelemetrySessionsForDriver(
         // (raw_payload->track->>name) rather than the full raw_payload
         // object — see the query comment above for why.
         track: row.track_name ?? null,
+        driverName: row.driver_name ?? null,
         uploadedAt: row.created_at,
         leagueId,
         lapCount: 1,
@@ -171,10 +293,62 @@ export async function listTelemetrySessionsForDriver(
         sessionUid,
         driverId: s.driverId,
         trackName: s.track,
+        driverName: s.driverName,
         lapCount: s.lapCount,
         uploadedAt: s.uploadedAt,
+        source: "upload",
       });
     }
+  }
+
+  // Live UDP sessions are stored separately. Show the driver's own live
+  // sessions, plus those in leagues where they are a steward.
+  const { data: liveRows, error: liveError } = await admin
+    .schema("pitboss")
+    .from("telemetry_sessions")
+    .select("id, driver_id, league_id, track, status, started_at, session_uid")
+    .not("session_uid", "is", null)
+    .order("started_at", { ascending: false })
+    .limit(500);
+
+  if (liveError) throw liveError;
+
+  const visibleLive = ((liveRows ?? []) as any[]).filter(
+    (row) =>
+      row.session_uid &&
+      (row.driver_id === driverId ||
+        (row.league_id != null && stewardLeagueIds.includes(row.league_id)))
+  );
+
+  const liveIds = visibleLive.map((row) => row.id as string);
+  const lapCounts = new Map<string, number>();
+  if (liveIds.length > 0) {
+    const { data: liveLaps, error: lapError } = await admin
+      .schema("pitboss")
+      .from("telemetry_laps")
+      .select("session_id")
+      .in("session_id", liveIds);
+    if (lapError) throw lapError;
+    for (const lap of (liveLaps ?? []) as any[]) {
+      lapCounts.set(lap.session_id, (lapCounts.get(lap.session_id) ?? 0) + 1);
+    }
+  }
+
+  const seen = new Set(results.map((r) => r.sessionUid));
+  for (const row of visibleLive) {
+    const uid = String(row.session_uid);
+    if (seen.has(uid)) continue; // uploaded capture for the same session has more data
+    seen.add(uid);
+    results.push({
+      sessionUid: uid,
+      driverId: row.driver_id,
+      trackName: row.track ?? null,
+      driverName: null,
+      lapCount: lapCounts.get(row.id) ?? 0,
+      uploadedAt: row.started_at,
+      source: "live_udp",
+      status: row.status,
+    });
   }
 
   results.sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());

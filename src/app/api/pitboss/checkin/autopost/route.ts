@@ -18,6 +18,7 @@ import {
   fetchLeagueTeamNames,
   fetchTeamEmojiMarks,
 } from "@/lib/discord/commands/checkin-embed";
+import { buildCardUrl } from "@/lib/discord/card-url";
 
 const DISCORD_API_BASE = "https://discord.com/api/v10";
 
@@ -103,6 +104,18 @@ export async function POST(req: NextRequest) {
     teams: {},
     allTeams,
     teamEmoji,
+    cardUrl: leagueId
+      ? buildCardUrl(
+          {
+            kind: "checkin",
+            league_id: leagueId,
+            season: String(round.season_number ?? ""),
+            round: round.id,
+            division: divisionRes.data.division_code,
+          },
+          Date.now()
+        )
+      : null,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 

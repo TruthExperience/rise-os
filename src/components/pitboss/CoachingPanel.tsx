@@ -7,6 +7,10 @@ import type {
   StraightCoaching,
   DetectedIssue,
 } from "@/lib/pitboss/telemetry-coach-types";
+import { answerCoachQuestion } from "@/lib/pitboss/telemetry-qa";
+import type { LapAnalysis } from "@/lib/pitboss/lap-analysis";
+import { speakLines, stopSpeaking } from "@/lib/pitboss/browser-speech";
+import VoiceMicButton from "@/components/pitboss/VoiceMicButton";
 
 // ---------------------------------------------------------------------------
 // Feedback (thumbs) types + helpers. Contract comes from
@@ -23,10 +27,6 @@ type RatingMap = Record<string, Rating>;
 // "summary" has no index; the route stores it as -1.
 const fbKey = (kind: FeedbackKind, index: number) =>
   `${kind}:${kind === "summary" ? -1 : index}`;
-
-// The saved report's id is what the feedback route keys on. Optional here so
-// this compiles whether or not CoachingReport already declares it.
-type ReportWithId = CoachingReport & { id?: string };
 
 const FEEDBACK_URL = "/api/pitboss/telemetry/coach/feedback";
 const SETUP_SUGGESTIONS_URL = "/api/pitboss/telemetry/coach/setup-suggestions";
@@ -347,9 +347,19 @@ interface CoachingPanelProps {
   sessionUid: string;
   lapNum: number;
   referenceLapNum?: number;
+  shareToken?: string;
+  readOnly?: boolean;
+  lapAnalysis?: LapAnalysis;
 }
 
-export default function CoachingPanel({ sessionUid, lapNum, referenceLapNum }: CoachingPanelProps) {
+export default function CoachingPanel({
+  sessionUid,
+  lapNum,
+  referenceLapNum,
+  shareToken,
+  readOnly = false,
+  lapAnalysis,
+}: CoachingPanelProps) {
   const [report, setReport] = useState<CoachingReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -358,8 +368,15 @@ export default function CoachingPanel({ sessionUid, lapNum, referenceLapNum }: C
   const [canRate, setCanRate] = useState(true);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [setupSuggestions, setSetupSuggestions] = useState<SetupSuggestionsResponse | null>(null);
+  const [exchange, setExchange] = useState<{ q: string; a: string } | null>(null);
 
-  const reportId = report ? (report as ReportWithId).id : undefined;
+  const reportId = report?.id;
+
+  useEffect(() => {
+    setExchange(null);
+  }, [sessionUid, lapNum, referenceLapNum]);
+
+  useEffect(() => () => stopSpeaking(), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -368,6 +385,7 @@ export default function CoachingPanel({ sessionUid, lapNum, referenceLapNum }: C
 
     const params = new URLSearchParams({ session_uid: sessionUid, lap: String(lapNum) });
     if (referenceLapNum != null) params.set("reference_lap", String(referenceLapNum));
+    if (shareToken) params.set("share_token", shareToken);
 
     fetch(`/api/pitboss/telemetry/coach?${params.toString()}`)
       .then(async (res) => {
@@ -379,7 +397,7 @@ export default function CoachingPanel({ sessionUid, lapNum, referenceLapNum }: C
       .finally(() => { if (!cancelled) setLoading(false); });
 
     return () => { cancelled = true; };
-  }, [sessionUid, lapNum, referenceLapNum]);
+  }, [sessionUid, lapNum, referenceLapNum, shareToken]);
 
   // Load any ratings already saved for this report so thumbs show their state.
   useEffect(() => {
@@ -387,7 +405,7 @@ export default function CoachingPanel({ sessionUid, lapNum, referenceLapNum }: C
     setRatings({});
     setFeedbackError(null);
     setCanRate(true);
-    if (!reportId) return;
+    if (!reportId || readOnly) return;
 
     fetch(`${FEEDBACK_URL}?report_id=${encodeURIComponent(reportId)}`)
       .then(async (res) => {
@@ -407,13 +425,14 @@ export default function CoachingPanel({ sessionUid, lapNum, referenceLapNum }: C
       .catch(() => { /* non-fatal: thumbs just start unselected */ });
 
     return () => { cancelled = true; };
-  }, [reportId]);
+  }, [reportId, readOnly]);
 
   // Suggested setup changes for this lap. Independent of the coaching report,
   // and non-fatal: if it fails the block just doesn't render.
   useEffect(() => {
     let cancelled = false;
     setSetupSuggestions(null);
+    if (readOnly) return;
 
     const params = new URLSearchParams({ session_uid: sessionUid, lap: String(lapNum) });
     fetch(`${SETUP_SUGGESTIONS_URL}?${params.toString()}`)
@@ -422,7 +441,7 @@ export default function CoachingPanel({ sessionUid, lapNum, referenceLapNum }: C
       .catch(() => { /* non-fatal */ });
 
     return () => { cancelled = true; };
-  }, [sessionUid, lapNum]);
+  }, [sessionUid, lapNum, readOnly]);
 
   const rate = useCallback(
     async (kind: FeedbackKind, index: number, value: Rating) => {
@@ -486,8 +505,14 @@ export default function CoachingPanel({ sessionUid, lapNum, referenceLapNum }: C
 
   if (!report) return null;
 
+  const askCoach = (question: string) => {
+    const answer = answerCoachQuestion(report, question, lapAnalysis);
+    setExchange({ q: question, a: answer });
+    speakLines([answer]);
+  };
+
   const cmp = report.comparison;
-  const ratingEnabled = !!reportId && canRate;
+  const ratingEnabled = !!reportId && canRate && !readOnly;
 
   // Merge corners and straights into one track-ordered list for rendering,
   // so the coaching timeline reads in the same order the car actually
@@ -503,6 +528,66 @@ export default function CoachingPanel({ sessionUid, lapNum, referenceLapNum }: C
       subtitle={`lap ${report.lapNum}${report.referenceLapNum != null ? ` vs lap ${report.referenceLapNum}` : ""}${report.narrativeSource === "deterministic" ? " · offline analysis" : ""}`}
       style={{ marginTop: 18 }}
     >
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+        <VoiceMicButton
+          label="Ask the coach"
+          shareToken={shareToken}
+          onText={askCoach}
+          title="Ask about a corner, what you notice on this lap, where you lost time, or what to change next lap"
+        />
+        <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: "#5B6572" }}>
+          Try: &quot;what did you notice on this lap?&quot;, &quot;what should I change in corner 3?&quot; or &quot;where did I lose time?&quot;
+        </span>
+      </div>
+
+      {exchange && (
+        <div style={{
+          background: "#0E1116", border: "1px solid #1D2229", borderRadius: 6,
+          padding: "10px 12px", marginBottom: 16,
+          fontFamily: "'Inter', sans-serif", fontSize: 12.5, lineHeight: 1.5,
+        }}>
+          <div style={{ color: "#5B6572", marginBottom: 4 }}>You: {exchange.q}</div>
+          <div style={{ color: "#00B8D9" }}>Coach: {exchange.a}</div>
+        </div>
+      )}
+
+      {lapAnalysis && (
+        <div style={{
+          background: "#0E1116", border: "1px solid #1D2229", borderRadius: 6,
+          padding: "12px 14px", marginBottom: 16,
+        }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
+            <div style={{
+              fontFamily: "'Titillium Web', sans-serif", fontWeight: 700, fontSize: 11.5,
+              letterSpacing: "0.06em", textTransform: "uppercase", color: "#00B8D9",
+            }}>
+              Lap data reader · lap {lapAnalysis.lapNum}
+            </div>
+            <button
+              type="button"
+              onClick={() => speakLines([lapAnalysis.spokenSummary])}
+              style={{
+                background: "transparent", color: "#00B8D9", border: "1px solid #00B8D9",
+                borderRadius: 4, padding: "3px 9px", fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 11, cursor: "pointer",
+              }}
+            >
+              Read aloud
+            </button>
+          </div>
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {lapAnalysis.notes.map((note, i) => (
+              <li key={i} style={{
+                fontFamily: "'Inter', sans-serif", fontSize: 12.5, color: "#E7EAEE",
+                lineHeight: 1.5, marginBottom: i < lapAnalysis.notes.length - 1 ? 4 : 0,
+              }}>
+                {note}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div style={{
         fontFamily: "'Inter', sans-serif", fontSize: 13.5, color: "#E7EAEE",
         lineHeight: 1.55, marginBottom: 16,

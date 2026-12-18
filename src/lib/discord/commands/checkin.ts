@@ -1,4 +1,5 @@
 import { registerCommand } from "./registry";
+import { buildCardUrl } from "../card-url";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
 import { resolveDriverRole } from "../driver-role";
@@ -70,11 +71,11 @@ function localTimeOfDay(iso: string, timeZone: string): string {
 //   rise_os.league_divisions   (new — added for per-division check-in channels)
 //   pitboss.round_checkin_posts (new — tracks the posted embed per round+division)
 //
-// round_checkins.status CHECK extended to also allow 'healer' and 'damage'
-// (matching the Discord button labels), on top of the original
-// confirmed/tentative/declined/no_response. round_checkins also gained a
-// division_id column (FK -> rise_os.league_divisions) so a response is
-// scoped to D1 or D2.
+// round_checkins.status is now exactly confirmed / declined / reserve, and
+// round_checkins has a division_id column (FK -> rise_os.league_divisions) so a
+// response is scoped to D1 or D2. The old tentative / healer / damage values
+// were mapped by migration 20261214_01_checkin_three_statuses.sql (tentative ->
+// reserve, healer and damage -> declined).
 //
 // division_id now exists on calendar_rounds too, and D1/D2 rows reuse the
 // same round_number (e.g. two separate "round 5" rows with different
@@ -365,6 +366,48 @@ export async function checkDivisionMembership(
 
   if (reserve) return { ok: true };
 
+  // Holding this division's own Discord role is membership. The role is what
+  // admits a driver to the division's check-in channel (W11 F2: "Friday
+  // Pitlane Driver"), so a driver who has it can check in even when their main
+  // seat or reserve row is in another division, or they were never written to
+  // division_members. Check Discord live first: a role granted since the last
+  // /roles sync is not in driver_leagues.discord_roles yet.
+  const { data: thisDivision } = await supabase
+    .schema("rise_os")
+    .from("league_divisions")
+    .select("discord_checkin_role_id")
+    .eq("id", divisionId)
+    .maybeSingle();
+  const divisionRoleId = (thisDivision?.discord_checkin_role_id as string | null) ?? null;
+  if (divisionRoleId) {
+    const token = process.env.PITBOSS_DISCORD_BOT_TOKEN;
+    if (token && caller?.guildId && caller?.discordUserId) {
+      try {
+        const res = await fetch(
+          `https://discord.com/api/v10/guilds/${caller.guildId}/members/${caller.discordUserId}`,
+          { headers: { Authorization: `Bot ${token}` } }
+        );
+        if (res.ok) {
+          const member = (await res.json()) as { roles?: string[] };
+          if ((member.roles ?? []).includes(divisionRoleId)) return { ok: true };
+        }
+      } catch (err) {
+        console.error("[checkin] guild member division role lookup failed:", err);
+      }
+    }
+    const { data: synced } = await supabase
+      .schema("pitboss")
+      .from("driver_leagues")
+      .select("discord_roles")
+      .eq("driver_id", driverId)
+      .eq("league_id", leagueId)
+      .maybeSingle();
+    const syncedRoles = (synced?.discord_roles ?? []) as { id?: string }[] | null;
+    if (Array.isArray(syncedRoles) && syncedRoles.some((r) => r?.id === divisionRoleId)) {
+      return { ok: true };
+    }
+  }
+
   if (data?.division_id) {
     const { data: other } = await supabase
       .schema("rise_os")
@@ -522,6 +565,15 @@ registerCommand("checkin", async (ctx) => {
   if (!status) {
     return { content: "status is required.", ephemeral: true };
   }
+  // The choices are confirmed / declined / reserve. Discord can cache an older
+  // choice list after a deploy, so old values are refused here instead of
+  // reaching the narrowed DB check constraint.
+  if (!CHECKIN_STATUSES.includes(status)) {
+    return {
+      content: "status must be `confirmed`, `declined` or `reserve`.",
+      ephemeral: true,
+    };
+  }
 
   const divisionResult = await resolveDivisionByChannel(leagueId, channelId);
   if ("error" in divisionResult) {
@@ -646,10 +698,8 @@ registerCommand("checkin-status", async (ctx) => {
 
   const byStatus: Record<CheckinStatus, string[]> = {
     confirmed: [],
-    tentative: [],
     declined: [],
-    healer: [],
-    damage: [],
+    reserve: [],
   };
   for (const row of checkins ?? []) {
     const discordId = (row as any).drivers?.discord_id;
@@ -661,10 +711,8 @@ registerCommand("checkin-status", async (ctx) => {
   const lines = [
     `**Check-in status — ${roundLabel(round)} — Division ${division.division_code}**`,
     `Confirmed (${byStatus.confirmed.length}): ${byStatus.confirmed.join(", ") || "none"}`,
-    `Tentative (${byStatus.tentative.length}): ${byStatus.tentative.join(", ") || "none"}`,
     `Declined (${byStatus.declined.length}): ${byStatus.declined.join(", ") || "none"}`,
-    `Healer (${byStatus.healer.length}): ${byStatus.healer.join(", ") || "none"}`,
-    `Damage (${byStatus.damage.length}): ${byStatus.damage.join(", ") || "none"}`,
+    `Reserve (${byStatus.reserve.length}): ${byStatus.reserve.join(", ") || "none"}`,
   ];
 
   return { content: lines.join("\n"), ephemeral: true };
@@ -881,7 +929,7 @@ registerCommand("checkin-create", async (ctx) => {
     .schema("pitboss")
     .from("round_checkin_posts")
     .select(
-      "race_time, weather_text, ping_delivery, track_override, country_override, flag_override, discord_channel_id, discord_message_id"
+      "race_time, weather_text, ping_delivery, lineup_text, track_override, country_override, flag_override, discord_channel_id, discord_message_id"
     )
     .eq("round_id", round.id)
     .eq("division_id", division.id)
@@ -900,6 +948,9 @@ registerCommand("checkin-create", async (ctx) => {
     pick(ctx.options.ping_delivery, existingPost?.ping_delivery) ??
     division.default_ping_delivery ??
     "Channel only";
+  // LINEUP cell on the card header: "Open social race", "Closed grid", …
+  // Null falls back to the division name when the card renders.
+  const lineupText = pick(ctx.options.lineup, existingPost?.lineup_text);
   const trackOverride = pick(ctx.options.track, existingPost?.track_override);
   const countryOverride = pick(ctx.options.country, existingPost?.country_override);
   const flagOverride = pick(ctx.options.flag, existingPost?.flag_override);
@@ -932,6 +983,7 @@ registerCommand("checkin-create", async (ctx) => {
     discord_channel_id: division.discord_checkin_channel_id,
     weather_text: weatherText,
     ping_delivery: pingDelivery,
+    lineup_text: lineupText,
     race_time: raceTime,
     track_override: trackOverride,
     country_override: countryOverride,
@@ -998,6 +1050,18 @@ registerCommand("checkin-create", async (ctx) => {
     allTeams,
     teamEmoji,
     driverNames,
+    // A fresh cache-buster per render, so a click that changes the list also
+    // changes the image URL and Discord fetches the new board.
+    cardUrl: buildCardUrl(
+      {
+        kind: "checkin",
+        league_id: leagueId,
+        season: String(round.season_number ?? ""),
+        round: round.id,
+        division: division.division_code,
+      },
+      Date.now()
+    ),
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 
@@ -1023,7 +1087,9 @@ registerCommand("checkin-create", async (ctx) => {
       {
         method: "PATCH",
         headers,
-        body: JSON.stringify({ embeds: [embed], components }),
+        // content: "" clears text left by an older build (it unfurled into
+        // link previews under the card).
+        body: JSON.stringify({ content: "", embeds: [embed], components }),
       }
     );
 
@@ -1040,7 +1106,9 @@ registerCommand("checkin-create", async (ctx) => {
   const res = await fetch(`${DISCORD_API_BASE}/channels/${division.discord_checkin_channel_id}/messages`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ embeds: [embed], components }),
+    // content: "" clears text left by an older build (it unfurled into
+        // link previews under the card).
+        body: JSON.stringify({ content: "", embeds: [embed], components }),
   });
 
   if (!res.ok) {

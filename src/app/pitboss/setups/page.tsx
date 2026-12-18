@@ -748,17 +748,6 @@ export default function SetupsPage() {
           <span className="text-[#E8284A] text-lg">→</span>
         </button>
 
-        <button
-          onClick={() => router.push('/pitboss/setups/telemetry-upload')}
-          className="w-full rounded-xl border border-gray-800 bg-gray-900 px-4 py-3 text-left flex items-center justify-between"
-        >
-          <div>
-            <p className="text-white text-sm font-semibold">Telemetry Upload</p>
-            <p className="text-gray-500 text-xs mt-0.5">Upload session data to sharpen community setup recommendations</p>
-          </div>
-          <span className="text-[#E8284A] text-lg">→</span>
-        </button>
-
         <div>
           <SectionHeader title="Car Class" />
 

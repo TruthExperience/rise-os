@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
+import { createAdminClient } from '@/lib/supabase/server';
 
 const GROQ_TRANSCRIBE_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
 
@@ -25,14 +26,28 @@ function rateLimited(key: string): boolean {
 }
 
 export async function POST(req: NextRequest) {
-  // Require a signed-in user. Without this the route was open to anyone and
-  // billed every request to GROQ_API_KEY.
+  // Require a signed-in user, or a valid engineer share link from the mic
+  // button on a shared session page. Without this the route was open to
+  // anyone and billed every request to GROQ_API_KEY.
   const session = await getSession();
-  if (!session) {
+  const shareToken = req.nextUrl.searchParams.get('share_token');
+  let shareKey: string | null = null;
+  if (shareToken) {
+    const admin = createAdminClient();
+    const { data: link } = await admin
+      .schema('pitboss')
+      .from('telemetry_share_links')
+      .select('token')
+      .eq('token', shareToken)
+      .maybeSingle();
+    if (link) shareKey = `share:${shareToken}`;
+  }
+  if (!session && !shareKey) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  if (rateLimited(session.user.userId)) {
+  const rateKey = session ? session.user.userId : shareKey!;
+  if (rateLimited(rateKey)) {
     return NextResponse.json({ error: 'Too many requests. Please wait a minute.' }, { status: 429 });
   }
 

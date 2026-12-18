@@ -1469,7 +1469,8 @@ function buildSparseDataReport(
   referenceLapNum: number | null,
   frameCount: number,
   lapTimeSeconds: number,
-  speedUnit: SpeedUnit
+  speedUnit: SpeedUnit,
+  source?: TelemetrySession['source']
 ): CoachingReport {
   const density = lapTimeSeconds > 0 ? frameCount / lapTimeSeconds : 0;
   return {
@@ -1479,7 +1480,12 @@ function buildSparseDataReport(
     corners: [],
     straights: [],
     issues: [],
-    summaryText: `Lap ${lapNum}: telemetry capture for this lap is too sparse to analyze reliably (${frameCount} frames over ${lapTimeSeconds.toFixed(1)}s, ~${density.toFixed(1)} frames/sec — below the ${MIN_FRAMES_PER_SECOND}/sec floor needed to trust corner detection and lap comparison). This is likely dropped UDP packets during capture, not a real driving event. No corner, straight, or comparison analysis was run for this lap.`,
+    summaryText:
+      frameCount === 0
+        ? source === 'live_udp'
+          ? `Lap ${lapNum}: this live UDP lap has no recorded frame samples, so corner and frame-based analysis is unavailable. The lap data reader still shows timing, sectors, tyre compound, top speed and fuel remaining from the live lap.`
+          : `Lap ${lapNum}: this lap has no recorded telemetry frames, so corner and frame-based analysis is unavailable. It was probably added by CSV import or a lap-only upload. The lap data reader still shows timing, sectors and tyre compound.`
+        : `Lap ${lapNum}: telemetry capture for this lap is too sparse to analyze reliably (${frameCount} frames over ${lapTimeSeconds.toFixed(1)}s, ~${density.toFixed(1)} frames/sec — below the ${MIN_FRAMES_PER_SECOND}/sec floor needed to trust corner detection and lap comparison). This is likely dropped UDP packets during capture, not a real driving event. No corner, straight, or comparison analysis was run for this lap.`,
     suggestions: [],
     narrativeSource: 'deterministic',
     speedUnit,
@@ -1495,17 +1501,33 @@ export async function buildCoachingReport(
   const lap = session.laps.find((l) => l.lapNum === lapNum);
   if (!lap) throw new Error(`Lap ${lapNum} not found in session ${session.sessionUid}`);
 
+  // A reference lap with no frames cannot be compared — compareLaps would
+  // throw and fail the whole report. Treat it as no reference instead.
+  const requestedReference =
+    referenceLapNum != null ? session.laps.find((l) => l.lapNum === referenceLapNum) : undefined;
+  const referenceLap = requestedReference && requestedReference.frames.length > 0 ? requestedReference : undefined;
+  const effectiveReferenceLapNum = referenceLap?.lapNum ?? null;
+
   // Frame-density gate — see MIN_FRAMES_PER_SECOND comment above. Checked
   // before any detection/comparison/LLM work runs, on the primary lap
   // being analyzed (not the reference lap — a sparse reference lap still
   // degrades comparison quality but doesn't invalidate this lap's own
   // corner/straight/issue analysis the way sparse data on THIS lap does).
-  if (lap.lapTime > 0 && lap.frames.length / lap.lapTime < MIN_FRAMES_PER_SECOND) {
-    return buildSparseDataReport(lapNum, referenceLapNum ?? null, lap.frames.length, lap.lapTime, speedUnit);
+  if (
+    lap.frames.length === 0 ||
+    (lap.lapTime > 0 && lap.frames.length / lap.lapTime < MIN_FRAMES_PER_SECOND)
+  ) {
+    return buildSparseDataReport(
+      lapNum,
+      effectiveReferenceLapNum,
+      lap.frames.length,
+      lap.lapTime,
+      speedUnit,
+      session.source
+    );
   }
 
-  const referenceLap = referenceLapNum != null ? session.laps.find((l) => l.lapNum === referenceLapNum) : undefined;
-  const comparison = referenceLap ? compareLaps(referenceLap, lap) : null;
+  const comparison = referenceLap && lap.frames.length > 0 ? compareLaps(referenceLap, lap) : null;
 
   // Rev limiter estimated from the whole session's RPM data — see the
   // section 5 header for why this replaced the hardcoded 11500 redline.
@@ -1538,7 +1560,7 @@ export async function buildCoachingReport(
     lapNum: lap.lapNum,
     lapTime: lap.lapTime,
     lapValid: lap.lapValid,
-    referenceLapNum: referenceLapNum ?? null,
+    referenceLapNum: effectiveReferenceLapNum,
     speedUnit,
     comparison: comparison
       ? {
@@ -1628,7 +1650,7 @@ export async function buildCoachingReport(
 
   return {
     lapNum,
-    referenceLapNum: referenceLapNum ?? null,
+    referenceLapNum: effectiveReferenceLapNum,
     comparison,
     corners: corners_,
     straights: straights_,

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTelemetrySession } from "@/lib/telemetry";
+import { getTelemetrySession, getTelemetrySessionLeagueId } from "@/lib/telemetry";
 import { buildCoachingReport } from "@/lib/pitboss/telemetry-coach";
 import { getCachedCoachingReport, persistCoachingReport } from "@/lib/pitboss/coaching-history";
 import { getAuthedDriver } from "@/lib/supabase/server";
@@ -33,8 +33,24 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // A valid engineer share link for this exact session allows the read-only
+  // coach report without sign-in. Everything else still needs the owner or a
+  // steward in the upload's league.
+  const shareToken = req.nextUrl.searchParams.get("share_token");
+  let allowedByShare = false;
+  if (shareToken) {
+    const admin = createAdminClient();
+    const { data: link } = await admin
+      .schema("pitboss")
+      .from("telemetry_share_links")
+      .select("session_uid")
+      .eq("token", shareToken)
+      .maybeSingle();
+    allowedByShare = link?.session_uid === sessionUid;
+  }
+
   const requester = await getAuthedDriver();
-  if (!requester) {
+  if (!requester && !allowedByShare) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
@@ -46,17 +62,9 @@ export async function GET(req: NextRequest) {
 
     // Same own-session-or-steward check as GET /api/pitboss/telemetry —
     // keep these two routes' access rules in sync if either changes.
-    if (session.driverId !== requester.id) {
+    if (!allowedByShare && session.driverId !== requester!.id) {
       const admin = createAdminClient();
-      const { data: upload } = await admin
-        .schema("pitboss")
-        .from("setup_telemetry_uploads")
-        .select("submission_id, setup_submissions(league_id)")
-        .eq("session_uid", sessionUid)
-        .limit(1)
-        .maybeSingle();
-
-      const leagueId = (upload as any)?.setup_submissions?.league_id ?? null;
+      const leagueId = await getTelemetrySessionLeagueId(session);
 
       let isSteward = false;
       if (leagueId) {
@@ -64,7 +72,7 @@ export async function GET(req: NextRequest) {
           .schema("pitboss")
           .from("driver_leagues")
           .select("is_steward, is_head_steward")
-          .eq("driver_id", requester.id)
+          .eq("driver_id", requester!.id)
           .eq("league_id", leagueId)
           .maybeSingle();
         isSteward = !!(membership?.is_steward || membership?.is_head_steward);
@@ -75,7 +83,13 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const cached = await getCachedCoachingReport(sessionUid, lapNum, referenceLapNum ?? null);
+    const isLive = session.source === "live_udp";
+    // Live session UIDs are shared by every driver in the F1 session and
+    // have no uploaded setup/track IDs, so keep them out of the upload-only
+    // coaching cache and trends table.
+    const cached = isLive
+      ? null
+      : await getCachedCoachingReport(sessionUid, lapNum, referenceLapNum ?? null);
     if (cached) {
       return NextResponse.json(cached);
     }
@@ -87,38 +101,41 @@ export async function GET(req: NextRequest) {
     // trends endpoint — can pick it up. A failure here must not affect
     // the response; the driver still gets their report either way, just
     // without it feeding the trend history this one time.
-    try {
-      const admin = createAdminClient();
-      const { data: uploadRow } = await admin
-        .schema("pitboss")
-        .from("setup_telemetry_uploads")
-        .select("track_id, car_class_id, lap_time_seconds")
-        .eq("session_uid", sessionUid)
-        .eq("lap_num", lapNum)
-        .maybeSingle();
+    let savedId: string | null = null;
+    if (!isLive) {
+      try {
+        const admin = createAdminClient();
+        const { data: uploadRow } = await admin
+          .schema("pitboss")
+          .from("setup_telemetry_uploads")
+          .select("track_id, car_class_id, lap_time_seconds")
+          .eq("session_uid", sessionUid)
+          .eq("lap_num", lapNum)
+          .maybeSingle();
 
-      if (session.driverId) {
-        const lapValid = session.laps.find((l) => l.lapNum === lapNum)?.lapValid ?? true;
-        await persistCoachingReport({
-          driverId: session.driverId,
-          trackId: uploadRow?.track_id ?? null,
-          carClassId: uploadRow?.car_class_id ?? null,
-          sessionUid,
-          lapNum,
-          referenceLapNum: referenceLapNum ?? null,
-          lapTimeSeconds: uploadRow?.lap_time_seconds != null ? Number(uploadRow.lap_time_seconds) : null,
-          lapValid,
-          report,
-        });
+        if (session.driverId) {
+          const lapValid = session.laps.find((l) => l.lapNum === lapNum)?.lapValid ?? true;
+          savedId = await persistCoachingReport({
+            driverId: session.driverId,
+            trackId: uploadRow?.track_id ?? null,
+            carClassId: uploadRow?.car_class_id ?? null,
+            sessionUid,
+            lapNum,
+            referenceLapNum: referenceLapNum ?? null,
+            lapTimeSeconds: uploadRow?.lap_time_seconds != null ? Number(uploadRow.lap_time_seconds) : null,
+            lapValid,
+            report,
+          });
+        }
+      } catch (cacheErr) {
+        console.error(
+          "[pitboss/telemetry/coach] cache write failed (report still returned):",
+          cacheErr instanceof Error ? cacheErr.message : cacheErr
+        );
       }
-    } catch (cacheErr) {
-      console.error(
-        "[pitboss/telemetry/coach] cache write failed (report still returned):",
-        cacheErr instanceof Error ? cacheErr.message : cacheErr
-      );
     }
 
-    return NextResponse.json(report);
+    return NextResponse.json(savedId ? { ...report, id: savedId } : report);
   } catch (err) {
     // buildCoachingReport throws a plain Error (not a DB/auth failure) when
     // the requested lap number doesn't exist in this session — surface that

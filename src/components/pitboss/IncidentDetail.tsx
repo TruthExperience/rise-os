@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { StewardDiscussion } from '@/components/pitboss/StewardDiscussion'
 import { EvidenceCapture, type EvidenceItem } from '@/components/pitboss/EvidenceCapture'
+import { IncidentReplay } from '@/components/pitboss/IncidentReplay'
+import type { TelemetryLap } from '@/lib/telemetry-types'
 import { formatTimePenaltySeconds } from '@/lib/pitboss/timePenalty'
 
 interface Incident {
@@ -43,9 +45,29 @@ interface Incident {
   accused_response: string | null
   accused_response_at: string | null
   accused_evidence_urls: string[] | null
+  telemetry_session_uid?: string | null
+  telemetry_lap_num?: number | null
+  telemetry_incident_distance_m?: number | null
   reporter?: { discord_username: string; display_name: string | null }
   accused?: { discord_username: string; display_name: string | null }
   league?: { name: string; slug: string }
+}
+
+interface LinkedTelemetry {
+  sessionUid: string
+  lapNum: number
+  markerDistanceM: number | null
+  lap: TelemetryLap | null
+  error: string | null
+}
+
+interface TelemetrySessionCandidate {
+  sessionUid: string
+  driverId: string | null
+  driverName: string
+  trackName: string | null
+  lapNums: number[]
+  createdAt: string
 }
 
 interface Appeal {
@@ -211,6 +233,18 @@ export function IncidentDetail({ id }: { id: string }) {
   const [showAddEvidence, setShowAddEvidence] = useState(false)
   const [evidenceParty, setEvidenceParty]     = useState<'reporter' | 'accused'>('reporter')
 
+  // Incident telemetry replay state
+  const [linkedTelemetry, setLinkedTelemetry]         = useState<LinkedTelemetry | null>(null)
+  const [telemetryCandidates, setTelemetryCandidates] = useState<TelemetrySessionCandidate[]>([])
+  const [canManageTelemetry, setCanManageTelemetry]   = useState(false)
+  const [telemetryLoading, setTelemetryLoading]       = useState(true)
+  const [telemetryError, setTelemetryError]           = useState('')
+  const [showLinkTelemetry, setShowLinkTelemetry]     = useState(false)
+  const [linkSessionUid, setLinkSessionUid]           = useState('')
+  const [linkLapNum, setLinkLapNum]                   = useState('')
+  const [linkMarkerDistance, setLinkMarkerDistance]   = useState('')
+  const [savingTelemetry, setSavingTelemetry]         = useState(false)
+
   useEffect(() => { loadIncident() }, [id])
 
   async function loadEvidence() {
@@ -220,6 +254,23 @@ export function IncidentDetail({ id }: { id: string }) {
       if (res.ok) setEvidence(data.evidence ?? [])
     } catch {
       // non-fatal
+    }
+  }
+
+  async function loadIncidentTelemetry() {
+    setTelemetryLoading(true)
+    setTelemetryError('')
+    try {
+      const res = await fetch(`/api/pitboss/incidents/${id}/telemetry`)
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error ?? 'Failed to load incident telemetry')
+      setLinkedTelemetry(data.linked ?? null)
+      setTelemetryCandidates(data.availableSessions ?? [])
+      setCanManageTelemetry(!!data.canManage)
+    } catch (err: any) {
+      setTelemetryError(err.message ?? 'Failed to load incident telemetry')
+    } finally {
+      setTelemetryLoading(false)
     }
   }
 
@@ -244,6 +295,7 @@ export function IncidentDetail({ id }: { id: string }) {
       if (data.isAccused) setEvidenceParty('accused')
       else setEvidenceParty('reporter')
       await loadEvidence()
+      await loadIncidentTelemetry()
     } catch (err: any) {
       setError(err.message)
     } finally {
@@ -254,6 +306,89 @@ export function IncidentDetail({ id }: { id: string }) {
   function handleEvidenceAdded(item: EvidenceItem) {
     setEvidence((prev) => [...prev, item])
     setShowAddEvidence(false)
+  }
+
+  function openTelemetryLinkForm() {
+    const uid = linkedTelemetry?.sessionUid ?? ''
+    const candidate = telemetryCandidates.find((c) => c.sessionUid === uid)
+    const wantedLap = linkedTelemetry?.lapNum ?? incident?.lap ?? null
+    const preferredLap =
+      wantedLap && candidate?.lapNums.includes(Number(wantedLap))
+        ? Number(wantedLap)
+        : candidate?.lapNums[0] ?? wantedLap
+    setLinkSessionUid(uid)
+    setLinkLapNum(preferredLap ? String(preferredLap) : '')
+    setLinkMarkerDistance(
+      linkedTelemetry?.markerDistanceM != null ? String(Math.round(linkedTelemetry.markerDistanceM)) : ''
+    )
+    setTelemetryError('')
+    setShowLinkTelemetry(true)
+  }
+
+  function handleChooseTelemetrySession(uid: string) {
+    setLinkSessionUid(uid)
+    const candidate = telemetryCandidates.find((c) => c.sessionUid === uid)
+    const wantedLap = incident?.lap ?? null
+    const preferredLap =
+      wantedLap && candidate?.lapNums.includes(Number(wantedLap))
+        ? Number(wantedLap)
+        : candidate?.lapNums[0] ?? null
+    setLinkLapNum(preferredLap ? String(preferredLap) : '')
+  }
+
+  async function handleSaveTelemetryLink() {
+    if (!linkSessionUid) {
+      setTelemetryError('Choose a telemetry session.')
+      return
+    }
+    const lapNum = Number(linkLapNum)
+    if (!Number.isInteger(lapNum) || lapNum < 1) {
+      setTelemetryError('Choose a lap.')
+      return
+    }
+    setSavingTelemetry(true)
+    setTelemetryError('')
+    try {
+      const body: Record<string, unknown> = { session_uid: linkSessionUid, lap_num: lapNum }
+      if (linkMarkerDistance.trim() !== '') {
+        const marker = Number(linkMarkerDistance)
+        if (!Number.isFinite(marker) || marker < 0) throw new Error('Incident point must be 0 or more metres.')
+        body.incident_distance_m = marker
+      }
+      const res = await fetch(`/api/pitboss/incidents/${id}/telemetry`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error ?? 'Failed to save telemetry replay')
+      setShowLinkTelemetry(false)
+      await loadIncidentTelemetry()
+    } catch (err: any) {
+      setTelemetryError(err.message ?? 'Failed to save telemetry replay')
+    } finally {
+      setSavingTelemetry(false)
+    }
+  }
+
+  async function handleSetReplayMarker(distanceM: number) {
+    if (!linkedTelemetry) return
+    const res = await fetch(`/api/pitboss/incidents/${id}/telemetry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session_uid: linkedTelemetry.sessionUid,
+        lap_num: linkedTelemetry.lapNum,
+        incident_distance_m: distanceM,
+      }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error ?? 'Failed to save incident marker')
+    const updatedDistance =
+      typeof data?.linked?.markerDistanceM === 'number' ? data.linked.markerDistanceM : distanceM
+    setLinkedTelemetry((prev) =>
+      prev ? { ...prev, markerDistanceM: updatedDistance } : prev
+    )
   }
 
   async function handleAnalyse() {
@@ -413,6 +548,10 @@ export function IncidentDetail({ id }: { id: string }) {
   const hasDefence  = !!incident.accused_response
   const canDefend   = (isAccused || isSteward) && !isResolved
   const canAppeal   = isResolved && !appeal && (isAccused || isReporter || isSteward)
+  const selectedTelemetryCandidate = telemetryCandidates.find((c) => c.sessionUid === linkSessionUid)
+  const linkLapChoices = [...(selectedTelemetryCandidate?.lapNums ?? [])]
+  if (linkLapNum && !linkLapChoices.includes(Number(linkLapNum))) linkLapChoices.push(Number(linkLapNum))
+  const linkedSessionIsListed = !!linkedTelemetry && telemetryCandidates.some((c) => c.sessionUid === linkedTelemetry.sessionUid)
 
   return (
     <main className="min-h-screen bg-rise-black pb-28">
@@ -540,6 +679,118 @@ export function IncidentDetail({ id }: { id: string }) {
             </div>
           ) : (
             <p className="text-white/20 text-sm">No evidence added yet.</p>
+          )}
+        </div>
+
+        {/* Incident telemetry replay */}
+        <div>
+          <div className="flex items-center justify-between mb-3 gap-3">
+            <SectionHeader title="Incident Replay" />
+            {canManageTelemetry && (
+              <button
+                onClick={() => (showLinkTelemetry ? setShowLinkTelemetry(false) : openTelemetryLinkForm())}
+                className="text-xs font-bold text-blue-400"
+              >
+                {showLinkTelemetry ? 'Cancel' : linkedTelemetry?.lap ? 'Change Replay' : '+ Link Telemetry'}
+              </button>
+            )}
+          </div>
+
+          {telemetryError && <p className="text-red-400 text-xs mb-2">{telemetryError}</p>}
+
+          {showLinkTelemetry && (
+            <div className="bg-white/5 rounded-2xl p-4 space-y-3 mb-3">
+              {telemetryCandidates.length > 0 || linkedTelemetry ? (
+                <>
+                  <div>
+                    <p className="text-white/40 text-[10px] uppercase tracking-widest mb-1.5">Telemetry Session</p>
+                    <select
+                      value={linkSessionUid}
+                      onChange={(e) => handleChooseTelemetrySession(e.target.value)}
+                      className="w-full bg-black/30 text-white text-sm px-3 py-2.5 rounded-xl border border-white/10 focus:border-blue-400/50 focus:outline-none"
+                    >
+                      <option value="">Choose uploaded session…</option>
+                      {linkedTelemetry && !linkedSessionIsListed && (
+                        <option value={linkedTelemetry.sessionUid}>
+                          Current linked session · Lap {linkedTelemetry.lapNum}
+                        </option>
+                      )}
+                      {telemetryCandidates.map((c) => (
+                        <option key={c.sessionUid} value={c.sessionUid}>
+                          {c.driverName} · {c.trackName ?? 'Unknown track'} · {c.lapNums.length} lap{c.lapNums.length === 1 ? '' : 's'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <p className="text-white/40 text-[10px] uppercase tracking-widest mb-1.5">Lap</p>
+                      <select
+                        value={linkLapNum}
+                        onChange={(e) => setLinkLapNum(e.target.value)}
+                        className="w-full bg-black/30 text-white text-sm px-3 py-2.5 rounded-xl border border-white/10 focus:border-blue-400/50 focus:outline-none"
+                      >
+                        <option value="">Choose lap…</option>
+                        {linkLapChoices.map((n) => (
+                          <option key={n} value={n}>Lap {n}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <p className="text-white/40 text-[10px] uppercase tracking-widest mb-1.5">Incident Point (metres)</p>
+                      <input
+                        type="number"
+                        min="0"
+                        value={linkMarkerDistance}
+                        onChange={(e) => setLinkMarkerDistance(e.target.value)}
+                        placeholder="Lap midpoint"
+                        className="w-full bg-black/30 text-white text-sm px-3 py-2.5 rounded-xl border border-white/10 focus:border-blue-400/50 focus:outline-none placeholder-white/20"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-white/30 text-[11px] leading-relaxed">
+                    Leave the incident point blank to start with the lap midpoint. You can scrub the replay and save a precise marker later.
+                  </p>
+                  <button
+                    onClick={handleSaveTelemetryLink}
+                    disabled={!linkSessionUid || !linkLapNum || savingTelemetry}
+                    className="w-full bg-blue-600 disabled:bg-white/10 disabled:text-white/20 text-white font-black py-3 rounded-xl text-xs uppercase tracking-widest"
+                  >
+                    {savingTelemetry ? 'Saving…' : linkedTelemetry?.lap ? 'Update Replay Link' : 'Attach Replay'}
+                  </button>
+                </>
+              ) : (
+                <p className="text-white/40 text-sm">
+                  No uploaded telemetry laps with frames are available to link yet.
+                </p>
+              )}
+            </div>
+          )}
+
+          {telemetryLoading ? (
+            <div className="bg-white/5 rounded-2xl px-4 py-6 text-center">
+              <p className="text-white/30 text-sm animate-pulse">Loading incident replay…</p>
+            </div>
+          ) : linkedTelemetry?.lap ? (
+            <IncidentReplay
+              lap={linkedTelemetry.lap}
+              markerDistanceM={linkedTelemetry.markerDistanceM}
+              canSetMarker={canManageTelemetry}
+              onSetMarker={handleSetReplayMarker}
+            />
+          ) : linkedTelemetry?.error ? (
+            <div className="bg-white/5 rounded-2xl px-4 py-5 text-sm text-white/40">
+              {linkedTelemetry.error}
+            </div>
+          ) : (
+            <div className="bg-white/5 rounded-2xl px-4 py-6 text-center">
+              <p className="text-white/30 text-sm">No telemetry replay linked yet.</p>
+              {canManageTelemetry && (
+                <p className="text-white/20 text-xs mt-1">
+                  Link an uploaded lap to show the frames before and after the incident.
+                </p>
+              )}
+            </div>
           )}
         </div>
 
