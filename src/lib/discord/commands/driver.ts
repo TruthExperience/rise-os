@@ -82,6 +82,18 @@ async function getOrCreateDriver(discordId: string, resolvedUsername: string | u
   return { driver } as const;
 }
 
+// Some leagues label franchise rows by car class (W11: F1_26 / F2_26) while
+// their financial config rows use tier codes (T1 / F2). Exact matches always
+// win first, so leagues whose labels already match (TRL, VRC, WSC) are not
+// changed. Only when no config exists for the exact label do we try the tier
+// alias — never a different tier's numbers.
+function divisionConfigAliases(division: string): string[] {
+  const normalized = division.trim().toUpperCase();
+  if (/^F1(_\d+)?$/.test(normalized)) return ["T1"];
+  if (/^F2(_\d+)?$/.test(normalized)) return ["F2"];
+  return [];
+}
+
 // Resolves the cap config that applies to a signing. The franchise's own
 // division is authoritative: if we can't find a config for it, the signing is
 // refused rather than priced against some other division's cap. The
@@ -94,14 +106,23 @@ async function resolveFinancialConfig(
   franchiseDivision: string | null
 ): Promise<LeagueFinancialConfig | null> {
   if (franchiseDivision) {
-    try {
-      return await getLeagueCapConfig(supabase, leagueId, franchiseDivision);
-    } catch (err) {
-      if (!(err instanceof LeagueNotConfiguredError)) throw err;
-      throw new Error(
-        `No financial config exists for this franchise's division ("${franchiseDivision}"), so there's no cap or DDV band to sign against. Add a league_financial_config row for it — signing is blocked rather than priced against another division's numbers.`
-      );
+    const candidates = [
+      franchiseDivision,
+      ...divisionConfigAliases(franchiseDivision).filter((d) => d !== franchiseDivision.trim().toUpperCase()),
+    ];
+
+    for (const candidate of candidates) {
+      try {
+        return await getLeagueCapConfig(supabase, leagueId, candidate);
+      } catch (err) {
+        if (!(err instanceof LeagueNotConfiguredError)) throw err;
+      }
     }
+
+    const tried = candidates.length > 1 ? ` (tried ${candidates.map((d) => `"${d}"`).join(", ")})` : "";
+    throw new Error(
+      `No financial config exists for this franchise's division ("${franchiseDivision}")${tried}, so there's no cap or DDV band to sign against. Add a league_financial_config row for it — signing is blocked rather than priced against another division's numbers.`
+    );
   }
 
   const { data, error } = await supabase
@@ -373,7 +394,7 @@ registerCommand("sign-driver", async (ctx) => {
   let pendingContract: PendingContract | null = null;
 
   if (config) {
-    const division = franchise.division ?? config.division;
+    const division = config.division;
     const schedule = parseScheduleOption(ctx.options.bonus_schedule);
     if (schedule.error) {
       return { content: schedule.error, ephemeral: true };
@@ -423,7 +444,9 @@ registerCommand("sign-driver", async (ctx) => {
     }
 
     const contractValue = suppliedValue ?? ddvBasis * Number(config.contract_floor_pct);
-    const contractClass = tierInput ? tierInput.toUpperCase() : "T1";
+    // Use the resolved config's division when no explicit tier is given, so
+    // F2 signings default to the F2 class instead of being labelled T1.
+    const contractClass = tierInput ? tierInput.toUpperCase() : config.division;
 
     const args: Record<string, unknown> = {
       p_driver: driver.id,
@@ -495,7 +518,7 @@ registerCommand("sign-driver", async (ctx) => {
       driver_id: driver.id,
       franchise_id: franchise.id,
       league_id: leagueId,
-      division: franchise.division,
+      division: config?.division ?? franchise.division,
       season,
       tier: tierInput || null,
       source: "discord:/sign-driver",
