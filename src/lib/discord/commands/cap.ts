@@ -12,6 +12,28 @@ import { resolveFranchiseForLeague, resolveOwnFranchise } from "../franchise-res
 import { buildCapGuide } from "../cap-guide";
 import { resolveGuideFinancialConfig } from "../financial-guide-config";
 
+type WalletSeasonRow = {
+  franchise_id: string;
+  division: string | null;
+  season?: unknown;
+};
+
+// A franchise can hold one wallet per division and season. Team caps show the
+// newest season only, so each team appears once instead of once per season.
+function newestWalletPerFranchise<T extends WalletSeasonRow>(wallets: T[]): T[] {
+  const newest = new Map<string, T>();
+  for (const wallet of wallets) {
+    const key = `${wallet.franchise_id}:${wallet.division ?? ""}`;
+    const current = newest.get(key);
+    const walletSeason = seasonKeyOf(wallet.season);
+    const currentSeason = current ? seasonKeyOf(current.season) : null;
+    if (!current || (walletSeason ?? -Infinity) > (currentSeason ?? -Infinity)) {
+      newest.set(key, wallet);
+    }
+  }
+  return Array.from(newest.values());
+}
+
 type CapSummary = {
   franchiseId: string;
   franchiseName: string;
@@ -52,16 +74,15 @@ async function buildCapSummary(
   /** Season to report on; null means the franchise's newest wallet. */
   requestedSeason: number | null = null
 ): Promise<CapSummary> {
-  // A past season's deals are `expired`, not `active`, so they would otherwise
-  // read as an empty payroll. Only an explicit season looks beyond active
-  // contracts: the live view must not count dead money.
+  // Team caps show only active signings. Expired deals stay out of the driver
+  // list and the spend total, even when the caller names an explicit season.
   const { data: contracts } = await supabase
     .schema("pitboss")
     .from("driver_contracts")
     .select("contract_value, base_salary_per_season, season_start, season_end, driver_id, status")
     .eq("league_id", leagueId)
     .eq("franchise_id", franchiseId)
-    .in("status", requestedSeason === null ? ["active"] : ["active", "expired"]);
+    .eq("status", "active");
 
   // A franchise holds one wallet per season, and a season rollover adds a
   // second row, so fetch them all and take the newest: maybeSingle() errors out
@@ -108,8 +129,8 @@ async function buildCapSummary(
   // wallet for it, so the payroll still shows against an unknown cap.
   const walletSeason = requestedSeason !== null ? String(requestedSeason) : wallet?.season ?? null;
 
-  // The deals charged to this season, and who they are for: a cap figure on its
-  // own does not say which driver is eating the room.
+  // The active deals charged to this season, and who they are for: a cap
+  // figure on its own does not say which driver is eating the room.
   const coveringContracts = (contracts ?? []).filter(
     (c) => walletSeason === null || contractCoversSeason(c, walletSeason)
   );
@@ -378,7 +399,7 @@ registerCommand("cap_league", async (ctx) => {
   const { data: wallets, error } = await supabase
     .schema("pitboss")
     .from("franchise_wallets")
-    .select("franchise_id, division")
+    .select("franchise_id, division, season")
     .eq("league_id", leagueId);
 
   if (error) {
@@ -390,18 +411,20 @@ registerCommand("cap_league", async (ctx) => {
     return { content: "No franchise wallets found for this league.", ephemeral: true };
   }
 
+  const currentWallets = newestWalletPerFranchise(wallets);
+
   const { data: franchises } = await supabase
     .schema("rise_os")
     .from("franchises")
     .select("id, name")
     .in(
       "id",
-      wallets.map((w) => w.franchise_id)
+      currentWallets.map((w) => w.franchise_id)
     );
   const nameById = new Map((franchises ?? []).map((f) => [f.id, f.name]));
 
   const summaries = await Promise.all(
-    wallets.map((w) =>
+    currentWallets.map((w) =>
       buildCapSummary(supabase, leagueId, w.franchise_id, nameById.get(w.franchise_id) ?? w.franchise_id)
     )
   );
@@ -410,7 +433,7 @@ registerCommand("cap_league", async (ctx) => {
   // like F1_26 in this league, not the D1/D2 competitive division — see
   // the cap.ts file header note).
   const byDivision = new Map<string, typeof summaries>();
-  wallets.forEach((w, i) => {
+  currentWallets.forEach((w, i) => {
     const key = w.division ?? "Unassigned";
     const list = byDivision.get(key) ?? [];
     list.push(summaries[i]);
@@ -487,7 +510,7 @@ registerCommand("cap_board", async (ctx) => {
   let walletQuery = supabase
     .schema("pitboss")
     .from("franchise_wallets")
-    .select("franchise_id, division")
+    .select("franchise_id, division, season")
     .eq("league_id", leagueId);
 
   if (seasonDivisions) {
@@ -514,19 +537,21 @@ registerCommand("cap_board", async (ctx) => {
     };
   }
 
+  const currentWallets = newestWalletPerFranchise(wallets);
+
   const { data: franchises } = await supabase
     .schema("rise_os")
     .from("franchises")
     .select("id, name")
     .in(
       "id",
-      wallets.map((w) => w.franchise_id)
+      currentWallets.map((w) => w.franchise_id)
     );
 
   const nameById = new Map((franchises ?? []).map((f) => [f.id, f.name]));
 
   const summaries = await Promise.all(
-    wallets.map((w) =>
+    currentWallets.map((w) =>
       buildCapSummary(supabase, leagueId, w.franchise_id, nameById.get(w.franchise_id) ?? w.franchise_id)
     )
   );

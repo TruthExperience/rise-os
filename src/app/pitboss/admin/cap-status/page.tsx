@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/server";
 import { computeCapSpend, isCapSpendAdjustment } from "@/lib/pitboss/cap-spend";
+import { contractCoversSeason } from "@/lib/pitboss/financial-engine";
 import {
   FALLBACK_SEASON,
   availableSeasons,
@@ -333,9 +334,10 @@ export default async function CapStatusPage({
                 const wallet = walletByFranchise.get(team.id);
                 const cap = group.cap;
                 const teamContracts = contractsByFranchise.get(team.id) ?? [];
+                const coveringContracts = teamContracts.filter((c) => contractCoversSeason(c, season));
                 const spend = wallet
                   ? computeCapSpend({
-                      contracts: teamContracts,
+                      contracts: coveringContracts,
                       walletSeason: season,
                       adjustments: adjustmentsByWallet.get(wallet.id) ?? [],
                       ledger: ledgerByWallet.get(wallet.id) ?? [],
@@ -426,8 +428,8 @@ export default async function CapStatusPage({
                           )}
                         </p>
                         <p className="mt-1 text-[11px] text-[#8A8D93]">
-                          {teamContracts.length} active contract
-                          {teamContracts.length === 1 ? "" : "s"}
+                          {coveringContracts.length} active contract
+                          {coveringContracts.length === 1 ? "" : "s"}
                           {wallet.cap_freeze_active ? " · 🧊 cap freeze active" : ""}
                           {(wallet.seasons_over_soft_cap ?? 0) > 0
                             ? ` · ⚠ over soft cap ${wallet.seasons_over_soft_cap} season(s)`
