@@ -23,11 +23,49 @@ Two things must already be true, or the VM will run but ingest nothing:
    a socket for each port it finds, so a driver assigned while the VM is running is picked
    up within a minute; with no assignments it only listens on the raw/relay ports.
 
+## Free-tier options for the forwarder (checked December 2026)
+
+The forwarder needs a small Linux VM with a public IPv4 address and inbound UDP on
+20777, 20778 and 30000-39999. Serverless hosts such as Vercel or Cloudflare Workers
+cannot listen for inbound UDP.
+
+| Provider | Cost | Duration | IPv4 | UDP | Signup |
+| --- | --- | --- | --- | --- | --- |
+| Oracle Cloud (Always Free) | $0. Two AMD Micro VMs and an Arm allowance of 2 OCPU / 12 GB total; 200 GB disk; 10 TB/month outbound. | Always. New accounts also get $300 credit for 30 days. | Free public IPv4. AMD Micro includes one. | Yes. Open UDP in the VCN security list or NSG. | Email, mobile phone, and a credit or debit card that is not prepaid or virtual. Home region is fixed at signup. One account per person. |
+| Azure (free account) | $0 for eligible VM hours and two 64 GB P6 disks. Standard IPv4 is extra: about $3.65/month. $200 credit for 30 days. | 12 months for new customers. Move to pay-as-you-go within 30 days to keep the 12-month offers. | Billed: about $0.005/hour (about $3.65/month). Not on the free list. | Yes. Open UDP in the NSG and the guest firewall (steps below). | Microsoft or GitHub account, phone, and a credit or debit card that is not prepaid. New customers only. |
+| Google Cloud (Always Free) | $0 for 1 e2-micro (1 GB RAM), 30 GB standard disk, and 1 GB/month outbound. External IPv4 is extra: about $3.65/month. $300 credit for 90 days. | Always Free monthly limits. $300 trial for 90 days. | Billed: $0.005/hour (about $3.65/month), with 1 free hour/month. IPv6 is free. | Yes. Add a VPC firewall rule that allows UDP ingress. | Google account, Cloud Billing account, and a valid payment method. |
+| AWS (Free plan) | Up to $200 credits ($100 at signup and up to $100 for activities). No always-free VM. Public IPv4 is extra: about $3.65/month. | 6 months or until credits run out. Then the account is suspended. | Billed: $0.005/hour (about $3.65/month). | Yes. Open UDP in the security group. | Email and contact details. Most new Free plan users need no card, but AWS may ask for one for verification. |
+| Fly.io (Free plan) | $5 usage/month with a card; $1 once for 7 days without a card. UDP needs a dedicated IPv4, which is not on the Free plan. | Free plan has no end date. UDP needs Pay As You Go. | Dedicated IPv4 costs $2/month and is not available on the Free plan. Shared IPv4 and IPv6 do not support UDP. | Yes, only with a dedicated IPv4 and app changes (bind to `fly-global-services`). | Account and card for the monthly credit. Upgrade to Pay As You Go for a dedicated IPv4. |
+| Kamatera | $0 for 30 days: one server up to $100 and 1 TB traffic. After that, Basic is $4/month (1 vCPU, 1 GB RAM, 20 GB NVMe, 5 TB traffic). | 30-day trial only. Then monthly or hourly billing. | One dedicated public IPv4 included. Extra IPs cost $1/month each. | Yes. Full VM. The firewall drops inbound traffic by default, so open the UDP ports. | Email and a valid credit card. The card is billed after day 30 unless you terminate the server. |
+
+Notes:
+- Oracle may reclaim an idle Always Free VM if CPU and network use stay under 20% for
+  7 days (memory use must also stay under 20% for Arm shapes). A quiet forwarder can look
+  idle, so check the console.
+- Google gives only 1 GB/month of free outbound data from North America. The forwarder
+  posts a snapshot of every decoded packet type every 2 seconds, so regular races can
+  pass that limit. Check the bill before a full season.
+- Prices are in USD and can change or vary by region. Check the provider page before
+  you sign up.
+
+Sources: [Oracle Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm),
+[Azure free account](https://azure.microsoft.com/en-us/pricing/purchase-options/azure-account),
+[Azure IP prices](https://azure.microsoft.com/en-us/pricing/details/ip-addresses),
+[Google Cloud free features](https://docs.cloud.google.com/free/docs/free-cloud-features),
+[Google VPC pricing](https://cloud.google.com/vpc/pricing),
+[AWS Free Tier FAQs](https://aws.amazon.com/free/free-tier-faqs/),
+[AWS VPC pricing](https://aws.amazon.com/vpc/pricing/),
+[Fly.io Free plan](https://docs.fly.io/about/free-plan),
+[Fly.io UDP](https://docs.fly.io/networking/udp-and-tcp),
+[Kamatera pricing](https://www.kamatera.com/pricing),
+[Kamatera trial terms](https://www.kamatera.com/faq/answer/what-are-the-terms-of-the-free-trial).
+
 ## 1. Create the VM
 
 Free-account allowance: 750 hours/month each of `B1s`, `B2pts v2` and `B2ats v2` for 12
 months (750h covers a 31-day month, 744h). `B1s` = 1 vCPU, 1 GB RAM, which runs the
-forwarder (roughly 200 MB) comfortably.
+forwarder (roughly 200 MB) comfortably. If your region or portal does not list `B1s` as
+free, use `Standard_B2ats_v2` (AMD) or `Standard_B2pts_v2` (Arm); both use 1 GiB of RAM.
 
 Portals steps: **Virtual machines → Create**, then:
 
@@ -168,9 +206,16 @@ no port forwarding is needed on the driver's side.
 
 - The 12-month free allowance is per VM *size*, not per resource group: one running `B1s`
   is free, a second one is not.
-- Public IP addresses and managed disks are billed separately from the compute hours. The
-  `$200` credit covers the first 30 days; after that stay inside the free-service
-  allowances or upgrade to pay-as-you-go (roughly $8/month for a B1s).
-- `az vm deallocate` stops compute billing; `az vm stop` does not. Deallocating also
-  releases the public IP unless it was created with `Static` allocation, so drivers'
-  configured IP would change — leave the VM running while a season is active.
+- The free list includes two 64 GB P6 managed disks. Other disk types and sizes are billed
+  separately from the compute hours.
+- A Standard public IPv4 address is not on the free list. It costs about $0.005/hour
+  (about $3.65/month). The `azure-provision.sh` script creates a Standard static public
+  IP (`--public-ip-sku Standard`), so budget for this even during the 12-month VM
+  allowance. Check the portal for any free IPv4 hours.
+- The `$200` credit covers the first 30 days. Move to pay-as-you-go within 30 days to keep
+  the 12-month free services; if you do nothing, the subscription is disabled. After the
+  12 months, `B1s` costs roughly $8/month plus the public IPv4 address.
+- `az vm deallocate` stops compute billing; `az vm stop` does not. Deallocating a VM with
+  a dynamic public IP releases that IP, so drivers' configured IP would change. The
+  Standard address created by the script is static, but check it after any deallocation.
+  Leave the VM running while a season is active.
