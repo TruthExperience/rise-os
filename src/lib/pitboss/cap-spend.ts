@@ -44,6 +44,7 @@ export type CapSpendContract = {
   base_salary_per_season?: unknown;
   season_start?: unknown;
   season_end?: unknown;
+  status?: unknown;
 };
 
 export type CapSpendAdjustment = { amount?: unknown };
@@ -101,6 +102,9 @@ export function computeCapSpend(params: {
   ledger?: CapSpendLedgerRow[];
 }): CapSpendResult {
   const contractSpend = params.contracts.reduce((sum, c) => {
+    // Team caps only charge active contracts. Expired/released history stays
+    // out of the live cap even if a caller passes those rows in.
+    if (c.status != null && String(c.status) !== "active") return sum;
     const season =
       params.walletSeason ?? (c.season_start != null ? String(c.season_start) : "");
     if (!season || !contractCoversSeason(c, season)) return sum;

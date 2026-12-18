@@ -954,3 +954,125 @@ begin
     pitboss.contract_base_for_season(v_sched, '4'), 1500000);
 end
 $t$;
+
+-- ---- 21. race_top5 and wdc_top4 automatic bonus keys
+insert into rise_os.leagues (id, slug, name) values
+  ('55555555-5555-5555-5555-555555555555', 'bonus-keys-test', 'Bonus keys test');
+
+insert into pitboss.league_financial_config
+  (league_id, division, soft_cap, hard_apron, starting_wallet, ddv_starting, performance_bonus_cap_pct)
+values
+  ('55555555-5555-5555-5555-555555555555', 'F1', 150000000, 175000000, 40000000, 6000000, 0.25);
+
+insert into pitboss.drivers (id, discord_id) values
+  ('bbbbbbbb-0000-0000-0000-000000000021', 'd21'),
+  ('bbbbbbbb-0000-0000-0000-000000000022', 'd22'),
+  ('bbbbbbbb-0000-0000-0000-000000000023', 'd23'),
+  ('bbbbbbbb-0000-0000-0000-000000000024', 'd24'),
+  ('bbbbbbbb-0000-0000-0000-000000000025', 'd25');
+
+insert into pitboss.franchise_wallets (franchise_id, league_id, division, season, balance)
+values ('aaaaaaaa-0000-0000-0000-000000000010', '55555555-5555-5555-5555-555555555555', 'F1', '2', 40000000);
+
+insert into pitboss.driver_contracts
+  (id, driver_id, franchise_id, league_id, contract_class, division, season_start, season_end,
+   base_salary_per_season, signing_bonus, performance_bonuses, status, contract_value, dead_cap_pct)
+values
+  ('cccccccc-0000-0000-0000-000000000021',
+   'bbbbbbbb-0000-0000-0000-000000000021', 'aaaaaaaa-0000-0000-0000-000000000010',
+   '55555555-5555-5555-5555-555555555555', 'T1', 'F1', '2', '2',
+   '{"2": 1000000}'::jsonb, 0,
+   '[{"key":"race_top5","amount":25000},
+     {"key":"wdc_top4","amount":75000,"group":"wdc"}]'::jsonb,
+   'active', 1000000, 0),
+  ('cccccccc-0000-0000-0000-000000000022',
+   'bbbbbbbb-0000-0000-0000-000000000022', 'aaaaaaaa-0000-0000-0000-000000000010',
+   '55555555-5555-5555-5555-555555555555', 'T1', 'F1', '2', '2',
+   '{"2": 1000000}'::jsonb, 0, '[]'::jsonb, 'active', 1000000, 0),
+  ('cccccccc-0000-0000-0000-000000000023',
+   'bbbbbbbb-0000-0000-0000-000000000023', 'aaaaaaaa-0000-0000-0000-000000000010',
+   '55555555-5555-5555-5555-555555555555', 'T1', 'F1', '2', '2',
+   '{"2": 1000000}'::jsonb, 0, '[]'::jsonb, 'active', 1000000, 0),
+  ('cccccccc-0000-0000-0000-000000000024',
+   'bbbbbbbb-0000-0000-0000-000000000024', 'aaaaaaaa-0000-0000-0000-000000000010',
+   '55555555-5555-5555-5555-555555555555', 'T1', 'F1', '2', '2',
+   '{"2": 1000000}'::jsonb, 0, '[]'::jsonb, 'active', 1000000, 0),
+  ('cccccccc-0000-0000-0000-000000000025',
+   'bbbbbbbb-0000-0000-0000-000000000025', 'aaaaaaaa-0000-0000-0000-000000000010',
+   '55555555-5555-5555-5555-555555555555', 'T1', 'F1', '2', '2',
+   '{"2": 1000000}'::jsonb, 0,
+   '[{"key":"wdc_top4","amount":75000,"group":"wdc"}]'::jsonb,
+   'active', 1000000, 0);
+
+insert into rise_os.calendar_rounds (id, league_id, season_number, round_number, status) values
+  ('dddddddd-0000-0000-0000-000000000021', '55555555-5555-5555-5555-555555555555', 2, 1, 'final'),
+  ('dddddddd-0000-0000-0000-000000000022', '55555555-5555-5555-5555-555555555555', 2, 2, 'final'),
+  ('dddddddd-0000-0000-0000-000000000023', '55555555-5555-5555-5555-555555555555', 2, 3, 'final'),
+  ('dddddddd-0000-0000-0000-000000000024', '55555555-5555-5555-5555-555555555555', 2, 4, 'final');
+
+insert into pitboss.results
+  (league_id, driver_id, season, round, round_id, qualifying_position, finish_position, dnf)
+values
+  ('55555555-5555-5555-5555-555555555555', 'bbbbbbbb-0000-0000-0000-000000000021',
+   '2', 1, 'dddddddd-0000-0000-0000-000000000021', 8, 4, false),
+  ('55555555-5555-5555-5555-555555555555', 'bbbbbbbb-0000-0000-0000-000000000021',
+   '2', 2, 'dddddddd-0000-0000-0000-000000000022', 2, 2, false),
+  ('55555555-5555-5555-5555-555555555555', 'bbbbbbbb-0000-0000-0000-000000000021',
+   '2', 3, 'dddddddd-0000-0000-0000-000000000023', 1, 1, false),
+  ('55555555-5555-5555-5555-555555555555', 'bbbbbbbb-0000-0000-0000-000000000021',
+   '2', 4, 'dddddddd-0000-0000-0000-000000000024', 6, 6, false);
+
+insert into pitboss.driver_standings (league_id, season, driver_id, wins, points) values
+  ('55555555-5555-5555-5555-555555555555', '2', 'bbbbbbbb-0000-0000-0000-000000000022', 4, 500),
+  ('55555555-5555-5555-5555-555555555555', '2', 'bbbbbbbb-0000-0000-0000-000000000023', 3, 400),
+  ('55555555-5555-5555-5555-555555555555', '2', 'bbbbbbbb-0000-0000-0000-000000000024', 2, 300),
+  ('55555555-5555-5555-5555-555555555555', '2', 'bbbbbbbb-0000-0000-0000-000000000021', 1, 200),
+  ('55555555-5555-5555-5555-555555555555', '2', 'bbbbbbbb-0000-0000-0000-000000000025', 0, 100);
+
+do $t$
+declare v jsonb; v_bal numeric;
+begin
+  perform tests.eq_int('race_top5 and wdc_top4 pass bonus schedule validation',
+    cardinality(pitboss.validate_bonus_schedule(
+      '[{"key":"race_top5","amount":25000},{"key":"wdc_top4","amount":75000,"group":"wdc"}]'::jsonb)), 0);
+
+  perform tests.eq_int('P4 posts one race_top5 bonus',
+    pitboss.post_round_earnings('dddddddd-0000-0000-0000-000000000021'), 1);
+  perform tests.eq_num('P4 race_top5 pays 25000',
+    (select amount from pitboss.contract_earnings
+      where round_id = 'dddddddd-0000-0000-0000-000000000021' and kind = 'race_top5'), 25000);
+
+  perform tests.eq_int('P2 posts another race_top5 bonus',
+    pitboss.post_round_earnings('dddddddd-0000-0000-0000-000000000022'), 1);
+  perform tests.eq_int('P1 also earns race_top5',
+    pitboss.post_round_earnings('dddddddd-0000-0000-0000-000000000023'), 1);
+  perform tests.eq_int('P6 earns no race_top5 bonus',
+    pitboss.post_round_earnings('dddddddd-0000-0000-0000-000000000024'), 0);
+
+  perform tests.eq_int('race_top5 pays on each of the three top-5 finishes',
+    (select count(*) from pitboss.contract_earnings
+      where contract_id = 'cccccccc-0000-0000-0000-000000000021' and kind = 'race_top5'), 3);
+  select balance into v_bal from pitboss.franchise_wallets
+   where franchise_id = 'aaaaaaaa-0000-0000-0000-000000000010'
+     and league_id = '55555555-5555-5555-5555-555555555555' and season = '2';
+  perform tests.eq_num('three race_top5 bonuses debit 75000', v_bal, 39925000);
+
+  v := pitboss.post_season_bonuses('55555555-5555-5555-5555-555555555555', '2', false);
+  perform tests.eq_int('WDC P4 posts one wdc_top4 season award', (v->>'posted')::int, 1);
+  perform tests.eq_num('WDC P4 earns wdc_top4 of 75000',
+    (select amount from pitboss.contract_earnings
+      where contract_id = 'cccccccc-0000-0000-0000-000000000021'
+        and kind = 'wdc_top4' and round_id is null), 75000);
+  perform tests.eq_int('WDC P5 earns no wdc_top4 award',
+    (select count(*) from pitboss.contract_earnings
+      where contract_id = 'cccccccc-0000-0000-0000-000000000025' and kind = 'wdc_top4'), 0);
+
+  select balance into v_bal from pitboss.franchise_wallets
+   where franchise_id = 'aaaaaaaa-0000-0000-0000-000000000010'
+     and league_id = '55555555-5555-5555-5555-555555555555' and season = '2';
+  perform tests.eq_num('wdc_top4 debits another 75000', v_bal, 39850000);
+
+  v := pitboss.post_season_bonuses('55555555-5555-5555-5555-555555555555', '2', false);
+  perform tests.eq_int('re-running wdc_top4 pays nothing', (v->>'posted')::int, 0);
+end
+$t$;

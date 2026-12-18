@@ -50,7 +50,7 @@ export function buildCapGuide(p: CapGuideParams): string {
     "• A rookie flag (`rookie:`), which prices the deal on the rookie band",
     "",
     "**Looking up a season**",
-    "`/cap view season:1` lists that season's drivers and the salary each contract is charged, flagged when it isn't active. A named season counts active *and* expired deals, so a finished year still totals; with no `season:` you get the newest season's active contracts.",
+    "`/cap view season:2` lists the active contracts charged to that season. Expired deals are not shown or counted. With no `season:` you get the newest season.",
     "",
     "`/cap board` ranks every franchise; `/cap league` totals the league by division.",
   ].join("\n");
