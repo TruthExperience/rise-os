@@ -31,6 +31,7 @@ const files = [
   'supabase/migrations/20261127_01_trl_season1_round_divisions.sql',
   'supabase/migrations/20261128_01_trl_f2_26_franchises_and_wallets.sql',
   'supabase/migrations/20261128_02_trl_financial_config.sql',
+  'supabase/migrations/20261218_11_w11_bonus_keys.sql',
   'supabase/tests/local/assertions.sql',
 ];
 
