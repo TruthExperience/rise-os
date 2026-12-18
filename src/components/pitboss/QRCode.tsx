@@ -219,6 +219,10 @@ function encode(text: string): boolean[][] {
   const fp = formatPositions.slice(0, 15)
   fp.forEach(([r, c], i) => setModule(r, c, formatBits[i] === 1))
 
+  // Second copy: top-right row and bottom-left column, bit 0 at the outer ends
+  for (let i = 0; i < 8; i++) setModule(8, size - 8 + i, formatBits[7 + i] === 1)
+  for (let i = 0; i < 7; i++) setModule(size - 7 + i, 8, formatBits[6 - i] === 1)
+
   return grid.map(row => row.map(cell => cell === 1))
 }
 

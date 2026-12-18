@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import CircuitLines from '@/components/pitboss/CircuitLines'
+import type { VerifyLicenceResult } from '@/types/pitboss'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -43,6 +44,7 @@ type SubmitResult = {
 type Phase =
   | 'loading'
   | 'error'
+  | 'licence'
   | 'already_passed'
   | 'already_failed'
   | 'locked'
@@ -114,6 +116,108 @@ function ErrorScreen({ message }: { message: string }) {
         <p className="text-4xl">🚩</p>
         <h1 className="text-lg font-semibold text-[#FF3B30]">Certification Unavailable</h1>
         <p className="text-sm text-[#6B6B7A] leading-relaxed">{message}</p>
+      </div>
+    </Shell>
+  )
+}
+
+function LicenceVerifyScreen({ result }: { result: VerifyLicenceResult }) {
+  if (!result.valid) return <ErrorScreen message={result.message} />
+
+  const status = result.status
+  const isActive = status === 'active'
+  const statusClass =
+    status === 'active'
+      ? 'bg-[#30D158]/10 text-[#30D158] border-[#30D158]/30'
+      : status === 'suspended'
+      ? 'bg-[#FF9F0A]/10 text-[#FF9F0A] border-[#FF9F0A]/30'
+      : status === 'revoked'
+      ? 'bg-[#FF3B30]/10 text-[#FF3B30] border-[#FF3B30]/30'
+      : 'bg-white/5 text-[#9090A0] border-white/10'
+
+  return (
+    <Shell>
+      <div className="max-w-lg w-full space-y-6">
+        <div className="text-center space-y-3">
+          <p className="text-5xl">{isActive ? '✓' : '🚩'}</p>
+          <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-[#6B6B7A]">
+            {result.leagueName}
+          </p>
+          <h1 className="text-2xl font-semibold text-[#F0F0F0]">
+            {isActive ? 'Licence Verified' : 'Licence Not Active'}
+          </h1>
+          <p className="font-mono text-xs tracking-wider text-[#E8E020]">
+            {result.certifiedLabel}
+          </p>
+        </div>
+
+        <div className="bg-[#13131A] border border-[#2A2A35] rounded-2xl p-6 space-y-4">
+          {result.photoUrl && (
+            <img
+              src={result.photoUrl}
+              alt={result.holderName}
+              className="h-20 w-20 rounded-full object-cover mx-auto ring-2 ring-[#2A2A35]"
+            />
+          )}
+          <div className="text-center">
+            <p className="text-lg font-semibold text-[#F0F0F0]">{result.holderName}</p>
+            <p className="font-mono text-sm text-[#9090A0] mt-1">{result.licenceNumber}</p>
+          </div>
+
+          <dl className="grid grid-cols-2 gap-4 pt-4 border-t border-[#2A2A35]">
+            <div>
+              <dt className="font-mono text-[10px] uppercase tracking-wider text-[#6B6B7A]">Role</dt>
+              <dd className="text-sm text-[#F0F0F0] mt-1">{result.title}</dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[10px] uppercase tracking-wider text-[#6B6B7A]">Status</dt>
+              <dd>
+                <span className={`inline-block mt-1 rounded border px-2 py-0.5 text-xs capitalize ${statusClass}`}>
+                  {status}
+                </span>
+              </dd>
+            </div>
+            {result.tier && (
+              <div>
+                <dt className="font-mono text-[10px] uppercase tracking-wider text-[#6B6B7A]">Tier</dt>
+                <dd className="text-sm text-[#F0F0F0] mt-1 capitalize">{result.tier}</dd>
+              </div>
+            )}
+            <div>
+              <dt className="font-mono text-[10px] uppercase tracking-wider text-[#6B6B7A]">Issued</dt>
+              <dd className="text-sm text-[#F0F0F0] mt-1">{result.issuedAt}</dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[10px] uppercase tracking-wider text-[#6B6B7A]">Expires</dt>
+              <dd className="text-sm text-[#F0F0F0] mt-1">{result.expiresAt ?? 'No expiry'}</dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[10px] uppercase tracking-wider text-[#6B6B7A]">Penalty Points</dt>
+              <dd className="text-sm text-[#F0F0F0] mt-1">{result.ppTotal} PP</dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[10px] uppercase tracking-wider text-[#6B6B7A]">Super Licence</dt>
+              <dd className="text-sm text-[#F0F0F0] mt-1 capitalize">{result.superLicenceStatus}</dd>
+            </div>
+          </dl>
+
+          {result.eraEndorsements.length > 0 && (
+            <div className="pt-4 border-t border-[#2A2A35]">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-[#6B6B7A]">Era Endorsements</p>
+              <div className="flex flex-wrap gap-1 mt-2">
+                {result.eraEndorsements.map((e) => (
+                  <span key={e} className="rounded bg-[#E8E020]/10 px-2 py-0.5 text-xs font-medium text-[#E8E020]">
+                    {e}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <p className="text-center font-mono text-[10px] text-[#6B6B7A]">
+          Verified {new Date(result.verifiedAt).toLocaleString()}
+        </p>
       </div>
     </Shell>
   )
@@ -381,6 +485,7 @@ export default function VerifyPage({ params }: { params: { token: string } }) {
 
   const [phase, setPhase]             = useState<Phase>('loading')
   const [error, setError]             = useState<string | null>(null)
+  const [licenceResult, setLicenceResult] = useState<VerifyLicenceResult | null>(null)
   const [meta, setMeta]               = useState<CertMeta | null>(null)
   const [current, setCurrent]         = useState(0)
   const [answers, setAnswers]         = useState<Record<string, string>>({})
@@ -407,6 +512,12 @@ export default function VerifyPage({ params }: { params: { token: string } }) {
       .then(async (res) => {
         const data = await res.json()
 
+        if (data.type === 'licence' && data.result) {
+          setLicenceResult(data.result)
+          setPhase('licence')
+          return
+        }
+        if (res.status === 401) { window.location.href = '/login'; return }
         if (res.status === 404) { setError(data.error ?? 'Invalid or expired token.'); setPhase('error'); return }
         if (res.status === 423) { setLockedUntil(new Date(data.locked_until)); setAttemptNumber(data.attempt_number); setPhase('locked'); return }
         if (!res.ok)            { setError(data.error ?? 'Something went wrong.'); setPhase('error'); return }
@@ -460,6 +571,7 @@ export default function VerifyPage({ params }: { params: { token: string } }) {
 
   if (phase === 'loading')       return <Spinner />
   if (phase === 'error')         return <ErrorScreen message={error ?? 'An unexpected error occurred.'} />
+  if (phase === 'licence' && licenceResult) return <LicenceVerifyScreen result={licenceResult} />
   if (phase === 'already_passed') return <AlreadyPassed score={priorScore} />
   if (phase === 'already_failed') return <AlreadyPassed score={null} />
   if (phase === 'locked')        return <LockedScreen countdown={countdown} attemptNumber={attemptNumber} />

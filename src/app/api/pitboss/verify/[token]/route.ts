@@ -2,6 +2,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthedDriver } from '@/lib/getSupabaseUserId'
+import { verifyLicence } from '@/lib/pitboss'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,13 +23,21 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: { token: string } }
 ) {
+  const { token } = params
+
+  // Licence QR codes link here with the licence's qr_token (or licence
+  // number). Check that first so scanning a licence works without login.
+  const licenceResult = await verifyLicence(token)
+  if (licenceResult.valid || licenceResult.reason === 'error') {
+    return NextResponse.json({ type: 'licence', result: licenceResult })
+  }
+
   const driver = await getAuthedDriver()
   if (!driver) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   const supabase = getSupabase()
-  const { token } = params
 
   const { data: cert, error } = await supabase
     .schema('pitboss')

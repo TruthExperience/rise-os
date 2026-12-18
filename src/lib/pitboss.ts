@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   Licence,
   LicenceWithRelations,
@@ -9,10 +9,17 @@ import type {
   DriverLeague,
 } from "@/types/pitboss";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+let supabaseClient: SupabaseClient<any, any, any> | null = null;
+
+function getSupabase() {
+  if (!supabaseClient) {
+    supabaseClient = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    );
+  }
+  return supabaseClient;
+}
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -90,6 +97,7 @@ const LICENCE_SELECT = `
 export async function fetchLicenceByToken(
   token: string
 ): Promise<LicenceWithRelations | null> {
+  const supabase = getSupabase();
   const isUUID = UUID_RE.test(token);
   const col = isUUID ? "qr_token" : "licence_number";
 
@@ -108,6 +116,7 @@ export async function fetchLicenceByToken(
 export async function fetchLicenceById(
   id: string
 ): Promise<LicenceWithRelations | null> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .schema("pitboss")
     .from("licences")
@@ -123,6 +132,7 @@ export async function fetchLicenceById(
 export async function fetchLicencesByLeague(
   leagueId: string
 ): Promise<LicenceWithRelations[]> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .schema("pitboss")
     .from("licences")
@@ -138,6 +148,7 @@ export async function fetchLicencesByLeague(
 export async function fetchLicencesByDriver(
   driverId: string
 ): Promise<LicenceWithRelations[]> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .schema("pitboss")
     .from("licences")
@@ -153,6 +164,7 @@ export async function fetchLicencesByDriver(
 export async function issueLicence(
   payload: IssueLicencePayload
 ): Promise<Licence> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .schema("pitboss")
     .rpc("issue_licence", {
@@ -174,6 +186,7 @@ export async function updateLicence(
   id: string,
   payload: UpdateLicencePayload
 ): Promise<Licence> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .schema("pitboss")
     .from("licences")
@@ -206,6 +219,7 @@ export async function reinstateLicence(id: string): Promise<Licence> {
 
 /** Auto-patch expired licences found during verify */
 export async function markExpired(id: string): Promise<void> {
+  const supabase = getSupabase();
   await supabase
     .schema("pitboss")
     .from("licences")
@@ -274,6 +288,7 @@ export async function verifyLicence(
 export async function fetchDriverById(
   id: string
 ): Promise<Driver | null> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .schema("pitboss")
     .from("drivers")
@@ -288,6 +303,7 @@ export async function fetchDriverById(
 export async function fetchDriverByDiscordId(
   discordId: string
 ): Promise<Driver | null> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .schema("pitboss")
     .from("drivers")
@@ -302,6 +318,7 @@ export async function fetchDriverByDiscordId(
 export async function fetchDriverLeagues(
   driverId: string
 ): Promise<DriverLeague[]> {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .schema("pitboss")
     .from("driver_leagues")

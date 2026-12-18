@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import QRCode, { downloadQR } from '@/components/pitboss/QRCode'
 
 interface Driver {
   id: string
@@ -117,6 +118,9 @@ export default function LicenceDetailPage() {
   const [error, setError]       = useState<string | null>(null)
   const [updating, setUpdating] = useState(false)
   const [toast, setToast]       = useState<{ msg: string; ok: boolean } | null>(null)
+  const [origin, setOrigin]     = useState('')
+
+  useEffect(() => { setOrigin(window.location.origin) }, [])
 
   useEffect(() => {
     if (!licenceId) return
@@ -176,6 +180,7 @@ export default function LicenceDetailPage() {
 
   const statusStyle = STATUS_STYLES[licence.status] ?? STATUS_STYLES.expired
   const verifyUrl   = `/verify/${licence.qr_token}`
+  const fullVerifyUrl = origin ? `${origin}${verifyUrl}` : verifyUrl
 
   return (
     <div className="p-6 max-w-3xl mx-auto space-y-6">
@@ -261,17 +266,27 @@ export default function LicenceDetailPage() {
 
       <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5">
         <h2 className="text-sm font-semibold text-gray-900 mb-3">Verification</h2>
-        <div className="flex items-center gap-4 flex-wrap">
-          <div className="flex-1 min-w-0">
+        <div className="flex items-start gap-5 flex-wrap">
+          <div className="shrink-0 flex flex-col items-center gap-2">
+            <QRCode value={fullVerifyUrl} size={140} />
+            <button
+              onClick={() => downloadQR(fullVerifyUrl, `${licence.licence_number}-qr.png`)}
+              className="rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+            >
+              Download QR
+            </button>
+          </div>
+          <div className="flex-1 min-w-[200px]">
             <p className="text-xs text-gray-500 mb-1">Public verification URL</p>
             <a href={verifyUrl} target="_blank" rel="noopener noreferrer" className="font-mono text-xs text-blue-600 hover:underline break-all">
-              {typeof window !== 'undefined' ? `${window.location.origin}${verifyUrl}` : verifyUrl}
+              {fullVerifyUrl}
             </a>
+            <p className="text-xs text-gray-500 mt-2">Scan the QR code to open the public licence verification page.</p>
+            <button onClick={() => { navigator.clipboard.writeText(fullVerifyUrl).then(() => showToast('Copied!', true)) }}
+              className="mt-3 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors">
+              Copy link
+            </button>
           </div>
-          <button onClick={() => { navigator.clipboard.writeText(`${window.location.origin}${verifyUrl}`).then(() => showToast('Copied!', true)) }}
-            className="shrink-0 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-            Copy link
-          </button>
         </div>
       </div>
 
