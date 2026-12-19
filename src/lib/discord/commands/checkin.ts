@@ -3,6 +3,8 @@ import { buildCardUrl } from "../card-url";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
 import { resolveDriverRole } from "../driver-role";
+import { divisionLabelsMatch } from "../division-label";
+import { seasonYearFor } from "../season-year";
 import {
   buildCheckinEmbed,
   buildCheckinComponents,
@@ -375,7 +377,7 @@ export async function checkDivisionMembership(
   const { data: thisDivision } = await supabase
     .schema("rise_os")
     .from("league_divisions")
-    .select("discord_checkin_role_id")
+    .select("division_code, series_label, discord_checkin_role_id")
     .eq("id", divisionId)
     .maybeSingle();
   const divisionRoleId = (thisDivision?.discord_checkin_role_id as string | null) ?? null;
@@ -455,6 +457,11 @@ export async function checkDivisionMembership(
   // row is proof they race in this league, so allow it when their team carries
   // no division label (the common case) or carries this division's own; a team
   // labelled for another division still falls through to the message below.
+  //
+  // Teams name their division by car group (W11: "F1_26"), while a division
+  // is named by tier code ("T1") plus series label ("F1"). Compare through
+  // the same label parser the check-in card uses so those two vocabularies
+  // match; a plain string compare never matched and refused new signings.
   const { data: roster } = await supabase
     .schema("pitboss")
     .from("franchise_rosters")
@@ -473,8 +480,21 @@ export async function checkDivisionMembership(
       .select("division")
       .eq("id", roster.franchise_id)
       .maybeSingle();
-    const teamDivision = (franchise?.division ?? "").trim().toLowerCase();
-    if (!teamDivision || teamDivision === divisionCode.trim().toLowerCase()) return { ok: true };
+    const teamDivision = (franchise?.division ?? "").trim();
+    if (!teamDivision) return { ok: true };
+    const seasonYear = await seasonYearFor(leagueId);
+    const divisionLabels = [
+      divisionCode,
+      (thisDivision?.division_code as string | null) ?? null,
+      (thisDivision?.series_label as string | null) ?? null,
+    ];
+    if (
+      divisionLabels.some(
+        (label) => !!label && divisionLabelsMatch(teamDivision, label, seasonYear)
+      )
+    ) {
+      return { ok: true };
+    }
   }
 
   // A league with one division has no second seat to confuse a driver with: the

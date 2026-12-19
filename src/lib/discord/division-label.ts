@@ -111,6 +111,18 @@ function sameDivision(
 }
 
 /**
+ * True when a team's division label ("F1_26") belongs to a division ("T1" via
+ * its series label "F1", or "T1 F1 26"). Same parsing as scopeToDivision.
+ */
+export function divisionLabelsMatch(
+  teamDivision: string | null | undefined,
+  divisionLabel: string | null | undefined,
+  seasonYear: string | number | null | undefined
+): boolean {
+  return sameDivision(teamDivision, divisionLabel, seasonYear);
+}
+
+/**
  * Rows belonging to the given division. When the code matches nothing — a
  * league that leaves franchises.division null, names its tiers differently
  * from its franchises (VRC's "T1 26" does not appear on any franchise), or
