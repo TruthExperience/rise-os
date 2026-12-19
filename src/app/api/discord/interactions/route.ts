@@ -4,6 +4,11 @@ import { verifyDiscordRequest } from "@/lib/discord/verify";
 import { routeCommand } from "@/lib/discord/commands/router";
 import { routeComponent, routeModalSubmit } from "@/lib/discord/components/router";
 
+// /division sync grants two roles per member and Discord limits role edits to
+// about 10 per 10 seconds per guild, so the deferred background run can take
+// longer than the default function timeout.
+export const maxDuration = 120;
+
 /**
  * Single entry point for every Discord slash command / component
  * interaction across all leagues. Discord POSTs here for every

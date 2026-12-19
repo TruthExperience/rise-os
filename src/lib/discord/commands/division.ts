@@ -52,6 +52,18 @@ type DiscordResult =
   | { ok: true; data: any }
   | { ok: false; status: number; error: string };
 
+// Discord limits role additions to about 10 requests per 10 seconds per guild.
+// A division with a few dozen members needs more than one bucket, so every
+// call waits out a rate-limited or exhausted bucket instead of returning 429
+// as a failed role grant.
+const MAX_RATE_LIMIT_RETRIES = 5;
+const MAX_RATE_LIMIT_WAIT_MS = 30_000;
+let discordRateLimitUntil = 0;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function discordRequest(
   method: "POST" | "PUT" | "DELETE",
   path: string,
@@ -61,22 +73,69 @@ async function discordRequest(
   if (!token) {
     return { ok: false, status: 0, error: "PITBOSS_DISCORD_BOT_TOKEN not set" };
   }
-  try {
-    const res = await fetch(`${DISCORD_API_BASE}${path}`, {
-      method,
-      headers: {
-        Authorization: `Bot ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (!res.ok) {
-      return { ok: false, status: res.status, error: await res.text() };
+
+  for (let attempt = 0; ; attempt += 1) {
+    const bucketWait = discordRateLimitUntil - Date.now();
+    if (bucketWait > 0) await sleep(bucketWait);
+
+    try {
+      const res = await fetch(`${DISCORD_API_BASE}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bot ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const responseText = res.status === 204 ? "" : await res.text();
+      const resetAfterHeader = Number(res.headers.get("x-ratelimit-reset-after") ?? "");
+      const remainingHeader = res.headers.get("x-ratelimit-remaining");
+
+      if (res.status === 429) {
+        let retryAfterMs = 1_000;
+        try {
+          const parsed = JSON.parse(responseText) as { retry_after?: number };
+          if (typeof parsed.retry_after === "number" && parsed.retry_after > 0) {
+            retryAfterMs = Math.ceil(parsed.retry_after * 1_000);
+          }
+        } catch {
+          // Not JSON: keep the default wait.
+        }
+        const retryAfterHeader = Number(res.headers.get("retry-after") ?? "");
+        if (Number.isFinite(retryAfterHeader) && retryAfterHeader > 0) {
+          retryAfterMs = Math.max(retryAfterMs, Math.ceil(retryAfterHeader * 1_000));
+        }
+        if (Number.isFinite(resetAfterHeader) && resetAfterHeader > 0) {
+          retryAfterMs = Math.max(retryAfterMs, Math.ceil(resetAfterHeader * 1_000));
+        }
+        const waitMs = Math.min(Math.max(retryAfterMs, 250) + 250, MAX_RATE_LIMIT_WAIT_MS);
+        discordRateLimitUntil = Math.max(discordRateLimitUntil, Date.now() + waitMs);
+        if (attempt < MAX_RATE_LIMIT_RETRIES) {
+          await sleep(waitMs);
+          continue;
+        }
+        return { ok: false, status: 429, error: responseText };
+      }
+
+      if (
+        remainingHeader === "0" &&
+        Number.isFinite(resetAfterHeader) &&
+        resetAfterHeader > 0
+      ) {
+        discordRateLimitUntil = Math.max(
+          discordRateLimitUntil,
+          Date.now() + Math.ceil(resetAfterHeader * 1_000) + 100
+        );
+      }
+
+      if (!res.ok) {
+        return { ok: false, status: res.status, error: responseText };
+      }
+      const data = responseText ? JSON.parse(responseText) : null;
+      return { ok: true, data };
+    } catch (err) {
+      return { ok: false, status: 0, error: String(err) };
     }
-    const data = res.status === 204 ? null : await res.json();
-    return { ok: true, data };
-  } catch (err) {
-    return { ok: false, status: 0, error: String(err) };
   }
 }
 
