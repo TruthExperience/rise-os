@@ -314,6 +314,46 @@ registerCommand("roster_assign", async (ctx) => {
     driver = created;
   }
 
+  // A driver with an active contract must stay on the contract's franchise.
+  // Moving only the roster would split the team/cap record from the deal.
+  const { data: activeContract, error: contractLookupError } = await supabase
+    .schema("pitboss")
+    .from("driver_contracts")
+    .select("franchise_id")
+    .eq("driver_id", driver.id)
+    .eq("league_id", leagueId)
+    .eq("status", "active")
+    .limit(1)
+    .maybeSingle();
+  if (contractLookupError) {
+    console.error("[roster_assign] active contract lookup failed:", contractLookupError);
+    return {
+      content: `Something went wrong checking the driver's contract: ${contractLookupError.message}`,
+      ephemeral: true,
+    };
+  }
+  if (activeContract?.franchise_id) {
+    const resolved = await resolveFranchiseByTeamName(leagueId, teamName);
+    if ("error" in resolved) {
+      return {
+        content: `Couldn't check the team against the driver's active contract: ${resolved.error}`,
+        ephemeral: true,
+      };
+    }
+    if (resolved.franchise.id !== activeContract.franchise_id) {
+      const { data: contractTeam } = await supabase
+        .schema("rise_os")
+        .from("franchises")
+        .select("name")
+        .eq("id", activeContract.franchise_id)
+        .maybeSingle();
+      return {
+        content: `<@${targetDiscordId}> has an active contract with **${contractTeam?.name ?? "another team"}**. Release or change the contract first; /roster assign only moves the roster.`,
+        ephemeral: true,
+      };
+    }
+  }
+
   const { error: membershipError } = await supabase
     .schema("pitboss")
     .from("driver_leagues")

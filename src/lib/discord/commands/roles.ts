@@ -486,17 +486,26 @@ async function syncTeamRoles(
     );
     return hits.length === 1 ? hits[0] : null;
   };
+  const franchiseNameById = new Map(
+    ((franchises ?? []) as { id: string; name: string }[]).map((f) => [f.id, f.name])
+  );
 
-  const [{ data: trRows }, { data: frRows }] = await Promise.all([
+  const [{ data: trRows }, { data: frRows }, { data: contractRows }] = await Promise.all([
     db().from("team_rosters").select("id, driver_id, car_class_team_id, is_team_principal").eq("league_id", leagueId).eq("season", season),
     db().from("franchise_rosters").select("id, driver_id, franchise_id").eq("league_id", leagueId).is("released_at", null),
+    db().from("driver_contracts").select("driver_id, franchise_id").eq("league_id", leagueId).eq("status", "active"),
   ]);
   const trByDriver = new Map<string, any>(((trRows ?? []) as any[]).map((r) => [r.driver_id, r]));
   const frByDriver = new Map<string, any>(((frRows ?? []) as any[]).map((r) => [r.driver_id, r]));
+  const contractFranchiseByDriver = new Map<string, string>();
+  for (const c of (contractRows ?? []) as { driver_id: string; franchise_id: string | null }[]) {
+    if (c.franchise_id) contractFranchiseByDriver.set(c.driver_id, c.franchise_id);
+  }
 
   let created = 0;
   let moved = 0;
   const conflicts: string[] = [];
+  const contractConflicts: string[] = [];
   const noFranchise = new Set<string>();
 
   for (const m of members) {
@@ -509,11 +518,23 @@ async function syncTeamRoles(
       continue;
     }
     const team = held[0];
+    const franchise = franchiseFor(team.team_name);
+
+    // An active contract holds the driver to its franchise. A stale Discord
+    // team role must not move the roster (the daily roles sync runs this on
+    // every member). Leave both roster tables alone and report the conflict
+    // so the Discord role can be fixed instead.
+    const contractFranchise = contractFranchiseByDriver.get(m.driverId);
+    if (contractFranchise && franchise?.id !== contractFranchise) {
+      const roleTeam = franchise?.name ?? team.team_name;
+      const contractTeam = franchiseNameById.get(contractFranchise) ?? contractFranchise;
+      contractConflicts.push(`${m.name} (role: ${roleTeam}, contract: ${contractTeam})`);
+      continue;
+    }
 
     const tr = trByDriver.get(m.driverId);
     const trChanged = !tr || tr.car_class_team_id !== team.id || (tr.is_team_principal === true) !== m.isTeamPrincipal;
     const fr = frByDriver.get(m.driverId);
-    const franchise = franchiseFor(team.team_name);
     if (!franchise) noFranchise.add(team.team_name);
     const frChanged = !!franchise && (!fr || fr.franchise_id !== franchise.id);
 
@@ -538,6 +559,9 @@ async function syncTeamRoles(
 
   lines.push(`Team roles: ${apply ? "" : "would "}add ${created} / move ${moved}`);
   if (conflicts.length > 0) lines.push(`Skipped (more than one team role): ${conflicts.join(", ")}`);
+  if (contractConflicts.length > 0) {
+    lines.push(`Skipped (Discord team role conflicts with active contract): ${contractConflicts.join(", ")}`);
+  }
   if (noFranchise.size > 0) lines.push(`No franchise matches: ${Array.from(noFranchise).join(", ")}`);
   return { lines, failed };
 }
