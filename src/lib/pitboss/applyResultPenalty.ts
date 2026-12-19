@@ -207,6 +207,27 @@ export async function applyPositionDrop(
   return { applied: true }
 }
 
+// A ticket can be filed before its round is linked to a season. Fall back to
+// the season on that round's results so the penalty still finds its result.
+async function resolveResultSeason(
+  supabase: SupabaseClient,
+  incident: IncidentLike
+): Promise<string | null> {
+  if (incident.season != null && String(incident.season).trim() !== '') return String(incident.season)
+  if (incident.round == null) return null
+  const { data } = await supabase
+    .schema('pitboss')
+    .from('results')
+    .select('season')
+    .eq('league_id', incident.league_id)
+    .eq('round', incident.round)
+    .not('season', 'is', null)
+    .limit(1)
+    .maybeSingle()
+  const s = (data as any)?.season
+  return s == null || String(s).trim() === '' ? null : String(s)
+}
+
 // race_time_seconds is numeric(10,3); keep additions at the same precision so
 // 2831.692 + 5 lands on 2836.692 rather than a floating-point tail.
 function round3(n: number): number {
@@ -226,8 +247,13 @@ export async function applyTimePenalty(
   const recompute = opts.recompute !== false
 
   if (!seconds || seconds <= 0) return { applied: false }
-  if (!incident.accused_driver_id || incident.season == null || incident.round == null) {
-    return { applied: false, note: 'Incident has no accused driver, season or round, so no race time was changed.' }
+  if (!incident.accused_driver_id || incident.round == null) {
+    return { applied: false, note: 'Incident has no accused driver or round, so no race time was changed.' }
+  }
+  // The season is not always on the ticket; read it off the round's results.
+  const season = await resolveResultSeason(supabase, incident)
+  if (season == null) {
+    return { applied: false, note: 'This round is not linked to a season, so the time penalty has no result to land on.' }
   }
 
   const { data: claimed, error: claimError } = await supabase
@@ -290,9 +316,9 @@ export async function applyTimePenalty(
   const { data: row, error: rowError } = await supabase
     .schema('pitboss')
     .from('results')
-    .select('id, race_time_seconds, penalty_time_seconds')
+    .select('id, race_time_seconds, gap_seconds, penalty_time_seconds')
     .eq('league_id', incident.league_id)
-    .eq('season', String(incident.season))
+    .eq('season', season)
     .eq('round', incident.round)
     .eq('driver_id', incident.accused_driver_id)
     .maybeSingle()
@@ -301,27 +327,30 @@ export async function applyTimePenalty(
     await unclaim()
     return { applied: false, note: `Couldn't load the result: ${rowError.message}` }
   }
-  if (!row || row.race_time_seconds == null) {
+  const before = row?.race_time_seconds == null ? null : Number(row.race_time_seconds)
+  const gapBefore = row?.gap_seconds == null ? null : Number(row.gap_seconds)
+  // A round entered from a timing screen has a gap but no race time, so the
+  // seconds go on the gap. Without either there is nothing to add them to.
+  if (!row || (before == null && gapBefore == null)) {
     await unclaim()
     return {
       applied: false,
-      note: "The driver's result for that round has no race time yet, so the time penalty wasn't added.",
+      note: "The driver's result for that round has no race time or gap yet, so the time penalty wasn't added.",
     }
   }
 
-  const before = Number(row.race_time_seconds)
-  const after = round3(before + toAdd)
-  const penaltyAfter = round3(Number(row.penalty_time_seconds ?? 0) + toAdd)
+  const patch: Record<string, number> = {
+    penalty_time_seconds: round3(Number(row.penalty_time_seconds ?? 0) + toAdd),
+  }
+  if (before != null) patch.race_time_seconds = round3(before + toAdd)
+  if (gapBefore != null) patch.gap_seconds = round3(gapBefore + toAdd)
 
-  const { data: saved, error: updateError } = await supabase
-    .schema('pitboss')
-    .from('results')
-    .update({ race_time_seconds: after, penalty_time_seconds: penaltyAfter })
-    .eq('id', row.id)
-    // Only the call that read this exact time may change it.
-    .eq('race_time_seconds', row.race_time_seconds)
-    .select('id')
-    .maybeSingle()
+  // Only the call that read this exact time may change it.
+  let updateQuery = supabase.schema('pitboss').from('results').update(patch).eq('id', row.id)
+  updateQuery = before == null
+    ? updateQuery.is('race_time_seconds', null)
+    : updateQuery.eq('race_time_seconds', row.race_time_seconds)
+  const { data: saved, error: updateError } = await updateQuery.select('id').maybeSingle()
 
   if (updateError || !saved) {
     await unclaim()
@@ -333,8 +362,8 @@ export async function applyTimePenalty(
     }
   }
 
-  if (recompute && incident.season != null && incident.round != null) {
-    await postRoundResultsToDiscord(incident.league_id, String(incident.season), incident.round)
+  if (recompute && incident.round != null) {
+    await postRoundResultsToDiscord(incident.league_id, season, incident.round)
   }
   return { applied: true }
 }
@@ -403,7 +432,7 @@ export async function revertIncidentTimePenalties(
     const { data: row, error: rowError } = await supabase
       .schema('pitboss')
       .from('results')
-      .select('id, race_time_seconds, penalty_time_seconds')
+      .select('id, race_time_seconds, gap_seconds, penalty_time_seconds')
       .eq('league_id', g.league_id)
       .eq('season', String(g.season))
       .eq('round', g.round)
@@ -414,19 +443,23 @@ export async function revertIncidentTimePenalties(
       await restoreClaims()
       return { applied: false, note: `Couldn't load the result: ${rowError.message}` }
     }
-    if (!row || row.race_time_seconds == null) {
+    const before = row?.race_time_seconds == null ? null : Number(row.race_time_seconds)
+    const gapBefore = row?.gap_seconds == null ? null : Number(row.gap_seconds)
+    if (!row || (before == null && gapBefore == null)) {
       notes.push("A served time penalty had no race time to remove it from, so it was left cleared.")
       continue
     }
 
-    const before = Number(row.race_time_seconds)
-    const after = round3(Math.max(0, before - g.seconds))
-    const penaltyAfter = round3(Math.max(0, Number(row.penalty_time_seconds ?? 0) - g.seconds))
+    const patch: Record<string, number> = {
+      penalty_time_seconds: round3(Math.max(0, Number(row.penalty_time_seconds ?? 0) - g.seconds)),
+    }
+    if (before != null) patch.race_time_seconds = round3(Math.max(0, before - g.seconds))
+    if (gapBefore != null) patch.gap_seconds = round3(Math.max(0, gapBefore - g.seconds))
 
     const { data: saved, error: updateError } = await supabase
       .schema('pitboss')
       .from('results')
-      .update({ race_time_seconds: after, penalty_time_seconds: penaltyAfter })
+      .update(patch)
       .eq('id', row.id)
       .eq('race_time_seconds', row.race_time_seconds)
       .select('id')

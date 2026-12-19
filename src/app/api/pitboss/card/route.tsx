@@ -40,7 +40,10 @@ const fmtRace = (s: number) => {
 };
 // Winner shows total time; everyone else shows the gap to the winner.
 const raceTimeLabel = (r: any, winnerTime: number | null) => {
-  if (r.dnf || r.race_time_seconds == null) return "";
+  if (r.dnf) return "";
+  // No gap to give: the driver did not complete the winner's distance.
+  if (r.lapped) return "Lapped";
+  if (r.race_time_seconds == null) return "";
   const t = Number(r.race_time_seconds);
   if (winnerTime == null || t === winnerTime) return fmtRace(t);
   return `+${(t - winnerTime).toFixed(3)}`;
@@ -456,7 +459,7 @@ export async function GET(req: NextRequest) {
     if (!Number.isInteger(roundNum)) return NextResponse.json({ error: "Bad round" }, { status: 400 });
     const { data: rows } = await pb
       .from("results_with_team")
-      .select("driver_id, team_id, track, qualifying_position, finish_position, dnf, fastest_lap, best_lap_seconds, points_earned, quali_time_seconds, race_time_seconds, sprint_qualifying_position, sprint_finish_position, sprint_dnf, sprint_fastest_lap, sprint_points_earned")
+      .select("driver_id, team_id, track, qualifying_position, finish_position, dnf, fastest_lap, best_lap_seconds, points_earned, quali_time_seconds, race_time_seconds, lapped, sprint_qualifying_position, sprint_finish_position, sprint_dnf, sprint_fastest_lap, sprint_points_earned")
       .eq("league_id", leagueId)
       .eq("season", season)
       .eq("round", roundNum)

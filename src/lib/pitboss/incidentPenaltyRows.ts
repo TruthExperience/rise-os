@@ -1,10 +1,14 @@
 // FILE: src/lib/pitboss/incidentPenaltyRows.ts
 //
-// Builds the penalty_ledger rows for an incident ruling: one pp row, one time
-// row and one grid row, as needed. Same row shape the web resolve and appeal
-// routes write, so Discord rulings and web rulings look identical in the
-// ledger. Time and grid rows carry points = 0, so the pp_total trigger (which
-// sums `points` only) is not affected by them.
+// Builds the extra penalty_ledger rows for an incident ruling. Only the grid
+// row is written here.
+//
+// The pp and time rows belong to pitboss.fn_sync_incident_to_penalty_ledger()
+// (trigger trg_incidents_sync_penalty_ledger). Every ruling path updates the
+// incident first, so the trigger has already written a typed pp row and a
+// typed time row by the time this runs. Writing them here as well put two of
+// each in the ledger, and the serving step then added the seconds twice.
+// The grid row has no trigger behind it, so it is still built here.
 
 export interface IncidentPenaltyInput {
   driverId: string
@@ -41,20 +45,6 @@ export function buildIncidentLedgerRows(p: IncidentPenaltyInput): Record<string,
   const appliesSeason = toIntOrNull(p.season)
   const rows: Record<string, unknown>[] = []
 
-  if (p.points > 0) {
-    rows.push({ ...base, penalty_type: 'pp', points: p.points })
-  }
-  if (p.timeSeconds > 0) {
-    rows.push({
-      ...base,
-      penalty_type:         'time',
-      points:               0,
-      time_penalty_seconds: p.timeSeconds,
-      time_label:           `+${p.timeSeconds}s`,
-      applies_season:       appliesSeason,
-      applies_round:        p.round ?? null,
-    })
-  }
   if (p.gridPlaces > 0 || p.gridBack) {
     rows.push({
       ...base,

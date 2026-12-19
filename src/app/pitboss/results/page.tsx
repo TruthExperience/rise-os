@@ -21,6 +21,7 @@ interface ResultRow {
   sprint_points_earned: number;
   quali_time_seconds: number | string | null;
   race_time_seconds: number | string | null;
+  lapped?: boolean | null;
   driver: { display_name: string | null; discord_username: string } | null;
 }
 
@@ -42,7 +43,10 @@ const fmtTime = (v: unknown) => {
 };
 // Winner shows total race time; everyone else shows the gap to the winner.
 const raceLabel = (r: ResultRow, winner: number | null) => {
-  if (r.dnf || r.race_time_seconds == null) return "";
+  if (r.dnf) return "";
+  // No gap to give: the driver did not complete the winner's distance.
+  if (r.lapped) return "Lapped";
+  if (r.race_time_seconds == null) return "";
   const t = Number(r.race_time_seconds);
   return winner == null || t === winner ? fmtTime(t) : `+${(t - winner).toFixed(3)}`;
 };
