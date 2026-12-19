@@ -3,15 +3,8 @@ import { createAdminClient } from "@/lib/supabase/server";
 import {
   buildCheckinEmbed,
   buildCheckinComponents,
-  fetchTeamLabels,
-  fetchLeagueTeamNames,
-  fetchTeamEmojiMarks,
-  fetchDriverNames,
-  groupedDiscordIds,
-  CHECKIN_STATUSES,
-  type CheckinStatus,
 } from "@/lib/discord/commands/checkin-embed";
-import { buildCardUrl } from "@/lib/discord/card-url";
+import { loadCheckinCardData } from "@/lib/discord/checkin-card-data";
 
 // Called by pg_cron via pitboss.dispatch_checkin_reminders() every minute.
 // Auth is a shared secret (Supabase vault: checkin_reminder_cron_secret),
@@ -134,17 +127,17 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
   try {
     const supabase = createAdminClient();
 
-    const [postRes, roundRes, divisionRes, checkinsRes] = await Promise.all([
+    const [postRes, roundRes, divisionRes] = await Promise.all([
       supabase
         .schema("pitboss")
         .from("round_checkin_posts")
-        .select("id, weather_text, ping_delivery, race_time, track_override, country_override, flag_override")
+        .select("id, weather_text, ping_delivery, lineup_text, race_time, track_override, country_override, flag_override")
         .eq("id", post_id)
         .maybeSingle(),
       supabase
         .schema("rise_os")
         .from("calendar_rounds")
-        .select("id, name, round_number, circuit, country, flag_emoji, season_number")
+        .select("id, name, round_number, circuit, country, flag_emoji, season_number, league_id")
         .eq("id", round_id)
         .maybeSingle(),
       supabase
@@ -153,12 +146,6 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
         .select("division_code")
         .eq("id", division_id)
         .maybeSingle(),
-      supabase
-        .schema("pitboss")
-        .from("round_checkins")
-        .select("status, league_id, drivers(discord_id)")
-        .eq("round_id", round_id)
-        .eq("division_id", division_id),
     ]);
 
     if (postRes.error || !postRes.data) {
@@ -170,51 +157,28 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
     if (divisionRes.error || !divisionRes.data) {
       throw new Error(`division lookup failed: ${divisionRes.error?.message ?? "not found"}`);
     }
-    if (checkinsRes.error) {
-      throw new Error(`check-in lookup failed: ${checkinsRes.error.message}`);
-    }
 
-    const grouped: Partial<Record<CheckinStatus, string[]>> = {};
-    for (const row of checkinsRes.data ?? []) {
-      const discordId = (row as any).drivers?.discord_id;
-      const status = row.status as CheckinStatus;
-      if (!discordId || !CHECKIN_STATUSES.includes(status)) continue;
-      grouped[status] = grouped[status] ?? [];
-      grouped[status]!.push(discordId);
-    }
-
-    const leagueId = (checkinsRes.data ?? []).map((r: any) => r.league_id).find(Boolean) as string | undefined;
-    const checkedInIds = groupedDiscordIds(grouped);
-    const [teams, allTeams, teamEmoji, driverNames] = leagueId
-      ? await Promise.all([
-          fetchTeamLabels(leagueId, checkedInIds),
-          fetchLeagueTeamNames(leagueId, divisionRes.data.division_code, roundRes.data.season_number),
-          fetchTeamEmojiMarks(leagueId, divisionRes.data.division_code, roundRes.data.season_number),
-          fetchDriverNames(checkedInIds),
-        ])
-      : [{}, [] as string[], {} as Record<string, string>, {} as Record<string, string>];
+    const leagueId = ((roundRes.data as { league_id?: string | null }).league_id ?? undefined) || undefined;
+    const cardData = leagueId
+      ? await loadCheckinCardData({
+          leagueId,
+          roundId: round_id,
+          divisionId: division_id,
+          seasonNumber: roundRes.data.season_number,
+        })
+      : null;
 
     const embed = buildCheckinEmbed({
       round: roundRes.data,
       divisionCode: divisionRes.data.division_code,
       post: postRes.data,
-      grouped,
-      teams,
-      allTeams,
-      teamEmoji,
-      driverNames,
-      cardUrl: leagueId
-        ? buildCardUrl(
-            {
-              kind: "checkin",
-              league_id: leagueId,
-              season: String(roundRes.data.season_number ?? ""),
-              round: roundRes.data.id,
-              division: divisionRes.data.division_code,
-            },
-            Date.now()
-          )
-        : null,
+      grouped: cardData?.grouped ?? {},
+      teams: cardData?.teams,
+      allTeams: cardData?.allTeams,
+      teamEmoji: cardData?.teamEmoji,
+      driverNames: cardData?.driverNames,
+      pending: cardData?.pending,
+      seriesName: cardData?.seriesName,
     });
 
     const patchRes = await fetch(

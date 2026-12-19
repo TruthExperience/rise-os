@@ -41,7 +41,7 @@ import {
   CHECKIN_STATUSES,
   type CheckinStatus,
 } from "../commands/checkin-embed";
-import { buildCardUrl } from "../card-url";
+import { loadCheckinCardData } from "../checkin-card-data";
 
 const DISCORD_API_BASE = "https://discord.com/api/v10";
 
@@ -172,24 +172,25 @@ async function loadPostContext(postId: string): Promise<PostContext | null> {
   return { post: post as PostRow, round: round as RoundRow, division: division as DivisionRow };
 }
 
-/** The card message body for one post, with a fresh image URL. */
-function cardBody(ctx: PostContext, leagueId: string) {
+/** The card message body for one post, from live check-in data. */
+async function cardBody(ctx: PostContext, leagueId: string) {
+  const cardData = await loadCheckinCardData({
+    leagueId,
+    roundId: ctx.round.id,
+    divisionId: ctx.division.id,
+    seasonNumber: ctx.round.season_number,
+  });
   const embed = buildCheckinEmbed({
     round: ctx.round,
     divisionCode: ctx.division.division_code,
     post: ctx.post,
-    grouped: {},
-    cardUrl: buildCardUrl(
-      {
-        kind: "checkin",
-        league_id: leagueId,
-        season: String(ctx.round.season_number ?? ""),
-        round: ctx.round.id,
-        division: ctx.division.division_code,
-      },
-      // A new cache-buster, so Discord refetches the image after this change.
-      Date.now()
-    ),
+    grouped: cardData.grouped,
+    teams: cardData.teams,
+    allTeams: cardData.allTeams,
+    teamEmoji: cardData.teamEmoji,
+    driverNames: cardData.driverNames,
+    pending: cardData.pending,
+    seriesName: cardData.seriesName,
   });
   // content: "" clears text left by an older build, which Discord drew as
   // link previews under the card.
@@ -208,7 +209,7 @@ async function refreshCardMessage(ctx: PostContext, leagueId: string) {
     return;
   }
   if (!ctx.post.discord_message_id) return;
-  const body = cardBody(ctx, leagueId);
+  const body = await cardBody(ctx, leagueId);
   const res = await fetch(
     `${DISCORD_API_BASE}/channels/${ctx.post.discord_channel_id}/messages/${ctx.post.discord_message_id}`,
     {
@@ -274,7 +275,7 @@ async function clearOwnResponse(interaction: any, postId: string) {
       return followupError(interaction, `Something went wrong clearing your response: ${error.message}`);
     }
 
-    await editOriginalMessage(interaction, cardBody(ctx, league.id));
+    await editOriginalMessage(interaction, await cardBody(ctx, league.id));
   } catch (err) {
     console.error("[checkin_clear] unhandled failure:", err);
     await followupError(interaction, "Something went wrong clearing your response — try again.");

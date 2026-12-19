@@ -15,10 +15,8 @@ import { createAdminClient } from "@/lib/supabase/server";
 import {
   buildCheckinEmbed,
   buildCheckinComponents,
-  fetchLeagueTeamNames,
-  fetchTeamEmojiMarks,
 } from "@/lib/discord/commands/checkin-embed";
-import { buildCardUrl } from "@/lib/discord/card-url";
+import { loadCheckinCardData } from "@/lib/discord/checkin-card-data";
 
 const DISCORD_API_BASE = "https://discord.com/api/v10";
 
@@ -54,7 +52,7 @@ export async function POST(req: NextRequest) {
     .schema("pitboss")
     .from("round_checkin_posts")
     .select(
-      "id, round_id, division_id, discord_channel_id, discord_message_id, weather_text, ping_delivery, race_time, track_override, country_override, flag_override"
+      "id, round_id, division_id, discord_channel_id, discord_message_id, weather_text, ping_delivery, lineup_text, race_time, track_override, country_override, flag_override"
     )
     .eq("id", postId)
     .maybeSingle();
@@ -89,33 +87,26 @@ export async function POST(req: NextRequest) {
   }
 
   const { league_id: leagueId, ...round } = roundRes.data as typeof roundRes.data & { league_id: string };
-  const [allTeams, teamEmoji] = leagueId
-    ? await Promise.all([
-        fetchLeagueTeamNames(leagueId, divisionRes.data.division_code, round.season_number),
-        fetchTeamEmojiMarks(leagueId, divisionRes.data.division_code, round.season_number),
-      ])
-    : [[] as string[], {} as Record<string, string>];
+  const cardData = leagueId
+    ? await loadCheckinCardData({
+        leagueId,
+        roundId: post.round_id,
+        divisionId: post.division_id,
+        seasonNumber: round.season_number,
+      })
+    : null;
 
   const embed = buildCheckinEmbed({
     round,
     divisionCode: divisionRes.data.division_code,
     post,
-    grouped: {},
-    teams: {},
-    allTeams,
-    teamEmoji,
-    cardUrl: leagueId
-      ? buildCardUrl(
-          {
-            kind: "checkin",
-            league_id: leagueId,
-            season: String(round.season_number ?? ""),
-            round: round.id,
-            division: divisionRes.data.division_code,
-          },
-          Date.now()
-        )
-      : null,
+    grouped: cardData?.grouped ?? {},
+    teams: cardData?.teams,
+    allTeams: cardData?.allTeams,
+    teamEmoji: cardData?.teamEmoji,
+    driverNames: cardData?.driverNames,
+    pending: cardData?.pending,
+    seriesName: cardData?.seriesName,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 
