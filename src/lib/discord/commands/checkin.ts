@@ -1,5 +1,4 @@
 import { registerCommand } from "./registry";
-import { buildCardUrl } from "../card-url";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
 import { resolveDriverRole } from "../driver-role";
@@ -8,14 +7,10 @@ import {
   buildCheckinComponents,
   isCheckinLocked,
   roundLabel,
-  fetchTeamLabels,
-  fetchLeagueTeamNames,
-  fetchTeamEmojiMarks,
-  fetchDriverNames,
-  groupedDiscordIds,
   CHECKIN_STATUSES,
   type CheckinStatus,
 } from "./checkin-embed";
+import { loadCheckinCardData } from "../checkin-card-data";
 
 // ── Race-time helpers (check-in auto-post) ───────────────────────────
 // Divisions store a wall-clock default start time + IANA timezone
@@ -524,32 +519,6 @@ export async function checkDivisionMembership(
   };
 }
 
-/**
- * Pulls every response for a round+division, grouped by status, as
- * discord_id arrays — the shape buildCheckinEmbed expects.
- */
-async function fetchGroupedCheckins(roundId: string, divisionId: string) {
-  const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .schema("pitboss")
-    .from("round_checkins")
-    .select("status, drivers(discord_id)")
-    .eq("round_id", roundId)
-    .eq("division_id", divisionId);
-
-  if (error) return { error: error.message } as const;
-
-  const grouped: Partial<Record<CheckinStatus, string[]>> = {};
-  for (const row of data ?? []) {
-    const discordId = (row as any).drivers?.discord_id;
-    const status = row.status as CheckinStatus;
-    if (!discordId || !CHECKIN_STATUSES.includes(status)) continue;
-    grouped[status] = grouped[status] ?? [];
-    grouped[status]!.push(discordId);
-  }
-  return { grouped } as const;
-}
-
 registerCommand("checkin", async (ctx) => {
   const leagueId = ctx.leagueId;
   if (!leagueId) {
@@ -1005,7 +974,7 @@ registerCommand("checkin-create", async (ctx) => {
     .schema("pitboss")
     .from("round_checkin_posts")
     .upsert(upsertPayload, { onConflict: "round_id,division_id" })
-    .select("id, weather_text, ping_delivery, race_time, track_override, country_override, flag_override")
+    .select("id, weather_text, ping_delivery, lineup_text, race_time, track_override, country_override, flag_override")
     .single();
 
   if (postError || !post) {
@@ -1028,40 +997,24 @@ registerCommand("checkin-create", async (ctx) => {
     }
   }
 
-  const groupedResult = await fetchGroupedCheckins(round.id, division.id);
-  if ("error" in groupedResult) {
-    return { content: `Something went wrong pulling existing check-ins: ${groupedResult.error}`, ephemeral: true };
-  }
-
-  const checkedInIds = groupedDiscordIds(groupedResult.grouped);
-  const [teams, allTeams, teamEmoji, driverNames] = await Promise.all([
-    fetchTeamLabels(leagueId, checkedInIds),
-    fetchLeagueTeamNames(leagueId, division.division_code, round.season_number),
-    fetchTeamEmojiMarks(leagueId, division.division_code, round.season_number),
-    fetchDriverNames(checkedInIds),
-  ]);
+  const cardData = await loadCheckinCardData({
+    leagueId,
+    roundId: round.id,
+    divisionId: division.id,
+    seasonNumber: round.season_number,
+  });
 
   const embed = buildCheckinEmbed({
     round,
     divisionCode: division.division_code,
     post,
-    grouped: groupedResult.grouped,
-    teams,
-    allTeams,
-    teamEmoji,
-    driverNames,
-    // A fresh cache-buster per render, so a click that changes the list also
-    // changes the image URL and Discord fetches the new board.
-    cardUrl: buildCardUrl(
-      {
-        kind: "checkin",
-        league_id: leagueId,
-        season: String(round.season_number ?? ""),
-        round: round.id,
-        division: division.division_code,
-      },
-      Date.now()
-    ),
+    grouped: cardData.grouped,
+    teams: cardData.teams,
+    allTeams: cardData.allTeams,
+    teamEmoji: cardData.teamEmoji,
+    driverNames: cardData.driverNames,
+    pending: cardData.pending,
+    seriesName: cardData.seriesName,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 

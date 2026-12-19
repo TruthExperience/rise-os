@@ -400,6 +400,27 @@ function packBlocks(blocks: string[]): string[] {
   return out.length > 0 ? out : ["—"];
 }
 
+/**
+ * One block per team: the team's logo emoji beside its bold name (with how
+ * many drivers it lists), then each driver on its own indented line, or "-"
+ * when nobody is in it. The logo can only be an emoji here — Discord has no
+ * images in field text (see team-emojis.ts, which uploads and caches them).
+ * Every team and every driver is kept; a long list spills into more fields.
+ */
+function teamBlocks(
+  groups: { label: string; lines: string[] }[],
+  teamEmoji?: Record<string, string>
+): string[] {
+  const blocks: string[] = [];
+  for (const g of groups) {
+    const mark = teamEmoji?.[g.label];
+    const head = `${mark ? `${mark} ` : ""}**${g.label}${g.lines.length > 0 ? ` (${g.lines.length})` : ""}**`;
+    const body = g.lines.length > 0 ? g.lines.map((l) => `> ${l}`).join("\n") : "-";
+    blocks.push(`${head}\n${body}`);
+  }
+  return packBlocks(blocks);
+}
+
 function mentionFieldValues(
   ids: string[],
   teams?: TeamLabels,
@@ -407,9 +428,9 @@ function mentionFieldValues(
   teamEmoji?: Record<string, string>,
   driverNames?: Record<string, string>
 ): string[] {
-  const withTeams =
-    (!!teams && Object.keys(teams).length > 0) || (!!allTeams && allTeams.length > 0);
-  if (ids.length === 0 && !(withTeams && allTeams && allTeams.length > 0)) return ["—"];
+  const scoped = (allTeams?.length ?? 0) > 0;
+  const withTeams = scoped || ids.some((id) => !!teams?.[id]);
+  if (ids.length === 0 && !scoped) return ["—"];
 
   // No team data: compact mention list, as before. Everyone is shown, even
   // when the list needs more than one field.
@@ -430,51 +451,59 @@ function mentionFieldValues(
     return out.length > 0 ? out : ["—"];
   }
 
-  // Team-first: one line per team, "**Team** · @driver @driver".
-  // Teams are ordered A-Z; drivers without a team go last.
+  // Team-first: one block per team. Teams are ordered A-Z; drivers without a
+  // team go last.
   const byTeam = new Map<string, string[]>();
   const noTeam: string[] = [];
-  // Every team gets a line, even with nobody in it (shown as "—").
+  // Every team gets a line, even with nobody in it (shown as "-").
   for (const t of allTeams ?? []) byTeam.set(t, []);
-  const scoped = (allTeams?.length ?? 0) > 0;
   for (const id of ids) {
-    // A roster row for another division (an F1 roster entry on an F2 card)
-    // would print a team that isn't in this division's list — and isn't on the
-    // logo strip — so it is treated as no team.
+    // A team outside this division's list would not match the card's team
+    // list, so it is treated as no team.
     const listed = teams?.[id];
     const team = listed && (!scoped || allTeams!.includes(listed)) ? listed : undefined;
+    const line = driverNames?.[id] ?? `<@${id}>`;
     if (!team) {
-      noTeam.push(id);
+      noTeam.push(line);
       continue;
     }
     const list = byTeam.get(team);
-    if (list) list.push(id);
-    else byTeam.set(team, [id]);
+    if (list) list.push(line);
+    else byTeam.set(team, [line]);
   }
 
-  const groups: { label: string; ids: string[] }[] = [
+  const groups = [
     ...[...byTeam.entries()]
       .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([label, members]) => ({ label, ids: members })),
-    ...(noTeam.length > 0 ? [{ label: "No team", ids: noTeam }] : []),
+      .map(([label, lines]) => ({ label, lines })),
+    ...(noTeam.length > 0 ? [{ label: "No team", lines: noTeam }] : []),
   ];
+  return teamBlocks(groups, teamEmoji);
+}
 
-  const lines: string[] = [];
-  // One block per team: the team's logo emoji beside its bold name (with how
-  // many responded), then each driver on its own indented line, or "-" when
-  // nobody has. The logo can only be an emoji here — Discord has no images in
-  // field text (see team-emojis.ts, which uploads and caches them).
-  for (const g of groups) {
-    const mark = teamEmoji?.[g.label];
-    const head = `${mark ? `${mark} ` : ""}**${g.label}${g.ids.length > 0 ? ` (${g.ids.length})` : ""}**`;
-    const body =
-      g.ids.length > 0
-        ? g.ids.map((id) => `> ${driverNames?.[id] ?? `<@${id}>`}`).join("\n")
-        : "-";
-    lines.push(`${head}\n${body}`);
+/** Drivers with no response yet, grouped by team the same way. */
+function pendingFieldValues(
+  pending: { name: string; team: string }[],
+  teamEmoji?: Record<string, string>
+): string[] {
+  const byTeam = new Map<string, string[]>();
+  const noTeam: string[] = [];
+  for (const p of pending) {
+    if (p.team && p.team !== "No team") {
+      const list = byTeam.get(p.team);
+      if (list) list.push(p.name);
+      else byTeam.set(p.team, [p.name]);
+    } else {
+      noTeam.push(p.name);
+    }
   }
-  // Every team and every driver is kept; a long list spills into more fields.
-  return packBlocks(lines);
+  const groups = [
+    ...[...byTeam.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([label, lines]) => ({ label, lines })),
+    ...(noTeam.length > 0 ? [{ label: "No team", lines: noTeam }] : []),
+  ];
+  return teamBlocks(groups, teamEmoji);
 }
 
 export function buildCheckinEmbed(args: {
@@ -490,12 +519,23 @@ export function buildCheckinEmbed(args: {
   teamEmoji?: Record<string, string>;
   /** Discord id -> display name, shown under the team instead of a mention. */
   driverNames?: Record<string, string>;
-  /** Signed URL of the rendered attendance board (see card-url.ts). */
-  cardUrl?: string | null;
+  /** Active roster seats and reserves with no response yet. */
+  pending?: { name: string; team: string }[];
+  /** League name plus series label, e.g. "W11 Racing Series F2". */
+  seriesName?: string;
 }): Record<string, unknown> {
-  const { round, divisionCode, post, grouped, teams, allTeams, teamEmoji, driverNames, cardUrl } = args;
-  const showTeams =
-    (!!teams && Object.keys(teams).length > 0) || (!!allTeams && allTeams.length > 0);
+  const {
+    round,
+    divisionCode,
+    post,
+    grouped,
+    teams,
+    allTeams,
+    teamEmoji,
+    driverNames,
+    pending = [],
+    seriesName,
+  } = args;
 
   // Override precedence: manual /checkin-create values win over the calendar.
   const track = post.track_override ?? round.circuit ?? round.name;
@@ -530,6 +570,11 @@ export function buildCheckinEmbed(args: {
     { name: "📣 Pings", value: post.ping_delivery || "Channel only", inline: true },
   ];
 
+  // LINEUP only appears when /checkin-create set it.
+  if (post.lineup_text && post.lineup_text.trim()) {
+    fields.push({ name: "📋 Lineup", value: post.lineup_text.trim(), inline: true });
+  }
+
   for (const status of CHECKIN_STATUSES) {
     const ids = grouped[status] ?? [];
     const meta = STATUS_META[status];
@@ -547,21 +592,42 @@ export function buildCheckinEmbed(args: {
             ? `${meta.emoji} ${meta.label} (${ids.length})`
             : `${meta.emoji} ${meta.label} (cont. ${i + 1}/${values.length})`,
         value,
-        // Team names make entries wide, so stack the columns when shown.
-        inline: values.length === 1 && !showTeams && status !== "reserve",
+        // Team blocks read across the full width of the embed.
+        inline: false,
       });
     });
   }
 
-  // Short totals line, in the compact board's style, above the team lists.
-  const checkedIn = (grouped.confirmed ?? []).length;
-  const notRacing = (grouped.declined ?? []).length;
+  // Everyone on the roster with no response yet, grouped by team.
+  if (pending.length > 0) {
+    const values = pendingFieldValues(pending, teamEmoji);
+    values.forEach((value, i) => {
+      fields.push({
+        name:
+          i === 0
+            ? `⏳ No Answer Yet (${pending.length})`
+            : `⏳ No Answer Yet (cont. ${i + 1}/${values.length})`,
+        value,
+        inline: false,
+      });
+    });
+  }
+
+  const confirmedCount = (grouped.confirmed ?? []).length;
+  const declinedCount = (grouped.declined ?? []).length;
+  const reserveCount = (grouped.reserve ?? []).length;
+  const totals =
+    `✅ ${confirmedCount} confirmed · ❌ ${declinedCount} declined · 🔁 ${reserveCount} reserve` +
+    (pending.length > 0 ? ` · ⏳ ${pending.length} no answer` : "");
 
   const embed: Record<string, unknown> = {
     title: `${roundLabel(round)} — Division ${divisionCode}`,
-    description:
-      `${trackLine}\n${lightsRow(raceStateName, lit)} ${state.text}\n` +
-      `✅ ${checkedIn} checked in · ❌ ${notRacing} not racing`,
+    description: [
+      trackLine,
+      `${lightsRow(raceStateName, lit)} ${state.text}`,
+      seriesName ? `${seriesName} · Division ${divisionCode}` : `Division ${divisionCode}`,
+      totals,
+    ].join("\n"),
     color: state.color,
     fields,
     footer: {
@@ -571,22 +637,6 @@ export function buildCheckinEmbed(args: {
 
   if (flag.code) {
     embed.thumbnail = { url: `https://flagcdn.com/w160/${flag.code}.png` };
-  }
-
-  // The board image already shows everything above: the round, the circuit,
-  // the times, every team and every driver. When it is passed in, it REPLACES
-  // the text card instead of sitting under it — no title, description, fields
-  // or flag thumbnail, so the board is the top of the message. Only the footer
-  // hint stays, because it is about the buttons below the image.
-  //
-  // A caller that cannot sign a URL (no internal key) passes no cardUrl and
-  // still gets the text card.
-  if (cardUrl) {
-    return {
-      color: state.color,
-      image: { url: cardUrl },
-      footer: embed.footer,
-    };
   }
 
   return embed;

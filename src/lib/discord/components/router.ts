@@ -8,15 +8,10 @@ import {
   buildCheckinEmbed,
   buildCheckinComponents,
   isCheckinLocked,
-  fetchTeamLabels,
-  fetchLeagueTeamNames,
-  fetchTeamEmojiMarks,
-  fetchDriverNames,
-  groupedDiscordIds,
   CHECKIN_STATUSES,
   type CheckinStatus,
 } from "../commands/checkin-embed";
-import { buildCardUrl } from "../card-url";
+import { loadCheckinCardData } from "../checkin-card-data";
 // Clear and Manage live in their own module; only their two button prefixes
 // are registered here, so the deferred status-button path above is untouched.
 import { handleCheckinClear, handleCheckinDelete, handleCheckinManage } from "./checkin-manage";
@@ -328,7 +323,7 @@ async function saveCheckinResponse(interaction: any, postId: string, status: Che
     .schema("pitboss")
     .from("round_checkin_posts")
     .select(
-      "id, round_id, division_id, weather_text, ping_delivery, race_time, track_override, country_override, flag_override"
+      "id, round_id, division_id, weather_text, ping_delivery, lineup_text, race_time, track_override, country_override, flag_override"
     )
     .eq("id", postId)
     .maybeSingle();
@@ -439,56 +434,26 @@ async function saveCheckinResponse(interaction: any, postId: string, status: Che
     }
   }
 
-  const { data: checkins, error: checkinsError } = await supabase
-    .schema("pitboss")
-    .from("round_checkins")
-    .select("status, drivers(discord_id)")
-    .eq("round_id", post.round_id)
-    .eq("division_id", post.division_id);
-
-  if (checkinsError) {
-    console.error("[checkin_btn] refetch failed:", checkinsError);
-    return followupError(interaction, "Saved your response, but couldn't refresh the check-in list.");
-  }
-
-  const grouped: Partial<Record<CheckinStatus, string[]>> = {};
-  for (const row of checkins ?? []) {
-    const discordId = (row as any).drivers?.discord_id;
-    const s = row.status as CheckinStatus;
-    if (!discordId || !CHECKIN_STATUSES.includes(s)) continue;
-    grouped[s] = grouped[s] ?? [];
-    grouped[s]!.push(discordId);
-  }
-
-  const checkedInIds = groupedDiscordIds(grouped);
-  const [teams, allTeams, teamEmoji, driverNames] = await Promise.all([
-    fetchTeamLabels(league.id, checkedInIds),
-    fetchLeagueTeamNames(league.id, division.division_code, round.season_number),
-    // ensure: false — this runs inside the 3-second interaction window, so it
-    // only reuses logo emoji the server already has and never uploads.
-    fetchTeamEmojiMarks(league.id, division.division_code, round.season_number, { ensure: false }),
-    fetchDriverNames(checkedInIds),
-  ]);
+  const cardData = await loadCheckinCardData({
+    leagueId: league.id,
+    roundId: post.round_id,
+    divisionId: post.division_id,
+    seasonNumber: round.season_number,
+    // ensure: false — a click must never wait on a logo emoji upload.
+    ensureEmoji: false,
+  });
 
   const embed = buildCheckinEmbed({
     round,
     divisionCode: division.division_code,
     post,
-    grouped,
-    teams,
-    allTeams,
-    teamEmoji,
-    driverNames,
-    cardUrl: buildCardUrl(
-      {
-        kind: "checkin",
-        league_id: league.id,
-        season: String(round.season_number ?? ""),
-        round: round.id,
-        division: division.division_code,
-      },
-      Date.now()
-    ),
+    grouped: cardData.grouped,
+    teams: cardData.teams,
+    allTeams: cardData.allTeams,
+    teamEmoji: cardData.teamEmoji,
+    driverNames: cardData.driverNames,
+    pending: cardData.pending,
+    seriesName: cardData.seriesName,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 
