@@ -15,7 +15,8 @@ export type CardKind =
   | "teams"
   | "stats"
   | "stats2"
-  | "checkin";
+  | "checkin"
+  | "trackmap";
 export interface CardParams {
   kind: CardKind;
   league_id: string;

@@ -523,6 +523,8 @@ export function buildCheckinEmbed(args: {
   pending?: { name: string; team: string }[];
   /** League name plus series label, e.g. "W11 Racing Series F2". */
   seriesName?: string;
+  /** Signed URL of the circuit outline drawn under the card. */
+  trackMapUrl?: string | null;
 }): Record<string, unknown> {
   const {
     round,
@@ -535,6 +537,7 @@ export function buildCheckinEmbed(args: {
     driverNames,
     pending = [],
     seriesName,
+    trackMapUrl,
   } = args;
 
   // Override precedence: manual /checkin-create values win over the calendar.
@@ -637,6 +640,12 @@ export function buildCheckinEmbed(args: {
 
   if (flag.code) {
     embed.thumbnail = { url: `https://flagcdn.com/w160/${flag.code}.png` };
+  }
+
+  // Circuit outline at the bottom of the card. Rendered by /api/pitboss/card
+  // as a small PNG, so it loads where the full attendance board did not.
+  if (trackMapUrl) {
+    embed.image = { url: trackMapUrl };
   }
 
   return embed;

@@ -38,6 +38,7 @@ import { loadCheckinCardData } from "@/lib/discord/checkin-card-data";
 const DISCORD_API_BASE = "https://discord.com/api/v10";
 
 type ReminderKind =
+  | "refresh"
   | "dm_reminder"
   | "channel_reminder"
   | "reminder_30m"
@@ -179,6 +180,7 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
       driverNames: cardData?.driverNames,
       pending: cardData?.pending,
       seriesName: cardData?.seriesName,
+      trackMapUrl: cardData?.trackMapUrl,
     });
 
     const patchRes = await fetch(
@@ -385,6 +387,13 @@ export async function POST(req: NextRequest) {
   payload.driver_discord_ids = await dropRespondedDrivers(payload);
   const driver_discord_ids = payload.driver_discord_ids;
   const usersOnly = { parse: ["users"] };
+
+  if (kind === "refresh") {
+    // Re-render the posted card only: no channel message, no pings. Used after
+    // roster or card changes so an open check-in shows the current data.
+    const embed = await refreshEmbed(token, payload);
+    return NextResponse.json({ kind, embed });
+  }
 
   if (kind === "dm_reminder") {
     // T-3h: DM the drivers who still haven't responded, and tag the same

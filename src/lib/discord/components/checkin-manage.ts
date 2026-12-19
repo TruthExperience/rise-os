@@ -191,6 +191,7 @@ async function cardBody(ctx: PostContext, leagueId: string) {
     driverNames: cardData.driverNames,
     pending: cardData.pending,
     seriesName: cardData.seriesName,
+    trackMapUrl: cardData.trackMapUrl,
   });
   // content: "" clears text left by an older build, which Discord drew as
   // link previews under the card.

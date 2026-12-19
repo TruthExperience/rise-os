@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
 const W = 1000;
 const ROW = 64;
 const MAX_ROWS = 40;
-const KINDS: CardKind[] = ["race", "sprint", "quali", "drivers", "teams", "stats", "stats2", "checkin"];
+const KINDS: CardKind[] = ["race", "sprint", "quali", "drivers", "teams", "stats", "stats2", "checkin", "trackmap"];
 
 type Line = { pos: string; name: string; sub: string; right: string; gap?: string };
 
@@ -173,8 +173,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }
   // The check-in card is a division's team strip, so it is scoped by division
-  // and has no season of its own; every other kind still needs one.
-  if (kind !== "checkin" && !season) {
+  // and has no season of its own; the track map comes from the round; every
+  // other kind still needs a season.
+  if (kind !== "checkin" && kind !== "trackmap" && !season) {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }
   const params = { kind, league_id: leagueId, season, round: roundRaw, division };
@@ -185,6 +186,81 @@ export async function GET(req: NextRequest) {
   const supabase = createAdminClient();
   const pb = supabase.schema("pitboss");
   const { data: league } = await pb.from("leagues").select("name, logo_url").eq("id", leagueId).single();
+
+  // ---- Track map ----------------------------------------------------------
+  // Small circuit outline for the text check-in card. The URL carries the
+  // calendar round id; the outline comes from track-maps.ts, so the image is a
+  // tiny no-network render that Discord's image proxy loads reliably.
+  if (kind === "trackmap") {
+    const id = (roundRaw ?? "").trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+    if (!isUuid) return NextResponse.json({ error: "Bad request" }, { status: 400 });
+    const { data: roundRow } = await supabase
+      .schema("rise_os")
+      .from("calendar_rounds")
+      .select("name, circuit, country, flag_emoji")
+      .eq("id", id)
+      .maybeSingle();
+    const map = trackMapFor(roundRow?.circuit ?? roundRow?.name);
+    if (!roundRow || !map) {
+      return NextResponse.json({ error: "No track map for this circuit" }, { status: 404 });
+    }
+    const circuit = (roundRow.circuit ?? roundRow.name ?? "Circuit").trim();
+    const label = circuit.length > 46 ? `${circuit.slice(0, 45)}…` : circuit;
+    const scale = Math.min(300 / map.width, 230 / map.height);
+    const mapW = Math.round(map.width * scale);
+    const mapH = Math.round(map.height * scale);
+    return new ImageResponse(
+      (
+        <div
+          style={{
+            width: 1000,
+            height: 340,
+            display: "flex",
+            flexDirection: "row",
+            alignItems: "center",
+            background: "#07070b",
+            color: "#ffffff",
+            padding: 28,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 340,
+              height: 284,
+              background: "#0e1017",
+              border: "1px solid rgba(255,255,255,0.10)",
+              borderRadius: 20,
+            }}
+          >
+            <svg width={mapW} height={mapH} viewBox={`-3 -3 ${map.width + 6} ${map.height + 6}`} fill="none">
+              <path
+                d={map.path}
+                stroke="#e6e8ee"
+                strokeWidth={2.8}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", marginLeft: 40 }}>
+            <div style={{ fontSize: 18, color: "#8b93a1", letterSpacing: 3 }}>CIRCUIT MAP</div>
+            <div style={{ fontSize: 46, fontWeight: 800, marginTop: 12 }}>{label}</div>
+            <div style={{ display: "flex", alignItems: "center", marginTop: 16 }}>
+              {roundRow.flag_emoji ? (
+                <div style={{ display: "flex", fontSize: 28, marginRight: 12 }}>{roundRow.flag_emoji}</div>
+              ) : null}
+              <div style={{ fontSize: 24, color: "#b8bfcc" }}>{roundRow.country ?? ""}</div>
+            </div>
+          </div>
+        </div>
+      ),
+      { width: 1000, height: 340 }
+    );
+  }
 
   // ---- Check-in board ----------------------------------------------------
   // Every team in one division with its logo and the drivers who have

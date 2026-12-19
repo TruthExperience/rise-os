@@ -454,6 +454,7 @@ async function saveCheckinResponse(interaction: any, postId: string, status: Che
     driverNames: cardData.driverNames,
     pending: cardData.pending,
     seriesName: cardData.seriesName,
+    trackMapUrl: cardData.trackMapUrl,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
 

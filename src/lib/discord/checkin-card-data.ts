@@ -15,6 +15,7 @@
 // Never throws: a failed lookup leaves that part empty so the card still posts.
 
 import { createAdminClient } from "@/lib/supabase/server";
+import { buildCardUrl, dayCacheBuster } from "./card-url";
 import { scopeToDivision } from "./division-label";
 import { seasonYearFor } from "./season-year";
 import { teamEmojiMarks } from "./team-emojis";
@@ -41,6 +42,8 @@ export type CheckinCardData = {
   pending: CheckinPendingDriver[];
   /** League name plus series label, e.g. "W11 Racing Series F2". */
   seriesName: string;
+  /** Signed URL of the round's circuit outline, shown on the card. */
+  trackMapUrl: string | null;
 };
 
 const STATUSES: CheckinCardStatus[] = ["confirmed", "declined", "reserve"];
@@ -98,6 +101,7 @@ export async function loadCheckinCardData(args: {
     driverNames: {},
     pending: [],
     seriesName: "",
+    trackMapUrl: null,
   };
 
   try {
@@ -327,6 +331,19 @@ export async function loadCheckinCardData(args: {
 
     const seriesName = [String(league?.name ?? "").trim(), seriesLabel].filter(Boolean).join(" ");
 
+    // The circuit outline is rendered by the card route from the round id. It
+    // is cached per UTC day, so repeated renders reuse one image URL.
+    const trackMapUrl = buildCardUrl(
+      {
+        kind: "trackmap",
+        league_id: args.leagueId,
+        season: String(args.seasonNumber ?? ""),
+        round: args.roundId,
+        division: divisionCode || null,
+      },
+      dayCacheBuster()
+    );
+
     return {
       grouped,
       teams: teamsByDiscord,
@@ -335,6 +352,7 @@ export async function loadCheckinCardData(args: {
       driverNames,
       pending,
       seriesName,
+      trackMapUrl,
     };
   } catch (err) {
     console.error("[checkin] card data load failed:", err);
