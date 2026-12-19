@@ -183,7 +183,16 @@ function channelSlug(code: string) {
 }
 
 const DIVISION_COLUMNS =
-  "id, league_id, division_code, division_name, discord_incident_channel_id, discord_transcript_channel_id, discord_checkin_channel_id, discord_checkin_role_id, discord_category_id, max_drivers, tier_order";
+  "id, league_id, division_code, division_name, series_label, discord_incident_channel_id, discord_transcript_channel_id, discord_checkin_channel_id, discord_checkin_role_id, discord_category_id, max_drivers, tier_order";
+
+// F2 uses its own division role (W11: Friday Pitlane Drivers) as the driver
+// role. Granting the league driver role on top would also hand F2 members the
+// T1 check-in role (W11: Saturday pitlane drivers).
+function isF2Division(d: { series_label?: string | null; division_code?: string | null }) {
+  const series = String(d.series_label ?? "").trim().toUpperCase();
+  if (series) return series === "F2";
+  return String(d.division_code ?? "").trim().toUpperCase() === "F2";
+}
 
 async function findDivision(leagueId: string, code: string) {
   const supabase = createAdminClient();
@@ -455,7 +464,7 @@ registerCommand("division_sync", async (ctx) => {
         .schema("rise_os")
         .from("league_divisions")
         .select(
-          "id, division_code, division_name, discord_checkin_role_id, discord_category_id, discord_checkin_channel_id"
+          "id, division_code, division_name, series_label, discord_checkin_role_id, discord_category_id, discord_checkin_channel_id"
         )
         .eq("league_id", leagueId)
         .order("tier_order", { ascending: true })
@@ -607,6 +616,9 @@ registerCommand("division_sync", async (ctx) => {
         let grantFailuresHere = 0;
         let removedHere = 0;
         const removedMentions: string[] = [];
+        // F2 members get its own role (Friday Pitlane Drivers), not the league
+        // driver role (W11: Saturday pitlane drivers).
+        const leagueDriverRoleId = isF2Division(d) ? null : driverRole.roleId;
         {
           const { data: members, error: membersError } = await supabase
             .schema("pitboss")
@@ -630,9 +642,9 @@ registerCommand("division_sync", async (ctx) => {
                 if (currentRoles?.includes(roleId)) alreadyHadTotal += 1;
                 else grants.push({ label: "division role", roleId, kind: "division" });
               }
-              if (driverRole.roleId) {
-                if (currentRoles?.includes(driverRole.roleId)) alreadyHadTotal += 1;
-                else grants.push({ label: "driver role", roleId: driverRole.roleId, kind: "driver" });
+              if (leagueDriverRoleId) {
+                if (currentRoles?.includes(leagueDriverRoleId)) alreadyHadTotal += 1;
+                else grants.push({ label: "driver role", roleId: leagueDriverRoleId, kind: "driver" });
               }
               if (grants.length === 0) continue;
 
@@ -746,7 +758,7 @@ registerCommand("division_sync", async (ctx) => {
           `${grantFailuresTotal} member role grant${grantFailuresTotal === 1 ? "" : "s"} failed — 403 is Manage Roles or role order, 404 is an unknown role, 429 is rate limiting.`
         );
       }
-      if (!driverRole.roleId) {
+      if (!driverRole.roleId && divisions.some((d) => !isF2Division(d))) {
         summary.push(
           "No league driver role is set, so only division roles were granted — set rise_os.leagues.discord_driver_role_id (or map exactly one is_driver role) to include it."
         );
@@ -931,7 +943,7 @@ registerCommand("division_assign", async (ctx) => {
       }
     }
 
-    await grantDriverRole(leagueId, ctx.guildId, targetId, notes);
+    if (!isF2Division(division)) await grantDriverRole(leagueId, ctx.guildId, targetId, notes);
 
     return {
       content: [
@@ -974,7 +986,7 @@ registerCommand("division_assign", async (ctx) => {
     } else if (!division.discord_checkin_role_id) {
       notes.push(`Division ${division.division_code} has no role linked yet (\`/division link\`), so they can't see its check-in channel.`);
     }
-    await grantDriverRole(leagueId, ctx.guildId, targetId, notes);
+    if (!isF2Division(division)) await grantDriverRole(leagueId, ctx.guildId, targetId, notes);
 
     return {
       content: [`<@${targetId}> is already in Division **${division.division_code}**.`, ...notes].join("\n"),
@@ -1052,7 +1064,7 @@ registerCommand("division_assign", async (ctx) => {
     }
   }
 
-  await grantDriverRole(leagueId, guildId, targetId, notes);
+  if (!isF2Division(division)) await grantDriverRole(leagueId, guildId, targetId, notes);
 
   const moved = previousDivision ? ` (moved from ${previousDivision.division_code})` : "";
   return {
