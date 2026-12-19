@@ -65,7 +65,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function discordRequest(
-  method: "POST" | "PUT" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body?: Record<string, unknown>
 ): Promise<DiscordResult> {
@@ -355,6 +355,49 @@ function grantRefusal(res: { status: number; error: string }): string {
   return `(${[String(res.status), reason].filter(Boolean).join(" ")})`;
 }
 
+// Discord reports a member who is no longer in the server as 404 Unknown
+// Member (code 10007). A 404 Unknown Role is a different problem and must not
+// remove anyone from a division.
+function isUnknownMember(res: { status: number; error: string }): boolean {
+  if (res.status !== 404 || !res.error) return false;
+  try {
+    const parsed = JSON.parse(res.error) as { code?: number; message?: string };
+    if (parsed.code === 10007) return true;
+    if (typeof parsed.message === "string" && /unknown member/i.test(parsed.message)) return true;
+  } catch {
+    // Not JSON: fall back to the text below.
+  }
+  return /unknown member/i.test(res.error);
+}
+
+// Live roles for every human member of the guild, so a sync does not spend a
+// role-edit request on someone who already holds the role. Returns null when
+// Discord refuses the member list; the caller then grants without skipping.
+async function fetchGuildMemberRoles(guildId: string): Promise<Map<string, string[]> | null> {
+  const rolesByMember = new Map<string, string[]>();
+  let after = "0";
+  for (let page = 0; page < 10; page += 1) {
+    const res = await discordRequest("GET", `/guilds/${guildId}/members?limit=1000&after=${after}`);
+    if (!res.ok) {
+      console.error("[division_sync] guild member roles lookup failed:", res.status, res.error);
+      return null;
+    }
+    const batch = Array.isArray(res.data)
+      ? (res.data as { user?: { id?: string }; roles?: string[] }[])
+      : [];
+    for (const member of batch) {
+      if (member.user?.id) {
+        rolesByMember.set(member.user.id, Array.isArray(member.roles) ? member.roles : []);
+      }
+    }
+    if (batch.length < 1000) break;
+    const lastId = batch[batch.length - 1]?.user?.id;
+    if (!lastId || lastId === after) break;
+    after = lastId;
+  }
+  return rolesByMember;
+}
+
 // Creates one Discord object and returns its id, or the status Discord
 // refused with (a channel/role creation failure is reported, not thrown).
 async function createDiscordObject(
@@ -438,6 +481,11 @@ registerCommand("division_sync", async (ctx) => {
       let failed = 0;
       let grantedTotal = 0;
       let driverGrantedTotal = 0;
+      let removedTotal = 0;
+      let alreadyHadTotal = 0;
+      // One read for the whole run: lets every division skip roles a member
+      // already holds instead of spending a rate-limited edit on them.
+      const guildMemberRoles = await fetchGuildMemberRoles(guildId);
       // A broken permission fails every grant (403), a member who left or a
       // stale role id fails them too (404) — one per member, per role — and
       // Discord rejects a message over 2000 characters. So the first few
@@ -541,8 +589,9 @@ registerCommand("division_sync", async (ctx) => {
         // /division assign never got the role, and the channel's overwrites
         // deny @everyone and admit only this role, so the driver sees nothing.
         // Grant it to every active member here — one run repairs a whole
-        // division, and repeating a PUT on someone who already has it is a
-        // no-op.
+        // division. Members whose live Discord roles already include a role are
+        // skipped, so the run spends its rate-limited edits only on members
+        // who still need one.
         // Two different roles get a driver into check-in: the division's own
         // role (division-scoped channels) and the league's driver role (what
         // actually gates check-in in leagues like W11). A division_members row
@@ -550,9 +599,14 @@ registerCommand("division_sync", async (ctx) => {
         // granted here; every failure is reported per member and per role,
         // instead of being visible only to whoever happened to run the single
         // command that failed.
+        // A 404 Unknown Member means the person is no longer in the server, so
+        // their division row is deactivated and the run moves on instead of
+        // reporting the same stale row on every sync.
         let roleGrants = 0;
         let driverGrants = 0;
         let grantFailuresHere = 0;
+        let removedHere = 0;
+        const removedMentions: string[] = [];
         {
           const { data: members, error: membersError } = await supabase
             .schema("pitboss")
@@ -566,29 +620,58 @@ registerCommand("division_sync", async (ctx) => {
             problems.push(`member roles (${membersError.message})`);
           } else {
             for (const m of members ?? []) {
+              const driverId = (m as any).driver_id as string | undefined;
               const discordId = (m as any).drivers?.discord_id as string | undefined;
-              if (!discordId) continue;
+              if (!driverId || !discordId) continue;
+
+              const currentRoles = guildMemberRoles?.get(discordId);
+              const grants: { label: string; roleId: string; kind: "division" | "driver" }[] = [];
               if (roleId) {
-                const res = await discordRequest(
-                  "PUT",
-                  `/guilds/${guildId}/members/${discordId}/roles/${roleId}`
-                );
-                if (res.ok) roleGrants += 1;
-                else {
-                  grantFailuresHere += 1;
-                  noteGrantFailure(`division role for <@${discordId}> ${grantRefusal(res)}`);
-                }
+                if (currentRoles?.includes(roleId)) alreadyHadTotal += 1;
+                else grants.push({ label: "division role", roleId, kind: "division" });
               }
               if (driverRole.roleId) {
+                if (currentRoles?.includes(driverRole.roleId)) alreadyHadTotal += 1;
+                else grants.push({ label: "driver role", roleId: driverRole.roleId, kind: "driver" });
+              }
+              if (grants.length === 0) continue;
+
+              for (const grant of grants) {
                 const res = await discordRequest(
                   "PUT",
-                  `/guilds/${guildId}/members/${discordId}/roles/${driverRole.roleId}`
+                  `/guilds/${guildId}/members/${discordId}/roles/${grant.roleId}`
                 );
-                if (res.ok) driverGrants += 1;
-                else {
-                  grantFailuresHere += 1;
-                  noteGrantFailure(`driver role for <@${discordId}> ${grantRefusal(res)}`);
+                if (res.ok) {
+                  if (grant.kind === "division") roleGrants += 1;
+                  else driverGrants += 1;
+                  continue;
                 }
+                if (isUnknownMember(res)) {
+                  const { data: deactivated, error: deactivateError } = await supabase
+                    .schema("pitboss")
+                    .from("division_members")
+                    .update({ active: false })
+                    .eq("league_id", leagueId)
+                    .eq("division_id", d.id)
+                    .eq("driver_id", driverId)
+                    .eq("active", true)
+                    .select("id");
+                  if (deactivateError) {
+                    grantFailuresHere += 1;
+                    noteGrantFailure(
+                      `${grant.label} for <@${discordId}> (404 Unknown Member; couldn't remove the ${d.division_code} row: ${deactivateError.message})`
+                    );
+                  } else if ((deactivated?.length ?? 0) > 0) {
+                    removedHere += 1;
+                    removedMentions.push(`<@${discordId}>`);
+                  } else {
+                    grantFailuresHere += 1;
+                    noteGrantFailure(`${grant.label} for <@${discordId}> ${grantRefusal(res)}`);
+                  }
+                  break;
+                }
+                grantFailuresHere += 1;
+                noteGrantFailure(`${grant.label} for <@${discordId}> ${grantRefusal(res)}`);
               }
             }
             if (roleGrants > 0) {
@@ -601,6 +684,14 @@ registerCommand("division_sync", async (ctx) => {
               driverGrantedTotal += driverGrants;
               lines.push(
                 `**${d.division_code}** — driver role <@&${driverRole.roleId}> granted to ${driverGrants} member${driverGrants === 1 ? "" : "s"}.`
+              );
+            }
+            if (removedHere > 0) {
+              removedTotal += removedHere;
+              const shown = removedMentions.slice(0, 8);
+              const more = removedHere > shown.length ? ` and ${removedHere - shown.length} more` : "";
+              lines.push(
+                `**${d.division_code}** — removed ${removedHere} member${removedHere === 1 ? "" : "s"} no longer in the server: ${shown.join(", ")}${more}.`
               );
             }
           }
@@ -640,9 +731,19 @@ registerCommand("division_sync", async (ctx) => {
           `Granted the league driver role to ${driverGrantedTotal} member${driverGrantedTotal === 1 ? "" : "s"}.`
         );
       }
+      if (alreadyHadTotal > 0) {
+        summary.push(
+          `Skipped ${alreadyHadTotal} role grant${alreadyHadTotal === 1 ? "" : "s"} — the member already had the role.`
+        );
+      }
+      if (removedTotal > 0) {
+        summary.push(
+          `Removed ${removedTotal} member${removedTotal === 1 ? "" : "s"} from their division — no longer in the server.`
+        );
+      }
       if (grantFailuresTotal > 0) {
         summary.push(
-          `${grantFailuresTotal} member role grant${grantFailuresTotal === 1 ? "" : "s"} failed — 403 is Manage Roles or role order, 404 means Discord has no such member or role in this server.`
+          `${grantFailuresTotal} member role grant${grantFailuresTotal === 1 ? "" : "s"} failed — 403 is Manage Roles or role order, 404 is an unknown role, 429 is rate limiting.`
         );
       }
       if (!driverRole.roleId) {
