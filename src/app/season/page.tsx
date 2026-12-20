@@ -18,6 +18,15 @@ interface CalendarRound {
   break_start: string | null
   break_end: string | null
   break_label: string | null
+  division_id: string | null
+}
+
+interface SeasonDivision {
+  id: string
+  division_code: string | null
+  division_name: string | null
+  series_label: string | null
+  tier_order: number | null
 }
 
 interface League {
@@ -35,6 +44,8 @@ function SeasonInner() {
   const [leagues, setLeagues]             = useState<League[]>([])
   const [selectedLeague, setSelected]     = useState<League | null>(null)
   const [rounds, setRounds]               = useState<CalendarRound[]>([])
+  const [divisions, setDivisions]         = useState<SeasonDivision[]>([])
+  const [selectedDivision, setDivision]   = useState<string | null>(null)
   const [loading, setLoading]             = useState(true)
   const [loadingRounds, setLoadingRounds] = useState(false)
   const [error, setError]                 = useState<string | null>(null)
@@ -65,19 +76,53 @@ function SeasonInner() {
   async function selectLeague(league: League) {
     setSelected(league)
     setRounds([])
+    setDivisions([])
+    setDivision(null)
     setError(null)
     setLoadingRounds(true)
     try {
       const res = await fetch(`/api/season/calendar?league_id=${league.id}`)
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Failed to load calendar')
-      setRounds(data.rounds ?? [])
+      const loadedRounds = (data.rounds ?? []) as CalendarRound[]
+      const allDivisions = (data.divisions ?? []) as SeasonDivision[]
+      setRounds(loadedRounds)
+
+      // Show only divisions that have rounds in this calendar. With more than
+      // one, open the first division's schedule and show the toggle.
+      const usedIds = new Set(
+        loadedRounds.map((r) => r.division_id).filter((id): id is string => !!id)
+      )
+      const used = allDivisions
+        .filter((d) => usedIds.has(d.id))
+        .sort(
+          (a, b) =>
+            (a.tier_order ?? Number.MAX_SAFE_INTEGER) -
+              (b.tier_order ?? Number.MAX_SAFE_INTEGER) ||
+            (a.division_code ?? '').localeCompare(b.division_code ?? '')
+        )
+      setDivisions(used)
+      setDivision(used.length > 1 ? used[0].id : null)
     } catch (e: any) {
       setError(e.message)
     } finally {
       setLoadingRounds(false)
     }
   }
+
+  function divisionLabel(division: SeasonDivision) {
+    return (
+      division.series_label?.trim() ||
+      division.division_code?.trim() ||
+      division.division_name?.trim() ||
+      'Division'
+    )
+  }
+
+  // A round with no division (a league-wide break) shows in every division view.
+  const visibleRounds = selectedDivision
+    ? rounds.filter((r) => r.division_id === selectedDivision || !r.division_id)
+    : rounds
 
   const today = new Date()
 
@@ -105,6 +150,8 @@ function SeasonInner() {
           if (selectedLeague) {
             setSelected(null)
             setRounds([])
+            setDivisions([])
+            setDivision(null)
             setError(null)
           } else {
             router.back()
@@ -143,6 +190,27 @@ function SeasonInner() {
         </div>
       )}
 
+      {selectedLeague && !loadingRounds && divisions.length > 1 && (
+        <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
+          {[{ id: null as string | null, label: 'All' }, ...divisions.map((d) => ({ id: d.id, label: divisionLabel(d) }))].map((option) => {
+            const active = selectedDivision === option.id
+            return (
+              <button
+                key={option.id ?? 'all'}
+                onClick={() => setDivision(option.id)}
+                className={`shrink-0 rounded-full border px-4 py-2 text-xs font-bold uppercase tracking-wide transition-colors ${
+                  active
+                    ? 'border-rise-red bg-rise-red/20 text-white'
+                    : 'border-white/10 bg-white/5 text-white/40 active:bg-white/10'
+                }`}
+              >
+                {option.label}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
       {selectedLeague && (
         <div className="flex flex-col gap-2">
           {loadingRounds && (
@@ -151,11 +219,11 @@ function SeasonInner() {
             </div>
           )}
 
-          {!loadingRounds && rounds.length === 0 && (
+          {!loadingRounds && visibleRounds.length === 0 && (
             <p className="text-white/30 text-sm text-center mt-12">No calendar data available.</p>
           )}
 
-          {!loadingRounds && rounds.map((round) => {
+          {!loadingRounds && visibleRounds.map((round) => {
             if (round.type === 'testing') {
               return (
                 <div key={round.id} className="rounded-xl border border-blue-500/20 bg-blue-500/5 px-4 py-3 flex items-center gap-3">

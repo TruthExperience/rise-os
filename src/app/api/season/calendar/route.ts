@@ -22,19 +22,38 @@ export async function GET(req: NextRequest) {
 
   const supabase = createAdminClient()
 
-  const { data, error } = await supabase
-    .schema('rise_os')
-    .from('calendar_rounds')
-    .select('*')
-    .eq('league_id', leagueId)
-    .order('race_date', { ascending: true, nullsFirst: false })
-    .order('break_start', { ascending: true, nullsFirst: false })
-    .order('created_at', { ascending: true })
+  const [roundsResult, divisionsResult] = await Promise.all([
+    supabase
+      .schema('rise_os')
+      .from('calendar_rounds')
+      .select('*')
+      .eq('league_id', leagueId)
+      .order('race_date', { ascending: true, nullsFirst: false })
+      .order('break_start', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: true }),
+    supabase
+      .schema('rise_os')
+      .from('league_divisions')
+      .select('id, division_code, division_name, series_label, tier_order')
+      .eq('league_id', leagueId)
+      .order('tier_order', { ascending: true, nullsFirst: false })
+      .order('division_code', { ascending: true }),
+  ])
 
+  const { data, error } = roundsResult
   if (error) {
     console.error('[season/calendar]', error)
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
-  return NextResponse.json({ rounds: data ?? [] })
+  // Divisions let the calendar page split a league's rounds by division.
+  // A failed division read still returns the rounds, just without the toggle.
+  if (divisionsResult.error) {
+    console.error('[season/calendar] divisions', divisionsResult.error)
+  }
+
+  return NextResponse.json({
+    rounds: data ?? [],
+    divisions: divisionsResult.data ?? [],
+  })
 }
