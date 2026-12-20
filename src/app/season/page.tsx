@@ -43,6 +43,18 @@ interface League {
 
 const LEAGUE_SLUGS = ['trl', 'wsc', 'w11-racing-series', 'vector-racing-championship']
 
+// Race and break dates are date-only strings (YYYY-MM-DD). Parse them as
+// local dates, so the shown calendar day does not shift with the timezone.
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+function parseCalendarDate(value: string) {
+  return new Date(DATE_ONLY.test(value) ? `${value}T00:00:00` : value)
+}
+
+function formatShortDate(value: string) {
+  return parseCalendarDate(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
 function SeasonInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -178,7 +190,7 @@ function SeasonInner() {
 
   function getRoundStatus(round: CalendarRound) {
     if (round.type !== 'race' || !round.race_date) return null
-    const d = new Date(round.race_date)
+    const d = parseCalendarDate(round.race_date)
     if (d < today) return 'past'
     const diff = d.getTime() - today.getTime()
     if (diff < 7 * 24 * 60 * 60 * 1000) return 'next'
@@ -305,9 +317,9 @@ function SeasonInner() {
                   <div>
                     <p className="text-blue-300 text-xs font-bold uppercase tracking-wide">{round.break_label}</p>
                     <p className="text-white/30 text-[10px] mt-0.5">
-                      {round.break_start && new Date(round.break_start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                      {round.break_start && formatShortDate(round.break_start)}
                       {round.break_end && round.break_end !== round.break_start &&
-                        ` – ${new Date(round.break_end).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`}
+                        ` – ${formatShortDate(round.break_end)}`}
                     </p>
                   </div>
                 </div>
@@ -324,9 +336,9 @@ function SeasonInner() {
                       {round.break_label}
                     </p>
                     <p className="text-white/30 text-[10px] mt-0.5">
-                      {round.break_start && new Date(round.break_start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                      {round.break_start && formatShortDate(round.break_start)}
                       {round.break_end && round.break_end !== round.break_start &&
-                        ` – ${new Date(round.break_end).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`}
+                        ` – ${formatShortDate(round.break_end)}`}
                     </p>
                   </div>
                 </div>
@@ -336,6 +348,8 @@ function SeasonInner() {
             const rStatus = getRoundStatus(round)
             const isNext = rStatus === 'next'
             const isPast = rStatus === 'past'
+            // Preseason test rows have round number 0 (or none).
+            const isPreseason = round.round_number == null || round.round_number === 0
 
             return (
               <div
@@ -349,10 +363,16 @@ function SeasonInner() {
                 }`}
               >
                 <div className={`shrink-0 w-10 h-10 rounded-lg flex flex-col items-center justify-center ${isNext ? 'bg-rise-red' : 'bg-white/10'}`}>
-                  <span className="text-[8px] font-bold uppercase text-white/60 leading-none">RND</span>
-                  <span className="text-sm font-black text-white leading-tight">
-                    {String(round.round_number ?? '').padStart(2, '0')}
-                  </span>
+                  {isPreseason ? (
+                    <span className="text-[10px] font-black uppercase text-white leading-none" title="Preseason">PRE</span>
+                  ) : (
+                    <>
+                      <span className="text-[8px] font-bold uppercase text-white/60 leading-none">RND</span>
+                      <span className="text-sm font-black text-white leading-tight">
+                        {String(round.round_number).padStart(2, '0')}
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 <div className="flex-1 min-w-0">
@@ -368,7 +388,7 @@ function SeasonInner() {
                 <div className="shrink-0 text-right">
                   {round.race_date && (
                     <p className="text-white/60 text-xs">
-                      {new Date(round.race_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                      {formatShortDate(round.race_date)}
                     </p>
                   )}
                   {isNext && (
