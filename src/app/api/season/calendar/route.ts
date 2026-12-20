@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
 
   const supabase = createAdminClient()
 
-  const [roundsResult, divisionsResult] = await Promise.all([
+  const [roundsResult, divisionsResult, seasonsResult] = await Promise.all([
     supabase
       .schema('rise_os')
       .from('calendar_rounds')
@@ -38,6 +38,12 @@ export async function GET(req: NextRequest) {
       .eq('league_id', leagueId)
       .order('tier_order', { ascending: true, nullsFirst: false })
       .order('division_code', { ascending: true }),
+    supabase
+      .schema('rise_os')
+      .from('seasons')
+      .select('season_number, name, status')
+      .eq('league_id', leagueId)
+      .order('season_number', { ascending: true }),
   ])
 
   const { data, error } = roundsResult
@@ -52,8 +58,15 @@ export async function GET(req: NextRequest) {
     console.error('[season/calendar] divisions', divisionsResult.error)
   }
 
+  // Seasons let the calendar page show one season at a time.
+  // A failed season read still returns the rounds, just without the selector.
+  if (seasonsResult.error) {
+    console.error('[season/calendar] seasons', seasonsResult.error)
+  }
+
   return NextResponse.json({
     rounds: data ?? [],
     divisions: divisionsResult.data ?? [],
+    seasons: seasonsResult.data ?? [],
   })
 }

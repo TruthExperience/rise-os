@@ -29,6 +29,12 @@ interface SeasonDivision {
   tier_order: number | null
 }
 
+interface LeagueSeason {
+  season_number: number
+  name: string | null
+  status: string | null
+}
+
 interface League {
   id: string
   name: string
@@ -45,6 +51,8 @@ function SeasonInner() {
   const [selectedLeague, setSelected]     = useState<League | null>(null)
   const [rounds, setRounds]               = useState<CalendarRound[]>([])
   const [divisions, setDivisions]         = useState<SeasonDivision[]>([])
+  const [seasons, setSeasons]             = useState<LeagueSeason[]>([])
+  const [selectedSeason, setSeason]       = useState<number | null>(null)
   const [selectedDivision, setDivision]   = useState<string | null>(null)
   const [loading, setLoading]             = useState(true)
   const [loadingRounds, setLoadingRounds] = useState(false)
@@ -73,10 +81,27 @@ function SeasonInner() {
       .finally(() => setLoading(false))
   }, [status])
 
+  // Divisions that have rounds in the given rounds list, in display order.
+  function usedDivisions(list: CalendarRound[], allDivisions: SeasonDivision[]) {
+    const usedIds = new Set(
+      list.map((r) => r.division_id).filter((id): id is string => !!id)
+    )
+    return allDivisions
+      .filter((d) => usedIds.has(d.id))
+      .sort(
+        (a, b) =>
+          (a.tier_order ?? Number.MAX_SAFE_INTEGER) -
+            (b.tier_order ?? Number.MAX_SAFE_INTEGER) ||
+          (a.division_code ?? '').localeCompare(b.division_code ?? '')
+      )
+  }
+
   async function selectLeague(league: League) {
     setSelected(league)
     setRounds([])
     setDivisions([])
+    setSeasons([])
+    setSeason(null)
     setDivision(null)
     setError(null)
     setLoadingRounds(true)
@@ -87,27 +112,47 @@ function SeasonInner() {
       const loadedRounds = (data.rounds ?? []) as CalendarRound[]
       const allDivisions = (data.divisions ?? []) as SeasonDivision[]
       setRounds(loadedRounds)
+      setDivisions(allDivisions)
 
-      // Show only divisions that have rounds in this calendar. With more than
-      // one, open the first division's schedule and show the toggle.
-      const usedIds = new Set(
-        loadedRounds.map((r) => r.division_id).filter((id): id is string => !!id)
-      )
-      const used = allDivisions
-        .filter((d) => usedIds.has(d.id))
-        .sort(
-          (a, b) =>
-            (a.tier_order ?? Number.MAX_SAFE_INTEGER) -
-              (b.tier_order ?? Number.MAX_SAFE_INTEGER) ||
-            (a.division_code ?? '').localeCompare(b.division_code ?? '')
-        )
-      setDivisions(used)
+      // Seasons that have rounds in this calendar, lowest number first.
+      const seasonRows = new Map<number, LeagueSeason>()
+      for (const s of (data.seasons ?? []) as LeagueSeason[]) {
+        seasonRows.set(s.season_number, s)
+      }
+      const roundSeasons = new Set(loadedRounds.map((r) => r.season_number))
+      for (const n of roundSeasons) {
+        if (!seasonRows.has(n)) seasonRows.set(n, { season_number: n, name: null, status: null })
+      }
+      const usedSeasons = [...seasonRows.values()]
+        .filter((s) => roundSeasons.has(s.season_number))
+        .sort((a, b) => a.season_number - b.season_number)
+      setSeasons(usedSeasons)
+
+      // Open the current season: the active one, else the most recent
+      // completed one, else the newest with rounds. Older and upcoming
+      // seasons stay one tap away in the season selector.
+      const active = usedSeasons.find((s) => s.status === 'active')
+      const completed = [...usedSeasons].reverse().find((s) => s.status === 'completed')
+      const current = active ?? completed ?? usedSeasons[usedSeasons.length - 1] ?? null
+      setSeason(current ? current.season_number : null)
+
+      const seasonRounds = current
+        ? loadedRounds.filter((r) => r.season_number === current.season_number)
+        : loadedRounds
+      const used = usedDivisions(seasonRounds, allDivisions)
       setDivision(used.length > 1 ? used[0].id : null)
     } catch (e: any) {
       setError(e.message)
     } finally {
       setLoadingRounds(false)
     }
+  }
+
+  function selectSeason(seasonNumber: number) {
+    setSeason(seasonNumber)
+    const seasonRounds = rounds.filter((r) => r.season_number === seasonNumber)
+    const used = usedDivisions(seasonRounds, divisions)
+    setDivision(used.length > 1 ? used[0].id : null)
   }
 
   function divisionLabel(division: SeasonDivision) {
@@ -119,10 +164,15 @@ function SeasonInner() {
     )
   }
 
+  const seasonRounds = selectedSeason == null
+    ? rounds
+    : rounds.filter((r) => r.season_number === selectedSeason)
+  const seasonDivisions = usedDivisions(seasonRounds, divisions)
+
   // A round with no division (a league-wide break) shows in every division view.
   const visibleRounds = selectedDivision
-    ? rounds.filter((r) => r.division_id === selectedDivision || !r.division_id)
-    : rounds
+    ? seasonRounds.filter((r) => r.division_id === selectedDivision || !r.division_id)
+    : seasonRounds
 
   const today = new Date()
 
@@ -151,6 +201,8 @@ function SeasonInner() {
             setSelected(null)
             setRounds([])
             setDivisions([])
+            setSeasons([])
+            setSeason(null)
             setDivision(null)
             setError(null)
           } else {
@@ -190,9 +242,31 @@ function SeasonInner() {
         </div>
       )}
 
-      {selectedLeague && !loadingRounds && divisions.length > 1 && (
+      {selectedLeague && !loadingRounds && seasons.length > 1 && (
+        <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+          {seasons.map((s) => {
+            const active = selectedSeason === s.season_number
+            return (
+              <button
+                key={s.season_number}
+                title={s.name ?? undefined}
+                onClick={() => selectSeason(s.season_number)}
+                className={`shrink-0 rounded-full border px-4 py-2 text-xs font-bold uppercase tracking-wide transition-colors ${
+                  active
+                    ? 'border-rise-red bg-rise-red/20 text-white'
+                    : 'border-white/10 bg-white/5 text-white/40 active:bg-white/10'
+                }`}
+              >
+                S{s.season_number}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {selectedLeague && !loadingRounds && seasonDivisions.length > 1 && (
         <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
-          {[{ id: null as string | null, label: 'All' }, ...divisions.map((d) => ({ id: d.id, label: divisionLabel(d) }))].map((option) => {
+          {[{ id: null as string | null, label: 'All' }, ...seasonDivisions.map((d) => ({ id: d.id, label: divisionLabel(d) }))].map((option) => {
             const active = selectedDivision === option.id
             return (
               <button
