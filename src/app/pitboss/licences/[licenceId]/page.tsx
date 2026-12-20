@@ -277,11 +277,11 @@ export default function LicenceDetailPage() {
             </button>
           </div>
           <div className="flex-1 min-w-[200px]">
-            <p className="text-xs text-gray-500 mb-1">Public verification URL</p>
+            <p className="text-xs text-gray-500 mb-1">Public driver profile URL</p>
             <a href={verifyUrl} target="_blank" rel="noopener noreferrer" className="font-mono text-xs text-blue-600 hover:underline break-all">
               {fullVerifyUrl}
             </a>
-            <p className="text-xs text-gray-500 mt-2">Scan the QR code to open the public licence verification page.</p>
+            <p className="text-xs text-gray-500 mt-2">Scan the QR code to open the public page. It shows the licence status and the full driver profile.</p>
             <button onClick={() => { navigator.clipboard.writeText(fullVerifyUrl).then(() => showToast('Copied!', true)) }}
               className="mt-3 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors">
               Copy link
