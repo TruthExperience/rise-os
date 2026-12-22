@@ -1,6 +1,7 @@
 'use client'
 
 import { Suspense, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 
@@ -174,6 +175,22 @@ function PitBossAdminInner() {
             {tab === 'setup' ? 'Setup' : tab === 'rulebook' ? 'Rulebook' : tab === 'drivers' ? 'Drivers' : tab === 'certs' ? 'Certs' : 'Cap'}
           </button>
         ))}
+      </div>
+
+      {/* Platform tools */}
+      <div className="flex flex-wrap gap-2 mb-6">
+        <Link
+          href="/pitboss/admin/infrastructure"
+          className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
+        >
+          Infrastructure
+        </Link>
+        <Link
+          href="/pitboss/admin/qa"
+          className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
+        >
+          QA Sign-off
+        </Link>
       </div>
 
       {/* ── SETUP TAB ── */}
