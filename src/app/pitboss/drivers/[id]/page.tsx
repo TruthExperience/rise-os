@@ -403,7 +403,11 @@ export default function DriverProfilePage() {
             ) : (
               <div className="space-y-3">
                 {licences.map((lic) => (
-                  <div key={lic.id} className="bg-gray-900 rounded-xl px-4 py-4">
+                  <div
+                    key={lic.id}
+                    onClick={() => router.push(`/pitboss/licences/${lic.id}`)}
+                    className="bg-gray-900 rounded-xl px-4 py-4 cursor-pointer active:scale-[0.99] transition-transform"
+                  >
                     <div className="flex items-start justify-between">
                       <div>
                         <p className="text-white font-bold text-sm">{lic.title}</p>
