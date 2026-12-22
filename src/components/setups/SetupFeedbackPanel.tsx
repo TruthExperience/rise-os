@@ -32,6 +32,11 @@ interface SetupFeedbackPanelProps {
   onAdjusted?:      (newRecommendationId: string, adjustedSetup: Record<string, number>) => void;
 }
 
+// The feedback route allows 60s of work. Wait a little longer than that, then
+// stop waiting so a dropped connection cannot leave the panel on
+// "Analyzing feedback…" forever.
+const FEEDBACK_TIMEOUT_MS = 70000;
+
 export function SetupFeedbackPanel({
   recommendationId,
   currentSetup,
@@ -50,17 +55,26 @@ export function SetupFeedbackPanel({
     setError(null);
     setResult(null);
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FEEDBACK_TIMEOUT_MS);
+
     try {
       const res = await fetch(`/api/setups/recommendations/${recommendationId}/feedback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ feedback_text: feedbackText, discord_id: discordId }),
+        signal: controller.signal,
       });
 
-      const data = await res.json();
+      let data: FeedbackResponse & { error?: string } = {} as FeedbackResponse & { error?: string };
+      try {
+        data = await res.json();
+      } catch {
+        // Not JSON (for example a gateway timeout page).
+      }
 
       if (!res.ok) {
-        setError(data.error ?? 'Failed to process feedback');
+        setError(data.error ?? `Failed to process feedback (${res.status})`);
         return;
       }
 
@@ -70,8 +84,13 @@ export function SetupFeedbackPanel({
         onAdjusted?.(data.resulting_recommendation_id, data.adjusted_setup);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Network error');
+      if (err instanceof Error && err.name === 'AbortError') {
+        setError('Feedback analysis timed out. Your text is still in the box. Please try again.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Network error');
+      }
     } finally {
+      clearTimeout(timer);
       setSubmitting(false);
     }
   }
