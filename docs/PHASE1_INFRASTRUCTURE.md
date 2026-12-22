@@ -41,6 +41,32 @@ when 4 nodes are online; quorum is 3 online nodes.
 
 ## 1. Create the Oracle account and 4 VPS instances
 
+### Option A — OCI CLI script
+
+Save your Oracle API credentials in project Secrets: `OCI_CLI_USER`,
+`OCI_CLI_TENANCY`, `OCI_CLI_FINGERPRINT`, `OCI_CLI_REGION`,
+`OCI_CLI_KEY_CONTENT` and `OCI_CLI_COMPARTMENT_ID`. Then run:
+
+```bash
+bash scripts/oracle-mesh-provision.sh
+```
+
+The script creates (or reuses) the VCN, Internet Gateway, public subnet,
+security list (TCP 22, UDP 20777, UDP 20778, UDP 30000-39999) and the four
+VMs: two `VM.Standard.E2.1.Micro` for core and standby, two
+`VM.Standard.A1.Flex` (1 OCPU / 6 GB) for the edge nodes. It retries other
+availability domains only on capacity errors, generates `~/.ssh/pitboss_mesh`
+when no SSH key is set, prints the public IPs and the exact setup commands.
+It is safe to re-run and never deletes anything. See `--help` for overrides.
+
+SSH (TCP 22) is not open to the internet. The script allows SSH only from your
+current public IP (`/32`) by default, or from `SSH_ALLOWED_CIDR` if you set it.
+Opening SSH to `0.0.0.0/0` also requires `ALLOW_OPEN_SSH=1`. On a re-run the
+script updates the security list to the current SSH CIDR. Telemetry UDP ports
+stay open to all sources.
+
+### Option B — Oracle console
+
 1. Sign in at `cloud.oracle.com` and open **Compute → Instances → Create instance**.
 2. Image: Ubuntu 22.04/24.04 LTS or Oracle Linux 8/9. Shape: an Always Free shape
    (`VM.Standard.E2.1.Micro` or `VM.Standard.A1.Flex` with 1 OCPU / 6 GB or less).

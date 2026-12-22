@@ -186,6 +186,12 @@ function PitBossAdminInner() {
           Infrastructure
         </Link>
         <Link
+          href="/pitboss/admin/authentication"
+          className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
+        >
+          Authentication
+        </Link>
+        <Link
           href="/pitboss/admin/qa"
           className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
         >
