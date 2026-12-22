@@ -55,6 +55,31 @@ function formatShortDate(value: string) {
   return parseCalendarDate(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
+// Rounds with dates keep date order. Undated rounds (TRL) sort by round
+// number, and a break row shares its round number with the race before it,
+// so the race comes first and the break follows. Without this, undated rows
+// stayed in database creation order (01, breaks, 12, 11, … 02).
+function sortCalendarRounds(list: CalendarRound[]) {
+  const dateOf = (r: CalendarRound) =>
+    r.type === 'race' ? r.race_date ?? r.break_start : r.break_start ?? r.race_date
+
+  return [...list].sort((a, b) => {
+    const aDate = dateOf(a)
+    const bDate = dateOf(b)
+    if (aDate && bDate && aDate !== bDate) return aDate < bDate ? -1 : 1
+
+    const aNum = a.round_number
+    const bNum = b.round_number
+    if (aNum != null && bNum != null && aNum !== bNum) return aNum - bNum
+    if (aNum != null && bNum == null) return -1
+    if (aNum == null && bNum != null) return 1
+
+    const aBreak = a.type === 'break' ? 1 : 0
+    const bBreak = b.type === 'break' ? 1 : 0
+    return aBreak - bBreak
+  })
+}
+
 function SeasonInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -182,9 +207,10 @@ function SeasonInner() {
   const seasonDivisions = usedDivisions(seasonRounds, divisions)
 
   // A round with no division (a league-wide break) shows in every division view.
-  const visibleRounds = selectedDivision
+  const divisionRounds = selectedDivision
     ? seasonRounds.filter((r) => r.division_id === selectedDivision || !r.division_id)
     : seasonRounds
+  const visibleRounds = sortCalendarRounds(divisionRounds)
 
   const today = new Date()
 

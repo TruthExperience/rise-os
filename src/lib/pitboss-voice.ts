@@ -17,6 +17,8 @@ export interface PitBossOmniSessionOptions {
   recordingMaxMs?: number; // safety cap on command recording length
   mimeType?: string; // MediaRecorder mimeType
   transcribeEndpoint?: string; // defaults to TRANSCRIBE_ENDPOINT
+  /** Called when the recording hits recordingMaxMs and stops by itself. */
+  onAutoStop?: () => void;
 }
 
 const TRANSCRIBE_ENDPOINT = '/api/pitboss/voice/transcribe';
@@ -42,6 +44,11 @@ export class PitBossOmniSession {
   private recordedType = 'audio/webm';
   private wakeListening = false;
   private capTimer: ReturnType<typeof setTimeout> | null = null;
+  private capped = false;
+  // The finished recording. Kept after a failed transcription so the same
+  // audio can be sent again with the Retry action.
+  private finalizedBlob: Blob | null = null;
+  private stopWaiters: Array<(blob: Blob) => void> = [];
 
   constructor(options: PitBossOmniSessionOptions = {}) {
     this.options = {
@@ -49,6 +56,7 @@ export class PitBossOmniSession {
       recordingMaxMs: options.recordingMaxMs ?? 60000,
       mimeType: options.mimeType ?? 'audio/webm',
       transcribeEndpoint: options.transcribeEndpoint ?? TRANSCRIBE_ENDPOINT,
+      onAutoStop: options.onAutoStop ?? (() => {}),
     };
   }
 
@@ -58,6 +66,16 @@ export class PitBossOmniSession {
 
   get isRecording(): boolean {
     return this.recorder?.state === 'recording';
+  }
+
+  /** Length of the recording cap, so the UI can show time left. */
+  get recordingMaxMs(): number {
+    return this.options.recordingMaxMs;
+  }
+
+  /** True when a finished recording is held and can be sent again. */
+  get hasAudioToSend(): boolean {
+    return !!this.finalizedBlob && this.finalizedBlob.size > 0;
   }
 
   /**
@@ -118,52 +136,87 @@ export class PitBossOmniSession {
 
     this.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     this.chunks = [];
+    this.finalizedBlob = null;
+    this.capped = false;
+    this.stopWaiters = [];
     // Safari and some Chrome builds do not support audio/webm. Fall back to
     // the browser's default recording type rather than throwing.
     const supported = [this.options.mimeType, 'audio/webm', 'audio/mp4'].find(
       (t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(t)
     );
-    this.recorder = supported
+    const recorder = supported
       ? new MediaRecorder(this.mediaStream, { mimeType: supported })
       : new MediaRecorder(this.mediaStream);
-    this.recordedType = this.recorder.mimeType || supported || this.options.mimeType;
-    this.recorder.ondataavailable = (e) => {
+    this.recorder = recorder;
+    this.recordedType = recorder.mimeType || supported || this.options.mimeType;
+    recorder.ondataavailable = (e) => {
       if (e.data.size > 0) this.chunks.push(e.data);
     };
-    this.recorder.start();
+    // Set onstop before start. When the cap stopped the recorder earlier,
+    // stop() on the inactive recorder fired no event and a later Stop click
+    // waited forever. Now every stop ends in finalizeRecording().
+    recorder.onstop = () => this.finalizeRecording();
+    recorder.start();
 
     // Safety cap in case stopRecording is never called (e.g. a dropped UI event).
     this.capTimer = setTimeout(() => {
-      if (this.recorder?.state === 'recording') this.recorder.stop();
+      this.capTimer = null;
+      if (this.recorder && this.recorder.state === 'recording') {
+        this.capped = true;
+        this.recorder.stop();
+      }
     }, this.options.recordingMaxMs);
   }
 
+  private finalizeRecording(): void {
+    if (this.capTimer) {
+      clearTimeout(this.capTimer);
+      this.capTimer = null;
+    }
+    const blob = new Blob(this.chunks, { type: this.recordedType });
+    this.finalizedBlob = blob;
+
+    const stream = this.mediaStream;
+    this.mediaStream = null;
+    stream?.getTracks().forEach((t) => t.stop());
+    this.recorder = null;
+
+    const waiters = this.stopWaiters;
+    this.stopWaiters = [];
+    for (const resolve of waiters) resolve(blob);
+
+    if (this.capped) {
+      this.capped = false;
+      this.options.onAutoStop();
+    }
+  }
+
   private stopRecording(): Promise<Blob> {
+    // Already finished by the cap or an earlier stop: send the same audio.
+    if (this.finalizedBlob) return Promise.resolve(this.finalizedBlob);
+
+    const recorder = this.recorder;
+    if (!recorder) return Promise.resolve(new Blob());
+
     return new Promise((resolve) => {
-      const recorder = this.recorder;
-      if (!recorder) return resolve(new Blob());
-      const finish = () => {
-        if (this.capTimer) {
-          clearTimeout(this.capTimer);
-          this.capTimer = null;
-        }
-        const blob = new Blob(this.chunks, { type: this.recordedType });
-        this.mediaStream?.getTracks().forEach((t) => t.stop());
-        this.mediaStream = null;
-        this.recorder = null;
-        resolve(blob);
-      };
-      // The safety cap may have already stopped the recorder. Then onstop
-      // will not fire again, so resolve with the audio we already have.
-      if (recorder.state === 'inactive') return finish();
-      recorder.onstop = finish;
-      recorder.stop();
+      this.stopWaiters.push(resolve);
+      if (recorder.state === 'inactive') {
+        // stop() was called and onstop is still on its way. Wait for it, so
+        // the last audio chunk is included.
+        return;
+      }
+      try {
+        recorder.stop();
+      } catch {
+        this.finalizeRecording();
+      }
     });
   }
 
   /**
    * Stops the current recording and sends the audio to the server for
-   * Whisper transcription. Returns the transcribed text.
+   * Whisper transcription. Returns the transcribed text. The audio stays in
+   * the session after a failure, so a retry sends it again.
    */
   async stopRecordingAndTranscribe(): Promise<string> {
     const blob = await this.stopRecording();
@@ -210,15 +263,32 @@ export class PitBossOmniSession {
     }
   }
 
-  /** Tears down all active listeners and media resources. */
+  /** Tears down all active listeners and media resources. Discards audio. */
   destroy(): void {
     this.stopWakeWordListening();
     if (this.capTimer) {
       clearTimeout(this.capTimer);
       this.capTimer = null;
     }
+    const recorder = this.recorder;
+    if (recorder) {
+      recorder.onstop = null;
+      if (recorder.state === 'recording') {
+        try {
+          recorder.stop();
+        } catch {
+          // Already inactive.
+        }
+      }
+    }
+    this.recorder = null;
+    this.capped = false;
+    this.chunks = [];
+    this.finalizedBlob = null;
+    const waiters = this.stopWaiters;
+    this.stopWaiters = [];
+    for (const resolve of waiters) resolve(new Blob());
     this.mediaStream?.getTracks().forEach((t) => t.stop());
     this.mediaStream = null;
-    this.recorder = null;
   }
 }

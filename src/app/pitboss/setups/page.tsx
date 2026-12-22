@@ -84,6 +84,36 @@ const CONDITIONS = ['dry', 'wet', 'mixed'] as const
 const SESSION_TYPES = ['race', 'qualifying', 'sprint', 'time_trial', 'practice'] as const
 const DRIVER_MODES = ['league', 'career'] as const
 
+// Remember the last car class, track, conditions and session type, so a
+// returning driver does not pick them again on every visit.
+const LAST_CHOICES_KEY = 'rise-os.pitboss.setups.last-choices'
+
+interface LastSetupChoices {
+  carClassId: string
+  trackId: string
+  conditions: string
+  sessionType: string
+}
+
+function readLastChoices(): Partial<LastSetupChoices> | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(LAST_CHOICES_KEY)
+    return raw ? (JSON.parse(raw) as Partial<LastSetupChoices>) : null
+  } catch {
+    return null
+  }
+}
+
+function writeLastChoices(choices: LastSetupChoices) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(LAST_CHOICES_KEY, JSON.stringify(choices))
+  } catch {
+    // Storage full or switched off: remembering is optional.
+  }
+}
+
 // The game's setup screen shows the parameters in this order. The key order
 // here is also the section order; groups not listed here (e.g. fuel) keep
 // their natural order after these sections. Classes without a parameter skip
@@ -378,6 +408,13 @@ export default function SetupsPage() {
     loadSaved()
   }, [status])
 
+  // Save the choices only after the options have loaded. Before that the ids
+  // are empty and would overwrite the saved values.
+  useEffect(() => {
+    if (loadingOptions || carClasses.length === 0 || tracks.length === 0) return
+    writeLastChoices({ carClassId, trackId, conditions, sessionType })
+  }, [loadingOptions, carClasses.length, tracks.length, carClassId, trackId, conditions, sessionType])
+
   // Reload teams whenever the car class changes, and reset any picked
   // team/driver since they belong to the previous car class's roster.
   useEffect(() => {
@@ -458,6 +495,23 @@ export default function SetupsPage() {
       if (!res.ok) throw new Error(data.error ?? 'Failed to load options')
       setCarClasses(data.car_classes)
       setTracks(data.tracks)
+
+      // Restore the last choices that still exist in the option lists.
+      const saved = readLastChoices()
+      if (saved) {
+        if (saved.carClassId && data.car_classes.some((c: CarClass) => c.id === saved.carClassId)) {
+          setCarClassId(saved.carClassId)
+        }
+        if (saved.trackId && data.tracks.some((t: Track) => t.id === saved.trackId)) {
+          setTrackId(saved.trackId)
+        }
+        if (saved.conditions && (CONDITIONS as readonly string[]).includes(saved.conditions)) {
+          setConditions(saved.conditions as typeof CONDITIONS[number])
+        }
+        if (saved.sessionType && (SESSION_TYPES as readonly string[]).includes(saved.sessionType)) {
+          setSessionType(saved.sessionType as typeof SESSION_TYPES[number])
+        }
+      }
     } catch (err: any) {
       setError(err.message)
     } finally {
