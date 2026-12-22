@@ -23,12 +23,22 @@ export default async function TelemetryListPage() {
         <h1 className="font-mono text-lg uppercase tracking-widest text-[#E7EAEE]">
           Telemetry Sessions
         </h1>
-        <Link
-          href="/pitboss/telemetry/upload"
-          className="rounded-md bg-[#E8284A] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#C91E3B]"
-        >
-          Upload telemetry
-        </Link>
+        <div className="flex items-center gap-2">
+          {stewardLeagues.length > 0 && (
+            <Link
+              href="/pitboss/race-director"
+              className="rounded-md border border-[#262B33] px-4 py-2 font-mono text-xs uppercase tracking-wider text-[#C7CED6] transition-colors hover:bg-[#14181D]"
+            >
+              Live Race Director
+            </Link>
+          )}
+          <Link
+            href="/pitboss/telemetry/upload"
+            className="rounded-md bg-[#E8284A] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#C91E3B]"
+          >
+            Upload telemetry
+          </Link>
+        </div>
       </div>
 
       <TelemetryConnectionPanel
