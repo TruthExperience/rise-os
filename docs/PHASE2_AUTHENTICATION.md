@@ -34,8 +34,9 @@ From the PitBoss Overview phased build plan:
 
 ## Bidirectional role sync
 
-Open `/pitboss/admin/authentication` (platform admins: league owner, co-owner
-or commissioner, or a Discord id in `PITBOSS_ADMIN_DISCORD_IDS`).
+Open `/pitboss/admin/authentication` (platform owner only: a Discord id in
+`PITBOSS_ADMIN_DISCORD_IDS` when set, otherwise a league owner with
+`is_owner = true`). Other signed-in users get a 404.
 
 **Pull (Discord → PitBoss)** uses the existing role sync:
 
@@ -104,7 +105,7 @@ Then mark the six gates on `/pitboss/admin/qa` for Phase 2 and sign off.
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Reads Auth provider settings and browser sign-in (existing) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-side profile, role sync and audit access (existing) |
 | `PITBOSS_DISCORD_BOT_TOKEN` | Required to push role changes to Discord |
-| `PITBOSS_ADMIN_DISCORD_IDS` | Optional comma-separated Discord ids with admin access |
+| `PITBOSS_ADMIN_DISCORD_IDS` | Optional comma-separated Discord ids with platform owner access. If set, only these ids can open QA, infrastructure and authentication pages |
 
 ## Automated tests
 

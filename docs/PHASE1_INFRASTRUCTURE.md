@@ -86,7 +86,7 @@ On the Vercel project (`rise-os` → Settings → Environment Variables):
 | Name | Value |
 | --- | --- |
 | `INFRA_HEARTBEAT_SECRET` | Long random string. Required by the heartbeat endpoint. |
-| `PITBOSS_ADMIN_DISCORD_IDS` | Optional comma-separated Discord ids that can open the admin pages without owning a league. |
+| `PITBOSS_ADMIN_DISCORD_IDS` | Optional comma-separated Discord ids that can open the platform pages (QA, infrastructure, authentication). If set, only these ids get access. If unset, only league owners (`is_owner = true`) get access. |
 
 Generate a secret locally:
 
@@ -130,10 +130,15 @@ The response has:
 - `db.ok: true` and `db.latencyMs` — database is responding;
 - `mesh.live: 4`, `mesh.expected: 4`, `mesh.healthy: true` — 4 nodes live.
 
-Admin pages:
+Platform owner pages (hidden from other users):
 
 - `/pitboss/admin/infrastructure` — node table, heartbeat ages, DB latency.
 - `/pitboss/admin/qa` — QA gates and phase sign-off.
+
+Only the platform owner can open these pages. If `PITBOSS_ADMIN_DISCORD_IDS` is
+set, access is limited to those Discord ids. Otherwise only league owners
+(`is_owner = true`) get access. Other signed-in users get a 404, and the
+platform links are hidden on `/pitboss/admin`.
 
 ## 5. QA sign-off for Phase 1
 
