@@ -192,6 +192,10 @@ export async function getPublicHealth() {
   return { ok: db.ok, db, mesh: publicMesh(mesh), serverTime: new Date().toISOString() }
 }
 
+// Platform owner access for QA, infrastructure and platform auth tools.
+// If PITBOSS_ADMIN_DISCORD_IDS is set, only those Discord ids get access.
+// Otherwise only league owners (is_owner = true) get access.
+// Co-owners, commissioners and other league staff do not get access.
 export async function isPlatformAdmin(driver: {
   id: string
   discordId: string | null
@@ -200,7 +204,9 @@ export async function isPlatformAdmin(driver: {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
-  if (driver.discordId && envIds.includes(driver.discordId)) return true
+  if (envIds.length > 0) {
+    return Boolean(driver.discordId && envIds.includes(driver.discordId))
+  }
 
   const admin = createAdminClient()
   const { data, error } = await admin
@@ -208,7 +214,7 @@ export async function isPlatformAdmin(driver: {
     .from('driver_leagues')
     .select('league_id')
     .eq('driver_id', driver.id)
-    .or('is_owner.eq.true,is_co_owner.eq.true,is_commissioner.eq.true')
+    .eq('is_owner', true)
     .limit(1)
   if (error) return false
   return (data ?? []).length > 0

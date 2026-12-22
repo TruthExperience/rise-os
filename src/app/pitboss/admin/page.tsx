@@ -38,10 +38,19 @@ function PitBossAdminInner() {
   // 'drivers'/'certs': a button that routes to the standalone page rather
   // than rendering inline (cap-status is its own full page/component).
   const [activeTab, setActiveTab]     = useState<'setup' | 'rulebook' | 'drivers' | 'certs' | 'cap'>('setup')
+  const [showPlatformTools, setShowPlatformTools] = useState(false)
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/login')
   }, [status, router])
+
+  useEffect(() => {
+    if (status !== 'authenticated') return
+    fetch('/api/pitboss/admin/access')
+      .then((r) => (r.ok ? r.json() : { admin: false }))
+      .then((data) => setShowPlatformTools(data?.admin === true))
+      .catch(() => setShowPlatformTools(false))
+  }, [status])
 
   useEffect(() => {
     if (status !== 'authenticated') return
@@ -177,27 +186,29 @@ function PitBossAdminInner() {
         ))}
       </div>
 
-      {/* Platform tools */}
-      <div className="flex flex-wrap gap-2 mb-6">
-        <Link
-          href="/pitboss/admin/infrastructure"
-          className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
-        >
-          Infrastructure
-        </Link>
-        <Link
-          href="/pitboss/admin/authentication"
-          className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
-        >
-          Authentication
-        </Link>
-        <Link
-          href="/pitboss/admin/qa"
-          className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
-        >
-          QA Sign-off
-        </Link>
-      </div>
+      {/* Platform tools — platform owner only */}
+      {showPlatformTools && (
+        <div className="flex flex-wrap gap-2 mb-6">
+          <Link
+            href="/pitboss/admin/infrastructure"
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
+          >
+            Infrastructure
+          </Link>
+          <Link
+            href="/pitboss/admin/authentication"
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
+          >
+            Authentication
+          </Link>
+          <Link
+            href="/pitboss/admin/qa"
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
+          >
+            QA Sign-off
+          </Link>
+        </div>
+      )}
 
       {/* ── SETUP TAB ── */}
       {activeTab === 'setup' && (
