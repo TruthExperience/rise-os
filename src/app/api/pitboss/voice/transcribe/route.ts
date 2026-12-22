@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { createAdminClient } from '@/lib/supabase/server';
 
+export const maxDuration = 60;
+
 const GROQ_TRANSCRIBE_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
+
+// Stop a stalled Groq request well before the route limit.
+const GROQ_TIMEOUT_MS = 25_000;
 
 // A short spoken command is a few hundred KB at most. Cap uploads so a
 // signed-in account can't push huge files through the Groq key.
@@ -79,11 +84,30 @@ export async function POST(req: NextRequest) {
   groqForm.append('model', 'whisper-large-v3-turbo');
   groqForm.append('response_format', 'json');
 
-  const res = await fetch(GROQ_TRANSCRIBE_URL, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}` },
-    body: groqForm,
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), GROQ_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(GROQ_TRANSCRIBE_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body: groqForm,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const aborted = err instanceof Error && err.name === 'AbortError';
+    console.error('[voice/transcribe]', aborted ? 'Groq timeout' : err);
+    return NextResponse.json(
+      {
+        error: aborted
+          ? 'Transcription timed out. Please try again.'
+          : 'Transcription service did not answer. Please try again.',
+      },
+      { status: aborted ? 504 : 502 }
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (!res.ok) {
     const errText = await res.text();

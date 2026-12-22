@@ -21,6 +21,8 @@ export interface PitBossOmniSessionOptions {
 
 const TRANSCRIBE_ENDPOINT = '/api/pitboss/voice/transcribe';
 
+export const TRANSCRIBE_TIMEOUT_MS = 45000;
+
 type SpeechRecognitionCtor = new () => SpeechRecognition;
 
 function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
@@ -39,11 +41,12 @@ export class PitBossOmniSession {
   private chunks: BlobPart[] = [];
   private recordedType = 'audio/webm';
   private wakeListening = false;
+  private capTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: PitBossOmniSessionOptions = {}) {
     this.options = {
       wakePhrase: (options.wakePhrase ?? 'hey pitboss').toLowerCase(),
-      recordingMaxMs: options.recordingMaxMs ?? 15000,
+      recordingMaxMs: options.recordingMaxMs ?? 60000,
       mimeType: options.mimeType ?? 'audio/webm',
       transcribeEndpoint: options.transcribeEndpoint ?? TRANSCRIBE_ENDPOINT,
     };
@@ -130,22 +133,31 @@ export class PitBossOmniSession {
     this.recorder.start();
 
     // Safety cap in case stopRecording is never called (e.g. a dropped UI event).
-    setTimeout(() => {
+    this.capTimer = setTimeout(() => {
       if (this.recorder?.state === 'recording') this.recorder.stop();
     }, this.options.recordingMaxMs);
   }
 
   private stopRecording(): Promise<Blob> {
     return new Promise((resolve) => {
-      if (!this.recorder) return resolve(new Blob());
-      this.recorder.onstop = () => {
+      const recorder = this.recorder;
+      if (!recorder) return resolve(new Blob());
+      const finish = () => {
+        if (this.capTimer) {
+          clearTimeout(this.capTimer);
+          this.capTimer = null;
+        }
         const blob = new Blob(this.chunks, { type: this.recordedType });
         this.mediaStream?.getTracks().forEach((t) => t.stop());
         this.mediaStream = null;
         this.recorder = null;
         resolve(blob);
       };
-      this.recorder.stop();
+      // The safety cap may have already stopped the recorder. Then onstop
+      // will not fire again, so resolve with the audio we already have.
+      if (recorder.state === 'inactive') return finish();
+      recorder.onstop = finish;
+      recorder.stop();
     });
   }
 
@@ -163,22 +175,48 @@ export class PitBossOmniSession {
     const ext = this.recordedType.includes('mp4') ? 'm4a' : 'webm';
     formData.append('audio', blob, `command.${ext}`);
 
-    const res = await fetch(this.options.transcribeEndpoint, {
-      method: 'POST',
-      body: formData,
-    });
+    // Without a timeout a stalled request left the button on "Transcribing…"
+    // forever.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TRANSCRIBE_TIMEOUT_MS);
+    try {
+      const res = await fetch(this.options.transcribeEndpoint, {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal,
+      });
 
-    const data = await res.json();
-    if (data.error) {
-      throw new Error(`Transcription failed: ${data.error}`);
+      let data: { text?: string; error?: string } = {};
+      try {
+        data = await res.json();
+      } catch {
+        // Not JSON (for example a gateway timeout page).
+      }
+      if (data.error) {
+        throw new Error(`Transcription failed: ${data.error}`);
+      }
+      if (!res.ok) {
+        throw new Error(`Transcription failed (${res.status})`);
+      }
+
+      return data.text ?? '';
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error('Transcription timed out. Check your connection and try again.');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-
-    return data.text as string;
   }
 
   /** Tears down all active listeners and media resources. */
   destroy(): void {
     this.stopWakeWordListening();
+    if (this.capTimer) {
+      clearTimeout(this.capTimer);
+      this.capTimer = null;
+    }
     this.mediaStream?.getTracks().forEach((t) => t.stop());
     this.mediaStream = null;
     this.recorder = null;
