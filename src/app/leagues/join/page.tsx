@@ -11,6 +11,8 @@ type League = {
   sport: string | null;
   logo_url: string | null;
   season_count: number | null;
+  requires_application?: boolean | null;
+  applications_open?: boolean | null;
   isMember: boolean;
 };
 
@@ -143,6 +145,19 @@ export default function JoinLeaguePage() {
                   <span className="flex-shrink-0 rounded-full bg-emerald-900/40 px-3 py-1.5 text-xs font-medium text-emerald-400">
                     Joined
                   </span>
+                ) : league.requires_application !== false ? (
+                  league.applications_open === false ? (
+                    <span className="flex-shrink-0 rounded-full bg-white/5 px-3 py-1.5 text-xs font-medium text-white/40">
+                      Applications closed
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => router.push("/leagues")}
+                      className="flex-shrink-0 rounded-full bg-rise-red px-4 py-1.5 text-sm font-semibold text-white transition active:scale-95"
+                    >
+                      Apply
+                    </button>
+                  )
                 ) : (
                   <button
                     onClick={() => join(league)}

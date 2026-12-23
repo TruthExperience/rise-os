@@ -10,6 +10,7 @@ import {
   nextApplicationStatus,
   normalizeLeagueTier,
   validateApplicationInput,
+  validateDirectJoin,
 } from "../src/lib/league-system.ts";
 import {
   QA_GATES,
@@ -99,6 +100,27 @@ test("application validation enforces the approval gate inputs", () => {
     validateApplicationInput({ ...base, message: "x".repeat(1001) }).status,
     400
   );
+});
+
+test("direct join is closed for leagues that use applications", () => {
+  const league = {
+    id: "l1",
+    slug: "trl",
+    is_public: true,
+    pitboss_status: "active",
+    requires_application: true,
+  };
+  const blocked = validateDirectJoin(league);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.status, 403);
+  assert.ok(blocked.error.includes("applications"));
+
+  assert.equal(validateDirectJoin({ ...league, requires_application: false }).ok, true);
+  assert.equal(validateDirectJoin({ ...league, requires_application: null }).status, 403);
+  assert.equal(validateDirectJoin({ ...league, is_public: false }).status, 403);
+  assert.equal(validateDirectJoin({ ...league, pitboss_status: "inactive" }).status, 403);
+  assert.equal(validateDirectJoin({ ...league, slug: "pitboss" }).status, 404);
+  assert.equal(validateDirectJoin(null).status, 404);
 });
 
 test("only pending applications can be approved or denied", () => {

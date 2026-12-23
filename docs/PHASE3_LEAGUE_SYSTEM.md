@@ -68,6 +68,16 @@ tier on `/pitboss/admin/leagues`.
    licence check).
 5. Only `pending` applications can be reviewed. Reviewed rows keep the
    reviewer, time and optional note.
+6. A denied applicant can apply again from `/leagues`.
+
+## Direct join is closed for application leagues
+
+`rise_os.leagues.requires_application` defaults to `true`. While it is true,
+`POST /api/leagues/join` returns `403` and the user must apply through
+`/leagues` for commissioner approval. The `/leagues/join` page shows an
+**Apply** button for these leagues and sends the user to the registry.
+Leagues set to `requires_application = false` keep direct self-service join
+when they are public and active.
 
 ## Organizations
 

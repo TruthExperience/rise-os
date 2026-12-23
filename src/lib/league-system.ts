@@ -122,6 +122,42 @@ export function validateApplicationInput(input: {
   return { ok: true, message }
 }
 
+export interface DirectJoinLeague {
+  id: string
+  slug?: string | null
+  is_public?: boolean | null
+  pitboss_status?: string | null
+  requires_application?: boolean | null
+}
+
+export type DirectJoinValidation =
+  | { ok: true }
+  | { ok: false; status: number; error: string }
+
+// Direct self-service join is refused when a league uses applications.
+export function validateDirectJoin(league: DirectJoinLeague | null): DirectJoinValidation {
+  if (!league) {
+    return { ok: false, status: 404, error: 'League not found' }
+  }
+  if (String(league.slug ?? '').trim().toLowerCase() === 'pitboss') {
+    return { ok: false, status: 404, error: 'League not found' }
+  }
+  if (league.is_public !== true) {
+    return { ok: false, status: 403, error: 'This league is not open for self-service joining' }
+  }
+  if (league.pitboss_status === 'inactive') {
+    return { ok: false, status: 403, error: 'This league is not active' }
+  }
+  if (league.requires_application !== false) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'This league uses applications. Apply from the league registry for commissioner approval.',
+    }
+  }
+  return { ok: true }
+}
+
 export function canReviewApplication(
   status: ApplicationStatus | string,
   action: ApplicationAction | string

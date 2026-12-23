@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { getSupabaseUserId } from '@/lib/getSupabaseUserId'
+import { validateDirectJoin } from '@/lib/league-system'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -41,6 +42,24 @@ export async function POST(req: NextRequest) {
 
   if (!leagueId) {
     return NextResponse.json({ error: 'leagueId is required' }, { status: 400 })
+  }
+
+  // Leagues that use applications must go through commissioner approval.
+  // Close the direct join path so it cannot bypass the approval gate.
+  const { data: league, error: leagueError } = await supabase
+    .schema('rise_os')
+    .from('leagues')
+    .select('id, slug, is_public, pitboss_status, requires_application')
+    .eq('id', leagueId)
+    .maybeSingle()
+
+  if (leagueError) {
+    return NextResponse.json({ error: leagueError.message }, { status: 500 })
+  }
+
+  const gate = validateDirectJoin(league as any)
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: gate.status })
   }
 
   const { data, error } = await supabase
