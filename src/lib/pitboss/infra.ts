@@ -268,6 +268,7 @@ export function evaluatePhaseReadiness(input: {
   gates: QaGates
   mesh?: { live: number; expected: number; healthy: boolean } | null
   dbOk?: boolean | null
+  leagueSystem?: { trl: boolean; wsc: boolean; unisolated: string[] } | null
 }): PhaseReadiness {
   const blockers: string[] = []
   for (const gate of QA_GATES) {
@@ -293,10 +294,22 @@ export function evaluatePhaseReadiness(input: {
       blockers.push('Database health check is not passing')
     }
   }
+  if (input.phase === 3) {
+    const ls = input.leagueSystem
+    if (!ls) {
+      blockers.push('League system status is not available')
+    } else {
+      if (!ls.trl) blockers.push('TRL league is missing')
+      if (!ls.wsc) blockers.push('WSC league is missing')
+      if (ls.unisolated.length > 0) {
+        blockers.push(`Leagues not isolated: ${ls.unisolated.join(', ')}`)
+      }
+    }
+  }
   return {
     allGatesPassed,
     infrastructureReady,
-    canSignOff: allGatesPassed && infrastructureReady,
+    canSignOff: allGatesPassed && infrastructureReady && blockers.length === 0,
     blockers,
   }
 }

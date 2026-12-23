@@ -15,7 +15,7 @@ export async function GET() {
   const { data: leagues, error } = await supabaseServer
     .schema("rise_os")
     .from("leagues")
-    .select("id, name, slug, sport, logo_url, season_count, pitboss_status")
+    .select("id, name, slug, sport, logo_url, season_count, pitboss_status, requires_application, applications_open")
     .eq("is_public", true)
     .order("name");
 

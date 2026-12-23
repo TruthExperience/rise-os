@@ -220,6 +220,31 @@ export async function isPlatformAdmin(driver: {
   return (data ?? []).length > 0
 }
 
+async function getLeagueSystemReadiness(): Promise<{
+  trl: boolean
+  wsc: boolean
+  unisolated: string[]
+} | null> {
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .schema('rise_os')
+    .from('leagues')
+    .select('id, name, slug, isolated')
+  if (error) return null
+  const rows = ((data ?? []) as any[]).map((l) => ({
+    id: l.id,
+    name: l.name,
+    slug: l.slug,
+    isolated: l.isolated,
+  }))
+  const trl = rows.some((l) => String(l.slug ?? '').toLowerCase() === 'trl')
+  const wsc = rows.some((l) => String(l.slug ?? '').toLowerCase() === 'wsc')
+  const unisolated = rows
+    .filter((l) => l.isolated !== true)
+    .map((l) => String(l.slug || l.name || l.id))
+  return { trl, wsc, unisolated }
+}
+
 // ─── QA sign-offs ───────────────────────────────────────────────────────────
 
 export interface QaPhaseState {
@@ -247,6 +272,7 @@ export async function getQaOverview() {
 
   const nodes = ((nodesRes.data ?? []) as any[]).map(toNodeRow)
   const mesh = summarizeMesh(nodes, Date.now(), MESH_EXPECTED_NODES)
+  const leagueSystem = await getLeagueSystemReadiness()
   const signoffs = new Map<string, any>(
     ((signoffsRes.data ?? []) as any[]).map((row) => [String(row.phase), row])
   )
@@ -259,6 +285,7 @@ export async function getQaOverview() {
       gates,
       mesh: def.phase === 1 ? { live: mesh.live, expected: mesh.expected, healthy: mesh.healthy } : null,
       dbOk: def.phase === 1 ? db.ok : null,
+      leagueSystem: def.phase === 3 ? leagueSystem : null,
     })
     return {
       phase: def.phase,
@@ -314,6 +341,7 @@ export async function saveQa(input: {
       Date.now(),
       MESH_EXPECTED_NODES
     )
+    const leagueSystem = def.phase === 3 ? await getLeagueSystemReadiness() : null
     const readiness = evaluatePhaseReadiness({
       phase: def.phase,
       gates,
@@ -322,6 +350,7 @@ export async function saveQa(input: {
           ? { live: mesh.live, expected: mesh.expected, healthy: mesh.healthy }
           : null,
       dbOk: def.phase === 1 ? db.ok : null,
+      leagueSystem,
     })
     if (!readiness.canSignOff) throw new QaBlockedError(readiness.blockers)
   }

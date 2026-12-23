@@ -67,6 +67,7 @@ export async function middleware(request: NextRequest) {
     request.nextUrl.pathname.startsWith('/auth') ||
     request.nextUrl.pathname.startsWith('/api') ||
     request.nextUrl.pathname.startsWith('/directory') ||
+    request.nextUrl.pathname === '/leagues' ||
     request.nextUrl.pathname.startsWith('/l/') ||
     request.nextUrl.pathname.startsWith('/pitboss/telemetry/share/') ||
     request.nextUrl.pathname.startsWith('/verify/') ||
