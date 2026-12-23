@@ -202,6 +202,12 @@ function PitBossAdminInner() {
             Authentication
           </Link>
           <Link
+            href="/pitboss/admin/leagues"
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
+          >
+            League System
+          </Link>
+          <Link
             href="/pitboss/admin/qa"
             className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
           >
@@ -217,13 +223,22 @@ function PitBossAdminInner() {
           <p className="text-xs text-white/30 mb-4">
             Readiness checklist for Discord, roles, rulebook, teams, points and go-live.
           </p>
-          <button
-            onClick={() => router.push(`/pitboss/admin/setup?league_id=${selectedLeague}`)}
-            disabled={!selectedLeague}
-            className="w-full rounded-xl bg-rise-red py-3 text-sm font-bold text-white disabled:opacity-40"
-          >
-            Open Setup Dashboard →
-          </button>
+          <div className="flex flex-col gap-2">
+            <button
+              onClick={() => router.push(`/leagues/onboarding?league_id=${selectedLeague}`)}
+              disabled={!selectedLeague}
+              className="w-full rounded-xl bg-rise-red py-3 text-sm font-bold text-white disabled:opacity-40"
+            >
+              Open Onboarding Wizard →
+            </button>
+            <button
+              onClick={() => router.push(`/pitboss/admin/setup?league_id=${selectedLeague}`)}
+              disabled={!selectedLeague}
+              className="w-full rounded-xl border border-white/10 bg-white/5 py-3 text-sm font-bold text-white disabled:opacity-40"
+            >
+              Open Setup Dashboard →
+            </button>
+          </div>
         </div>
       )}
 
