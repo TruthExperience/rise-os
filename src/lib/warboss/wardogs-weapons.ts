@@ -1,10 +1,15 @@
 import type { Weapon } from "./types";
 
-// DontLag WARDOGS loadouts, Season 3, updated Dec 10, 2026.
-// DontLag lists 38 weapons: 4 META (S tier) and 12 A tier have full builds.
-// The other 22 weapons (14 B, 5 C and 3 D tier) say "No build for this weapon
-// in this mode yet.", so they have no sheet here. DontLag publishes no share
-// codes; Copy build adds the kit, cost and unlock levels where listed.
+// DontLag WARDOGS loadouts, Season 3, updated Dec 10, 2026: 16 builds for the
+// 4 META (S) and 12 A-tier weapons.
+// The other 22 weapons (14 B, 5 C, 3 D tier) say "No build for this weapon in
+// this mode yet." on DontLag. They are filled here from other named sources:
+// WARDOGS Tracker (14 sheets), WARDOGS Tools (AMR 50), WARDOGS Hub
+// (Bushmaster M17S), MetaBot (Mosin Nagant), WardogsXP (PP-19 Bizon) and
+// DontLag's own weapon page for MP43. MAAWS, MGL-40, MP43, Judge and
+// 9K333 Verba have no published attachment build on any reviewed site, so
+// their sheets show 0 attachments and say so. No WARDOGS source publishes
+// share codes; Copy build adds the extra source notes where listed.
 
 export const WARDOGS_WEAPONS: Weapon[] = [
   {
@@ -725,6 +730,797 @@ export const WARDOGS_WEAPONS: Weapon[] = [
     "source": {
       "name": "DontLag",
       "url": "https://dontlag.com/games/wardogs/loadouts/ggx-18"
+    }
+  },
+  {
+    "id": "wardogs-ak74",
+    "game": "wardogs",
+    "name": "AK74",
+    "className": "Assault Rifle",
+    "rankLabel": "#1 B tier",
+    "roleLabel": "Community build · WARDOGS Tracker",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Optic",
+        "item": "Kobra Reflex"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "Ballista Brake"
+      },
+      {
+        "slot": "Magazine",
+        "item": "AK74 30 RND Magazine"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Angled Tactical Foregrip"
+      }
+    ],
+    "copyExtras": [
+      "Source loadout: \"Standard AK Assault loadout\" on WARDOGS Tracker (made 30 Oct 2026)."
+    ],
+    "why": [
+      "DontLag lists AK74 in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this build in the \"Standard AK Assault loadout\" loadout (made 30 Oct 2026): Optic: Kobra Reflex, Muzzle: Ballista Brake, Magazine: AK74 30 RND Magazine, Underbarrel: Angled Tactical Foregrip.",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Play it at 20-40 m with controlled bursts and keep a close-range backup.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmvuhrnew0hg91p7dl53iyhhz"
+    }
+  },
+  {
+    "id": "wardogs-a-91",
+    "game": "wardogs",
+    "name": "A-91",
+    "className": "Assault Rifle",
+    "rankLabel": "#2 B tier",
+    "roleLabel": "Community build · WARDOGS Tracker",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "STANAG 20 RND Magazine"
+      },
+      {
+        "slot": "Ammo",
+        "item": "5.56mm Standard (FMJ)"
+      }
+    ],
+    "copyExtras": [
+      "Source loadout: \"Combat Medic #1\" on WARDOGS Tracker (made 27 Sept 2026)."
+    ],
+    "why": [
+      "DontLag lists A-91 in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this build in the \"Combat Medic #1\" loadout (made 27 Sept 2026): Magazine: STANAG 20 RND Magazine, Ammo: 5.56mm Standard (FMJ).",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Play it at 20-40 m with controlled bursts and keep a close-range backup.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmujquz7q0004101qxvtrevks"
+    }
+  },
+  {
+    "id": "wardogs-kh-2002",
+    "game": "wardogs",
+    "name": "KH-2002",
+    "className": "Assault Rifle",
+    "rankLabel": "#4 B tier",
+    "roleLabel": "Community build · WARDOGS Tracker",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "STANAG 20 RND Magazine"
+      },
+      {
+        "slot": "Ammo",
+        "item": "5.56mm Armor Piercing (AP)"
+      }
+    ],
+    "copyExtras": [
+      "Source loadout: \"MY STARTER LOADOUT\" on WARDOGS Tracker (made 7 Oct 2026)."
+    ],
+    "why": [
+      "DontLag lists KH-2002 in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this build in the \"MY STARTER LOADOUT\" loadout (made 7 Oct 2026): Magazine: STANAG 20 RND Magazine, Ammo: 5.56mm Armor Piercing (AP).",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Play it at 20-40 m with controlled bursts and keep a close-range backup.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmuyk59f6000312kw0hm3pe6b"
+    }
+  },
+  {
+    "id": "wardogs-amp-9",
+    "game": "wardogs",
+    "name": "AMP-9",
+    "className": "SMG",
+    "rankLabel": "#5 B tier",
+    "roleLabel": "Community build · WARDOGS Tracker",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Optic",
+        "item": "CQ-2x Prism Combat Scope"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "AMP-9 9x19 Suppressor"
+      },
+      {
+        "slot": "Magazine",
+        "item": "AMP-9 30 RND Magazine"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Rubberized Ergonomic Foregrip"
+      },
+      {
+        "slot": "Ammo",
+        "item": "9mm Flesh Damage (HP)"
+      }
+    ],
+    "copyExtras": [
+      "Source loadout: \"MP9\" on WARDOGS Tracker (made 31 Oct 2026)."
+    ],
+    "why": [
+      "DontLag lists AMP-9 in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this build in the \"MP9\" loadout (made 31 Oct 2026): Optic: CQ-2x Prism Combat Scope, Muzzle: AMP-9 9x19 Suppressor, Magazine: AMP-9 30 RND Magazine, Underbarrel: Rubberized Ergonomic Foregrip, Ammo: 9mm Flesh Damage (HP).",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Play tight corners and buildings inside 25 m. Pair it with a long-range rifle.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range rifle or LMG.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmvw7r6gm0n3v6m099irxdkj5"
+    }
+  },
+  {
+    "id": "wardogs-pp-19-vityaz",
+    "game": "wardogs",
+    "name": "PP-19 Vityaz",
+    "className": "SMG",
+    "rankLabel": "#6 B tier",
+    "roleLabel": "Community build · WARDOGS Tracker",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Optic",
+        "item": "OKP 7 Reflex"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "SG Multi-Caliber Suppressor"
+      },
+      {
+        "slot": "Magazine",
+        "item": "PP-19 50 RND Vityaz Drum Magazine"
+      },
+      {
+        "slot": "Ammo",
+        "item": "9mm Standard (FMJ)"
+      }
+    ],
+    "copyExtras": [
+      "Source loadout: \"Wheel of Fortune\" on WARDOGS Tracker (made 14 Oct 2026)."
+    ],
+    "why": [
+      "DontLag lists PP-19 Vityaz in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this build in the \"Wheel of Fortune\" loadout (made 14 Oct 2026): Optic: OKP 7 Reflex, Muzzle: SG Multi-Caliber Suppressor, Magazine: PP-19 50 RND Vityaz Drum Magazine, Ammo: 9mm Standard (FMJ).",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Play tight corners and buildings inside 25 m. Pair it with a long-range rifle.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range rifle or LMG.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmv88eg47004gpd25sglvkdyh"
+    }
+  },
+  {
+    "id": "wardogs-sv98",
+    "game": "wardogs",
+    "name": "SV98",
+    "className": "Sniper Rifle",
+    "rankLabel": "#8 B tier",
+    "roleLabel": "Community build · WARDOGS Tracker",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Optic",
+        "item": "3x-6x LPVO Short Dot"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "Hexagon 762 Suppressor"
+      },
+      {
+        "slot": "Magazine",
+        "item": "SV98 10 RND Magazine"
+      },
+      {
+        "slot": "Ammo",
+        "item": "7.62x54mm Flesh Damage (HP)"
+      }
+    ],
+    "copyExtras": [
+      "Source loadout: \"Recon/Medic\" on WARDOGS Tracker (made 9 Oct 2026)."
+    ],
+    "why": [
+      "DontLag lists SV98 in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this build in the \"Recon/Medic\" loadout (made 9 Oct 2026): Optic: 3x-6x LPVO Short Dot, Muzzle: Hexagon 762 Suppressor, Magazine: SV98 10 RND Magazine, Ammo: 7.62x54mm Flesh Damage (HP).",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Hold long sightlines, fire, then reposition with a backup for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmv0j86xw000j119mqwrxhklh"
+    }
+  },
+  {
+    "id": "wardogs-mk22",
+    "game": "wardogs",
+    "name": "MK22",
+    "className": "Sniper Rifle",
+    "rankLabel": "#9 B tier",
+    "roleLabel": "Community build · WARDOGS Tracker",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Optic",
+        "item": "6x Precision Rifle Scope"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "Constrictor Brake"
+      },
+      {
+        "slot": "Magazine",
+        "item": "MK22 5 RND Magazine"
+      },
+      {
+        "slot": "Ammo",
+        "item": ".308 Win Standard (FMJ)"
+      }
+    ],
+    "copyExtras": [
+      "Source loadout: \"Poop Edition\" on WARDOGS Tracker (made 7 Dec 2026)."
+    ],
+    "why": [
+      "DontLag lists MK22 in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this build in the \"Poop Edition\" loadout (made 7 Dec 2026): Optic: 6x Precision Rifle Scope, Muzzle: Constrictor Brake, Magazine: MK22 5 RND Magazine, Ammo: .308 Win Standard (FMJ).",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Hold long sightlines, fire, then reposition with a backup for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmxcke3mqb1exqwnhoqa8difr"
+    }
+  },
+  {
+    "id": "wardogs-compound-bow",
+    "game": "wardogs",
+    "name": "Compound Bow",
+    "className": "Special",
+    "rankLabel": "#13 B tier",
+    "roleLabel": "Community build · WARDOGS Tracker",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Ammo",
+        "item": "Broadhead Arrow"
+      }
+    ],
+    "copyExtras": [
+      "Source loadout: \"max load\" on WARDOGS Tracker (made 28 Sept 2026)."
+    ],
+    "why": [
+      "DontLag lists Compound Bow in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this build in the \"max load\" loadout (made 28 Sept 2026): Ammo: Broadhead Arrow.",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Use the Compound Bow at close to mid range and keep a sidearm for emergencies.",
+    "pairLabel": "Pair with",
+    "pair": "A primary or sidearm that covers your main range.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmulsj4jq0006ff5znucvuu5c"
+    }
+  },
+  {
+    "id": "wardogs-scout-rifle-td",
+    "game": "wardogs",
+    "name": "Scout Rifle TD",
+    "className": "Sniper Rifle",
+    "rankLabel": "#20 D tier",
+    "roleLabel": "Community build · WARDOGS Tracker",
+    "tier": "D",
+    "tierLabel": "DontLag D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Optic",
+        "item": "3x Tactical Prism Scope"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "STRELIX Suppressor"
+      },
+      {
+        "slot": "Ammo",
+        "item": "5.56mm Standard (FMJ) (T)"
+      }
+    ],
+    "copyExtras": [
+      "Source loadout: \"Wheel of Fortune\" on WARDOGS Tracker (made 9 Oct 2026)."
+    ],
+    "why": [
+      "DontLag lists Scout Rifle TD in its D tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this build in the \"Wheel of Fortune\" loadout (made 9 Oct 2026): Optic: 3x Tactical Prism Scope, Muzzle: STRELIX Suppressor, Ammo: 5.56mm Standard (FMJ) (T).",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Hold long sightlines, fire, then reposition with a backup for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmv1mc3dw000xgaiuwqo95qlk"
+    }
+  },
+  {
+    "id": "wardogs-deagle",
+    "game": "wardogs",
+    "name": "Deagle",
+    "className": "Pistol",
+    "rankLabel": "#14 B tier",
+    "roleLabel": "Sidearm build · WARDOGS Tracker",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Ammo",
+        "item": "50AE Standard (FMJ)"
+      }
+    ],
+    "copyExtras": [
+      "Sidearm build from \"Poop Edition\" on WARDOGS Tracker (made 7 Dec 2026)."
+    ],
+    "why": [
+      "DontLag lists Deagle in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this Deagle build as the sidearm in the \"Poop Edition\" loadout (made 7 Dec 2026): Ammo: 50AE Standard (FMJ).",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Use it as a sidearm inside 15 m or when your primary runs dry.",
+    "pairLabel": "Pair with",
+    "pair": "A primary rifle that covers mid to long range.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmxcke3mqb1exqwnhoqa8difr"
+    }
+  },
+  {
+    "id": "wardogs-rpg-7",
+    "game": "wardogs",
+    "name": "RPG-7",
+    "className": "Launcher",
+    "rankLabel": "#1 C tier",
+    "roleLabel": "Sidearm build · WARDOGS Tracker",
+    "tier": "C",
+    "tierLabel": "DontLag C tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Ammo",
+        "item": "93mm"
+      }
+    ],
+    "copyExtras": [
+      "Sidearm build from \"max load\" on WARDOGS Tracker (made 28 Sept 2026)."
+    ],
+    "why": [
+      "DontLag lists RPG-7 in its C tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this RPG-7 build as the sidearm in the \"max load\" loadout (made 28 Sept 2026): Ammo: 93mm.",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Use it on vehicles and grouped targets; keep a rifle for infantry fights.",
+    "pairLabel": "Pair with",
+    "pair": "A rifle that covers your main range.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmulsj4jq0006ff5znucvuu5c"
+    }
+  },
+  {
+    "id": "wardogs-ggx-17",
+    "game": "wardogs",
+    "name": "GGX 17",
+    "className": "Pistol",
+    "rankLabel": "#2 D tier",
+    "roleLabel": "Sidearm build · WARDOGS Tracker",
+    "tier": "D",
+    "tierLabel": "DontLag D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Dual Port Brake"
+      },
+      {
+        "slot": "Magazine",
+        "item": "Glock 17 Extended Magazine"
+      },
+      {
+        "slot": "Ammo",
+        "item": "9mm Armor Piercing (AP)"
+      }
+    ],
+    "copyExtras": [
+      "Sidearm build from \"MY STARTER LOADOUT\" on WARDOGS Tracker (made 7 Oct 2026)."
+    ],
+    "why": [
+      "DontLag lists GGX 17 in its D tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this GGX 17 build as the sidearm in the \"MY STARTER LOADOUT\" loadout (made 7 Oct 2026): Muzzle: Dual Port Brake, Magazine: Glock 17 Extended Magazine, Ammo: 9mm Armor Piercing (AP).",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Use it as a sidearm inside 15 m or when your primary runs dry.",
+    "pairLabel": "Pair with",
+    "pair": "A primary rifle that covers mid to long range.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmuyk59f6000312kw0hm3pe6b"
+    }
+  },
+  {
+    "id": "wardogs-m1911",
+    "game": "wardogs",
+    "name": "M1911",
+    "className": "Pistol",
+    "rankLabel": "#3 D tier",
+    "roleLabel": "Sidearm build · WARDOGS Tracker",
+    "tier": "D",
+    "tierLabel": "DontLag D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "M1911 7 RND Magazine"
+      },
+      {
+        "slot": "Ammo",
+        "item": ".45 ACP Standard (FMJ)"
+      }
+    ],
+    "copyExtras": [
+      "Sidearm build from \"Sniper\" on WARDOGS Tracker (made 4 Oct 2026)."
+    ],
+    "why": [
+      "DontLag lists M1911 in its D tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker lists this M1911 build as the sidearm in the \"Sniper\" loadout (made 4 Oct 2026): Magazine: M1911 7 RND Magazine, Ammo: .45 ACP Standard (FMJ).",
+      "WARDOGS Tracker publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Use it as a sidearm inside 15 m or when your primary runs dry.",
+    "pairLabel": "Pair with",
+    "pair": "A primary rifle that covers mid to long range.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmuu4byr0000iyr4fv5s5alb4"
+    }
+  },
+  {
+    "id": "wardogs-pp-19-bizon",
+    "game": "wardogs",
+    "name": "PP-19 Bizon",
+    "className": "SMG",
+    "rankLabel": "#7 B tier",
+    "roleLabel": "Official pick · WardogsXP",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "PP-19 Bizon 53 RND Magazine"
+      }
+    ],
+    "copyExtras": [
+      "Kit cost: $10,340 (WardogsXP).",
+      "WardogsXP official pick published Oct 13, 2026; updated Dec 25, 2026."
+    ],
+    "why": [
+      "DontLag lists PP-19 Bizon in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "WardogsXP's official \"MH-6 pilot\" pick (published Oct 13, 2026; updated Dec 25, 2026) runs the PP-19 Bizon with its 53 RND Magazine; the kit costs $10,340.",
+      "The source lists one attachment for the rifle. WardogsXP publishes no share code, so apply it by hand."
+    ],
+    "howTo": "Play tight corners and buildings inside 25 m. Pair it with a long-range rifle.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range rifle or LMG.",
+    "source": {
+      "name": "WardogsXP",
+      "url": "https://wardogsxp.gg/en/loadouts/j9g6auvl-mh-6-pilot"
+    }
+  },
+  {
+    "id": "wardogs-amr-50",
+    "game": "wardogs",
+    "name": "AMR 50",
+    "className": "Sniper Rifle",
+    "rankLabel": "#10 B tier",
+    "roleLabel": "Community kit · WARDOGS Tools",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "AMR 50 10 RND Magazine"
+      },
+      {
+        "slot": "Optic",
+        "item": "Frontier 2.5x-10x Precision Scope"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "GOL Multi-Caliber Suppressor"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Pro Tilt Bipod"
+      }
+    ],
+    "copyExtras": [
+      "Kit cost: $100,880 (WARDOGS Tools).",
+      "Community loadout \"100k kit\" by Parpaing on WARDOGS Tools (2 net votes)."
+    ],
+    "why": [
+      "DontLag lists AMR 50 in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tools community loadout \"100k kit\" (2 net votes, kit $100,880) fits these 4 attachments on the AMR 50.",
+      "WARDOGS Tools publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Hold long sightlines, fire, then reposition with a backup for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WARDOGS Tools",
+      "url": "https://wardogs.tools/loadouts/j4n9t4v28e"
+    }
+  },
+  {
+    "id": "wardogs-bushmaster-m17s",
+    "game": "wardogs",
+    "name": "Bushmaster M17S",
+    "className": "Assault Rifle",
+    "rankLabel": "#3 B tier",
+    "roleLabel": "Community build · WARDOGS Hub",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "STANAG 20 RND Magazine"
+      }
+    ],
+    "copyExtras": [
+      "Published loadout cost: $830 (WARDOGS Hub).",
+      "Community build \"Basic Kit by Lynxx\" on WARDOGS Hub."
+    ],
+    "why": [
+      "DontLag lists Bushmaster M17S in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Hub community build \"Basic Kit by Lynxx\" fits a STANAG 20 RND Magazine on the Bushmaster M17S ($830 kit).",
+      "WARDOGS Tracker and WARDOGS Hub also note the vendor card says \"Unable to equip attachments\", so this sheet lists only the fitted magazine."
+    ],
+    "howTo": "Play it at 20-40 m with controlled bursts and keep a close-range backup.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WARDOGS Hub",
+      "url": "https://wardogshub.gg/loadouts/hub/9df2e62050/"
+    }
+  },
+  {
+    "id": "wardogs-mosin-nagant",
+    "game": "wardogs",
+    "name": "Mosin Nagant",
+    "className": "Sniper Rifle",
+    "rankLabel": "#2 C tier",
+    "roleLabel": "Top build · MetaBot",
+    "tier": "C",
+    "tierLabel": "DontLag C tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Optic",
+        "item": "PU 91/30 Scope"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "Hexagon 762 Suppressor"
+      }
+    ],
+    "copyExtras": [
+      "Source: MetaBot top-rated Mosin Nagant build.",
+      "MetaBot lists Recon Lv 15 as the unlock needed."
+    ],
+    "why": [
+      "DontLag lists Mosin Nagant in its C tier but says \"No build for this weapon in this mode yet.\"",
+      "MetaBot's top-rated Mosin Nagant build uses the PU 91/30 Scope (Optic) and Hexagon 762 Suppressor (Muzzle).",
+      "MetaBot publishes no share code, so apply the slots by hand."
+    ],
+    "howTo": "Hold long sightlines, fire, then reposition with a backup for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "MetaBot",
+      "url": "https://metabot.gg/en/wardogs/weapons/mosin-nagant"
+    }
+  },
+  {
+    "id": "wardogs-maaws",
+    "game": "wardogs",
+    "name": "MAAWS",
+    "className": "Launcher",
+    "rankLabel": "#11 B tier",
+    "roleLabel": "No published build",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "DontLag lists MAAWS in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "No reviewed source publishes an attachment build for the MAAWS. WARDOGS Tracker and WARDOGS Hub list compatible parts and ammo only, and WARDOGS Tools lists compatible slots only.",
+      "This sheet is a roster entry with 0 attachments, so Warboss does not invent a build."
+    ],
+    "howTo": "No published attachment build is available for the MAAWS yet. Use it as a launcher in its role and recheck the source after the next patch.",
+    "pairLabel": "Pair with",
+    "pair": "A rifle that covers your main range.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/weapons/maaws"
+    }
+  },
+  {
+    "id": "wardogs-mgl-40",
+    "game": "wardogs",
+    "name": "MGL-40",
+    "className": "Launcher",
+    "rankLabel": "#12 B tier",
+    "roleLabel": "No published build",
+    "tier": "B",
+    "tierLabel": "DontLag B tier",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "DontLag lists MGL-40 in its B tier but says \"No build for this weapon in this mode yet.\"",
+      "No reviewed source publishes an attachment build for the MGL-40. WARDOGS Tracker and WARDOGS Hub list compatible parts and ammo only, and WARDOGS Tools lists compatible slots only.",
+      "This sheet is a roster entry with 0 attachments, so Warboss does not invent a build."
+    ],
+    "howTo": "No published attachment build is available for the MGL-40 yet. Use it as a launcher in its role and recheck the source after the next patch.",
+    "pairLabel": "Pair with",
+    "pair": "A rifle that covers your main range.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/weapons/mgl-40"
+    }
+  },
+  {
+    "id": "wardogs-mp43",
+    "game": "wardogs",
+    "name": "MP43",
+    "className": "Shotgun",
+    "rankLabel": "#3 C tier",
+    "roleLabel": "No published build",
+    "tier": "C",
+    "tierLabel": "DontLag C tier",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "DontLag lists MP43 in its C tier but says \"No build for this weapon in this mode yet.\"",
+      "No reviewed source publishes an attachment build for the MP43. WARDOGS Tracker and WARDOGS Hub list no slots for it, and WARDOGS Tools lists a stock build only.",
+      "This sheet is a roster entry with 0 attachments, so Warboss does not invent a build."
+    ],
+    "howTo": "No published attachment build is available for the MP43 yet. Use it as a shotgun in its role and recheck the source after the next patch.",
+    "pairLabel": "Pair with",
+    "pair": "A mid-range rifle or SMG.",
+    "source": {
+      "name": "DontLag",
+      "url": "https://dontlag.com/games/wardogs/loadouts/mp43"
+    }
+  },
+  {
+    "id": "wardogs-judge",
+    "game": "wardogs",
+    "name": "Judge",
+    "className": "Pistol",
+    "rankLabel": "#4 C tier",
+    "roleLabel": "No published build",
+    "tier": "C",
+    "tierLabel": "DontLag C tier",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "DontLag lists Judge in its C tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker's \"Wheel of Fortune\" loadout carries the Judge as its sidearm with no attachments fitted; no reviewed source publishes a Judge attachment build.",
+      "This sheet is a roster entry with 0 attachments, so Warboss does not invent a build."
+    ],
+    "howTo": "No published attachment build is available for the Judge yet. Use it as a pistol in its role and recheck the source after the next patch.",
+    "pairLabel": "Pair with",
+    "pair": "A primary rifle that covers mid to long range.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmv1mc3dw000xgaiuwqo95qlk"
+    }
+  },
+  {
+    "id": "wardogs-9k333-verba",
+    "game": "wardogs",
+    "name": "9K333 Verba",
+    "className": "Launcher",
+    "rankLabel": "#5 C tier",
+    "roleLabel": "No published build",
+    "tier": "C",
+    "tierLabel": "DontLag C tier",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "DontLag lists 9K333 Verba in its C tier but says \"No build for this weapon in this mode yet.\"",
+      "WARDOGS Tracker's \"123\" loadout uses the 9K333 Verba with no attachments fitted; no reviewed source publishes a 9K333 Verba attachment build.",
+      "This sheet is a roster entry with 0 attachments, so Warboss does not invent a build."
+    ],
+    "howTo": "No published attachment build is available for the 9K333 Verba yet. Use it as a launcher in its role and recheck the source after the next patch.",
+    "pairLabel": "Pair with",
+    "pair": "A rifle that covers your main range.",
+    "source": {
+      "name": "WARDOGS Tracker",
+      "url": "https://wardogstracker.gg/loadouts/cmxxso5ik14g9140zt409rder"
     }
   }
 ];

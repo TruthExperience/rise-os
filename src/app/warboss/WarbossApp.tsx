@@ -343,7 +343,7 @@ export default function WarbossApp() {
             >
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <h3 className="text-base font-extrabold tracking-tight text-white">
-                  CODM boards cover 28 current BestLoadout builds.
+                  CODM boards cover all 124 weapons on each board.
                 </h3>
                 <span
                   className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
@@ -353,12 +353,13 @@ export default function WarbossApp() {
                 </span>
               </div>
               <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
-                BestLoadout publishes no import codes for CODM, so each sheet
-                copies the slot list. 13 builds carry an S, A or B badge; 15
-                have no published tier and show U. DMZ: Recon uses the same
-                Gunsmith builds as Multiplayer. BR-tagged builds stay off both
-                boards, and Battle Royale and Zombies have no separate boards
-                yet.
+                28 weapons use BestLoadout builds (13 carry an S, A or B
+                badge, 15 show U, and BestLoadout publishes no codes). 96 more
+                use SmithBase player-ranked Gunsmith builds with slots and
+                in-game gunsmith codes; SmithBase publishes no S/A/B tier, so
+                those sheets show U. DMZ: Recon uses the same Gunsmith builds
+                as Multiplayer. BR-tagged builds stay off both boards, and
+                Battle Royale and Zombies have no separate boards yet.
               </p>
               <p className="mt-3 text-[11px] font-semibold">
                 <a
@@ -425,23 +426,27 @@ export default function WarbossApp() {
             >
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <h3 className="text-base font-extrabold tracking-tight text-white">
-                  WARDOGS covers 16 of 38 weapons with a full build.
+                  WARDOGS covers all 38 weapons; 33 have attachment builds.
                 </h3>
                 <span
                   className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
                   style={{ color: game.accent }}
                 >
-                  Season 3 · 4 META (S) · 12 A tier
+                  Season 3 · 38 weapons · 5 roster entries without builds
                 </span>
               </div>
               <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
                 WARDOGS is live in PC Early Access. DontLag&apos;s Season 3
-                tier list, updated Dec 10, 2026, covers 38 weapons but
-                publishes a full build only for the 4 META and 12 A-tier
-                weapons. The other 22 weapons (14 B, 5 C and 3 D tier) say
-                &quot;No build for this weapon in this mode yet.&quot; DontLag
-                publishes no share codes, so WARDOGS sheets copy the slot
-                list, plus kit, cost and unlock levels where listed.
+                tier list, updated Dec 10, 2026, covers 38 weapons and
+                publishes builds for the 4 META and 12 A-tier weapons. The
+                other 22 (14 B, 5 C and 3 D tier) are filled from WARDOGS
+                Tracker, WARDOGS Tools (AMR 50), WARDOGS Hub (Bushmaster M17S),
+                MetaBot (Mosin Nagant) and WardogsXP (PP-19 Bizon); 17 have
+                attachments. MAAWS, MGL-40, MP43, Judge and 9K333 Verba have
+                no published attachment build on any reviewed site, so their
+                sheets are roster entries with 0 attachments. No WARDOGS
+                source publishes share codes, so sheets copy the slot list
+                plus kit, cost and unlock notes where listed.
               </p>
             </aside>
           )}
