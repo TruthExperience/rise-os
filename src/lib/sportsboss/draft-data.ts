@@ -525,3 +525,61 @@ export async function undoLastPick(
     ),
   }
 }
+
+/** Clears every pick and reopens a completed draft. Governor only. */
+export async function resetDraft(
+  draftId: string,
+  actor: GovernanceActor
+): Promise<Result<DraftView>> {
+  const found = await draftForActor(draftId, actor)
+  if (!found.ok) return found
+  const { draft, canManage, viewerTeamId } = found.value
+  if (!canManage) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Only a league commissioner or governor can reset a draft.',
+    }
+  }
+
+  const { error: pickError } = await db()
+    .from('sportsboss_draft_picks')
+    .delete()
+    .eq('draft_id', draft.id)
+  if (pickError) return { ok: false, status: 500, error: pickError.message }
+
+  const { error: draftError } = await db()
+    .from('sportsboss_drafts')
+    .update({ status: 'open' })
+    .eq('id', draft.id)
+  if (draftError) return { ok: false, status: 500, error: draftError.message }
+
+  return {
+    ok: true,
+    value: buildView({ ...draft, status: 'open' }, [], {
+      canManage,
+      viewerTeamId,
+    }),
+  }
+}
+
+/** Deletes a draft and its picks. Governor only. */
+export async function deleteDraft(
+  draftId: string,
+  actor: GovernanceActor
+): Promise<Result<{ id: string }>> {
+  const found = await draftForActor(draftId, actor)
+  if (!found.ok) return found
+  const { draft, canManage } = found.value
+  if (!canManage) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Only a league commissioner or governor can delete a draft.',
+    }
+  }
+
+  const { error } = await db().from('sportsboss_drafts').delete().eq('id', draft.id)
+  if (error) return { ok: false, status: 500, error: error.message }
+  return { ok: true, value: { id: draft.id } }
+}

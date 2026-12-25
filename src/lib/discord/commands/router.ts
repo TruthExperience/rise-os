@@ -295,6 +295,12 @@ import "./season";
 import "./week";
 // Side-effect import: registers the motion_* commands (SportsBoss governance).
 import "./motion";
+// Side-effect import: registers the scout_* commands (SportsBoss CFB 27 scouting).
+import "./scout";
+// Side-effect import: registers the draft_* commands (SportsBoss drafts).
+import "./draft";
+// Side-effect import: registers the /coach list and /coach profile commands.
+import "./coach";
 // Side-effect import: registers the setup command.
 import "./setup";
 // Side-effect import: registers the results command.

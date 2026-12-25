@@ -1,6 +1,8 @@
 // SportsBoss team-sport modules. The dashboard and the SportsBoss page both
 // read this list so the two stay in sync. A module with no href has no page
 // yet and opens its "Soon" tile on the SportsBoss page.
+import type { SportFamily } from '@/lib/games/titles'
+
 export interface SportsBossModule {
   id: string
   name: string
@@ -12,6 +14,8 @@ export interface SportsBossModule {
   href?: string
   /** True when the page takes a league_id in the query string. */
   leagueScoped?: boolean
+  /** Only show for these sport families. No list means every team sport. */
+  families?: SportFamily[]
 }
 
 export const SPORTSBOSS_MODULES: SportsBossModule[] = [
@@ -43,6 +47,16 @@ export const SPORTSBOSS_MODULES: SportsBossModule[] = [
     leagueScoped: true,
   },
   {
+    id: 'scouting',
+    name: 'Scouting',
+    icon: '🔍',
+    status: 'Open',
+    description: 'CFB 27 recruiting board for coaches',
+    href: '/sportsboss/scouting',
+    leagueScoped: true,
+    families: ['cfb'],
+  },
+  {
     id: 'discord',
     name: 'Discord',
     icon: '💬',
@@ -61,6 +75,17 @@ export const SPORTSBOSS_MODULES: SportsBossModule[] = [
     leagueScoped: true,
   },
 ]
+
+/**
+ * Modules to show for one sport family (or every module when the family is
+ * not known yet). CFB-only modules such as Scouting drop out for other sports.
+ */
+export function sportsBossModulesFor(family?: SportFamily | null): SportsBossModule[] {
+  if (!family) return SPORTSBOSS_MODULES
+  return SPORTSBOSS_MODULES.filter(
+    (module) => !module.families || module.families.includes(family)
+  )
+}
 
 /** Link target for a module. Modules without a page open their SportsBoss tile. */
 export function sportsBossModuleHref(module: SportsBossModule) {
