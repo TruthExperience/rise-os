@@ -1,3 +1,6 @@
+// Modern Warfare 3 Multiplayer: 71 CODMETAHUB builds (20 A tier, 51 D tier)
+// plus 48 D-tier builds from WarzoneLoadout.games, which mirrors the 119-weapon
+// CODMETAHUB MW3 board. Read Dec 25, 2026.
 import type { GameId, Weapon } from "./types";
 
 const GAME_ID: GameId = "mw3-mp";
@@ -3044,7 +3047,2075 @@ const RAW: RawWeapon[] = [
   }
 ];
 
-export const MW3_MP_WEAPONS: Weapon[] = RAW.map((weapon) => ({
+// 48 D-tier weapons filled from WarzoneLoadout.games (CODMETAHUB mirror).
+const EXTRA: RawWeapon[] = [
+  {
+    "id": "mw3-mp-kastov-545",
+    "name": "Kastov 545",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Conversion Kit",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Scratch 20-L Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Stock",
+        "item": "Prolite TL3"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "DR-6 Handstop"
+      },
+      {
+        "slot": "Conversion Kit",
+        "item": "JAK Requiem"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Conversion Kit Multiplayer build for the Kastov 545.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 21 AR 08 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/kastov-545"
+    }
+  },
+  {
+    "id": "mw3-mp-tr-76-geist",
+    "name": "TR-76 Geist",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Stock",
+        "item": "expedite grid pad"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Bruen Heavy Support Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Stip-66 Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the TR-76 Geist.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/tr-76-geist"
+    }
+  },
+  {
+    "id": "mw3-mp-m4",
+    "name": "M4",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Stock",
+        "item": "JAK Cutthroat"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Bruen Heavy Support Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Sakin ZX Grip"
+      },
+      {
+        "slot": "Laser",
+        "item": "SL Razorhawk Laser Light"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the M4.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/m4"
+    }
+  },
+  {
+    "id": "mw3-mp-fr-5-56",
+    "name": "FR 5.56",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Mathematically Optimized",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Barrel",
+        "item": "395MM FR Minibore"
+      },
+      {
+        "slot": "Stock",
+        "item": "FR Sprinter"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "45 Round Mag"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Mathematically Optimized Multiplayer build for the FR 5.56.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 01 AR 06 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/fr-5-56"
+    }
+  },
+  {
+    "id": "mw3-mp-stg44",
+    "name": "STG44",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Barrel",
+        "item": "Factory Short Barrel"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "DR-6 Handstop"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Demo 650 Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the STG44.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/stg44"
+    }
+  },
+  {
+    "id": "mw3-mp-kastov-762",
+    "name": "Kastov 762",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Conversion Kit",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Scratch 20-L Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Stock",
+        "item": "Prolite TL3"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "DR-6 Handstop"
+      },
+      {
+        "slot": "Conversion Kit",
+        "item": "JAK Requiem"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Conversion Kit Multiplayer build for the Kastov 762.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 21 AR 03 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/kastov-762"
+    }
+  },
+  {
+    "id": "mw3-mp-holger-556",
+    "name": "Holger 556",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Mathematically Optimized",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Barrel",
+        "item": "Cross-X Short"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Stock",
+        "item": "RB Addle Assault"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "SL Skeletal Vertical Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Mathematically Optimized Multiplayer build for the Holger 556.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 01 AR 03 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/holger-556"
+    }
+  },
+  {
+    "id": "mw3-mp-stb-556",
+    "name": "STB 556",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Kimura Seraphic Vertical Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Stip-40"
+      },
+      {
+        "slot": "Laser",
+        "item": "Kimura RYL33 Laser Light"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the STB 556.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 21 AR 05 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/stb-556"
+    }
+  },
+  {
+    "id": "mw3-mp-dg-56",
+    "name": "DG-56",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Mathematically Optimized",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Barrel",
+        "item": "CDG T-25 Light"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Varanus Steady Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Mathematically Optimized Multiplayer build for the DG-56.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/dg-56"
+    }
+  },
+  {
+    "id": "mw3-mp-tempus-razorback",
+    "name": "Tempus Razorback",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "SL Skeletal Vertical Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "45 Round Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "ERG-X1"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the Tempus Razorback.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/tempus-razorback"
+    }
+  },
+  {
+    "id": "mw3-mp-m16",
+    "name": "M16",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Stock",
+        "item": "JAK Cutthroat"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Sakin ZX Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the M16.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 21 AR 06 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/m16"
+    }
+  },
+  {
+    "id": "mw3-mp-m13c",
+    "name": "M13C",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Bruen Pivot Vertical Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "D37 Grip"
+      },
+      {
+        "slot": "Ammunition",
+        "item": "Blackout Low Grain Rounds"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the M13C.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/m13c"
+    }
+  },
+  {
+    "id": "mw3-mp-ram-7",
+    "name": "Ram-7",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Mathematically Optimized",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Stock",
+        "item": "HVS 3.4 Pad"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Retort 90 Grip Tape"
+      },
+      {
+        "slot": "Ammunition",
+        "item": "5.56 Nato Low Grain"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Mathematically Optimized Multiplayer build for the Ram-7.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 01 AR 07 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/ram-7"
+    }
+  },
+  {
+    "id": "mw3-mp-bal-27",
+    "name": "BAL-27",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Scratch 20-L Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Stock",
+        "item": "Ardent Tac Stock"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Channel-M Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the BAL-27.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 01 AR 09 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/bal-27"
+    }
+  },
+  {
+    "id": "mw3-mp-chimera",
+    "name": "Chimera",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Barrel",
+        "item": "10\" SA Phoenix"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Bruen Heavy Support Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "D37 Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the Chimera.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/chimera"
+    }
+  },
+  {
+    "id": "mw3-mp-kastov-74u",
+    "name": "Kastov-74U",
+    "className": "Assault Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Stock",
+        "item": "Otrezat Stock"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Demo-X2 Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the Kastov-74U.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 21 AR 07 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play it at 20-40 m. Hold angles with the optic and burst at longer range.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/kastov-74u"
+    }
+  },
+  {
+    "id": "mw3-mp-amr9",
+    "name": "AMR9",
+    "className": "SMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Mathematically Optimized",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Stock",
+        "item": "DAV15 Light Tactical"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "50 Round Mag"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Mathematically Optimized Multiplayer build for the AMR9.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 02 SMG 03 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play buildings and tight corners inside 25 m. Pair it with a long-range rifle for open ground.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/amr9"
+    }
+  },
+  {
+    "id": "mw3-mp-wsp-9",
+    "name": "WSP-9",
+    "className": "SMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Mathematically Optimized",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "40 Round Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Marauder Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Mathematically Optimized Multiplayer build for the WSP-9.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 02 SMG 04 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play buildings and tight corners inside 25 m. Pair it with a long-range rifle for open ground.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/wsp-9"
+    }
+  },
+  {
+    "id": "mw3-mp-lachmann-sub",
+    "name": "Lachmann Sub",
+    "className": "SMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "40 Round Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Lachmann TCG-10"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the Lachmann Sub.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 22 SMG 03 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play buildings and tight corners inside 25 m. Pair it with a long-range rifle for open ground.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/lachmann-sub"
+    }
+  },
+  {
+    "id": "mw3-mp-fss-hurricane",
+    "name": "FSS Hurricane",
+    "className": "SMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Stock",
+        "item": "JAK Cutthroat"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Sakin ZX Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the FSS Hurricane.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 22 SMG 05 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play buildings and tight corners inside 25 m. Pair it with a long-range rifle for open ground.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/fss-hurricane"
+    }
+  },
+  {
+    "id": "mw3-mp-vaznev-9k",
+    "name": "Vaznev-9k",
+    "className": "SMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Stock",
+        "item": "Otrezat Stock"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "45 Round Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Demo-X2 Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the Vaznev-9k.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Play buildings and tight corners inside 25 m. Pair it with a long-range rifle for open ground.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/vaznev-9k"
+    }
+  },
+  {
+    "id": "mw3-mp-bas-p",
+    "name": "Bas-P",
+    "className": "SMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "50 Round Drum"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "D37 Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the Bas-P.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Play buildings and tight corners inside 25 m. Pair it with a long-range rifle for open ground.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/bas-p"
+    }
+  },
+  {
+    "id": "mw3-mp-fennec-45",
+    "name": "Fennec 45",
+    "className": "SMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "Fennec Mag 45"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Fennec Stippled Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the Fennec 45.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Play buildings and tight corners inside 25 m. Pair it with a long-range rifle for open ground.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/fennec-45"
+    }
+  },
+  {
+    "id": "mw3-mp-pdsw-528",
+    "name": "PDSW 528",
+    "className": "SMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Stock",
+        "item": "Hollow Extended Stock"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Stip-40"
+      },
+      {
+        "slot": "Laser",
+        "item": "Kimura RYL33 Laser Light"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the PDSW 528.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Play buildings and tight corners inside 25 m. Pair it with a long-range rifle for open ground.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/pdsw-528"
+    }
+  },
+  {
+    "id": "mw3-mp-mx9",
+    "name": "MX9",
+    "className": "SMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Magazine",
+        "item": "32 Round Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Stip-40"
+      },
+      {
+        "slot": "Laser",
+        "item": "Kimura RYL33 Laser Light"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the MX9.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 22 SMG 02 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play buildings and tight corners inside 25 m. Pair it with a long-range rifle for open ground.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/mx9"
+    }
+  },
+  {
+    "id": "mw3-mp-minibak",
+    "name": "Minibak",
+    "className": "SMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Stock",
+        "item": "Otrezat Stock"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Demo-X2 Grip"
+      },
+      {
+        "slot": "Laser",
+        "item": "SL Razorhawk Laser Light"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the Minibak.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 22 SMG 06 A. Apply the attachments by hand."
+    ],
+    "howTo": "Play buildings and tight corners inside 25 m. Pair it with a long-range rifle for open ground.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/minibak"
+    }
+  },
+  {
+    "id": "mw3-mp-rapp-h",
+    "name": "Rapp H",
+    "className": "LMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Barrel",
+        "item": "10.6\" Lachstrike"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "SL Skeletal Vertical Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Lachmann TCG-10"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the Rapp H.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Hold 25-50 m lanes, crouch or mount before long sprays, and keep a close-range backup for pushes.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/rapp-h"
+    }
+  },
+  {
+    "id": "mw3-mp-taq-eradicator",
+    "name": "Taq Eradicator",
+    "className": "LMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Mathematically Optimized",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Stock",
+        "item": "Tactique Brute"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "45 Round Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "FSS Combat Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Mathematically Optimized Multiplayer build for the Taq Eradicator.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Hold 25-50 m lanes, crouch or mount before long sprays, and keep a close-range backup for pushes.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/taq-eradicator"
+    }
+  },
+  {
+    "id": "mw3-mp-sakin-mg38",
+    "name": "Sakin MG38",
+    "className": "LMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Barrel",
+        "item": "355MM HGS-55"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "SL Skeletal Vertical Grip"
+      },
+      {
+        "slot": "Laser",
+        "item": "SL Razorhawk Laser Light"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the Sakin MG38.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Hold 25-50 m lanes, crouch or mount before long sprays, and keep a close-range backup for pushes.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/sakin-mg38"
+    }
+  },
+  {
+    "id": "mw3-mp-556-icarus",
+    "name": "556 Icarus",
+    "className": "LMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Stock",
+        "item": "JAK Cutthroat"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Sakin ZX Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the 556 Icarus.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Hold 25-50 m lanes, crouch or mount before long sprays, and keep a close-range backup for pushes.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/556-icarus"
+    }
+  },
+  {
+    "id": "mw3-mp-hcr-56",
+    "name": "HCR 56",
+    "className": "LMG",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "30 Round Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Stip-40 Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the HCR 56.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Hold 25-50 m lanes, crouch or mount before long sprays, and keep a close-range backup for pushes.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/hcr-56"
+    }
+  },
+  {
+    "id": "mw3-mp-kvd-enforcer",
+    "name": "KVD Enforcer",
+    "className": "Marksman Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Mathematically Optimized",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Barrel",
+        "item": "Kastovia JEK-40"
+      },
+      {
+        "slot": "Optic",
+        "item": "Corio Eagleseye 2.5x"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Kimura Seraphic Vertical Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Broadside Factory"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Mathematically Optimized Multiplayer build for the KVD Enforcer.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Use it at 30-60 m with tap fire. Keep an SMG or sidearm for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/kvd-enforcer"
+    }
+  },
+  {
+    "id": "mw3-mp-mcw-6-8",
+    "name": "MCW 6.8",
+    "className": "Marksman Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Conversion Kit",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Glassless Optic"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "SL Skeletal Vertical Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "RB Claw-PSL Grip"
+      },
+      {
+        "slot": "Conversion Kit",
+        "item": "MCW 6.8 Full-Auto Conversion"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Conversion Kit Multiplayer build for the MCW 6.8.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Use it at 30-60 m with tap fire. Keep an SMG or sidearm for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/mcw-6-8"
+    }
+  },
+  {
+    "id": "mw3-mp-lockwood-mk2",
+    "name": "Lockwood MK2",
+    "className": "Marksman Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Conversion Kit",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Bryson Choke"
+      },
+      {
+        "slot": "Optic",
+        "item": "JAK Bullseye"
+      },
+      {
+        "slot": "Ammunition",
+        "item": ".410 Gauge Ball"
+      },
+      {
+        "slot": "Conversion Kit",
+        "item": "JAK Wardens"
+      },
+      {
+        "slot": "Laser",
+        "item": "Verdant Hook Cylindrical"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Conversion Kit Multiplayer build for the Lockwood MK2.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 26 MR 03 A. Apply the attachments by hand."
+    ],
+    "howTo": "Use it at 30-60 m with tap fire. Keep an SMG or sidearm for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/lockwood-mk2"
+    }
+  },
+  {
+    "id": "mw3-mp-taq-m",
+    "name": "TAQ-M",
+    "className": "Marksman Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Barrel",
+        "item": "15.5\" Theta-X13"
+      },
+      {
+        "slot": "Optic",
+        "item": "Corio Eagleseye 2.5x"
+      },
+      {
+        "slot": "Stock",
+        "item": "TV Ballast"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "DR-6 Handstop"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the TAQ-M.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Use it at 30-60 m with tap fire. Keep an SMG or sidearm for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/taq-m"
+    }
+  },
+  {
+    "id": "mw3-mp-sp-r-208",
+    "name": "SP-R 208",
+    "className": "Marksman Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Sonic Suppressor L"
+      },
+      {
+        "slot": "Barrel",
+        "item": "23.5\" Fluted R-67"
+      },
+      {
+        "slot": "Magazine",
+        "item": "7.62x51MM High Grain"
+      },
+      {
+        "slot": "Laser",
+        "item": "SL Razorhawk Laser Light"
+      },
+      {
+        "slot": "Bolt",
+        "item": "FSS ST87 Bolt"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the SP-R 208.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Use it at 30-60 m with tap fire. Keep an SMG or sidearm for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/sp-r-208"
+    }
+  },
+  {
+    "id": "mw3-mp-la-b-330",
+    "name": "LA-B 330",
+    "className": "Sniper",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Sonic Suppressor L"
+      },
+      {
+        "slot": "Barrel",
+        "item": "18.5\" Bryson LR Factory"
+      },
+      {
+        "slot": "Optic",
+        "item": "SZ Bullseye"
+      },
+      {
+        "slot": "Laser",
+        "item": "SL Razorhawk Laser Light"
+      },
+      {
+        "slot": "Bolt",
+        "item": "FSS ST87 Bolt"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the LA-B 330.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 27 SR 03 A. Apply the attachments by hand."
+    ],
+    "howTo": "Hold long sightlines, fire, then reposition. Keep an SMG for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/la-b-330"
+    }
+  },
+  {
+    "id": "mw3-mp-signal-50",
+    "name": "Signal 50",
+    "className": "Sniper",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Bruen Agent 90"
+      },
+      {
+        "slot": "Optic",
+        "item": "SZ Bullseye"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "SL Skeletal Vertical Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Cronen Blockade Grip"
+      },
+      {
+        "slot": "Laser",
+        "item": "SL Razorhawk Laser Light"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the Signal 50.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 27 SR 02 A. Apply the attachments by hand."
+    ],
+    "howTo": "Hold long sightlines, fire, then reposition. Keep an SMG for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/signal-50"
+    }
+  },
+  {
+    "id": "mw3-mp-katt-amr",
+    "name": "KATT-AMR",
+    "className": "Sniper",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Mathematically Optimized",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Sonic Suppressor XL"
+      },
+      {
+        "slot": "Optic",
+        "item": "SZ Bullseye"
+      },
+      {
+        "slot": "Stock",
+        "item": "Tactical Stock Pad"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Phantom Grip"
+      },
+      {
+        "slot": "Bolt",
+        "item": "Ephemeral Quickbolt"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Mathematically Optimized Multiplayer build for the KATT-AMR.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 07 SR 01 A. Apply the attachments by hand."
+    ],
+    "howTo": "Hold long sightlines, fire, then reposition. Keep an SMG for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/katt-amr"
+    }
+  },
+  {
+    "id": "mw3-mp-victus-xmr",
+    "name": "Victus XMR",
+    "className": "Sniper",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Sonic Suppressor XL"
+      },
+      {
+        "slot": "Barrel",
+        "item": "Mack 8 21.5 Short"
+      },
+      {
+        "slot": "Optic",
+        "item": "SZ Bullseye"
+      },
+      {
+        "slot": "Stock",
+        "item": "XRK Rise 50"
+      },
+      {
+        "slot": "Laser",
+        "item": "Kimura RYL33 Laser Light"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the Victus XMR.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Its short label is 27 SR 05 A. Apply the attachments by hand."
+    ],
+    "howTo": "Hold long sightlines, fire, then reposition. Keep an SMG for close fights.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/victus-xmr"
+    }
+  },
+  {
+    "id": "mw3-mp-bryson-890",
+    "name": "Bryson 890",
+    "className": "Shotgun",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Hipfire",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Bryson Choke"
+      },
+      {
+        "slot": "Stock",
+        "item": "Stockless Pistol Grip"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Bruen Bastion Angled Grip"
+      },
+      {
+        "slot": "Laser",
+        "item": "Verdant Hook Cylindrical"
+      },
+      {
+        "slot": "Guard",
+        "item": "Demo X50 Tactical Pump"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Hipfire Multiplayer build for the Bryson 890.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Stay inside 10 m and pre-aim doors. Do not take open sightlines.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/bryson-890"
+    }
+  },
+  {
+    "id": "mw3-mp-lockwood-300",
+    "name": "Lockwood 300",
+    "className": "Shotgun",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Ads",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Bryson Series XII Choke"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "DR-6 Handstop"
+      },
+      {
+        "slot": "Laser",
+        "item": "Kimura RYL33 Laser Light"
+      },
+      {
+        "slot": "TriggerAction",
+        "item": "Maelstrom Dual Trigger"
+      },
+      {
+        "slot": "Guard",
+        "item": "Buck-Pro"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Ads Multiplayer build for the Lockwood 300.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Stay inside 10 m and pre-aim doors. Do not take open sightlines.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/lockwood-300"
+    }
+  },
+  {
+    "id": "mw3-mp-p890",
+    "name": "P890",
+    "className": "Pistol",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Barrel",
+        "item": "Xten Harbinger"
+      },
+      {
+        "slot": "Magazine",
+        "item": "12 Round Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "FJX DVF60 Grip"
+      },
+      {
+        "slot": "Ammunition",
+        "item": ".45 Auto Low Grain Rounds"
+      },
+      {
+        "slot": "TriggerAction",
+        "item": "Bruen Express"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the P890.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Use it as a backup inside 15 m or as a fast secondary while you move.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/p890"
+    }
+  },
+  {
+    "id": "mw3-mp-50-gs",
+    "name": ".50 GS",
+    "className": "Pistol",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "EXF Fifty GS"
+      },
+      {
+        "slot": "Barrel",
+        "item": "SA Tyrant Fifty"
+      },
+      {
+        "slot": "Magazine",
+        "item": "10 Round Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "EXF Resistance Grip"
+      },
+      {
+        "slot": "TriggerAction",
+        "item": "SA Hare Trigger"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the .50 GS.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Use it as a backup inside 15 m or as a fast secondary while you move.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/50-gs"
+    }
+  },
+  {
+    "id": "mw3-mp-x13-auto",
+    "name": "X13 Auto",
+    "className": "Pistol",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "ZEHMN35 Compensated Flash Hider"
+      },
+      {
+        "slot": "Barrel",
+        "item": "Impact Point"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Bruen Pivot Vertical Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "33 Round Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "FTAC OL-Z Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the X13 Auto.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Use it as a backup inside 15 m or as a fast secondary while you move.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/x13-auto"
+    }
+  },
+  {
+    "id": "mw3-mp-gs-magna",
+    "name": "GS Magna",
+    "className": "Pistol",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "FTAC Fifty Comp"
+      },
+      {
+        "slot": "Barrel",
+        "item": "SA Tyrant Fifty"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Bruen Pivot Vertical Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "13 Round Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "EXF Resistance Grip"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile Multiplayer build for the GS Magna.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Use it as a backup inside 15 m or as a fast secondary while you move.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/gs-magna"
+    }
+  },
+  {
+    "id": "mw3-mp-lachmann-762",
+    "name": "Lachmann-762",
+    "className": "Battle Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Semi-Automatic",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "Corio Eagleseye 2.5x"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Paracord Grip"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Lachmann TCG-10"
+      },
+      {
+        "slot": "Ammunition",
+        "item": "7.62x51MM Low Grain"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Semi-Automatic Multiplayer build for the Lachmann-762.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Use it at 20-40 m with controlled bursts and keep a close-range SMG as a secondary.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/lachmann-762"
+    }
+  },
+  {
+    "id": "mw3-mp-so-14",
+    "name": "SO-14",
+    "className": "Battle Rifle",
+    "rankLabel": "D tier",
+    "roleLabel": "Versatile / Semi-Automatic",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Quartermaster Suppressor"
+      },
+      {
+        "slot": "Optic",
+        "item": "Corio Eagleseye 2.5x"
+      },
+      {
+        "slot": "Stock",
+        "item": "FTac RTP-40 Stock"
+      },
+      {
+        "slot": "Underbarrel",
+        "item": "Bruen Pivot Vertical Grip"
+      },
+      {
+        "slot": "Ammunition",
+        "item": "7.62x51MM Low Grain"
+      }
+    ],
+    "why": [
+      "WarzoneLoadout.games mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board and lists this Versatile / Semi-Automatic Multiplayer build for the SO-14.",
+      "The build uses 5 attachments. WarzoneLoadout.games publishes no in-game import code. Apply the attachments by hand."
+    ],
+    "howTo": "Use it at 20-40 m with controlled bursts and keep a close-range SMG as a secondary.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "WarzoneLoadout.games",
+      "url": "https://warzoneloadout.games/mw3/so-14"
+    }
+  }
+];
+
+export const MW3_MP_WEAPONS: Weapon[] = [...RAW, ...EXTRA].map((weapon) => ({
   ...weapon,
   game: GAME_ID,
 }));

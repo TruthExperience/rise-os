@@ -9,7 +9,7 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://codmetahub.com/game/warzone",
     host: "codmetahub.com",
     description:
-      "Warzone plus MW4 Multiplayer and DMZ, Black Ops 7, Black Ops 6 and Modern Warfare 3 boards with tiers, attachment builds and loadout codes where published.",
+      "Warzone plus MW4 Multiplayer and DMZ, Black Ops 7, Black Ops 6 and Modern Warfare 3 boards with tiers, attachment builds and loadout codes where published. MW3 has 119 weapons: 71 builds come from here and 48 D-tier builds from the WarzoneLoadout.games mirror.",
     updated: "Read 22-25 Dec 2026",
   },
   {
@@ -42,18 +42,29 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://bestloadout.com/mobile",
     host: "bestloadout.com",
     description:
-      "Call of Duty: Mobile loadout library with tiers, attachment builds and page dates. Source for the 28-build CODM Multiplayer and DMZ: Recon boards; publishes no import codes.",
+      "Call of Duty: Mobile loadout library with tiers, attachment builds and page dates. Source for 28 of the 124 CODM Multiplayer and DMZ: Recon weapons; publishes no import codes. The other 96 use SmithBase.",
     updated: "Latest loadout dated Dec 23, 2026",
+  },
+  {
+    id: "smithbase",
+    name: "SmithBase",
+    platform: "Website",
+    games: "CODM",
+    url: "https://smithbase.bobbyplays.com/best-cod-mobile-guns",
+    host: "smithbase.bobbyplays.com",
+    description:
+      "Community Gunsmith library with player-ranked builds, 4-5 attachments, attachment slots and in-game gunsmith codes. Source for 96 of the 124 CODM Multiplayer and DMZ: Recon sheets (the other 28 come from BestLoadout).",
+    updated: "Updated December 2026",
   },
   {
     id: "codmunity",
     name: "CODMunity",
     platform: "Website + app",
-    games: "Warzone, Delta Force",
+    games: "Warzone, Delta Force, MW3",
     url: "https://codmunity.gg/",
     host: "codmunity.gg",
     description:
-      "Tier list, pick rate, TTK figures and detailed weapon pages. Source for Warzone stats and for 48 Delta Force Havoc Warfare builds and their tier grades (tier list updated Dec 24, 2026).",
+      "Tier list, pick rate, TTK figures and detailed weapon pages. Source for Warzone stats and for 48 Delta Force Havoc Warfare builds and their tier grades (tier list updated Dec 24, 2026). Its MW3 Multiplayer builds were checked as an independent cross-source for the 48 missing weapons.",
     updated: "Warzone snapshot 16 Dec 2026; Delta Force read Dec 24, 2026",
   },
   {
@@ -74,7 +85,7 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://warzoneloadout.games/",
     host: "warzoneloadout.games",
     description:
-      "S/A/B tier board with alternate builds for each weapon.",
+      "S/A/B tier board with alternate builds for each weapon. Also mirrors CODMETAHUB's 119-weapon Modern Warfare 3 board; source for the 48 D-tier MW3 Multiplayer builds.",
     updated: "Updated 23 Dec 2026",
   },
   {
@@ -211,11 +222,11 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     id: "zilliongamer",
     name: "zilliongamer",
     platform: "Website",
-    games: "Delta Force",
+    games: "Delta Force, CODM",
     url: "https://zilliongamer.com/delta-force/c/weapons/best-compound-bow-build-delta-force",
     host: "zilliongamer.com",
     description:
-      "Delta Force weapon build guides with Warfare and Operations codes, attachment lists and cost. Source for the Compound Bow Operations sheet; the three attachments come from the page because Arenyze could not decode the code.",
+      "Delta Force weapon build guides with Warfare and Operations codes, attachment lists and cost. Source for the Compound Bow Operations sheet; the three attachments come from the page because Arenyze could not decode the code. Its full CODM weapon lists and class pages were also checked to cross-check the 124-weapon CODM roster and classes.",
     updated: "Updated Dec 25, 2026",
   },
   {
@@ -226,8 +237,63 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://dontlag.com/games/wardogs/loadouts",
     host: "dontlag.com",
     description:
-      "WARDOGS Season 3 loadout board with tiers, attachments, armour, sidearm, class kit, cost and unlock levels. Source for the 16-build WARDOGS board.",
+      "WARDOGS Season 3 loadout board with tiers, attachments, armour, sidearm, class kit, cost and unlock levels. Source for the 16 META (S) and A-tier builds, the 38-weapon tier list and the MP43 roster entry.",
     updated: "Updated Dec 10, 2026",
+  },
+  {
+    id: "wardogs-tracker",
+    name: "WARDOGS Tracker",
+    platform: "Website",
+    games: "WARDOGS",
+    url: "https://wardogstracker.gg/loadouts",
+    host: "wardogstracker.gg",
+    description:
+      "Season 3 loadout library and weapon database checked against game build 26706134. Source for 13 of the 22 added WARDOGS builds (9 primary and 4 sidearm) and 4 zero-attachment roster entries (MAAWS, MGL-40, Judge, 9K333 Verba); publishes no share codes.",
+    updated: "Weapons checked Nov 19, 2026",
+  },
+  {
+    id: "wardogs-tools",
+    name: "WARDOGS Tools",
+    platform: "Website",
+    games: "WARDOGS",
+    url: "https://wardogs.tools/loadouts",
+    host: "wardogs.tools",
+    description:
+      "Community loadout board with kit cost, weight, votes and fitted parts. Source for the AMR 50 sheet (4 attachments, $100,880 kit).",
+    updated: "Read Dec 25, 2026",
+  },
+  {
+    id: "wardogs-hub",
+    name: "WARDOGS Hub",
+    platform: "Website + app",
+    games: "WARDOGS",
+    url: "https://wardogshub.gg/loadouts/hub/",
+    host: "wardogshub.gg",
+    description:
+      "Community loadout hub with costed builds and unlock levels. Source for the Bushmaster M17S sheet (Basic Kit by Lynxx, one fitted magazine).",
+    updated: "Read Dec 25, 2026",
+  },
+  {
+    id: "wardogsxp",
+    name: "WardogsXP",
+    platform: "Website",
+    games: "WARDOGS",
+    url: "https://wardogsxp.gg/en/loadouts",
+    host: "wardogsxp.gg",
+    description:
+      "Official WardogsXP loadout picks with kit cost, role and Season 3 updates. Source for the PP-19 Bizon sheet (MH-6 pilot pick, $10,340 kit).",
+    updated: "Updated Dec 25, 2026",
+  },
+  {
+    id: "metabot",
+    name: "MetaBot",
+    platform: "Website",
+    games: "WARDOGS",
+    url: "https://metabot.gg/en/wardogs/weapons/mosin-nagant",
+    host: "metabot.gg",
+    description:
+      "WARDOGS weapon builds and unlock data. Source for the Mosin Nagant sheet (PU 91/30 Scope and Hexagon 762 Suppressor).",
+    updated: "Read Dec 25, 2026",
   },
   {
     id: "wardogs-official",

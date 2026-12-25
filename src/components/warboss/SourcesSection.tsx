@@ -15,12 +15,12 @@ const METHOD = [
   {
     label: "COD Multiplayer + DMZ builds",
     value:
-      "CODMETAHUB boards, read Dec 23-25, 2026: MW4 Multiplayer 31, MW4 DMZ 31, Black Ops 7 50, Black Ops 6 52 and Modern Warfare 3 71 of 119. Loadout codes appear where CODMETAHUB publishes them.",
+      "CODMETAHUB boards, read Dec 23-25, 2026: MW4 Multiplayer 31, MW4 DMZ 31, Black Ops 7 50, Black Ops 6 52 and all 119 Modern Warfare 3 weapons (71 from CODMETAHUB plus 48 D-tier builds from its WarzoneLoadout.games mirror). Loadout codes appear where CODMETAHUB publishes them.",
   },
   {
     label: "CODM Multiplayer + DMZ: Recon builds",
     value:
-      "BestLoadout CODM library, read Dec 25, 2026: 28 standard builds on each board, newest dated Dec 23, 2026. 13 builds have an S, A or B badge and 15 show U (no tier published). BestLoadout publishes no import codes. DMZ: Recon reuses the same Gunsmith builds; BR-tagged builds stay off both boards.",
+      "CODM Multiplayer and DMZ: Recon cover all 124 weapons on each board. 28 use BestLoadout standard builds (read Dec 25, 2026; 13 have an S, A or B badge, 15 show U, no import codes). 96 more use SmithBase player-ranked Gunsmith builds (updated December 2026) with slots and in-game gunsmith codes; SmithBase publishes no S/A/B tier, so they show U. DMZ: Recon reuses the same Gunsmith builds; BR-tagged BestLoadout builds stay off both boards. zilliongamer's weapon lists cross-checked the roster and classes.",
   },
   {
     label: "Warzone stats",
@@ -55,7 +55,7 @@ const METHOD = [
   {
     label: "WARDOGS builds + tiers",
     value:
-      "DontLag WARDOGS loadouts, Season 3, updated Dec 10, 2026: 16 builds with attachments, loadout cost, unlock levels, pros and cons; 15 also list a kit. 4 META (S tier) and 12 A tier; the other 22 weapons (B-D tier) say 'No build for this weapon in this mode yet.' DontLag publishes no share codes, so Copy build adds kit, cost and unlock levels where listed.",
+      "WARDOGS Season 3 covers all 38 weapons. DontLag (updated Dec 10, 2026) supplies 16 builds (4 META, 12 A tier) and the B/C/D tier list. The other 22 are filled from WARDOGS Tracker (13), WARDOGS Tools (AMR 50), WARDOGS Hub (Bushmaster M17S), MetaBot (Mosin Nagant) and WardogsXP (PP-19 Bizon); 17 have 1-5 attachments. MAAWS, MGL-40, MP43, Judge and 9K333 Verba have no published attachment build on any reviewed site, so those five sheets are roster entries with 0 attachments. No WARDOGS source publishes share codes.",
   },
   {
     label: "Online-only boards",
