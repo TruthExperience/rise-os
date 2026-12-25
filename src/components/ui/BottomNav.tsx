@@ -22,6 +22,10 @@ const navItems = [
       </svg>
     ),
   },
+  // SportsBoss takes the slots Season and Telemetry held. Season stays
+  // reachable from each league page, and Telemetry already lives inside PitBoss
+  // at /pitboss/telemetry. Warboss is Call of Duty and Battlefield weapons and
+  // guides (/warboss).
   {
     label: "Franchise",
     href: "/franchise",
@@ -32,20 +36,20 @@ const navItems = [
     ),
   },
   {
-    label: "Season",
-    href: "/season",
+    label: "SportsBoss",
+    href: "/sportsboss",
     icon: (active: boolean) => (
       <svg viewBox="0 0 24 24" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2} className="w-6 h-6">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6l7-3zM9 12l2 2 4-4" />
       </svg>
     ),
   },
   {
-    label: "Telemetry",
-    href: "/pitboss/telemetry",
+    label: "Warboss",
+    href: "/warboss",
     icon: (active: boolean) => (
       <svg viewBox="0 0 24 24" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2} className="w-6 h-6">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M3 12h4l2-7 4 14 2-7h6" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v4m0 10v4M3 12h4m10 0h4M12 8a4 4 0 100 8 4 4 0 000-8z" />
       </svg>
     ),
   },

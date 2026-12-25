@@ -406,6 +406,117 @@ export const ADVANCE_COMMAND = {
   ],
 };
 
+// /motion — SportsBoss league governance: motions (rule-change proposals),
+// votes, quorum and thresholds. Handlers live in src/lib/discord/commands/motion.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING
+const MOTION_CATEGORY_CHOICES = [
+  { name: 'Bylaws & amendments', value: 'bylaws' },
+  { name: 'Competition rules', value: 'competition' },
+  { name: 'Roster & cap rules', value: 'roster' },
+  { name: 'Draft, recruiting & transfers', value: 'draft' },
+  { name: 'Code of conduct', value: 'conduct' },
+  { name: 'Discipline & appeals', value: 'discipline' },
+  { name: 'Other', value: 'other' },
+];
+
+const MOTION_THRESHOLD_CHOICES = [
+  { name: 'Simple majority', value: 'simple_majority' },
+  { name: 'Two thirds', value: 'two_thirds' },
+  { name: 'Unanimous', value: 'unanimous' },
+];
+
+export const MOTION_COMMAND = {
+  name: 'motion',
+  description: 'SportsBoss governance: put rule changes to a vote',
+  options: [
+    {
+      type: 1,
+      name: 'list',
+      description: 'Every motion with its live vote count',
+    },
+    {
+      type: 1,
+      name: 'open',
+      description: 'Open a rule-change motion for votes (commissioner or governor)',
+      options: [
+        {
+          type: 3,
+          name: 'title',
+          description: 'Short name, e.g. Adopt a two-thirds rule for roster changes',
+          required: true,
+        },
+        {
+          type: 3,
+          name: 'body',
+          description: 'What changes, and from when',
+          required: true,
+        },
+        {
+          type: 3,
+          name: 'category',
+          description: 'Which part of the rulebook it changes (default: other)',
+          required: false,
+          choices: MOTION_CATEGORY_CHOICES,
+        },
+        {
+          type: 3,
+          name: 'threshold',
+          description: 'Votes needed to pass (default: simple majority)',
+          required: false,
+          choices: MOTION_THRESHOLD_CHOICES,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'vote',
+      description: 'Vote on an open motion (active coaches only)',
+      options: [
+        {
+          type: 3,
+          name: 'motion',
+          description: 'Motion number, e.g. M-001',
+          required: true,
+        },
+        {
+          type: 3,
+          name: 'choice',
+          description: 'yes, no or abstain',
+          required: true,
+          choices: [
+            { name: 'Yes', value: 'yes' },
+            { name: 'No', value: 'no' },
+            { name: 'Abstain', value: 'abstain' },
+          ],
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'close',
+      description: 'Count the votes and close a motion, or withdraw it (commissioner)',
+      options: [
+        {
+          type: 3,
+          name: 'motion',
+          description: 'Motion number, e.g. M-001',
+          required: true,
+        },
+        {
+          type: 3,
+          name: 'action',
+          description: 'close (default) or withdraw',
+          required: false,
+          choices: [
+            { name: 'Close and count', value: 'close' },
+            { name: 'Withdraw', value: 'withdraw' },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
 export const RISE_DYNASTY_COMMANDS = [
   GAME_COMMAND,
   PACKET_COMMAND,
@@ -414,4 +525,5 @@ export const RISE_DYNASTY_COMMANDS = [
   SEASON_COMMAND,
   WEEK_COMMAND,
   ADVANCE_COMMAND,
+  MOTION_COMMAND,
 ];
