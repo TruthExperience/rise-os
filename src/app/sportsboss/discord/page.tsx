@@ -1,17 +1,12 @@
 'use client'
 
 // SportsBoss — Discord. The Discord bots Rise OS runs (Rise Dynasty for team
-// sports, PitBoss for sim racing), the commands each one advertises, and which
-// credential names are set. Values are never shown.
+// sports, PitBoss for sim racing), the commands each one advertises, and
+// whether each one is ready. Credential names and values are never shown.
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-
-interface CredentialState {
-  name: string
-  present: boolean
-}
 
 interface BotView {
   id: string
@@ -19,12 +14,6 @@ interface BotView {
   serves: string
   ready: boolean
   commands: { name: string; description: string }[]
-  credentials: {
-    token: CredentialState[]
-    applicationId: CredentialState[]
-    clientId: CredentialState[]
-    clientSecret: CredentialState[]
-  }
   register_path: string
 }
 
@@ -108,12 +97,6 @@ export default function SportsBossDiscordPage() {
 
       {!loading &&
         bots.map((bot) => {
-          const credentialNames = [
-            ...bot.credentials.token,
-            ...bot.credentials.applicationId,
-            ...bot.credentials.clientId,
-            ...bot.credentials.clientSecret,
-          ]
           return (
             <div
               key={bot.id}
@@ -131,7 +114,7 @@ export default function SportsBossDiscordPage() {
                       : 'bg-yellow-500/15 text-yellow-300'
                   }`}
                 >
-                  {bot.ready ? 'Ready' : 'Needs keys'}
+                  {bot.ready ? 'Ready' : 'Not set up'}
                 </span>
               </div>
 
@@ -154,27 +137,7 @@ export default function SportsBossDiscordPage() {
                 ))}
               </div>
 
-              <p className="text-xs text-white/40 uppercase tracking-widest mt-4 mb-2">
-                Keys
-              </p>
-              <div className="flex flex-col gap-1">
-                {credentialNames.map((cred) => (
-                  <div
-                    key={cred.name}
-                    className="flex items-center justify-between gap-2 text-[11px]"
-                  >
-                    <span className="text-white/40 font-mono truncate">{cred.name}</span>
-                    <span
-                      className={
-                        cred.present ? 'text-emerald-300 flex-shrink-0' : 'text-white/25 flex-shrink-0'
-                      }
-                    >
-                      {cred.present ? 'Set' : 'Missing'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <p className="text-[10px] text-white/25 mt-2 break-all">
+              <p className="text-[10px] text-white/25 mt-4 break-all">
                 Register commands: {bot.register_path}
               </p>
             </div>

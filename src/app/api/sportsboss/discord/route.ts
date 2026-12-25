@@ -2,8 +2,8 @@
 //
 // GET /api/sportsboss/discord
 //   Returns each bot (Rise Dynasty first, then PitBoss): what it serves, which
-//   command names it advertises, and which credential variable names are set
-//   (booleans only — never a value, never a token).
+//   command names it advertises, and whether it is ready. Credential names and
+//   values are never returned.
 import { NextResponse } from 'next/server'
 import { currentGovernanceActor } from '@/lib/sportsboss/actor'
 import { BOTS, credentialReport, type BotId } from '@/lib/discord/bots'
@@ -47,12 +47,6 @@ export async function GET() {
         serves: bot.serves,
         ready: state?.ready ?? false,
         commands: summarize(commands),
-        credentials: {
-          token: state?.token ?? [],
-          applicationId: state?.applicationId ?? [],
-          clientId: state?.clientId ?? [],
-          clientSecret: state?.clientSecret ?? [],
-        },
         register_path: `/api/discord/register-commands?bot=${id}`,
       }
     })
