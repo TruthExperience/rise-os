@@ -15,13 +15,21 @@ changes the Bylaws document asks for.
 
 | Part | Where |
 | --- | --- |
-| Migration (motions, votes, grants) | `supabase/migrations/20261225_02_sportsboss_governance.sql` |
+| Migration (motions, votes) | `supabase/migrations/20261225_02_sportsboss_governance.sql` |
+| Migration (drafts, picks) | `supabase/migrations/20261225_03_sportsboss_draft.sql` |
+| Migration (scouting board, coach profiles) | `supabase/migrations/20261225_04_sportsboss_scouting_coaching.sql` |
 | Pure rules (validation, tally, quorum, thresholds) | `src/lib/sportsboss/governance.ts` |
-| Server data access | `src/lib/sportsboss/data.ts` |
+| Pure rules (draft order, picks) | `src/lib/sportsboss/draft.ts` |
+| Pure rules (CFB 27 prospect validation) | `src/lib/sportsboss/scouting.ts` |
+| Server data access (motions) | `src/lib/sportsboss/data.ts` |
+| Server data access (coaching) | `src/lib/sportsboss/coaching.ts` |
+| Server data access (draft) | `src/lib/sportsboss/draft-data.ts` |
+| Server data access (scouting) | `src/lib/sportsboss/scouting-data.ts` |
+| Shared module list | `src/lib/sportsboss/modules.ts` |
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
-| APIs | `GET /api/sportsboss/leagues`, `GET/POST /api/sportsboss/motions`, `GET/PATCH /api/sportsboss/motions/<id>`, `POST /api/sportsboss/motions/<id>/vote` |
-| App page | `/sportsboss` (dashboard tile **SportsBoss**) |
-| Discord commands (Rise Dynasty bot) | `/motion list`, `/motion open`, `/motion vote`, `/motion close` |
+| APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
+| App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset`, `/coach list|profile` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -66,11 +74,61 @@ only, matching the dynasty tables:
 
 A failed query is returned as an error result, not treated as an empty list.
 
-## Discord
+## Coaching
 
-The `/motion` commands are registered on the Rise Dynasty bot only
+The Coaching page lists a team-sport league's active dynasty coaches, the team
+each one holds, the open teams, and each coach's profile (offense scheme,
+defense scheme, notes).
+
+- A coach can edit their own profile; a governor (league commissioner or active
+dynasty commissioner/admin) can edit any profile.
+- A governor can assign a coach to a team, move them, or release them
+  (`POST /api/sportsboss/coaching` with `coach_id` and `team_id`; `team_id: null`
+  releases the team).
+- Profiles live in `rise_os.sportsboss_coach_profiles`, keyed by
+  `(dynasty_id, discord_id)`.
+
+## Draft
+
+A team-sport league runs a rookie or free-agent draft from `/sportsboss/draft`.
+
+- A governor creates a draft (rounds default to the game title's draft length:
+  Madden 7, NBA 2K 2, MLB 20, NHL 7; CFB and FC keep 3 with a note that the game
+  has no rookie draft). The draft order is the dynasty's team list, repeated
+every round (linear, not snake).
+- A pick can be recorded by a governor or the coach of the team on the clock.
+  A governor can undo the last pick, reset the draft (clear all picks, reopen)
+  or delete the draft.
+- The board shows every round and a picks-by-team summary.
+
+## Scouting (CFB 27)
+
+`/sportsboss/scouting` is the CFB 27 recruiting board for coaches. It is shown
+only for leagues in the `cfb` sport family and returns 400 for other sports.
+
+- Any signed-in member with league access can read the board.
+- A governor or an active coach of the league's dynasty can add, update and
+  remove prospects. A prospect added by a coach records that coach's team.
+- Fields: name, position, recruit class, stars (1–5), height, weight, hometown,
+  state, recruiting status (`target`, `offered`, `committed`, `signed`,
+  `dropped`), priority (1–5) and notes.
+- Rows live in `rise_os.sportsboss_prospects`; one prospect per league and
+  position (case-insensitive name).
+
+## App and Discord sync
+
+There is no separate sync job. The app and the Rise Dynasty bot call the same
+server modules (`data.ts`, `coaching.ts`, `draft-data.ts`, `scouting-data.ts`),
+which read and write the same `rise_os` tables. A prospect, pick, motion or
+coach profile written in Discord appears in the app on the next load, and the
+other way round. `GET /api/sportsboss/discord` reports this as
+`sync.shared_data = true`; the Discord page shows an **App sync** card.
+
+Discord commands are registered on the Rise Dynasty bot only
 (`?bot=rise-dynasty`). Definitions are in `src/lib/discord/dynasty-commands.ts`;
-handlers are in `src/lib/discord/commands/motion.ts`.
+handlers are in `src/lib/discord/commands/motion.ts`, `scout.ts`, `draft.ts` and
+`coach.ts`. After a new command is added, run
+`/api/discord/register-commands?bot=rise-dynasty` once to publish it to Discord.
 
 ## Environment
 

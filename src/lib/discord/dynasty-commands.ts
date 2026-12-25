@@ -517,6 +517,261 @@ export const MOTION_COMMAND = {
   ],
 };
 
+// /scout — CFB 27 scouting board. Handlers live in
+// src/lib/discord/commands/scout.ts and call the same scouting-data module as
+// the app, so app and Discord share one board.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER
+const SCOUT_STATUS_CHOICES = [
+  { name: 'Target', value: 'target' },
+  { name: 'Offered', value: 'offered' },
+  { name: 'Committed', value: 'committed' },
+  { name: 'Signed', value: 'signed' },
+  { name: 'Dropped', value: 'dropped' },
+];
+
+export const SCOUT_COMMAND = {
+  name: 'scout',
+  description: 'CFB 27 recruiting board: list, add, update or remove prospects',
+  options: [
+    {
+      type: 1,
+      name: 'list',
+      description: 'Show the scouting board',
+      options: [
+        {
+          type: 3,
+          name: 'status',
+          description: 'Only this recruiting status',
+          required: false,
+          choices: SCOUT_STATUS_CHOICES,
+        },
+        {
+          type: 3,
+          name: 'position',
+          description: 'Only this position, e.g. QB',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'add',
+      description: 'Add a prospect to the scouting board',
+      options: [
+        { type: 3, name: 'name', description: 'Prospect name', required: true },
+        { type: 3, name: 'position', description: 'Position, e.g. QB, WR, EDGE', required: true },
+        {
+          type: 4,
+          name: 'stars',
+          description: 'Star rating 1-5',
+          required: false,
+          min_value: 1,
+          max_value: 5,
+        },
+        { type: 3, name: 'class', description: 'Recruit class, e.g. 2028', required: false },
+        { type: 3, name: 'hometown', description: 'Hometown', required: false },
+        { type: 3, name: 'state', description: 'State', required: false },
+        {
+          type: 4,
+          name: 'priority',
+          description: 'Board priority 1 (top) to 5',
+          required: false,
+          min_value: 1,
+          max_value: 5,
+        },
+        {
+          type: 3,
+          name: 'status',
+          description: 'Recruiting status (default: target)',
+          required: false,
+          choices: SCOUT_STATUS_CHOICES,
+        },
+        {
+          type: 3,
+          name: 'notes',
+          description: 'Scouting notes',
+          required: false,
+          max_length: 1000,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'update',
+      description: 'Change a prospect status, stars, priority or notes',
+      options: [
+        { type: 3, name: 'name', description: 'Prospect name', required: true },
+        {
+          type: 3,
+          name: 'position',
+          description: 'Position, if two prospects share the name',
+          required: false,
+        },
+        {
+          type: 3,
+          name: 'status',
+          description: 'New recruiting status',
+          required: false,
+          choices: SCOUT_STATUS_CHOICES,
+        },
+        {
+          type: 4,
+          name: 'stars',
+          description: 'New star rating 1-5',
+          required: false,
+          min_value: 1,
+          max_value: 5,
+        },
+        {
+          type: 4,
+          name: 'priority',
+          description: 'New board priority 1 (top) to 5',
+          required: false,
+          min_value: 1,
+          max_value: 5,
+        },
+        {
+          type: 3,
+          name: 'notes',
+          description: 'New scouting notes',
+          required: false,
+          max_length: 1000,
+        },
+        { type: 3, name: 'class', description: 'New recruit class', required: false },
+        { type: 3, name: 'hometown', description: 'New hometown', required: false },
+        { type: 3, name: 'state', description: 'New state', required: false },
+      ],
+    },
+    {
+      type: 1,
+      name: 'remove',
+      description: 'Remove a prospect from the scouting board',
+      options: [
+        { type: 3, name: 'name', description: 'Prospect name', required: true },
+        {
+          type: 3,
+          name: 'position',
+          description: 'Position, if two prospects share the name',
+          required: false,
+        },
+      ],
+    },
+  ],
+};
+
+// /draft — SportsBoss drafts. Handlers live in src/lib/discord/commands/draft.ts
+// and use the same draft-data module as the app page.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER
+const DRAFT_COMMAND = {
+  name: 'draft',
+  description: 'SportsBoss draft: board, picks, create, undo and reset',
+  options: [
+    { type: 1, name: 'list', description: 'Drafts in this league, with the team on the clock' },
+    {
+      type: 1,
+      name: 'board',
+      description: 'Picks in a draft',
+      options: [
+        {
+          type: 3,
+          name: 'draft',
+          description: 'Draft name (default: the open draft)',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'create',
+      description: 'Create a draft from the dynasty teams (governor only)',
+      options: [
+        {
+          type: 3,
+          name: 'name',
+          description: 'Draft name, e.g. 2027 Rookie Draft',
+          required: true,
+        },
+        {
+          type: 4,
+          name: 'rounds',
+          description: 'Number of rounds (default: the game title draft length)',
+          required: false,
+          min_value: 1,
+          max_value: 20,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'pick',
+      description: 'Record a pick for the team on the clock',
+      options: [
+        { type: 3, name: 'player', description: 'Player name', required: true },
+        { type: 3, name: 'position', description: 'Position, e.g. QB', required: false },
+        {
+          type: 3,
+          name: 'draft',
+          description: 'Draft name (default: the open draft)',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'undo',
+      description: 'Undo the last pick (governor only)',
+      options: [
+        {
+          type: 3,
+          name: 'draft',
+          description: 'Draft name (default: the open draft)',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'reset',
+      description: 'Clear every pick and reopen a draft (governor only)',
+      options: [
+        {
+          type: 3,
+          name: 'draft',
+          description: 'Draft name (default: the open draft)',
+          required: false,
+        },
+      ],
+    },
+  ],
+};
+
+// /coach — coaching staff and coach profiles. Handlers live in
+// src/lib/discord/commands/coach.ts and share the coaching module with the app.
+// Option types: 1 = SUB_COMMAND, 3 = STRING
+const COACH_COMMAND = {
+  name: 'coach',
+  description: 'Coaching staff: list coaches and teams, or set your profile',
+  options: [
+    { type: 1, name: 'list', description: 'Coaches, their teams and profiles' },
+    {
+      type: 1,
+      name: 'profile',
+      description: 'Set your offense and defense scheme and notes',
+      options: [
+        { type: 3, name: 'offense', description: 'Offense scheme, e.g. Air Raid', required: false },
+        { type: 3, name: 'defense', description: 'Defense scheme, e.g. 4-3', required: false },
+        {
+          type: 3,
+          name: 'notes',
+          description: 'Coaching notes',
+          required: false,
+          max_length: 1000,
+        },
+      ],
+    },
+  ],
+};
+
 export const RISE_DYNASTY_COMMANDS = [
   GAME_COMMAND,
   PACKET_COMMAND,
@@ -526,4 +781,7 @@ export const RISE_DYNASTY_COMMANDS = [
   WEEK_COMMAND,
   ADVANCE_COMMAND,
   MOTION_COMMAND,
+  SCOUT_COMMAND,
+  DRAFT_COMMAND,
+  COACH_COMMAND,
 ];

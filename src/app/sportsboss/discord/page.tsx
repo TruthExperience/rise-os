@@ -75,6 +75,22 @@ export default function SportsBossDiscordPage() {
         </p>
       </div>
 
+      <div className="mb-6 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-white font-bold text-sm">App sync</p>
+            <p className="text-white/40 text-xs mt-1">
+              Both bots and the Rise OS app share the same league data. A change
+              in Discord shows in the app, and a change in the app shows in
+              Discord. No manual sync step.
+            </p>
+          </div>
+          <span className="text-[10px] font-bold uppercase px-2 py-1 rounded-full bg-emerald-500/15 text-emerald-300 flex-shrink-0">
+            Live
+          </span>
+        </div>
+      </div>
+
       {error && (
         <div className="mb-4 rounded-xl border border-rise-red/40 bg-rise-red/10 px-4 py-3">
           <p className="text-rise-red text-sm">{error}</p>
