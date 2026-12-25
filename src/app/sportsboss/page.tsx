@@ -264,12 +264,20 @@ function SportsBossInner() {
             League Governance
           </p>
         </div>
-        <Link
-          href="/dashboard"
-          className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/50 hover:text-white"
-        >
-          Dashboard
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            href={`/sportsboss/calendar${leagueId ? `?league_id=${leagueId}` : ''}`}
+            className="whitespace-nowrap flex-shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/50 hover:text-white"
+          >
+            📅 Calendar
+          </Link>
+          <Link
+            href="/dashboard"
+            className="whitespace-nowrap flex-shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/50 hover:text-white"
+          >
+            Dashboard
+          </Link>
+        </div>
       </div>
 
       {leagues.length === 0 && !error && authStatus === 'authenticated' && (
