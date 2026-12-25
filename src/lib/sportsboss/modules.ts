@@ -7,6 +7,8 @@ export interface SportsBossModule {
   icon: string
   status: string
   description: string
+  /** Short extra line shown on the tile, e.g. the Discord bot names. */
+  details?: string
   href?: string
 }
 
@@ -40,6 +42,7 @@ export const SPORTSBOSS_MODULES: SportsBossModule[] = [
     icon: '💬',
     status: 'Soon',
     description: 'Discord bots and commands for the league',
+    details: 'PitBoss · Rise Dynasty',
   },
   {
     id: 'coaching',
