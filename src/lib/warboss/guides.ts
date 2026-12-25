@@ -122,16 +122,16 @@ export const GUIDES: Guide[] = [
           "A tier: strong picks that can still win fights.",
           "B and C tier: usable picks that trail the top options. Battlefield 6 uses these grades.",
           "D tier: off-meta picks. Many CODMETAHUB boards use this grade for weapons outside the current meta.",
-          "U (untiered): the source publishes no tier for that weapon in that mode. BestLoadout CODM sheets show U with the label \"No tier published.\"; the 96 SmithBase CODM sheets show U with \"SmithBase player pick\" because SmithBase publishes player rankings, not tiers; TopBuilds Delta Force sheets show U when a weapon is not on that mode's tier list; Delta Force community builds from other sources show U because those sources publish no tier; DontLag WARDOGS placements are tiered META (S), A, B, C or D, and the five WARDOGS roster entries with 0 attachments show their DontLag tier.",
+          "U (untiered): the source publishes no tier for that weapon in that mode. BestLoadout CODM sheets show U with the label \"No tier published.\"; the 96 SmithBase CODM sheets show U with \"SmithBase player pick\" because SmithBase publishes player rankings, not tiers; CODM Battle Royale sheets show U for SmithBase BR picks, zilliongamer BR builds, MobileMatters BR builds, the two untiered BestLoadout BR pages and the 72 zero-attachment roster entries; TopBuilds Delta Force sheets show U when a weapon is not on that mode's tier list; Delta Force community builds from other sources show U because those sources publish no tier; DontLag WARDOGS placements are tiered META (S), A, B, C or D, and the five WARDOGS roster entries with 0 attachments show their DontLag tier.",
         ],
       },
       {
         heading: "Builds come from one named source",
-        body: "Every sheet names its build source. Warzone builds and import codes come from CODMETAHUB for all 30 ranked Modern Warfare 4 weapons. Earlier MWII, MWIII, Black Ops 6 and Black Ops 7 guns are Legacy weapons with fixed presets and no codes, so Warboss explains them in a board note instead. Multiplayer and DMZ builds for MW4, Black Ops 7, Black Ops 6 and Modern Warfare 3 come from CODMETAHUB's own boards: 31 MW4 Multiplayer, 31 MW4 DMZ, 50 Black Ops 7, 52 Black Ops 6 and all 119 Modern Warfare 3 weapons (71 from CODMETAHUB and 48 D-tier builds from WarzoneLoadout.games, which mirrors the same CODMETAHUB board). Battlefield 6 Multiplayer attachment lists, point totals and tier grades come from BF Tactics for all 67 weapons. Battlefield 6 REDSEC builds come from Battlefinity's 69-weapon board, using the top REDSEC loadout for each weapon. CODM Multiplayer and DMZ: Recon cover all 124 weapons on each board: 28 standard BestLoadout builds plus 96 SmithBase player-ranked Gunsmith builds with slots and gunsmith codes. Battle Royale-tagged BestLoadout builds stay off both boards, and DMZ: Recon reuses the same Gunsmith builds because neither source publishes DMZ-tagged builds. CODMunity and CODMETAHUB do not cover Call of Duty: Mobile; zilliongamer's weapon lists were used to cross-check the roster and classes. Delta Force Warfare lists all 69 weapons: 19 TopBuilds Season 12 Aurora builds (TopBuilds tiers and codes), 48 CODMunity Havoc Warfare builds and tier grades (read Dec 24, 2026), AR-57 from Delta Force Builds and FS-12 from RNKD. Delta Force Operations lists all 69 weapons: 10 TopBuilds builds plus 59 community builds from Delta Force Builds (46), Delta Game Hub (3), RNKD (1), Delta Force Tools (8) and zilliongamer (1), with 58 community share codes decoded with Arenyze. The Compound Bow sheet uses zilliongamer's three-attachment Operations build; Arenyze could not decode that code, so the attachments are copied from the page. Community sheets show U because those sources publish no tier. WARDOGS covers all 38 weapons: DontLag supplies 16 builds for the 4 META and 12 A-tier weapons and the B/C/D tier list; the other 22 weapons are filled from WARDOGS Tracker (13 builds), WARDOGS Tools (AMR 50), WARDOGS Hub (Bushmaster M17S), MetaBot (Mosin Nagant) and WardogsXP (PP-19 Bizon). MAAWS, MGL-40, MP43, Judge and 9K333 Verba have no published attachment build on any reviewed site, so those five sheets are roster entries with 0 attachments. Where sites disagree on a build, Warboss does not mix them: the named source is the one to check.",
+        body: "Every sheet names its build source. Warzone builds and import codes come from CODMETAHUB for all 30 ranked Modern Warfare 4 weapons. Earlier MWII, MWIII, Black Ops 6 and Black Ops 7 guns are Legacy weapons with fixed presets and no codes, so Warboss explains them in a board note instead. Multiplayer and DMZ builds for MW4, Black Ops 7, Black Ops 6 and Modern Warfare 3 come from CODMETAHUB's own boards: 31 MW4 Multiplayer, 31 MW4 DMZ, 50 Black Ops 7, 52 Black Ops 6 and all 119 Modern Warfare 3 weapons (71 from CODMETAHUB and 48 D-tier builds from WarzoneLoadout.games, which mirrors the same CODMETAHUB board). Battlefield 6 Multiplayer attachment lists, point totals and tier grades come from BF Tactics for all 67 weapons. Battlefield 6 REDSEC builds come from Battlefinity's 69-weapon board, using the top REDSEC loadout for each weapon. CODM Multiplayer and DMZ: Recon cover all 124 weapons on each board: 28 standard BestLoadout builds plus 96 SmithBase player-ranked Gunsmith builds with slots and gunsmith codes. Battle Royale-tagged BestLoadout builds stay off both boards, and DMZ: Recon reuses the same Gunsmith builds because neither source publishes DMZ-tagged builds. CODM Battle Royale covers all 124 weapons: 14 BestLoadout BR builds, 18 SmithBase BR builds, 14 zilliongamer BR builds and 6 MobileMatters BR builds; the other 72 weapons are roster entries with 0 attachments because no reviewed source publishes a BR build for them. CODMunity and CODMETAHUB do not cover Call of Duty: Mobile; zilliongamer's weapon lists were used to cross-check the roster and classes. Delta Force Warfare lists all 69 weapons: 19 TopBuilds Season 12 Aurora builds (TopBuilds tiers and codes), 48 CODMunity Havoc Warfare builds and tier grades (read Dec 24, 2026), AR-57 from Delta Force Builds and FS-12 from RNKD. Delta Force Operations lists all 69 weapons: 10 TopBuilds builds plus 59 community builds from Delta Force Builds (46), Delta Game Hub (3), RNKD (1), Delta Force Tools (8) and zilliongamer (1), with 58 community share codes decoded with Arenyze. The Compound Bow sheet uses zilliongamer's three-attachment Operations build; Arenyze could not decode that code, so the attachments are copied from the page. Community sheets show U because those sources publish no tier. WARDOGS covers all 38 weapons: DontLag supplies 16 builds for the 4 META and 12 A-tier weapons and the B/C/D tier list; the other 22 weapons are filled from WARDOGS Tracker (13 builds), WARDOGS Tools (AMR 50), WARDOGS Hub (Bushmaster M17S), MetaBot (Mosin Nagant) and WardogsXP (PP-19 Bizon). MAAWS, MGL-40, MP43, Judge and 9K333 Verba have no published attachment build on any reviewed site, so those five sheets are roster entries with 0 attachments. Where sites disagree on a build, Warboss does not mix them: the named source is the one to check.",
       },
       {
         heading: "Stats are third-party numbers",
-        body: "Warzone TTK, pick rate, one-shot range and bullet velocity figures come from CODMunity's Dec 16, 2026 snapshot for the featured picks. Warzone LMG figures come from CODMETAHUB. Battlefield 6 tier grades and build point totals come from BF Tactics, Battlefield Meta class ranks appear as a second opinion, and REDSEC point costs and tiers come from Battlefinity. CODMETAHUB does not publish stat blocks for every COD board, and BestLoadout and SmithBase publish no stat block for CODM, so sheets without confirmed stats show no stat boxes. Delta Force base stats come from TopBuilds, which compares Official Delta Force wiki values on Dec 15, 2026, for its 20 weapons, and from DFLoadout.gg's game-data weapon library for the other 49 weapons. WARDOGS sheets have no stat boxes because the WARDOGS sources publish no stat block. Treat third-party numbers as a guide.",
+        body: "Warzone TTK, pick rate, one-shot range and bullet velocity figures come from CODMunity's Dec 16, 2026 snapshot for the featured picks. Warzone LMG figures come from CODMETAHUB. Battlefield 6 tier grades and build point totals come from BF Tactics, Battlefield Meta class ranks appear as a second opinion, and REDSEC point costs and tiers come from Battlefinity. CODMETAHUB does not publish stat blocks for every COD board, and BestLoadout and SmithBase publish no stat block for CODM, and the zilliongamer and MobileMatters BR pages list no stat boxes, so sheets without confirmed stats show no stat boxes. Delta Force base stats come from TopBuilds, which compares Official Delta Force wiki values on Dec 15, 2026, for its 20 weapons, and from DFLoadout.gg's game-data weapon library for the other 49 weapons. WARDOGS sheets have no stat boxes because the WARDOGS sources publish no stat block. Treat third-party numbers as a guide.",
       },
       {
         heading: "Always check the date",
@@ -252,7 +252,49 @@ export const GUIDES: Guide[] = [
       },
       {
         heading: "What is not on the board",
-        body: "BestLoadout publishes no import codes for CODM, so its 28 sheets copy the slot list; SmithBase lists an in-game gunsmith code for each of the other 96 CODM sheets. BestLoadout's Battle Royale-tagged builds are left off the Multiplayer and DMZ: Recon boards, and CODM's Battle Royale and Zombies modes have no separate boards yet because no current full-roster build source was verified for those modes. CODMunity and CODMETAHUB do not cover Call of Duty: Mobile, and zilliongamer's weapon lists were used to cross-check classes. Check the official Call of Duty: Mobile site and the linked source pages after each season.",
+        body: "BestLoadout publishes no codes on its standard CODM pages, so its 28 Multiplayer and DMZ sheets copy the slot list; SmithBase lists an in-game gunsmith code for each of the other 96 CODM sheets. BestLoadout's Battle Royale-tagged builds are left off the Multiplayer and DMZ: Recon boards and sit on the CODM Battle Royale board, which also lists 18 SmithBase, 14 zilliongamer and 6 MobileMatters BR builds; 72 roster entries have no published BR build. CODM's Zombies mode has no separate board yet because no current build source was verified for it. CODMunity and CODMETAHUB do not cover Call of Duty: Mobile, and zilliongamer's weapon lists were used to cross-check classes. Check the official Call of Duty: Mobile site and the linked source pages after each season.",
+      },
+    ],
+  },
+  {
+    id: "codm-battle-royale-builds",
+    number: "08",
+    category: "CODM",
+    title: "Read a CODM Battle Royale build sheet",
+    summary:
+      "No single site publishes Battle Royale builds for all 124 CODM weapons. Here is what the 52 published BR builds and 72 roster entries mean.",
+    readTime: "3 min",
+    game: "codm-br",
+    accent: "#FF9B71",
+    sections: [
+      {
+        heading: "No single site covers the full BR roster",
+        body: "No reviewed source publishes Call of Duty: Mobile Battle Royale builds for all 124 weapons. Warboss uses four 2026 sources: BestLoadout (14), SmithBase (18), zilliongamer (14) and MobileMatters (6). Together they give 52 weapons a published BR build. The other 72 weapons stay on the board as roster entries with 0 attachments and say no BR build is published; Warboss does not copy Multiplayer builds onto this board.",
+      },
+      {
+        heading: "Read the tiers",
+        bullets: [
+          "S tier (6): AK117, BAL-27, BY-15, Hades, Static HV and Switchblade X9, all from BestLoadout BR pages.",
+          "A tier (4): DL Q33, ISO Hemlock, M4 and Oden, from BestLoadout BR pages.",
+          "B tier (2): GRAV and Striker, from BestLoadout BR pages.",
+          "U (40 published builds plus 72 roster entries): SmithBase BR picks, zilliongamer BR builds, MobileMatters BR builds and two untiered BestLoadout BR pages publish no S/A/B tier; roster entries have no published BR build.",
+        ],
+      },
+      {
+        heading: "Codes and slot labels",
+        body: "30 of the 52 BR builds list an in-game loadout code: 12 BestLoadout pages and all 18 SmithBase pages. Copy build or the code button on those sheets copies the code. BestLoadout's AK-47 and M4 BR pages list No Code; zilliongamer and MobileMatters publish no codes. Three zilliongamer tables lack full slot labels: MG 82 and the DP27 alternate set mark each slot as Attachment, and the SO-14 sheet takes each slot from the page's effect text. SO-14 uses zilliongamer's Semi Auto set because its page says that set was built specifically for Battle Royale; DP27 uses the Alternate DP27 Attachments set that says it was built for Battle Royale.",
+      },
+      {
+        heading: "Pair by range in Battle Royale",
+        bullets: [
+          "Assault rifle or LMG for 20-40 m lanes plus an SMG or shotgun for buildings.",
+          "Sniper or marksman rifle from high ground plus an SMG or AR for pushes.",
+          "SMG for close fights plus an AR for open ground.",
+        ],
+      },
+      {
+        heading: "Check the date",
+        body: "The BR pages are dated Oct 25-Dec 25, 2026: BestLoadout Oct 28-Dec 18, SmithBase updated December 2026, zilliongamer Dec 24-25 and MobileMatters Season 9 on Oct 25. Recheck the linked BR source pages after each season, and check the official Call of Duty: Mobile site for mode changes.",
       },
     ],
   },

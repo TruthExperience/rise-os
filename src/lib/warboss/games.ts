@@ -101,6 +101,19 @@ export const GAMES: Game[] = [
     snapshot: "BestLoadout + SmithBase · Dec 25, 2026",
   },
   {
+    id: "codm-br",
+    franchise: "Call of Duty",
+    name: "CODM Battle Royale",
+    title: "Call of Duty: Mobile",
+    subtitle: "Battle Royale · 124 weapons",
+    mode: "Battle Royale",
+    accent: "#FF9B71",
+    accentSoft: "rgba(255, 155, 113, 0.09)",
+    accentBorder: "rgba(255, 155, 113, 0.4)",
+    snapshot:
+      "BestLoadout + SmithBase + zilliongamer + MobileMatters · Dec 25, 2026",
+  },
+  {
     id: "battlefield-6",
     franchise: "Battlefield",
     name: "Battlefield 6",

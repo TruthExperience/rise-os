@@ -5545,3 +5545,902 @@ export const CODM_DMZ_WEAPONS: Weapon[] = ALL_RAW.map((weapon) => ({
   why: [...weapon.why, DMZ_WHY],
   howTo: `${DMZ_LINE[weapon.className] ?? "Use it as your main gun."} ${DMZ_KIT}`,
 }));
+
+// CODM Battle Royale board.
+// No single site publishes Battle Royale builds for all 124 CODM weapons.
+// 52 weapons use published BR builds: BestLoadout 14, SmithBase 18,
+// zilliongamer 14 and MobileMatters 6. Source priority is BestLoadout >
+// SmithBase > zilliongamer > MobileMatters; SO-14, MG 82 and DP27 use
+// zilliongamer's own BR-labelled sets instead of SmithBase's garbled SO-14.
+// The other 72 are roster entries with 0 attachments and say no BR build
+// is published. No Multiplayer build is copied onto this board.
+const BR_GAME: GameId = "codm-br";
+
+type BrSlot = [slot: string, item: string];
+
+type BrSpec = {
+  source: "BestLoadout" | "SmithBase" | "zilliongamer" | "MobileMatters";
+  url: string;
+  build: BrSlot[];
+  dateLabel?: string;
+  tier?: "S" | "A" | "B";
+  role?: string;
+  code?: string;
+  author?: string;
+  likes?: number;
+  brNote?: string;
+  slotNote?: string;
+};
+
+const BR_BUILD_SPECS: Record<string, BrSpec> = {
+  "3-line-rifle": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/xOPHJvCOVm4pdYYOUV0t",
+    code: "3-Line Rifle-1C2F5F7E8A",
+    author: "@solace",
+    likes: 0,
+    build: [
+      ["Muzzle", "Leopard Brake"],
+      ["Barrel", "270MM VOZ CARBINE"],
+      ["Underbarrel", "M1941 Handstop"],
+      ["Ammo", "7.62X54MMR 5 ROUND FAST MAGS"],
+    ],
+  },
+  "agr-556": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/EwiMKuyDf9iLAZm0JyzV",
+    code: "AGR 556-1E5F6A7B8C",
+    author: "@lojakk",
+    likes: 0,
+    build: [
+      ["Muzzle", "MIP Light Flash Guard"],
+      ["Perk", "Wild Hip Fire"],
+      ["Laser", "RTC Laser 1mW"],
+      ["Underbarrel", "Merc Foregrip"],
+      ["Ammo", "60 Round 5.56mm Reload"],
+    ],
+  },
+  "ak-47": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/ar/ak-47-loadout-for-cod-mobile-br-by-deepanshucodyt",
+    dateLabel: "Dec 18, 2026",
+    build: [
+      ["Barrel", "Grip Barrel"],
+      ["Stock", "MIP Strike Stock"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Rear Grip", "Granulated Grip Tape"],
+      ["Magazine", "5.45 Caliber Ammo"],
+    ],
+  },
+  "ak117": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/ar/ak117-top-2-best-loadout-midrange-for-cod-mobile-br",
+    dateLabel: "Nov 19, 2026",
+    tier: "S",
+    role: "Midrange",
+    code: "AK117-1G2C6C7D8B",
+    build: [
+      ["Muzzle", "MIP Light Muzzle Brake"],
+      ["Barrel", "OWC Marksman"],
+      ["Underbarrel", "Ranger Foregrip"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Magazine", "48 Round Extended Mag"],
+    ],
+  },
+  "as-val": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/as-val-stats-attachment-skin",
+    dateLabel: "Dec 24, 2026",
+    build: [
+      ["Barrel", "MIP 200mm Mid-Range Barrel"],
+      ["Optic", "3x Tactical Scope 1"],
+      ["Stock", "OWC Ranger Stock"],
+      ["Underbarrel", "Piranha Foregrip"],
+      ["Ammo", "Large Extended Mag B"],
+    ],
+  },
+  "asm10": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/jPEPyCafjkaOh9iKDDd6",
+    code: "ASM10-1D2D3L7D8B",
+    author: "@lojakk",
+    likes: 2,
+    build: [
+      ["Muzzle", "OWC Light Compensator"],
+      ["Barrel", "Branson"],
+      ["Optic", "Tactical Scope"],
+      ["Underbarrel", "Ranger Foregrip"],
+      ["Rear Grip", "Rubberized Grip Tape"],
+    ],
+  },
+  "bal-27": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/ar/bal-27-best-loadout-midrange-for-cod-mobile-br",
+    dateLabel: "Nov 19, 2026",
+    tier: "S",
+    role: "Midrange",
+    code: "BAL-27-1J2C4C7R8A",
+    build: [
+      ["Muzzle", "Quartermaster Suppressor"],
+      ["Barrel", "Crown-H3 Barrel"],
+      ["Stock", "Sandbar Heavy Stock"],
+      ["Underbarrel", "Bruen Warrior Grip"],
+      ["Magazine", "60 Round Reload"],
+    ],
+  },
+  "bk57": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/best-bk57-gunsmith-loadout-attachments-in-cod-mobile",
+    dateLabel: "Dec 25, 2026",
+    build: [
+      ["Barrel", "MIP Extended Light Barrel"],
+      ["Stock", "OWC Skeleton Stock"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Rear Grip", "Granulated Grip Tape"],
+      ["Ammo", "40 Round Fast Reload"],
+    ],
+  },
+  "bp50": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/vI2Q5qj7I5Y4ZgMnlg9p",
+    code: "BP50-1D2A4C6C8B",
+    author: "@solace",
+    likes: 0,
+    build: [
+      ["Muzzle", "Maxim Silencer"],
+      ["Barrel", "MAES 538MM Kort"],
+      ["Stock", "DESMET NOM 11S"],
+      ["Laser", "Aim Assist Laser"],
+      ["Ammo", "30 Russian Short 60 Round Drums"],
+    ],
+  },
+  "by-15": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/shotgun/by-15-shotgun-loadout-for-br-cod-mobile",
+    dateLabel: "Oct 28, 2026",
+    tier: "S",
+    code: "BY15-1C2A4A6B9A",
+    build: [
+      ["Muzzle", "Marauder Suppressor"],
+      ["Barrel", "RTC Extended Light Barrel"],
+      ["Stock", "No Stock"],
+      ["Laser", "MIP Laser 5mW"],
+      ["Rear Grip", "Granulated Grip Tape"],
+    ],
+  },
+  "cbr4": {
+    source: "MobileMatters",
+    url: "https://mobilematters.gg/cod-mobile/cbr4-loadout-best",
+    dateLabel: "Oct 25, 2026",
+    build: [
+      ["Muzzle", "Monolithic Suppressor"],
+      ["Optic", "Tactical Scope"],
+      ["Barrel", "QWC Marksman"],
+      ["Laser", "QWC Laser - Tactical"],
+      ["Rear Grip", "Stippled Grip Tape"],
+    ],
+  },
+  "chicom": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/1famY9GGiLt6AqptKJI9",
+    code: "Chicom-1C2B6A7B8C",
+    author: "@jzroc",
+    likes: 0,
+    build: [
+      ["Muzzle", "Monolithic Suppressor"],
+      ["Barrel", "OWC Marksman"],
+      ["Laser", "RTC Laser 1mW"],
+      ["Underbarrel", "Merc Foregrip"],
+      ["Rear Grip", "Stippled Grip Tape"],
+    ],
+  },
+  "cordite": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/xRbhzCuvPROjhXlpc0Qt",
+    code: "Cordite-1E5F6A7A8H",
+    author: "@lojakk",
+    likes: 0,
+    build: [
+      ["Muzzle", "MIP Light Flash Guard"],
+      ["Perk", "Wild Hip Fire"],
+      ["Laser", "RTC Laser 1mW"],
+      ["Underbarrel", "Merc Foregrip"],
+      ["Ammo", "40 Round Extended Mag"],
+    ],
+  },
+  "cronen-squall": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/6ZMPRsvyKXju65YWmedw",
+    code: "Cronen Squall-1C2C4E5H8B",
+    author: "@mao",
+    likes: 0,
+    build: [
+      ["Muzzle", "Polarfire-S"],
+      ["Barrel", "HRG.8 Barrel"],
+      ["Stock", "Demo Flak Comb"],
+      ["Perk", "Semi-Automatic Fire"],
+      ["Ammo", "50 Round Drums"],
+    ],
+  },
+  "dl-q33": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/sniper/dlq33-loadout-sniper-cod-mobile-br",
+    dateLabel: "Oct 28, 2026",
+    tier: "A",
+    code: "DL Q33-2A4A5A6A8A",
+    build: [
+      ["Barrel", "MIP Light"],
+      ["Stock", "YKM Combat Stock"],
+      ["Laser", "OWC Laser Tactical"],
+      ["Magazine", "Extended Mag A"],
+      ["Fire Mods", "FMJ"],
+    ],
+  },
+  "dp27": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/dp27-cod-mobile-loadout",
+    dateLabel: "Dec 25, 2026",
+    brNote: "zilliongamer's DP27 page lists an Alternate DP27 Attachments set that it says is built specifically for Battle Royale (page dated Dec 25, 2026), so Warboss uses that set.",
+    slotNote: "The alternate set has no slot labels, so Warboss marks each slot as Attachment.",
+    build: [
+      ["Attachment", "Quicksilver Silencer"],
+      ["Attachment", "KDVALEVSKAYA 604 MM"],
+      ["Attachment", "EMPRESS VZV"],
+      ["Attachment", "7.62x54MMR 50 Round Fast Bolts"],
+      ["Attachment", "Taped Grip"],
+    ],
+  },
+  "dr-h": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/best-dr-h-gunsmith-loadout-attachments-in-cod-mobile",
+    dateLabel: "Dec 25, 2026",
+    build: [
+      ["Muzzle", "Monolithic Suppressor"],
+      ["Barrel", "OWC Ranger"],
+      ["Underbarrel", "Strike Foregrip"],
+      ["Ammo", "25 Round OTM Mag"],
+      ["Rear Grip", "Stippled Grip Tape"],
+    ],
+  },
+  "em2": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/O4hHD2KtMLdZJlmzA24u",
+    code: "EM2-1E3L4C7G9C",
+    author: "@lojakk",
+    likes: 0,
+    build: [
+      ["Muzzle", "SOCOM Eliminator"],
+      ["Optic", "Tactical Scope"],
+      ["Stock", "Agile Stock"],
+      ["Underbarrel", "Field Agent Foregrip"],
+      ["Rear Grip", "Firm Grip Tape"],
+    ],
+  },
+  "grau-5-56": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/707mBVYRhSxUmlBZ5NhJ",
+    code: "Grau 5.56-1E2D6C7D8A",
+    author: "@solace",
+    likes: 0,
+    build: [
+      ["Muzzle", "MIP Light Flash Guard"],
+      ["Barrel", "Tempus 26.4\" Archangel"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Underbarrel", "Ranger Foregrip"],
+      ["Ammo", "50 Round Mags"],
+    ],
+  },
+  "grav": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/ar/grav-loadout-with-extended-barrel-for-br-cod-mobile-season-9",
+    dateLabel: "Oct 30, 2026",
+    tier: "B",
+    code: "Grav-2A4A5B8A9B",
+    build: [
+      ["Stock", "Tactical Stock"],
+      ["Rear Grip", "Dropshot Handle"],
+      ["Magazine", "50 RND"],
+      ["Fire Mods", "Sleight of Hand"],
+    ],
+  },
+  "hades": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/lmg/hades-top-1-best-loadout-midrange-for-cod-mobile-br",
+    dateLabel: "Nov 19, 2026",
+    tier: "S",
+    role: "Midrange",
+    code: "Hades-1F2B5E6C7A",
+    build: [
+      ["Muzzle", "RTC Muzzle Brake"],
+      ["Barrel", "Rapid Fire Barrel"],
+      ["Underbarrel", "Crossbar"],
+      ["Laser", "AIM Assist Laser"],
+      ["Fire Mods", "PERK - Disable"],
+    ],
+  },
+  "hdr": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/rb54dc0VrwMXKPOcvXxp",
+    code: "HDR-2A4D5A7A8A",
+    author: "@dushyantkumardas",
+    likes: 0,
+    build: [
+      ["Barrel", "26.9\" HOR Pro"],
+      ["Stock", "FTAC Champian"],
+      ["Perk", "FMJ"],
+      ["Underbarrel", "Bipod"],
+      ["Ammo", "Round Mags"],
+    ],
+  },
+  "hg-40": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/best-hg-40-gunsmith-loadout-attachments-in-cod-mobile",
+    dateLabel: "Dec 25, 2026",
+    build: [
+      ["Barrel", "YKM Integral Suppressor"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Underbarrel", "Strike Foregrip"],
+      ["Ammo", "40 Round Fast Reload"],
+      ["Rear Grip", "Stippled Grip Tape"],
+    ],
+  },
+  "hs0405": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/SymqzKimRRYSIBRnt1Uf",
+    code: "HS0405-1F2A4A8B9C",
+    author: "@papichulo",
+    likes: 0,
+    build: [
+      ["Muzzle", "Choke"],
+      ["Barrel", "RTC Extended Light Barrel"],
+      ["Stock", "No Stock"],
+      ["Laser", "MIP Laser 5mW"],
+      ["Rear Grip", "Stippled Grip Tape"],
+    ],
+  },
+  "hvk-30": {
+    source: "MobileMatters",
+    url: "https://mobilematters.gg/cod-mobile/hvk-30-loadout-best",
+    dateLabel: "Oct 25, 2026",
+    build: [
+      ["Muzzle", "Monolithic Suppressor"],
+      ["Barrel", "QWC Marksman"],
+      ["Optic", "Tactical Scope"],
+      ["Stock", "YKM Combat Stock"],
+      ["Ammunition", "49 Round Extended Mag"],
+    ],
+  },
+  "icr-1": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/best-icr-1-gunsmith-loadout-attachments-in-cod-mobile",
+    dateLabel: "Dec 24, 2026",
+    build: [
+      ["Muzzle", "OWC Light Compensator"],
+      ["Barrel", "OWC Marksman"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Ammo", "40 Round Fast Reload"],
+      ["Rear Grip", "Rubberized Grip Tape"],
+    ],
+  },
+  "iso-hemlock": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/ar/iso-hemlock-best-loadout-cod-mobile-br",
+    dateLabel: "Nov 19, 2026",
+    tier: "A",
+    code: "ISO Hemlock-1C2E3U7O8A",
+    build: [
+      ["Muzzle", "Polarfire-S"],
+      ["Barrel", "Fielder-T50"],
+      ["Optic", "Schlager 3.4X"],
+      ["Underbarrel", "Bruen Warrior Grip"],
+      ["Magazine", "45 Round Mags"],
+    ],
+  },
+  "kilo-141": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/ar/kilo-141-new-best-loadout-for-cod-mobile-br",
+    dateLabel: "Nov 19, 2026",
+    code: "Kilo 141-1C2B6C7D8B",
+    build: [
+      ["Muzzle", "Monolithic Suppressor"],
+      ["Barrel", "OWC Marksman"],
+      ["Underbarrel", "Ranger Foregrip"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Magazine", "Large Extended Mag"],
+    ],
+  },
+  "kn-44": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/best-kn-44-gunsmith-loadout-attachments-in-cod-mobile",
+    dateLabel: "Dec 24, 2026",
+    build: [
+      ["Muzzle", "OWC Light Compensator"],
+      ["Barrel", "OWC Marksman"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Underbarrel", "Strike Foregrip"],
+      ["Rear Grip", "Granulated Grip Tape"],
+    ],
+  },
+  "krig-6": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/zfwdnGW5ogYEayUhY4h2",
+    code: "Krig 6-1A2B6C7D8B",
+    author: "@solace",
+    likes: 0,
+    build: [
+      ["Muzzle", "Agency Suppressor"],
+      ["Barrel", "OWC Marksman"],
+      ["Laser", "Aim Assist Laser"],
+      ["Underbarrel", "BO Foregrip"],
+      ["Ammo", "Large Extended Mag B"],
+    ],
+  },
+  "lag-53": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/FSMXZ4mWWD1IMSjyNhWl",
+    code: "LAG 53-1C2B3A8B9B",
+    author: "@d...",
+    likes: 0,
+    build: [
+      ["Muzzle", "Monolithic Suppressor"],
+      ["Barrel", "XRK Marksman"],
+      ["Optic", "Classic Red Dot Sight"],
+      ["Ammo", "50 Round Mags"],
+      ["Rear Grip", "Stippled Grip Tape"],
+    ],
+  },
+  "lk24": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/best-lk24-gunsmith-loadout-attachments-in-cod-mobile",
+    dateLabel: "Dec 25, 2026",
+    build: [
+      ["Barrel", "OWC Marksman"],
+      ["Stock", "No Stock"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Ammo", "40 Round Extended Mag"],
+      ["Rear Grip", "Granulated Grip Tape"],
+    ],
+  },
+  "lm-s": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/Qj9WYW3OjZZcGWjsq0ab",
+    code: "LM-S-1B2A4A8A9C",
+    author: "@saucyszn",
+    likes: 0,
+    build: [
+      ["Muzzle", "Polarfire-S"],
+      ["Barrel", "Meer-76 449mm Factory"],
+      ["Stock", "RAPP-762 Factory"],
+      ["Ammo", "15 Round Reload"],
+      ["Rear Grip", "LMKG4 Grip"],
+    ],
+  },
+  "m13": {
+    source: "MobileMatters",
+    url: "https://mobilematters.gg/cod-mobile/m13-loadout-best",
+    dateLabel: "Oct 25, 2026",
+    build: [
+      ["Muzzle", "RTC Light Muzzle Brake"],
+      ["Optic", "3X Tactical Scope 1"],
+      ["Laser", "QWC Laser - Tactical"],
+      ["Underbarrel", "Merc Foregrip"],
+      ["Ammunition", ".300 RTC Double Stack 40 Round"],
+    ],
+  },
+  "m4": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/ar/m4-top-loadout-cod-mobile-battle-royale-post-patch-season-11-by-deepanshucodyt",
+    dateLabel: "Dec 11, 2026",
+    tier: "A",
+    build: [
+      ["Muzzle", "MIP Light Flash Guard"],
+      ["Barrel", "OWC Marksman"],
+      ["Underbarrel", "Ranger Foregrip"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Magazine", "40 Round Extended Mag"],
+    ],
+  },
+  "mac-10": {
+    source: "MobileMatters",
+    url: "https://mobilematters.gg/cod-mobile/mac-10-loadout-best",
+    dateLabel: "Oct 25, 2026",
+    build: [
+      ["Muzzle", "Agency Suppressor"],
+      ["Barrel", "6.1\" Reinforced Barrel"],
+      ["Laser", "5mW Combat Laser"],
+      ["Underbarrel", "Field Agent Foregrip"],
+      ["Rear Grip", "STANAG 53 Round Extended Reload"],
+    ],
+  },
+  "man-o-war": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/best-man-o-war-gunsmith-loadout-attachments-in-cod-mobile",
+    dateLabel: "Dec 24, 2026",
+    build: [
+      ["Barrel", "OWC Ranger"],
+      ["Stock", "MIP Strike Stock"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Underbarrel", "Strike Foregrip"],
+      ["Ammo", "30 Round Extended Mag"],
+    ],
+  },
+  "mg-82": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/best-cod-mobile-mg-82-loadout",
+    dateLabel: "Dec 24, 2026",
+    slotNote: "zilliongamer's Battle Royale table gives attachment names and effects without slot labels, so Warboss marks each slot as Attachment.",
+    build: [
+      ["Attachment", "Agency Suppressor"],
+      ["Attachment", "17.1\" Match Grade"],
+      ["Attachment", "Bandit Steady Stock"],
+      ["Attachment", "Fast Mag"],
+      ["Attachment", "Field Tape"],
+    ],
+  },
+  "mg42": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/aKgScaUpe9eUgysJ2FIx",
+    code: "MG42-1A2A4D7A9A",
+    author: "@solace",
+    likes: 0,
+    build: [
+      ["Muzzle", "MK. 2 Stabilizer"],
+      ["Barrel", "VOD G82MM 31M"],
+      ["Stock", "VDD 64M"],
+      ["Underbarrel", "Carver Foregrip"],
+      ["Rear Grip", "Granular Grip"],
+    ],
+  },
+  "oden": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/ar/oden-best-loadout-midrange-for-cod-mobile-br",
+    dateLabel: "Nov 19, 2026",
+    tier: "A",
+    role: "Midrange",
+    code: "Oden-1D2C6C7D8D",
+    build: [
+      ["Muzzle", "Monolithic Suppressor"],
+      ["Barrel", "OWC Marksman"],
+      ["Underbarrel", "Ranger Foregrip"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Magazine", "Large Extended Mag B"],
+    ],
+  },
+  "peacekeeper-mk2": {
+    source: "MobileMatters",
+    url: "https://mobilematters.gg/cod-mobile/mk2-loadout-best",
+    dateLabel: "Oct 25, 2026",
+    build: [
+      ["Barrel", "Long-Range Barrel"],
+      ["Optic", "Tactical Scope"],
+      ["Underbarrel", "Field Agent Foregrip"],
+      ["Ammunition", "Large Extended Mag A"],
+      ["Rear Grip", "Firm Grip Tape"],
+    ],
+  },
+  "ppsh-41": {
+    source: "MobileMatters",
+    url: "https://mobilematters.gg/cod-mobile/ppsh-41-loadout-best",
+    dateLabel: "Oct 25, 2026",
+    build: [
+      ["Muzzle", "QWC Light Compensator"],
+      ["Optic", "Holographic Sight 3"],
+      ["Stock", "RTC Steady Stock"],
+      ["Underbarrel", "Focused Foregrip"],
+      ["Perk", "Sleight of Hand"],
+    ],
+  },
+  "qq9": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/FGdwklGA8QzeYqYtXW4Q",
+    code: "QQ9-1E2C5F6B8A",
+    author: "@solace",
+    likes: 0,
+    build: [
+      ["Muzzle", "MIP Light Flash Guard"],
+      ["Barrel", "RTC Recon Tac Long"],
+      ["Perk", "Wild Hip Fire"],
+      ["Laser", "MIP Laser 5mW"],
+      ["Ammo", "45 Round Extended Mag"],
+    ],
+  },
+  "raal-mg": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/ljxAHL9ra59hDGe3jrNF",
+    code: "RAAL MG-1D2B3D7A9C",
+    author: "@lojakk",
+    likes: 0,
+    build: [
+      ["Muzzle", "Compensator"],
+      ["Barrel", "32.0\" RAAL Line Breaker"],
+      ["Optic", "4X Tactical Scope"],
+      ["Underbarrel", "Ranger Foregrip"],
+      ["Rear Grip", "Rubberized Grip Tape"],
+    ],
+  },
+  "razorback": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/best-razorback-gunsmith-loadout-attachments-in-cod-mobile",
+    dateLabel: "Dec 24, 2026",
+    build: [
+      ["Muzzle", "Monolithic Suppressor"],
+      ["Barrel", "OWC Marksman"],
+      ["Stock", "MIP Strike Stock"],
+      ["Underbarrel", "Ranger Foregrip"],
+      ["Rear Grip", "Stippled Grip Tape"],
+    ],
+  },
+  "rus-79u": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/best-rus-79u-gunsmith-loadout-attachments-in-cod-mobile",
+    dateLabel: "Dec 24, 2026",
+    build: [
+      ["Barrel", "YKM Integral Suppressor Light"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Underbarrel", "Strike Foregrip"],
+      ["Rear Grip", "Stippled Grip Tape"],
+      ["Ammo", "50 Round Extended Mag"],
+    ],
+  },
+  "s0-14": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/so-14-cod-mobile-loadout",
+    dateLabel: "Dec 24, 2026",
+    brNote: "zilliongamer's SO-14 page has no Battle Royale heading; its Semi Auto loadout text says it was built specifically for Battle Royale (page dated Dec 24, 2026), so Warboss uses that set.",
+    slotNote: "The page has no slot labels; Warboss takes each slot from the page's effect text (Equip this muzzle, barrel, Optic, stock and perk).",
+    build: [
+      ["Muzzle", "Polarfire-S"],
+      ["Barrel", "18\" T300 Barrel"],
+      ["Optic", "HMW-20 Optic"],
+      ["Stock", "5GN Tactical Cheek Rest"],
+      ["Perk", "Disable"],
+    ],
+  },
+  "signal-50": {
+    source: "SmithBase",
+    url: "https://smithbase.bobbyplays.com/p/sdlSTAf5Ci5AMA1meLFC",
+    code: "Signal 50-1L2C4A8A9A",
+    author: "@saubhagya",
+    likes: 0,
+    build: [
+      ["Muzzle", "Bruen L40 Kobra"],
+      ["Barrel", "23.5\" SA Fifty-H7"],
+      ["Stock", "FSS Echo Stock"],
+      ["Ammo", "7 Round Mags"],
+      ["Rear Grip", "Stalwart Grip"],
+    ],
+  },
+  "static-hv": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/smg/static-hv-best-loadout-close-range-for-cod-mobile-br",
+    dateLabel: "Nov 19, 2026",
+    tier: "S",
+    role: "Close Range",
+    code: "Static-HV-1J2B4B5I7O",
+    build: [
+      ["Muzzle", "Quatermaster Suppressor"],
+      ["Barrel", "Garrote-8 Long Barrel"],
+      ["Stock", "SL Tac Hive V.4 Stock"],
+      ["Underbarrel", "OP-X9 Foregrip"],
+      ["Fire Mods", "Akimbo"],
+    ],
+  },
+  "striker": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/shotgun/striker-best-shotgun-close-range-for-cod-mobile-br",
+    dateLabel: "Nov 19, 2026",
+    tier: "B",
+    role: "Close Range",
+    code: "Striker-1F2D5D6B8A",
+    build: [
+      ["Muzzle", "Choke"],
+      ["Barrel", "OWC Marksman"],
+      ["Laser", "MIP Laser 5MW"],
+      ["Magazine", "16 Round Extended Reload Case"],
+      ["Fire Mods", "Disable (Perk)"],
+    ],
+  },
+  "switchblade-x9": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/smg/switchblade-x9-top-meta-tier-s-loadout-close-range-for-cod-mobile-br",
+    dateLabel: "Oct 28, 2026",
+    tier: "S",
+    role: "Close Range",
+    code: "Switchblade X9-1C2C6C7C9B",
+    build: [
+      ["Muzzle", "Monolithic Suppressor"],
+      ["Barrel", "MIP Extended Light Barrel"],
+      ["Underbarrel", "Ranger Foregrip"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Rear Grip", "Rubberized Grip Tape"],
+    ],
+  },
+  "type-25": {
+    source: "zilliongamer",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/best-type-25-gunsmith-loadout-attachments-in-cod-mobile",
+    dateLabel: "Dec 24, 2026",
+    build: [
+      ["Barrel", "MIP Extended Light Barrel"],
+      ["Stock", "RTC Steady Stock"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Underbarrel", "Ranger Foregrip"],
+      ["Ammo", "46 Round Extended Mag"],
+    ],
+  },
+};
+
+const BR_HOWTO: Record<string, string> = {
+  "Assault Rifle":
+    "Use it as your mid-range gun in Battle Royale: hold 20-40 m lanes, pre-aim common corners and burst at range. Keep an SMG or shotgun for tight rooms.",
+  SMG: "Use it to clear buildings and win close fights. Stay in cover until you are within 15 m, and keep an AR for open ground.",
+  LMG: "Use it to hold a lane and suppress enemy cover while your squad moves. Carry a fast SMG for close fights and reload behind cover.",
+  Sniper:
+    "Use it from high ground or hard cover to watch long sightlines. Scope in only when you have cover, and keep a close-range gun for pushes.",
+  Shotgun:
+    "Use it for tight rooms and stair fights. Move between cover, and keep an AR for open ground.",
+  "Marksman Rifle":
+    "Use it at mid to long range to pick off targets with semi-auto shots. Keep a fast SMG or AR for close fights.",
+  Pistol:
+    "Use it as a backup when your primary runs dry, or as a fast secondary while you move.",
+  Launcher:
+    "Use it on vehicles and grouped targets; keep a rifle for infantry.",
+};
+
+const BR_PAIR: Record<string, string> = {
+  "Assault Rifle": "A close-range SMG or shotgun for tight rooms.",
+  SMG: "A mid-range AR or LMG for open ground.",
+  LMG: "A fast SMG for close fights.",
+  Sniper: "A close-range SMG or AR for pushes.",
+  Shotgun: "A mid-range AR or LMG for open ground.",
+  "Marksman Rifle": "A fast SMG or AR for close fights.",
+  Pistol: "A long-range AR, LMG or sniper.",
+  Launcher: "A rifle for infantry.",
+};
+
+function brMeta(
+  spec: BrSpec,
+): Pick<RawWeapon, "rankLabel" | "roleLabel" | "tier" | "tierLabel"> {
+  if (spec.source === "BestLoadout") {
+    if (spec.tier) {
+      return {
+        rankLabel: `${spec.tier} tier`,
+        roleLabel: spec.role ?? "Battle Royale build",
+        tier: spec.tier,
+        tierLabel: `BestLoadout BR ${spec.tier} tier`,
+      };
+    }
+    return {
+      rankLabel: "BestLoadout BR build",
+      roleLabel: spec.role ?? "Battle Royale build",
+      tier: "U",
+      tierLabel: "No BR tier published",
+    };
+  }
+  if (spec.source === "SmithBase") {
+    return {
+      rankLabel: "SmithBase BR pick",
+      roleLabel: "Battle Royale build",
+      tier: "U",
+      tierLabel: "SmithBase BR player pick",
+    };
+  }
+  if (spec.source === "zilliongamer") {
+    return {
+      rankLabel: "zilliongamer BR build",
+      roleLabel: "Battle Royale build",
+      tier: "U",
+      tierLabel: "zilliongamer BR build",
+    };
+  }
+  return {
+    rankLabel: "MobileMatters BR build",
+    roleLabel: "Battle Royale build",
+    tier: "U",
+    tierLabel: "MobileMatters BR build",
+  };
+}
+
+function brWhy(weapon: RawWeapon, spec: BrSpec): string[] {
+  const n = spec.build.length;
+  if (spec.source === "BestLoadout") {
+    const first = spec.tier
+      ? `BestLoadout gives this ${weapon.className} Battle Royale loadout a TIER-${spec.tier} badge on its page dated ${spec.dateLabel}.`
+      : `BestLoadout lists this ${weapon.className} Battle Royale loadout on a page dated ${spec.dateLabel}, with no tier badge.`;
+    const codeLine = spec.code
+      ? `It lists the in-game loadout code ${spec.code}, which you can paste in the Gunsmith attachment-code box.`
+      : "BestLoadout lists No Code on this page, so copy the slot list.";
+    return [
+      first,
+      `It is BestLoadout's Battle Royale build for the ${weapon.name}, using ${n} attachments. ${codeLine}`,
+      "Warboss uses only the Battle Royale page here; the separate BestLoadout standard CODM build is not copied onto this board.",
+    ];
+  }
+  if (spec.source === "SmithBase") {
+    const by = spec.author ? ` by ${spec.author}` : "";
+    return [
+      `SmithBase lists this as the #1 Battle Royale ${weapon.name} build${by} (${spec.likes ?? 0} likes, updated December 2026).`,
+      `The build uses ${n} attachments and lists the in-game gunsmith code ${spec.code}, which you can paste in the Gunsmith attachment-code box or apply by hand.`,
+      "SmithBase publishes player-ranked builds, not an S/A/B tier, so this sheet shows U. Attachment names are copied as SmithBase shows them.",
+    ];
+  }
+  if (spec.source === "zilliongamer") {
+    return [
+      spec.brNote ??
+        `zilliongamer publishes this ${weapon.className} Battle Royale loadout on a page dated ${spec.dateLabel}, using ${n} attachments.`,
+      spec.slotNote ??
+        "Slot labels are copied as zilliongamer lists them.",
+      "zilliongamer publishes no gunsmith code for this loadout, so copy the slot list. It publishes no S/A/B tier for individual builds, so this sheet shows U.",
+    ];
+  }
+  return [
+    `MobileMatters publishes this ${weapon.className} Battle Royale loadout in its Season 9 guide dated ${spec.dateLabel}, using ${n} labelled attachments.`,
+    "MobileMatters publishes no gunsmith code for this loadout, so copy the slot list.",
+    "MobileMatters publishes no S/A/B tier for individual builds, so this sheet shows U.",
+  ];
+}
+
+const BR_BUILT: Weapon[] = ALL_RAW.flatMap((weapon) => {
+  const key = weapon.id.replace("codm-", "");
+  const spec = BR_BUILD_SPECS[key];
+  if (!spec) return [];
+  return [
+    {
+      id: `codm-br-${key}`,
+      game: BR_GAME,
+      name: weapon.name,
+      className: weapon.className,
+      ...brMeta(spec),
+      stats: [],
+      build: spec.build.map(([slot, item]) => ({ slot, item })),
+      ...(spec.code ? { code: spec.code } : {}),
+      why: brWhy(weapon, spec),
+      howTo: BR_HOWTO[weapon.className] ?? "Use it as your main gun in Battle Royale.",
+      pairLabel: "Pair with",
+      pair: BR_PAIR[weapon.className] ?? "A gun that covers your main range.",
+      source: { name: spec.source, url: spec.url },
+    },
+  ];
+});
+
+const BR_ROSTER: Weapon[] = ALL_RAW.filter(
+  (weapon) => !BR_BUILD_SPECS[weapon.id.replace("codm-", "")],
+).map((weapon) => ({
+  id: weapon.id.replace("codm-", "codm-br-"),
+  game: BR_GAME,
+  name: weapon.name,
+  className: weapon.className,
+  rankLabel: "No published BR build",
+  roleLabel: "No published build",
+  tier: "U",
+  tierLabel: "No BR build published",
+  stats: [],
+  build: [],
+  copyExtras: ["No attachments fitted. This sheet is a roster entry, not a build."],
+  why: [
+    `No reviewed source publishes a Battle Royale attachment build for the ${weapon.name}. Warboss checked BestLoadout, SmithBase, zilliongamer and MobileMatters for BR builds on Dec 25, 2026.`,
+    `The live CODM roster lists the ${weapon.name} as a ${weapon.className}; the linked page is its standard CODM source and has no Battle Royale build.`,
+    "This sheet is a roster entry with 0 attachments, so Warboss does not copy a Multiplayer build or invent one.",
+  ],
+  howTo: `No published Battle Royale build is available for the ${weapon.name} yet. Recheck the BR sources listed below after the next patch.`,
+  pairLabel: "Pair with",
+  pair: BR_PAIR[weapon.className] ?? "A gun that covers your main range.",
+  source: weapon.source,
+}));
+
+const BR_TIER_ORDER: Record<string, number> = {
+  S: 0,
+  A: 1,
+  B: 2,
+  C: 3,
+  D: 4,
+  U: 5,
+};
+BR_BUILT.sort(
+  (a, b) =>
+    BR_TIER_ORDER[a.tier] - BR_TIER_ORDER[b.tier] ||
+    a.name.localeCompare(b.name),
+);
+BR_ROSTER.sort((a, b) => a.name.localeCompare(b.name));
+
+export const CODM_BR_WEAPONS: Weapon[] = [...BR_BUILT, ...BR_ROSTER];
+

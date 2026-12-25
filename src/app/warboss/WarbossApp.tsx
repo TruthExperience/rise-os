@@ -358,8 +358,9 @@ export default function WarbossApp() {
                 use SmithBase player-ranked Gunsmith builds with slots and
                 in-game gunsmith codes; SmithBase publishes no S/A/B tier, so
                 those sheets show U. DMZ: Recon uses the same Gunsmith builds
-                as Multiplayer. BR-tagged builds stay off both boards, and
-                Battle Royale and Zombies have no separate boards yet.
+                as Multiplayer. BR-tagged builds stay off both boards and live
+                on the CODM Battle Royale board; Zombies has no separate board
+                yet.
               </p>
               <p className="mt-3 text-[11px] font-semibold">
                 <a
@@ -368,6 +369,48 @@ export default function WarbossApp() {
                   style={{ color: game.accent }}
                 >
                   Read the CODM DMZ: Recon guide
+                </a>
+              </p>
+            </aside>
+          )}
+
+          {gameId === "codm-br" && (
+            <aside
+              aria-label="CODM Battle Royale coverage note"
+              className="mt-5 rounded-2xl border p-4 sm:p-5"
+              style={{
+                borderColor: game.accentBorder,
+                backgroundColor: game.accentSoft,
+              }}
+            >
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <h3 className="text-base font-extrabold tracking-tight text-white">
+                  No single BR source covers all 124 CODM weapons; 52 have
+                  published BR builds.
+                </h3>
+                <span
+                  className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
+                  style={{ color: game.accent }}
+                >
+                  Battle Royale · 52 builds · 72 roster entries
+                </span>
+              </div>
+              <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
+                BestLoadout (14), SmithBase (18), zilliongamer (14) and
+                MobileMatters (6) publish Battle Royale builds for 52 weapons:
+                6 S tier, 4 A tier, 2 B tier and 40 untiered. 30 of the 52
+                carry an in-game loadout code (12 BestLoadout, 18 SmithBase).
+                The other 72 weapons stay on the board as roster entries with 0
+                attachments and say no BR build is published; Warboss does not
+                copy Multiplayer builds onto this board.
+              </p>
+              <p className="mt-3 text-[11px] font-semibold">
+                <a
+                  href="#guides"
+                  className="underline decoration-white/20 underline-offset-4 transition"
+                  style={{ color: game.accent }}
+                >
+                  Read the CODM Battle Royale guide
                 </a>
               </p>
             </aside>

@@ -20,7 +20,12 @@ const METHOD = [
   {
     label: "CODM Multiplayer + DMZ: Recon builds",
     value:
-      "CODM Multiplayer and DMZ: Recon cover all 124 weapons on each board. 28 use BestLoadout standard builds (read Dec 25, 2026; 13 have an S, A or B badge, 15 show U, no import codes). 96 more use SmithBase player-ranked Gunsmith builds (updated December 2026) with slots and in-game gunsmith codes; SmithBase publishes no S/A/B tier, so they show U. DMZ: Recon reuses the same Gunsmith builds; BR-tagged BestLoadout builds stay off both boards. zilliongamer's weapon lists cross-checked the roster and classes.",
+      "CODM Multiplayer and DMZ: Recon cover all 124 weapons on each board. 28 use BestLoadout standard builds (read Dec 25, 2026; 13 have an S, A or B badge, 15 show U, no import codes). 96 more use SmithBase player-ranked Gunsmith builds (updated December 2026) with slots and in-game gunsmith codes; SmithBase publishes no S/A/B tier, so they show U. DMZ: Recon reuses the same Gunsmith builds; BR-tagged BestLoadout builds stay off both boards and live on the CODM Battle Royale board. zilliongamer's weapon lists cross-checked the roster and classes.",
+  },
+  {
+    label: "CODM Battle Royale builds",
+    value:
+      "CODM Battle Royale covers all 124 weapons, but no single source publishes BR builds for the full roster. 52 weapons use published BR builds: 14 BestLoadout (6 S tier, 4 A tier, 2 B tier and 2 untiered), 18 SmithBase player-ranked builds with gunsmith codes, 14 zilliongamer builds and 6 MobileMatters Season 9 builds. 30 of the 52 carry an in-game loadout code. The other 72 are roster entries with 0 attachments and say no BR build is published; no Multiplayer build is copied onto the BR board.",
   },
   {
     label: "Warzone stats",
