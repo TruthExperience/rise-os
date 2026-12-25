@@ -56,6 +56,7 @@ export interface Weapon {
   tierLabel: string;
   stats: WeaponStat[];
   build: LoadoutSlot[];
+  copyExtras?: string[];
   code?: string;
   why: string[];
   howTo: string;

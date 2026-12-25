@@ -3,7 +3,8 @@ import type { Weapon } from "./types";
 // DontLag WARDOGS loadouts, Season 3, updated Dec 10, 2026.
 // DontLag lists 38 weapons: 4 META (S tier) and 12 A tier have full builds.
 // The other 22 weapons (14 B, 5 C and 3 D tier) say "No build for this weapon
-// in this mode yet.", so they have no sheet here. DontLag publishes no share codes.
+// in this mode yet.", so they have no sheet here. DontLag publishes no share
+// codes; Copy build adds the kit, cost and unlock levels where listed.
 
 export const WARDOGS_WEAPONS: Weapon[] = [
   {
@@ -34,13 +35,18 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "item": "STANAG 30 Rnd Magazine"
       }
     ],
+    "copyExtras": [
+      "Full kit: Armour — Level 2 Helmet and Level 2 Armor ($1,500); Throwables — M67 Frag Grenade ($200); Sidearm — GGX 17 ($200); Class kit — Assault: bandages, Halligan Bar for breaching.",
+      "Loadout cost: About $4,700 (rifle, sidearm, armour, frag; attachments and medical extra).",
+      "Attachment unlocks: Kobra Reflex (WARDOG Lv 4), AFG Angled Foregrip (Medic Lv 11), RC-556 Suppressor (Assault Lv 24), STANAG 30 Rnd Magazine (Assault Lv 3)."
+    ],
     "why": [
       "The default pick for most fights: cheap enough to rebuy, quick enough to win close to mid range and light enough to keep moving.",
       "Fastest fire rate of the assault rifles and the lightest",
       "Predictable recoil with a red dot and an angled foregrip",
       "Mid-priced, so a death does not wreck the budget",
       "Full kit: Armour — Level 2 Helmet and Level 2 Armor ($1,500); Throwables — M67 Frag Grenade ($200); Sidearm — GGX 17 ($200); Class kit — Assault: bandages, Halligan Bar for breaching.",
-      "Watch out: does less damage per shot than the fal and tcx-spr; needs assault level 28 to unlock."
+      "Watch out: does less damage per shot than the FAL and TCX-SPR; needs Assault level 28 to unlock."
     ],
     "howTo": "DontLag lists it for all-round with the Assault kit. Loadout cost: About $4,700 (rifle, sidearm, armour, frag; attachments and medical extra). Attachment unlocks: Kobra Reflex (WARDOG Lv 4), AFG Angled Foregrip (Medic Lv 11), RC-556 Suppressor (Assault Lv 24), STANAG 30 Rnd Magazine (Assault Lv 3). DontLag marks the sheet up to date for Season 3.",
     "pairLabel": "Role kit",
@@ -73,6 +79,11 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "slot": "Muzzle",
         "item": "BMR-308 Flash Hider"
       }
+    ],
+    "copyExtras": [
+      "Full kit: Armour — Level 1 Helmet and Level 1 Armor ($600); Throwables — M67 Frag Grenade ($200); Sidearm — Judge ($250); Class kit — Recon: Binoculars ($180).",
+      "Loadout cost: About $7,500 (rifle, sidearm, armour, frag, binoculars; attachments extra).",
+      "Attachment unlocks: 4x Combat Prism Scope with Reflex (Support Lv 21), AFG Angled Foregrip (Medic Lv 11), BMR-308 Flash Hider (Recon Lv 24)."
     ],
     "why": [
       "A precise answer to long-range fights, but treat the price as a commitment.",
@@ -113,13 +124,18 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "item": "RC-556 Suppressor"
       }
     ],
+    "copyExtras": [
+      "Full kit: Armour — Level 1 Helmet and Level 1 Armor ($600); Throwables — M67 Frag Grenade ($200); Sidearm — Judge ($250); Class kit — Assault: bandages.",
+      "Loadout cost: About $2,250 (rifle, sidearm, armour, frag; attachments and medical extra).",
+      "Attachment unlocks: Kobra Reflex (WARDOG Lv 4), AFG Angled Foregrip (Medic Lv 11), RC-556 Suppressor (Assault Lv 24)."
+    ],
     "why": [
       "A strong value pick: you keep more cash for armour, medical items and rebuys than with a premium rifle.",
       "Cheapest full-auto rifle, so you can rebuy it all match",
       "Forgiving recoil and a high fire rate for the price",
       "Unlocks at Assault level 3",
       "Full kit: Armour — Level 1 Helmet and Level 1 Armor ($600); Throwables — M67 Frag Grenade ($200); Sidearm — Judge ($250); Class kit — Assault: bandages.",
-      "Watch out: level 1 armour only soaks a little damage; fewer proven attachment options than the m4 early on."
+      "Watch out: level 1 armour only soaks a little damage; fewer proven attachment options than the M4 early on."
     ],
     "howTo": "DontLag lists it for budget all-round with the Assault kit. Loadout cost: About $2,250 (rifle, sidearm, armour, frag; attachments and medical extra). Attachment unlocks: Kobra Reflex (WARDOG Lv 4), AFG Angled Foregrip (Medic Lv 11), RC-556 Suppressor (Assault Lv 24). DontLag marks the sheet up to date for Season 3.",
     "pairLabel": "Role kit",
@@ -153,8 +169,13 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "item": "Hexagon 762 Suppressor"
       }
     ],
+    "copyExtras": [
+      "Full kit: Armour — Level 2 Helmet and Level 2 Armor ($1,500); Throwables — M18 Smoke Grenade ($100); Sidearm — GGX 17 ($200); Class kit — Support: Wrench ($180) and Small Hammer ($100) for repairs and building.",
+      "Loadout cost: About $5,700 (LMG, sidearm, armour, smoke, class tools; attachments extra).",
+      "Attachment unlocks: Kobra Reflex (WARDOG Lv 4), PKM Bipod (Support Lv 15), Hexagon 762 Suppressor (Recon Lv 15)."
+    ],
     "why": [
-      "Set up behind cover or a window and let the box do the work; it is a holding gun, not a rush weapon. The PKM bipod is not in the 0.3.3 bipod recoil buff list.",
+      "Set up behind cover or a window and let the box do the work; it is a holding gun, not a rush weapon. The PKM Bipod is not in the 0.3.3 bipod recoil buff list.",
       "Highest DPS of the LMGs measured in Season 2, with a 100-round box",
       "The bipod makes recoil easy to control when deployed, and it now unlocks together with the gun at Support level 15",
       "Full kit: Armour — Level 2 Helmet and Level 2 Armor ($1,500); Throwables — M18 Smoke Grenade ($100); Sidearm — GGX 17 ($200); Class kit — Support: Wrench ($180) and Small Hammer ($100) for repairs and building.",
@@ -191,6 +212,11 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "slot": "Muzzle",
         "item": "SRD762TI-QD Suppressor"
       }
+    ],
+    "copyExtras": [
+      "Full kit: Armour — Level 2 Helmet and Level 2 Armor ($1,500); Throwables — M67 Frag Grenade ($200); Sidearm — GGX 17 ($200); Class kit — Assault: bandages.",
+      "Loadout cost: About $5,100 (rifle, sidearm, armour, frag; attachments and medical extra).",
+      "Attachment unlocks: Kobra Reflex (WARDOG Lv 4), AFG Angled Foregrip (Medic Lv 11), SRD762TI-QD Suppressor (Assault Lv 40)."
     ],
     "why": [
       "A strong alternative to the M4 once unlocked; the suppressor helps keep you off enemy radar.",
@@ -235,12 +261,17 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "item": "Galil 35 Rnd Magazine"
       }
     ],
+    "copyExtras": [
+      "Full kit: Armour — Level 1 Helmet and Level 1 Armor ($600); Throwables — M67 Frag Grenade ($200); Sidearm — Judge ($250); Class kit — Assault: bandages.",
+      "Loadout cost: About $3,050 (rifle, sidearm, armour, frag; attachments and medical extra).",
+      "Attachment unlocks: Kobra Reflex (WARDOG Lv 4), CQR Tactical Front Rail Grip (Assault Lv 14), Hexagon Brake (Assault Lv 5), Galil 35 Rnd Magazine (Assault Lv 10)."
+    ],
     "why": [
       "A stepping stone between the T-21 and the M4 that is worth using while you level the Assault track.",
       "Unlocks early at Assault level 10 and takes many attachments",
       "Large 35-round magazine",
       "Full kit: Armour — Level 1 Helmet and Level 1 Armor ($600); Throwables — M67 Frag Grenade ($200); Sidearm — Judge ($250); Class kit — Assault: bandages.",
-      "Watch out: lower fire rate than the m4 and t-21; outclassed by the m4 once you reach level 28."
+      "Watch out: lower fire rate than the M4 and T-21; outclassed by the M4 once you reach level 28."
     ],
     "howTo": "DontLag lists it for mid range, early unlock with the Assault kit. Loadout cost: About $3,050 (rifle, sidearm, armour, frag; attachments and medical extra). Attachment unlocks: Kobra Reflex (WARDOG Lv 4), CQR Tactical Front Rail Grip (Assault Lv 14), Hexagon Brake (Assault Lv 5), Galil 35 Rnd Magazine (Assault Lv 10). DontLag marks the sheet up to date for Season 3.",
     "pairLabel": "Role kit",
@@ -277,6 +308,11 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "slot": "Magazine",
         "item": "MP5 30 Rnd Magazine"
       }
+    ],
+    "copyExtras": [
+      "Full kit: Armour — Level 1 Helmet and Level 1 Armor ($600); Throwables — M18 Smoke Grenade ($100); Sidearm — Judge ($250); Class kit — Medic: Field Resuscitator ($425).",
+      "Loadout cost: About $3,200 (SMG, sidearm, armour, smoke, class item; attachments extra).",
+      "Attachment unlocks: Holographic Sight (Medic Lv 6), AFG Angled Foregrip (Medic Lv 11), QD-5 Suppressor (Medic Lv 13), MP5 30 Rnd Magazine (Medic Lv 8)."
     ],
     "why": [
       "The easiest SMG to pair with the Medic role, since its best attachments unlock on the same track.",
@@ -321,6 +357,11 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "item": "Super-45 30 Rnd Magazine"
       }
     ],
+    "copyExtras": [
+      "Full kit: Armour — Level 2 Helmet and Level 2 Armor ($1,500); Throwables — M18 Smoke Grenade ($100); Sidearm — GGX 17 ($200); Class kit — Medic: Field Resuscitator ($425).",
+      "Loadout cost: About $7,800 (SMG, sidearm, armour, smoke, class item; attachments extra).",
+      "Attachment unlocks: Kobra Reflex (WARDOG Lv 4), AFG Angled Foregrip (Medic Lv 11), Ghost Lite Muzzle Brake (Medic Lv 40), Super-45 30 Rnd Magazine (Medic Lv 43)."
+    ],
     "why": [
       "Use it for building fights and zone pushes; fight inside 30 m or swap to a rifle.",
       "Highest DPS of any SMG in the Season 2 measurements",
@@ -360,12 +401,17 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "item": "RC-556 Suppressor"
       }
     ],
+    "copyExtras": [
+      "Full kit: Armour — Level 2 Helmet and Level 2 Armor ($1,500); Throwables — M18 Smoke Grenade ($100); Sidearm — Judge ($250); Class kit — Support: Wrench ($180) and Small Hammer ($100).",
+      "Loadout cost: About $4,900 (LMG, sidearm, armour, smoke, class tools; attachments extra).",
+      "Attachment unlocks: Kobra Reflex (WARDOG Lv 4), M249 Bipod (Support Lv 20), RC-556 Suppressor (Assault Lv 24)."
+    ],
     "why": [
       "A budget LMG that suppresses the zone and keeps the team moving without the PKM price.",
       "Cheaper than the PKM ($2,800 against $3,600) with a faster fire rate than most rifles",
-      "Big magazine for sustained suppression, and patch 0.3.3 cut the recoil of a deployed M249 bipod, which now unlocks with the gun at Support level 20",
+      "Big magazine for sustained suppression, and patch 0.3.3 cut the recoil of a deployed M249 Bipod, which now unlocks with the gun at Support level 20",
       "Full kit: Armour — Level 2 Helmet and Level 2 Armor ($1,500); Throwables — M18 Smoke Grenade ($100); Sidearm — Judge ($250); Class kit — Support: Wrench ($180) and Small Hammer ($100).",
-      "Watch out: less damage per hit than the pkm; heavy at 7.5 kg."
+      "Watch out: less damage per hit than the PKM; heavy at 7.5 kg."
     ],
     "howTo": "DontLag lists it for suppression, mobile with the Support kit. Loadout cost: About $4,900 (LMG, sidearm, armour, smoke, class tools; attachments extra). Attachment unlocks: Kobra Reflex (WARDOG Lv 4), M249 Bipod (Support Lv 20), RC-556 Suppressor (Assault Lv 24). DontLag marks the sheet up to date for Season 3.",
     "pairLabel": "Role kit",
@@ -403,12 +449,17 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "item": "FAL 20 Rnd Magazine"
       }
     ],
+    "copyExtras": [
+      "Full kit: Armour — Level 2 Helmet and Level 2 Armor ($1,500); Throwables — M67 Frag Grenade ($200); Sidearm — M1911 ($300); Class kit — Assault: bandages.",
+      "Loadout cost: About $8,000 (rifle, sidearm, armour, frag; attachments and medical extra).",
+      "Attachment unlocks: 2.5x Combat Optic (Assault Lv 17), AFG Angled Foregrip (Medic Lv 11), AR Multi-Caliber Suppressor (Assault Lv 29), FAL 20 Rnd Magazine (Assault Lv 35)."
+    ],
     "why": [
       "Only worth buying once you can afford a few deaths; it wins gunfights at range, but its price pushes players back to the M4.",
       "Highest damage per shot of any assault rifle, even after the Season 2 .308 reduction",
       "Good reach in open terrain with a mid-magnification optic",
       "Full kit: Armour — Level 2 Helmet and Level 2 Armor ($1,500); Throwables — M67 Frag Grenade ($200); Sidearm — M1911 ($300); Class kit — Assault: bandages.",
-      "Watch out: most expensive assault rifle, so losing it hurts; slower fire rate than the m4 and t-21."
+      "Watch out: most expensive assault rifle, so losing it hurts; slower fire rate than the M4 and T-21."
     ],
     "howTo": "DontLag lists it for long range rifle with the Assault kit. Loadout cost: About $8,000 (rifle, sidearm, armour, frag; attachments and medical extra). Attachment unlocks: 2.5x Combat Optic (Assault Lv 17), AFG Angled Foregrip (Medic Lv 11), AR Multi-Caliber Suppressor (Assault Lv 29), FAL 20 Rnd Magazine (Assault Lv 35). DontLag marks the sheet up to date for Season 3.",
     "pairLabel": "Role kit",
@@ -446,14 +497,19 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "item": "SVD 10 RND Magazine"
       }
     ],
+    "copyExtras": [
+      "Full kit: Armour — Level 1 Helmet and Level 1 Armor ($600); Throwables — M67 Frag Grenade ($200); Sidearm — Judge ($250); Class kit — Recon: Binoculars ($180).",
+      "Loadout cost: About $6,000 (rifle, sidearm, armour, frag, binoculars; attachments extra).",
+      "Attachment unlocks: 6-10x Scope MOA (Recon Lv 19), SVD Bipod (Unlock level not confirmed), Hexagon 762 Suppressor (Recon Lv 15), SVD 10 RND Magazine (Recon Lv 17)."
+    ],
     "why": [
       "The cheapest way into serious marksman play: more reach than the SKS, and the 0.3.3 damage and bipod changes move it up a tier.",
       "Unlocks at Recon level 12 for $4,800, well under the BMR-308 and M14",
       "Patch 0.3.3 put DMR damage back to Season 1 values and cut the recoil of a deployed SVD Bipod",
       "Full kit: Armour — Level 1 Helmet and Level 1 Armor ($600); Throwables — M67 Frag Grenade ($200); Sidearm — Judge ($250); Class kit — Recon: Binoculars ($180).",
-      "Watch out: only 5 rounds in the base magazine, so reloads come often; the svd bipod unlock level is not confirmed."
+      "Watch out: only 5 rounds in the base magazine, so reloads come often; the SVD Bipod unlock level is not confirmed."
     ],
-    "howTo": "DontLag lists it for mid to long range, budget dmr with the Recon kit. Loadout cost: About $6,000 (rifle, sidearm, armour, frag, binoculars; attachments extra). Attachment unlocks: 6-10x Scope MOA (Recon Lv 19), SVD Bipod (Unlock level not confirmed), Hexagon 762 Suppressor (Recon Lv 15), SVD 10 RND Magazine (Recon Lv 17). DontLag marks the sheet up to date for Season 3.",
+    "howTo": "DontLag lists it for mid to long range, budget DMR with the Recon kit. Loadout cost: About $6,000 (rifle, sidearm, armour, frag, binoculars; attachments extra). Attachment unlocks: 6-10x Scope MOA (Recon Lv 19), SVD Bipod (Unlock level not confirmed), Hexagon 762 Suppressor (Recon Lv 15), SVD 10 RND Magazine (Recon Lv 17). DontLag marks the sheet up to date for Season 3.",
     "pairLabel": "Role kit",
     "pair": "Recon: Binoculars ($180)",
     "source": {
@@ -489,12 +545,17 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "item": "M14 20 RND Magazine"
       }
     ],
+    "copyExtras": [
+      "Full kit: Armour — Level 1 Helmet and Level 1 Armor ($600); Throwables — M67 Frag Grenade ($200); Sidearm — Judge ($250); Class kit — Recon: Binoculars ($180).",
+      "Loadout cost: About $8,600 (rifle, sidearm, armour, frag, binoculars; attachments extra).",
+      "Attachment unlocks: Leatherwood ART II Scope (Recon Lv 27), M14 Bipod (Recon Lv 29), .30 Cal SS Phosphate Muzzle Brake (Recon Lv 37), M14 20 RND Magazine (Recon Lv 31)."
+    ],
     "why": [
       "Set up on a bipod and hold a lane. The .30 Cal Steel Black Flash Hider (Recon Lv 42) is an alternative muzzle later on.",
       "Patch 0.3.3 put DMR damage back to Season 1 values and cut the recoil of a deployed M14 Bipod",
       "A 20-round magazine unlocks at Recon level 31",
       "Full kit: Armour — Level 1 Helmet and Level 1 Armor ($600); Throwables — M67 Frag Grenade ($200); Sidearm — Judge ($250); Class kit — Recon: Binoculars ($180).",
-      "Watch out: costs $7,400 and needs recon level 25 to unlock; its best attachments are spread over recon levels 27 to 37."
+      "Watch out: costs $7,400 and needs Recon level 25 to unlock; its best attachments are spread over Recon levels 27 to 37."
     ],
     "howTo": "DontLag lists it for long range, holding lanes with the Recon kit. Loadout cost: About $8,600 (rifle, sidearm, armour, frag, binoculars; attachments extra). Attachment unlocks: Leatherwood ART II Scope (Recon Lv 27), M14 Bipod (Recon Lv 29), .30 Cal SS Phosphate Muzzle Brake (Recon Lv 37), M14 20 RND Magazine (Recon Lv 31). DontLag marks the sheet up to date for Season 3.",
     "pairLabel": "Role kit",
@@ -528,14 +589,19 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "item": "SL7i-BL Suppressor"
       }
     ],
+    "copyExtras": [
+      "Full kit: Armour — Level 2 Helmet and Level 2 Armor ($1,500); Throwables — M18 Smoke Grenade ($100); Sidearm — Judge ($250); Class kit — Support: Wrench ($180) and Small Hammer ($100).",
+      "Loadout cost: About $9,400 (LMG, sidearm, armour, smoke, class tools; attachments extra).",
+      "Attachment unlocks: 4x Combat Prism Scope with Reflex (Support Lv 21), Evolys Bipod (Support Lv 30), SL7i-BL Suppressor (Support Lv 40)."
+    ],
     "why": [
       "The lighter LMG option: fewer rounds than the PKM and M249, but the 0.3.3 recoil cut on the gun and its bipod makes it far easier to keep on target.",
       "Patch 0.3.3 lowered its base recoil: the developers now pitch it as the lighter, lower-recoil LMG",
       "The Evolys Bipod now unlocks with the gun at Support level 30 and its deployed recoil was cut too",
       "Full kit: Armour — Level 2 Helmet and Level 2 Armor ($1,500); Throwables — M18 Smoke Grenade ($100); Sidearm — Judge ($250); Class kit — Support: Wrench ($180) and Small Hammer ($100).",
-      "Watch out: costs $7,250 and needs support level 30; a 50-round box runs dry sooner than the 100-round pkm and m249."
+      "Watch out: costs $7,250 and needs Support level 30; a 50-round box runs dry sooner than the 100-round PKM and M249."
     ],
-    "howTo": "DontLag lists it for heavy suppression, .308 lmg with the Support kit. Loadout cost: About $9,400 (LMG, sidearm, armour, smoke, class tools; attachments extra). Attachment unlocks: 4x Combat Prism Scope with Reflex (Support Lv 21), Evolys Bipod (Support Lv 30), SL7i-BL Suppressor (Support Lv 40). DontLag marks the sheet up to date for Season 3.",
+    "howTo": "DontLag lists it for heavy suppression, .308 LMG with the Support kit. Loadout cost: About $9,400 (LMG, sidearm, armour, smoke, class tools; attachments extra). Attachment unlocks: 4x Combat Prism Scope with Reflex (Support Lv 21), Evolys Bipod (Support Lv 30), SL7i-BL Suppressor (Support Lv 40). DontLag marks the sheet up to date for Season 3.",
     "pairLabel": "Role kit",
     "pair": "Support: Wrench ($180) and Small Hammer ($100)",
     "source": {
@@ -562,6 +628,11 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "slot": "Muzzle",
         "item": "Hexagon 762 Suppressor"
       }
+    ],
+    "copyExtras": [
+      "Full kit: Armour — Level 1 Helmet and Level 1 Armor ($600); Throwables — M67 Frag Grenade ($200); Sidearm — Judge ($250); Class kit — Recon: Binoculars ($180).",
+      "Loadout cost: About $3,700 (rifle, sidearm, armour, frag, binoculars; attachments extra).",
+      "Attachment unlocks: SKS Bipod (Recon Lv 7), Hexagon 762 Suppressor (Recon Lv 15)."
     ],
     "why": [
       "Our pick for the first Recon gun; the suppressor and bipod are the only attachments you need.",
@@ -598,6 +669,11 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "item": "Improved Cylinder Choke"
       }
     ],
+    "copyExtras": [
+      "Full kit: Armour — Level 1 Helmet and Level 1 Armor ($600); Throwables — M67 Frag Grenade ($200); Sidearm — Judge ($250); Class kit — Support: Wrench ($180) and Small Hammer ($100).",
+      "Loadout cost: About $2,500 (shotgun, sidearm, armour, frag, class tools; attachments extra).",
+      "Attachment unlocks: AFG Angled Foregrip (Medic Lv 11), Improved Cylinder Choke (Support Lv 13)."
+    ],
     "why": [
       "Pair it with a plan to swap to a rifle: win the room, then pick a rifle when the fight opens up.",
       "Very high damage per shot in rooms and trenches",
@@ -633,11 +709,15 @@ export const WARDOGS_WEAPONS: Weapon[] = [
         "item": "Ballista Brake"
       }
     ],
+    "copyExtras": [
+      "Loadout cost: $1,000 for the pistol; add it to any primary.",
+      "Attachment unlocks: Mini Reflex Sight (Default), Ballista Brake (Medic Lv 12)."
+    ],
     "why": [
       "A strong late secondary for finishing wounded players, but it takes a long time to reach.",
       "Highest fire rate of all weapons at 1,150 rpm",
       "Strong in point-blank fights as a switch weapon",
-      "Watch out: needs wardog level 85; does low damage per shot, so it drains the magazine fast."
+      "Watch out: needs WARDOG level 85; does low damage per shot, so it drains the magazine fast."
     ],
     "howTo": "DontLag lists it for sidearm, close range. Loadout cost: $1,000 for the pistol; add it to any primary. Attachment unlocks: Mini Reflex Sight (Default), Ballista Brake (Medic Lv 12). DontLag marks the sheet up to date for Season 3.",
     "pairLabel": "Sidearm",

@@ -45,17 +45,17 @@ const METHOD = [
   {
     label: "Delta Force Warfare + Operations builds + tiers",
     value:
-      "TopBuilds Delta Force weapon builds, Season 12 Aurora, updated Dec 25, 2026: full builds, share codes, base stats and Warfare/Operations tiers for 20 meta weapons. 19 Warfare builds and 10 Operations builds; K416 shares one build across both modes. TopBuilds does not cover the full 61-weapon roster.",
+      "Warfare (69 builds): TopBuilds Season 12 Aurora for 19 weapons (TopBuilds tiers, updated Dec 25, 2026); CODMunity Havoc Warfare pages and tier list for 48 more (read Dec 24, 2026); Delta Force Builds for AR-57 and RNKD for FS-12 (attachments only; code not verified). Operations (60 builds): TopBuilds for 10 weapons plus 50 community builds from Delta Force Builds (46), Delta Game Hub (M870, PSG-1, S12K) and RNKD (M1014), decoded with Arenyze. 9 weapons have no verified Operations build: 93R, 725 Double-Barrel Shotgun, Compound Bow, Desert Eagle, FS-12, G18, M1911, QSZ-92G and SV-98.",
   },
   {
     label: "Delta Force stats",
     value:
-      "Base stats on each Delta Force sheet are TopBuilds' values from the Official Delta Force wiki, compared Dec 15, 2026.",
+      "Base stats on the 20 TopBuilds weapons are TopBuilds' values from the Official Delta Force wiki, compared Dec 15, 2026. The other 49 weapons use DFLoadout.gg's game-data weapon library (Vietnamese interface), read Dec 25, 2026.",
   },
   {
     label: "WARDOGS builds + tiers",
     value:
-      "DontLag WARDOGS loadouts, Season 3, updated Dec 10, 2026: 16 builds with attachments, kit, loadout cost, unlock levels, pros and cons. 4 META (S tier) and 12 A tier; the other 22 weapons (B-D tier) say 'No build for this weapon in this mode yet.' DontLag publishes no share codes.",
+      "DontLag WARDOGS loadouts, Season 3, updated Dec 10, 2026: 16 builds with attachments, loadout cost, unlock levels, pros and cons; 15 also list a kit. 4 META (S tier) and 12 A tier; the other 22 weapons (B-D tier) say 'No build for this weapon in this mode yet.' DontLag publishes no share codes, so Copy build adds kit, cost and unlock levels where listed.",
   },
   {
     label: "Online-only boards",
