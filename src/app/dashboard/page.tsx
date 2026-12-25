@@ -151,6 +151,9 @@ export default function DashboardPage() {
           >
             <span className="text-2xl">{module.icon}</span>
             <p className="text-sm font-semibold text-white">{module.name}</p>
+            {module.details && (
+              <p className="text-[11px] text-white/40">{module.details}</p>
+            )}
             <span className="text-xs text-rise-red font-medium">{module.status}</span>
           </Link>
         ))}
