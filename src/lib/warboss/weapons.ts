@@ -2,7 +2,11 @@ import { BATTLEFIELD_REDSEC_WEAPONS } from "./battlefield-redsec-weapons";
 import { BATTLEFIELD_WEAPONS } from "./battlefield-weapons";
 import { BO6_MP_WEAPONS } from "./bo6-mp-weapons";
 import { BO7_MP_WEAPONS } from "./bo7-mp-weapons";
-import { CODM_DMZ_WEAPONS, CODM_MP_WEAPONS } from "./codm-weapons";
+import {
+  CODM_BR_WEAPONS,
+  CODM_DMZ_WEAPONS,
+  CODM_MP_WEAPONS,
+} from "./codm-weapons";
 import {
   DELTA_FORCE_OPERATIONS_WEAPONS,
   DELTA_FORCE_WARFARE_WEAPONS,
@@ -27,6 +31,7 @@ export const WEAPONS: Weapon[] = [
   ...MW3_MP_WEAPONS,
   ...CODM_MP_WEAPONS,
   ...CODM_DMZ_WEAPONS,
+  ...CODM_BR_WEAPONS,
   ...BATTLEFIELD_WEAPONS,
   ...BATTLEFIELD_REDSEC_WEAPONS,
   ...DELTA_FORCE_WARFARE_WEAPONS,

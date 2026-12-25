@@ -7,6 +7,7 @@ export type GameId =
   | "mw3-mp"
   | "codm-mp"
   | "codm-dmz"
+  | "codm-br"
   | "battlefield-6"
   | "battlefield-redsec"
   | "delta-force-warfare"

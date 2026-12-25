@@ -42,7 +42,7 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://bestloadout.com/mobile",
     host: "bestloadout.com",
     description:
-      "Call of Duty: Mobile loadout library with tiers, attachment builds and page dates. Source for 28 of the 124 CODM Multiplayer and DMZ: Recon weapons; publishes no import codes. The other 96 use SmithBase.",
+      "Call of Duty: Mobile loadout library with tiers, attachment builds and page dates. Source for 28 of the 124 CODM Multiplayer and DMZ: Recon weapons and for 14 CODM Battle Royale weapons; publishes no codes on its standard CODM pages and publishes loadout codes on 12 of its 14 BR pages.",
     updated: "Latest loadout dated Dec 23, 2026",
   },
   {
@@ -53,7 +53,7 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://smithbase.bobbyplays.com/best-cod-mobile-guns",
     host: "smithbase.bobbyplays.com",
     description:
-      "Community Gunsmith library with player-ranked builds, 4-5 attachments, attachment slots and in-game gunsmith codes. Source for 96 of the 124 CODM Multiplayer and DMZ: Recon sheets (the other 28 come from BestLoadout).",
+      "Community Gunsmith library with player-ranked builds, 4-5 attachments, attachment slots and in-game gunsmith codes. Source for 96 of the 124 CODM Multiplayer and DMZ: Recon sheets (the other 28 come from BestLoadout) and for 18 CODM Battle Royale sheets.",
     updated: "Updated December 2026",
   },
   {
@@ -223,11 +223,22 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     name: "zilliongamer",
     platform: "Website",
     games: "Delta Force, CODM",
-    url: "https://zilliongamer.com/delta-force/c/weapons/best-compound-bow-build-delta-force",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-list",
     host: "zilliongamer.com",
     description:
-      "Delta Force weapon build guides with Warfare and Operations codes, attachment lists and cost. Source for the Compound Bow Operations sheet; the three attachments come from the page because Arenyze could not decode the code. Its full CODM weapon lists and class pages were also checked to cross-check the 124-weapon CODM roster and classes.",
-    updated: "Updated Dec 25, 2026",
+      "Weapon build guides for Delta Force and Call of Duty: Mobile. Source for the Compound Bow Operations sheet (three attachments from the page because Arenyze could not decode the code) and for 14 CODM Battle Royale sheets, which publish no gunsmith codes. Its CODM weapon lists cross-checked the 124-weapon roster and classes.",
+    updated: "Pages updated Dec 24-25, 2026",
+  },
+  {
+    id: "mobilematters",
+    name: "MobileMatters",
+    platform: "Website",
+    games: "CODM",
+    url: "https://mobilematters.gg/cod-mobile",
+    host: "mobilematters.gg",
+    description:
+      "Call of Duty: Mobile guides with Season 9 loadout pages. Source for 6 CODM Battle Royale sheets (CBR4, HVK-30, M13, MAC-10, PPSh-41 and Peacekeeper MK2); publishes no gunsmith codes and gives labelled slots.",
+    updated: "Season 9 pages dated Oct 25, 2026",
   },
   {
     id: "dontlag",
