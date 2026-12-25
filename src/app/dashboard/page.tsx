@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { SPORTSBOSS_MODULES, sportsBossModuleHref } from "@/lib/sportsboss/modules";
 
 type Profile = {
   id: string;
@@ -130,33 +131,28 @@ export default function DashboardPage() {
         {[
           { name: "Pitboss", icon: "🎓", status: "Certification", href: "/pitboss/cert" },
           { name: "SportsBoss", icon: "⚖️", status: "Governance", href: "/sportsboss" },
-          { name: "Franchise", icon: "🏟️", status: "Soon" },
-          { name: "Season Ops", icon: "📅", status: "Soon" },
-          { name: "Draft", icon: "📋", status: "Soon" },
-          { name: "Discord", icon: "💬", status: "Soon" },
-          { name: "Coaching", icon: "🎯", status: "Soon" },
-        ].map((module) =>
-          module.href ? (
-            <button
-              key={module.name}
-              onClick={() => router.push(module.href)}
-              className="rounded-xl border border-rise-red/40 bg-rise-red/10 p-4 flex flex-col gap-2 text-left active:scale-[0.98] transition-transform"
-            >
-              <span className="text-2xl">{module.icon}</span>
-              <p className="text-sm font-semibold text-white">{module.name}</p>
-              <span className="text-xs text-rise-red font-medium">{module.status}</span>
-            </button>
-          ) : (
-            <div
-              key={module.name}
-              className="rounded-xl border border-white/10 bg-white/5 p-4 flex flex-col gap-2"
-            >
-              <span className="text-2xl">{module.icon}</span>
-              <p className="text-sm font-semibold text-white">{module.name}</p>
-              <span className="text-xs text-white/30">{module.status}</span>
-            </div>
-          )
-        )}
+        ].map((module) => (
+          <button
+            key={module.name}
+            onClick={() => router.push(module.href)}
+            className="rounded-xl border border-rise-red/40 bg-rise-red/10 p-4 flex flex-col gap-2 text-left active:scale-[0.98] transition-transform"
+          >
+            <span className="text-2xl">{module.icon}</span>
+            <p className="text-sm font-semibold text-white">{module.name}</p>
+            <span className="text-xs text-rise-red font-medium">{module.status}</span>
+          </button>
+        ))}
+        {SPORTSBOSS_MODULES.map((module) => (
+          <Link
+            key={module.id}
+            href={sportsBossModuleHref(module)}
+            className="rounded-xl border border-rise-red/40 bg-rise-red/10 p-4 flex flex-col gap-2 text-left active:scale-[0.98] transition-transform"
+          >
+            <span className="text-2xl">{module.icon}</span>
+            <p className="text-sm font-semibold text-white">{module.name}</p>
+            <span className="text-xs text-rise-red font-medium">{module.status}</span>
+          </Link>
+        ))}
       </div>
 
       {/* Footer */}
