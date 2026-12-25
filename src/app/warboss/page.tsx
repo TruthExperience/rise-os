@@ -1,7 +1,8 @@
 'use client'
 
 // Warboss — Call of Duty and Battlefield weapons and guides. Reads the static
-// catalog in src/lib/warboss/catalog.ts.
+// catalog in src/lib/warboss/catalog.ts. No weapon stats are shown until they
+// come from a verified source.
 import { useState } from 'react'
 import Link from 'next/link'
 import {
@@ -15,32 +16,7 @@ import {
   weaponClassesForGame,
   weaponsForGame,
   type WarbossGame,
-  type WarbossWeapon,
 } from '@/lib/warboss/catalog'
-
-const RATING_ROWS: { key: keyof WarbossWeapon['ratings']; label: string }[] = [
-  { key: 'damage', label: 'Damage' },
-  { key: 'accuracy', label: 'Accuracy' },
-  { key: 'range', label: 'Range' },
-  { key: 'handling', label: 'Handling' },
-]
-
-function StatBar({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="w-16 text-[10px] uppercase tracking-wide text-white/30">
-        {label}
-      </span>
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-        <div
-          className="h-full rounded-full bg-rise-red"
-          style={{ width: `${Math.max(0, Math.min(10, value)) * 10}%` }}
-        />
-      </div>
-      <span className="w-4 text-right text-[10px] text-white/40">{value}</span>
-    </div>
-  )
-}
 
 export default function WarbossPage() {
   const [game, setGame] = useState<WarbossGame>('cod')
@@ -124,28 +100,16 @@ export default function WarbossPage() {
             key={weapon.id}
             className="rounded-2xl border border-white/10 bg-white/5 p-4"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-widest text-white/30">
-                  {weapon.weaponClass}
-                </p>
-                <p className="text-sm font-bold leading-tight text-white">
-                  {weapon.name}
-                </p>
-              </div>
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-widest text-white/30">
+                {weapon.weaponClass}
+              </p>
+              <p className="text-sm font-bold leading-tight text-white">
+                {weapon.name}
+              </p>
             </div>
 
             <p className="mt-2 text-xs text-white/50">{weapon.overview}</p>
-
-            <div className="mt-3 flex flex-col gap-1.5">
-              {RATING_ROWS.map((row) => (
-                <StatBar
-                  key={row.key}
-                  label={row.label}
-                  value={weapon.ratings[row.key]}
-                />
-              ))}
-            </div>
 
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
@@ -172,6 +136,11 @@ export default function WarbossPage() {
           </div>
         ))}
       </div>
+
+      <p className="mt-3 text-[10px] text-white/25">
+        Weapon stats are not listed yet. They will be added when they come from a
+        verified source.
+      </p>
 
       {/* Guides */}
       <p className="mb-2 mt-8 text-xs uppercase tracking-widest text-white/30">
@@ -203,7 +172,7 @@ export default function WarbossPage() {
       </div>
 
       <p className="mt-8 text-center text-[10px] text-white/20">
-        Ratings compare weapons inside Warboss only. Tune every setup in the game.
+        Tune every setup in the game.
       </p>
     </main>
   )

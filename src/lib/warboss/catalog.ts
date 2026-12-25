@@ -2,9 +2,9 @@
 //
 // Warboss — Call of Duty and Battlefield weapons and guides.
 //
-// Static starting catalog for the /warboss page. Ratings (1–10) compare
-// weapons inside this catalog only; they are not patch-exact in-game numbers.
-// Each weapon is a starting point: the guide text says what to tune.
+// Static starting catalog for the /warboss page. No weapon stats are listed
+// yet: ratings will be added only when they come from a verified source.
+// Each weapon is a starting point, and the guide text says what to tune.
 
 export const WARBOSS_GAMES = ['cod', 'battlefield'] as const
 
@@ -25,14 +25,6 @@ export const WARBOSS_GAME_EMOJI: Record<WarbossGame, string> = {
   battlefield: '🪖',
 }
 
-export interface WeaponRatings {
-  /** 1–10, relative inside this catalog. */
-  damage: number
-  accuracy: number
-  range: number
-  handling: number
-}
-
 export interface WarbossWeapon {
   id: string
   game: WarbossGame
@@ -42,7 +34,6 @@ export interface WarbossWeapon {
   /** Attachments or setup choices to start from. */
   setup: string[]
   tips: string[]
-  ratings: WeaponRatings
 }
 
 export interface WarbossGuide {
@@ -67,7 +58,6 @@ export const WARBOSS_WEAPONS: WarbossWeapon[] = [
       'Fire in short bursts past mid range so the recoil resets.',
       'Use it to learn a map before you move to a specialist gun.',
     ],
-    ratings: { damage: 6, accuracy: 8, range: 7, handling: 7 },
   },
   {
     id: 'cod-mp5',
@@ -80,7 +70,6 @@ export const WARBOSS_WEAPONS: WarbossWeapon[] = [
       'Stay inside buildings and near cover; do not trade shots across open ground.',
       'Pre-aim corners as you turn them.',
     ],
-    ratings: { damage: 5, accuracy: 6, range: 4, handling: 9 },
   },
   {
     id: 'cod-ak74',
@@ -93,7 +82,6 @@ export const WARBOSS_WEAPONS: WarbossWeapon[] = [
       'Tap fire at long range instead of holding the trigger.',
       'Aim at the upper chest so the climb lands on the head.',
     ],
-    ratings: { damage: 8, accuracy: 6, range: 7, handling: 6 },
   },
   {
     id: 'cod-spr208',
@@ -106,7 +94,6 @@ export const WARBOSS_WEAPONS: WarbossWeapon[] = [
       'Hold lanes from cover and move after every shot or two.',
       'Do not push into close range; switch to a sidearm.',
     ],
-    ratings: { damage: 8, accuracy: 9, range: 8, handling: 4 },
   },
   {
     id: 'cod-hdr',
@@ -119,7 +106,6 @@ export const WARBOSS_WEAPONS: WarbossWeapon[] = [
       'Watch the objective from a distance; let your team take the hill.',
       'Reload behind cover every time.',
     ],
-    ratings: { damage: 10, accuracy: 9, range: 10, handling: 3 },
   },
 
   // ── Battlefield ────────────────────────────────────────────────────────
@@ -134,7 +120,6 @@ export const WARBOSS_WEAPONS: WarbossWeapon[] = [
       'Play around cover and hold objectives; do not run in the open.',
       'Switch fire modes on the rifle for mid-range fights.',
     ],
-    ratings: { damage: 6, accuracy: 8, range: 7, handling: 7 },
   },
   {
     id: 'bf-ak24',
@@ -147,7 +132,6 @@ export const WARBOSS_WEAPONS: WarbossWeapon[] = [
       'Defend from cover rather than pushing open ground.',
       'Use short bursts at range to keep the pattern tight.',
     ],
-    ratings: { damage: 8, accuracy: 6, range: 8, handling: 6 },
   },
   {
     id: 'bf-mp28',
@@ -160,7 +144,6 @@ export const WARBOSS_WEAPONS: WarbossWeapon[] = [
       'Stay inside buildings and capture points; avoid long sight lines.',
       'Reload before you push a room.',
     ],
-    ratings: { damage: 5, accuracy: 6, range: 4, handling: 9 },
   },
   {
     id: 'bf-sws10',
@@ -173,7 +156,6 @@ export const WARBOSS_WEAPONS: WarbossWeapon[] = [
       'Fire from cover, then move. Do not stay on one rock.',
       'Spot targets for your squad even when you do not shoot.',
     ],
-    ratings: { damage: 10, accuracy: 9, range: 10, handling: 3 },
   },
   {
     id: 'bf-pkpbp',
@@ -186,7 +168,6 @@ export const WARBOSS_WEAPONS: WarbossWeapon[] = [
       'Go prone behind cover to use the bipod.',
       'Fire in longer bursts at groups and choke points, not single targets.',
     ],
-    ratings: { damage: 7, accuracy: 5, range: 8, handling: 3 },
   },
 ]
 

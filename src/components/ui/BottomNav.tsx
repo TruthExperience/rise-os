@@ -69,7 +69,7 @@ export default function BottomNav() {
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111] border-t border-white/10 pb-safe">
-      <div className="flex items-center justify-around px-2 h-16">
+      <div className="flex items-center justify-around px-1 h-16">
         {navItems.map((item) => {
           const active =
             item.href === "/dashboard"
@@ -79,12 +79,12 @@ export default function BottomNav() {
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center gap-1 px-3 py-2 rounded-xl transition-colors ${
+              className={`flex-1 min-w-0 flex flex-col items-center gap-1 px-1 py-2 rounded-xl transition-colors ${
                 active ? "text-rise-red" : "text-white/30 hover:text-white/60"
               }`}
             >
               {item.icon(active)}
-              <span className="text-[10px] font-medium tracking-wide">
+              <span className="text-[9px] sm:text-[10px] font-medium tracking-wide whitespace-nowrap">
                 {item.label}
               </span>
             </Link>
