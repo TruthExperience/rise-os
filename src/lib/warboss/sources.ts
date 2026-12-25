@@ -130,4 +130,37 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     description:
       "Community-rated attachment builds with votes and write-ups.",
   },
+  {
+    id: "topbuilds",
+    name: "TopBuilds",
+    platform: "Website",
+    games: "Delta Force",
+    url: "https://topbuilds.gg/delta-force/weapons/",
+    host: "topbuilds.gg",
+    description:
+      "Delta Force Season 12 Aurora builds with Warfare and Operations tiers, base stats, full attachments and share codes. Source for the 19-Warfare and 10-Operations Delta Force boards.",
+    updated: "Updated Dec 25, 2026",
+  },
+  {
+    id: "dontlag",
+    name: "DontLag",
+    platform: "Website",
+    games: "WARDOGS",
+    url: "https://dontlag.com/games/wardogs/loadouts",
+    host: "dontlag.com",
+    description:
+      "WARDOGS Season 3 loadout board with tiers, attachments, armour, sidearm, class kit, cost and unlock levels. Source for the 16-build WARDOGS board.",
+    updated: "Updated Dec 10, 2026",
+  },
+  {
+    id: "wardogs-official",
+    name: "WARDOGS",
+    platform: "Official",
+    games: "WARDOGS",
+    url: "https://wardogs.com/",
+    host: "wardogs.com",
+    description:
+      "Official WARDOGS site. Confirms the PC Early Access launch and live Season 3.",
+    updated: "Checked Dec 25, 2026",
+  },
 ];

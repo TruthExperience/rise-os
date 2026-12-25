@@ -209,7 +209,9 @@ export default function WarbossApp() {
                     <div className="mb-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
                       <span>{franchise}</span>
                       <span aria-hidden className="h-px flex-1 bg-white/10" />
-                      <span>{boards.length} boards</span>
+                      <span>
+                        {boards.length} {boards.length === 1 ? "board" : "boards"}
+                      </span>
                     </div>
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       {boards.map((item) => {
@@ -366,6 +368,71 @@ export default function WarbossApp() {
                 >
                   Read the CODM DMZ: Recon guide
                 </a>
+              </p>
+            </aside>
+          )}
+
+          {(gameId === "delta-force-warfare" ||
+            gameId === "delta-force-operations") && (
+            <aside
+              aria-label="Delta Force coverage note"
+              className="mt-5 rounded-2xl border p-4 sm:p-5"
+              style={{
+                borderColor: game.accentBorder,
+                backgroundColor: game.accentSoft,
+              }}
+            >
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <h3 className="text-base font-extrabold tracking-tight text-white">
+                  Delta Force boards cover 20 TopBuilds meta weapons.
+                </h3>
+                <span
+                  className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
+                  style={{ color: game.accent }}
+                >
+                  Season 12 Aurora · 19 Warfare · 10 Operations
+                </span>
+              </div>
+              <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
+                TopBuilds publishes full attachment builds for 20 of Delta
+                Force&apos;s 61 weapons; these boards do not cover the full
+                roster. Warfare lists 19 builds and Operations lists 10. K416
+                shares one build across both modes. U marks weapons TopBuilds
+                does not rank in that mode. TopBuilds marks M82, KC17, AN-94
+                and AR-57 as not confirmed, and tags AN-94 as new. All 29
+                sheets include a share code.
+              </p>
+            </aside>
+          )}
+
+          {gameId === "wardogs" && (
+            <aside
+              aria-label="WARDOGS coverage note"
+              className="mt-5 rounded-2xl border p-4 sm:p-5"
+              style={{
+                borderColor: game.accentBorder,
+                backgroundColor: game.accentSoft,
+              }}
+            >
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <h3 className="text-base font-extrabold tracking-tight text-white">
+                  WARDOGS covers 16 of 38 weapons with a full build.
+                </h3>
+                <span
+                  className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
+                  style={{ color: game.accent }}
+                >
+                  Season 3 · 4 META (S) · 12 A tier
+                </span>
+              </div>
+              <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
+                WARDOGS is live in PC Early Access. DontLag&apos;s Season 3
+                tier list, updated Dec 10, 2026, covers 38 weapons but
+                publishes a full build only for the 4 META and 12 A-tier
+                weapons. The other 22 weapons (14 B, 5 C and 3 D tier) say
+                &quot;No build for this weapon in this mode yet.&quot; DontLag
+                publishes no share codes, so WARDOGS sheets copy the slot
+                list, kit, cost and unlock levels.
               </p>
             </aside>
           )}

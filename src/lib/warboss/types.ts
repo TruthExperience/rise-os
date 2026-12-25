@@ -8,9 +8,12 @@ export type GameId =
   | "codm-mp"
   | "codm-dmz"
   | "battlefield-6"
-  | "battlefield-redsec";
+  | "battlefield-redsec"
+  | "delta-force-warfare"
+  | "delta-force-operations"
+  | "wardogs";
 
-export type Franchise = "Call of Duty" | "Battlefield";
+export type Franchise = "Call of Duty" | "Battlefield" | "Delta Force" | "WARDOGS";
 
 export type Tier = "S" | "A" | "B" | "C" | "D" | "U";
 

@@ -152,8 +152,8 @@ export default async function Home() {
               </p>
               <p className="mt-1 text-lg font-bold text-white">Know what wins.</p>
               <p className="mt-1 text-sm leading-relaxed text-white/50">
-                Live Call of Duty and Battlefield boards, with full builds and
-                short field guides.
+                Live Call of Duty, Battlefield, Delta Force and WARDOGS
+                boards, with full builds and short field guides.
               </p>
             </div>
             <span
