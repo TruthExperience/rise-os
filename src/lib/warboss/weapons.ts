@@ -59,6 +59,10 @@ export function buildCopyText(weapon: Weapon, game: Game): string {
     ...weapon.build.map((slot) => `${slot.slot}: ${slot.item}`),
   ];
 
+  if (weapon.copyExtras?.length) {
+    lines.push("", ...weapon.copyExtras);
+  }
+
   if (weapon.code) {
     lines.push("", `Loadout code: ${weapon.code}`);
   }

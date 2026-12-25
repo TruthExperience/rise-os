@@ -49,12 +49,12 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     id: "codmunity",
     name: "CODMunity",
     platform: "Website + app",
-    games: "Warzone",
+    games: "Warzone, Delta Force",
     url: "https://codmunity.gg/",
     host: "codmunity.gg",
     description:
-      "Tier list, pick rate, TTK figures and detailed weapon pages.",
-    updated: "Snapshot 16 Dec 2026",
+      "Tier list, pick rate, TTK figures and detailed weapon pages. Source for Warzone stats and for 48 Delta Force Havoc Warfare builds and their tier grades (tier list updated Dec 24, 2026).",
+    updated: "Warzone snapshot 16 Dec 2026; Delta Force read Dec 24, 2026",
   },
   {
     id: "wzstats",
@@ -138,8 +138,63 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://topbuilds.gg/delta-force/weapons/",
     host: "topbuilds.gg",
     description:
-      "Delta Force Season 12 Aurora builds with Warfare and Operations tiers, base stats, full attachments and share codes. Source for the 19-Warfare and 10-Operations Delta Force boards.",
+      "Delta Force Season 12 Aurora builds with Warfare and Operations tiers, base stats, full attachments and share codes. Source for 19 TopBuilds Warfare and 10 TopBuilds Operations sheets out of its 20 meta weapons.",
     updated: "Updated Dec 25, 2026",
+  },
+  {
+    id: "deltaforcebuilds",
+    name: "Delta Force Builds",
+    platform: "Website",
+    games: "Delta Force",
+    url: "https://deltaforcebuilds.com/",
+    host: "deltaforcebuilds.com",
+    description:
+      "Community Delta Force builds with Warfare and Operations share codes, dates and builder notes. Source for 46 community Operations sheets and the AR-57 Warfare sheet; codes decoded with Arenyze.",
+    updated: "Pages read Dec 25, 2026",
+  },
+  {
+    id: "deltagamehub",
+    name: "Delta Game Hub",
+    platform: "Website",
+    games: "Delta Force",
+    url: "https://deltagamehub.com/en/weapons/build-codes/operations",
+    host: "deltagamehub.com",
+    description:
+      "Delta Force Operations build codes with build numbers and snapshot dates. Source for the M870, PSG-1 and S12K Operations sheets; codes decoded with Arenyze.",
+    updated: "Read Dec 25, 2026",
+  },
+  {
+    id: "rnkd",
+    name: "RNKD",
+    platform: "Website",
+    games: "Delta Force",
+    url: "https://rnkd.gg/deltaforce/builds",
+    host: "rnkd.gg",
+    description:
+      "Community Delta Force builds with dates, notes and share codes. Source for the FS-12 Warfare sheet (attachments only; code not verified) and the M1014 Operations sheet.",
+    updated: "Read Dec 25, 2026",
+  },
+  {
+    id: "arenyze",
+    name: "Arenyze",
+    platform: "Website + decoder",
+    games: "Delta Force",
+    url: "https://deltaforce.arenyze.com/builds",
+    host: "deltaforce.arenyze.com",
+    description:
+      "Delta Force build-code decoder. Used to decode community share codes into attachment lists and confirm codes on Dec 25, 2026.",
+    updated: "Checked Dec 25, 2026",
+  },
+  {
+    id: "dfloadout",
+    name: "DFLoadout",
+    platform: "Website",
+    games: "Delta Force",
+    url: "https://dfloadout.gg/en/thu-vien/vu-khi",
+    host: "dfloadout.gg",
+    description:
+      "Delta Force weapon library with the six base stats from game data (Vietnamese interface). Used for base stats on the 49 weapons outside TopBuilds' 20.",
+    updated: "Read Dec 25, 2026",
   },
   {
     id: "dontlag",

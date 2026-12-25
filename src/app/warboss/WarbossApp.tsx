@@ -384,23 +384,29 @@ export default function WarbossApp() {
             >
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <h3 className="text-base font-extrabold tracking-tight text-white">
-                  Delta Force boards cover 20 TopBuilds meta weapons.
+                  Delta Force boards cover 69 Warfare and 60 Operations builds.
                 </h3>
                 <span
                   className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
                   style={{ color: game.accent }}
                 >
-                  Season 12 Aurora · 19 Warfare · 10 Operations
+                  Season 12 Aurora · 69 Warfare · 60 Operations
                 </span>
               </div>
               <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
-                TopBuilds publishes full attachment builds for 20 of Delta
-                Force&apos;s 61 weapons; these boards do not cover the full
-                roster. Warfare lists 19 builds and Operations lists 10. K416
-                shares one build across both modes. U marks weapons TopBuilds
-                does not rank in that mode. TopBuilds marks M82, KC17, AN-94
-                and AR-57 as not confirmed, and tags AN-94 as new. All 29
-                sheets include a share code.
+                Warfare lists all 69 weapons: 19 TopBuilds builds, 48
+                CODMunity Havoc Warfare builds, AR-57 from Delta Force
+                Builds and FS-12 from RNKD. Operations lists 60: 10 TopBuilds
+                builds, 46 Delta Force Builds community builds, and builds for
+                M870, PSG-1, S12K and M1014 from Delta Game Hub and RNKD.
+                Community codes were decoded with Arenyze. Operations has no
+                verified build for 93R, 725 Double-Barrel Shotgun, Compound
+                Bow, Desert Eagle, FS-12, G18, M1911, QSZ-92G and SV-98. Tier
+                grades come from TopBuilds on its 29 sheets and CODMunity on
+                its 48 Warfare sheets; other community sheets show U because
+                their sources publish no tier. TopBuilds marks M82, KC17,
+                AN-94 and AR-57 as not confirmed, and tags AN-94 as new. Every
+                sheet except FS-12 Warfare includes a share code.
               </p>
             </aside>
           )}
@@ -432,7 +438,7 @@ export default function WarbossApp() {
                 weapons. The other 22 weapons (14 B, 5 C and 3 D tier) say
                 &quot;No build for this weapon in this mode yet.&quot; DontLag
                 publishes no share codes, so WARDOGS sheets copy the slot
-                list, kit, cost and unlock levels.
+                list, plus kit, cost and unlock levels where listed.
               </p>
             </aside>
           )}
