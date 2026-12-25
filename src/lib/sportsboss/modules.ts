@@ -10,6 +10,8 @@ export interface SportsBossModule {
   /** Short extra line shown on the tile, e.g. the Discord bot names. */
   details?: string
   href?: string
+  /** True when the page takes a league_id in the query string. */
+  leagueScoped?: boolean
 }
 
 export const SPORTSBOSS_MODULES: SportsBossModule[] = [
@@ -20,6 +22,7 @@ export const SPORTSBOSS_MODULES: SportsBossModule[] = [
     status: 'Calendar',
     description: 'Team season schedules and weeks',
     href: '/sportsboss/calendar',
+    leagueScoped: true,
   },
   {
     id: 'franchise',
@@ -48,8 +51,10 @@ export const SPORTSBOSS_MODULES: SportsBossModule[] = [
     id: 'coaching',
     name: 'Coaching',
     icon: '🎯',
-    status: 'Soon',
+    status: 'Open',
     description: 'Coach tools and staff',
+    href: '/sportsboss/coaching',
+    leagueScoped: true,
   },
 ]
 
