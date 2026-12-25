@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getAuthedDriver } from '@/lib/getSupabaseUserId'
 
-const STEWARD_ROLES = ['STW', 'HEAD_STW', 'BSAC_CHIEF', 'COMMISSIONER', 'ADMIN', 'COM']
+export const STEWARD_ROLES = ['STW', 'HEAD_STW', 'BSAC_CHIEF', 'COMMISSIONER', 'ADMIN', 'COM']
 // 'owner' was missing here, so a league whose only role string is "owner"
 // (e.g. vector-racing-championship) got no steward access in the web app
 // even though the Discord side (hasDiscordStewardAccess) lets owners in.

@@ -203,6 +203,113 @@ export interface LicenceWithRelations extends Licence {
   };
 }
 
+/** Public, read-only view of a driver's profile (used by the QR profile page) */
+export interface PublicDriverProfile {
+  driver: {
+    id: string;
+    discord_username: string;
+    discord_avatar: string | null;
+    display_name: string | null;
+    tier: DriverTier;
+    pp_total: number;
+    super_licence_status: SuperLicenceStatus;
+    era_endorsements: EraEndorsement[];
+  };
+  leagues: {
+    role: DriverRole;
+    certified: boolean;
+    certified_at: string | null;
+    joined_at: string | null;
+    league_id: string;
+    league: { id: string; name: string; slug: string; sport: string | null; logo_url: string | null } | null;
+  }[];
+  licences: {
+    id: string;
+    licence_number: string;
+    role_code: string;
+    title: string;
+    tier: DriverTier | null;
+    status: LicenceStatus;
+    issued_at: string;
+    expires_at: string | null;
+    era_endorsements: EraEndorsement[] | null;
+    league_id: string | null;
+  }[];
+  certifications: {
+    id: string;
+    role_code: string | null;
+    status: CertificationStatus;
+    score: number | null;
+    pass_mark: number | null;
+    attempt_number: number | null;
+    completed_at: string | null;
+    locked_until: string | null;
+    league_id: string | null;
+  }[];
+  contracts: {
+    id: string;
+    contract_class: string | null;
+    season_start: string | null;
+    season_end: string | null;
+    status: string | null;
+    league_id: string | null;
+    franchise: {
+      id: string;
+      name: string;
+      abbreviation: string | null;
+      logo_url: string | null;
+      primary_color: string | null;
+      secondary_color: string | null;
+    } | null;
+  }[];
+  results: {
+    races: number;
+    wins: number;
+    podiums: number;
+    dnfs: number;
+    fastest_laps: number;
+    total_points: number;
+    recent: {
+      season: string | null;
+      round: number | null;
+      track: string | null;
+      finish_position: number | null;
+      dnf: boolean | null;
+      fastest_lap: boolean | null;
+    }[];
+  };
+  career: {
+    starts: number;
+    wins: number;
+    top3: number;
+    top5: number;
+    top10: number;
+    poles: number;
+    sprintWins: number;
+    sprintPoles: number;
+    fastestLaps: number;
+    dnfs: number;
+    points: number;
+    has_results: boolean;
+    teams: {
+      franchise_id: string;
+      name: string;
+      abbreviation: string | null;
+      logo_url: string | null;
+      primary_color: string | null;
+      source: "results" | "contract";
+    }[];
+  };
+  penalties: {
+    id: string;
+    points: number;
+    reason: string | null;
+    issued_at: string;
+    expires_at: string | null;
+    league_id: string | null;
+  }[];
+}
+
 /** Shape returned by GET /api/pitboss/verify/[token] */
 export interface VerifyLicenceResponse {
   valid: true;
@@ -221,6 +328,7 @@ export interface VerifyLicenceResponse {
   ppTotal: number;
   superLicenceStatus: SuperLicenceStatus;
   verifiedAt: string;
+  profile?: PublicDriverProfile | null;
 }
 
 export interface VerifyLicenceError {

@@ -7,6 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test:voice": "node --test scripts/voice-session.test.mjs",
+    "test:compliance": "node --test scripts/telemetry-compliance.test.mjs",
+    "test:infra": "node --test scripts/infra-mesh.test.mjs",
+    "test:auth": "node --test scripts/auth-role-sync.test.mjs",
+    "test:league": "node --test scripts/league-system.test.mjs",
     "guides:pdf": "node scripts/guides-pdf.mjs"
   },
   "dependencies": {

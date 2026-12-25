@@ -1,6 +1,7 @@
 'use client'
 
 import { Suspense, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 
@@ -37,10 +38,19 @@ function PitBossAdminInner() {
   // 'drivers'/'certs': a button that routes to the standalone page rather
   // than rendering inline (cap-status is its own full page/component).
   const [activeTab, setActiveTab]     = useState<'setup' | 'rulebook' | 'drivers' | 'certs' | 'cap'>('setup')
+  const [showPlatformTools, setShowPlatformTools] = useState(false)
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/login')
   }, [status, router])
+
+  useEffect(() => {
+    if (status !== 'authenticated') return
+    fetch('/api/pitboss/admin/access')
+      .then((r) => (r.ok ? r.json() : { admin: false }))
+      .then((data) => setShowPlatformTools(data?.admin === true))
+      .catch(() => setShowPlatformTools(false))
+  }, [status])
 
   useEffect(() => {
     if (status !== 'authenticated') return
@@ -176,6 +186,36 @@ function PitBossAdminInner() {
         ))}
       </div>
 
+      {/* Platform tools — platform owner only */}
+      {showPlatformTools && (
+        <div className="flex flex-wrap gap-2 mb-6">
+          <Link
+            href="/pitboss/admin/infrastructure"
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
+          >
+            Infrastructure
+          </Link>
+          <Link
+            href="/pitboss/admin/authentication"
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
+          >
+            Authentication
+          </Link>
+          <Link
+            href="/pitboss/admin/leagues"
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
+          >
+            League System
+          </Link>
+          <Link
+            href="/pitboss/admin/qa"
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
+          >
+            QA Sign-off
+          </Link>
+        </div>
+      )}
+
       {/* ── SETUP TAB ── */}
       {activeTab === 'setup' && (
         <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
@@ -183,13 +223,22 @@ function PitBossAdminInner() {
           <p className="text-xs text-white/30 mb-4">
             Readiness checklist for Discord, roles, rulebook, teams, points and go-live.
           </p>
-          <button
-            onClick={() => router.push(`/pitboss/admin/setup?league_id=${selectedLeague}`)}
-            disabled={!selectedLeague}
-            className="w-full rounded-xl bg-rise-red py-3 text-sm font-bold text-white disabled:opacity-40"
-          >
-            Open Setup Dashboard →
-          </button>
+          <div className="flex flex-col gap-2">
+            <button
+              onClick={() => router.push(`/leagues/onboarding?league_id=${selectedLeague}`)}
+              disabled={!selectedLeague}
+              className="w-full rounded-xl bg-rise-red py-3 text-sm font-bold text-white disabled:opacity-40"
+            >
+              Open Onboarding Wizard →
+            </button>
+            <button
+              onClick={() => router.push(`/pitboss/admin/setup?league_id=${selectedLeague}`)}
+              disabled={!selectedLeague}
+              className="w-full rounded-xl border border-white/10 bg-white/5 py-3 text-sm font-bold text-white disabled:opacity-40"
+            >
+              Open Setup Dashboard →
+            </button>
+          </div>
         </div>
       )}
 

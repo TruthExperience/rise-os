@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import CircuitLines from '@/components/pitboss/CircuitLines'
+import PublicDriverProfile from '@/components/pitboss/PublicDriverProfile'
 import type { VerifyLicenceResult } from '@/types/pitboss'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -137,7 +138,7 @@ function LicenceVerifyScreen({ result }: { result: VerifyLicenceResult }) {
 
   return (
     <Shell>
-      <div className="max-w-lg w-full space-y-6">
+      <div className="max-w-2xl w-full space-y-6">
         <div className="text-center space-y-3">
           <p className="text-5xl">{isActive ? '✓' : '🚩'}</p>
           <p className="font-mono text-[10px] tracking-[0.25em] uppercase text-[#6B6B7A]">
@@ -218,6 +219,15 @@ function LicenceVerifyScreen({ result }: { result: VerifyLicenceResult }) {
         <p className="text-center font-mono text-[10px] text-[#6B6B7A]">
           Verified {new Date(result.verifiedAt).toLocaleString()}
         </p>
+
+        {result.profile && (
+          <div className="space-y-4 pt-2">
+            <div className="text-center">
+              <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#6B6B7A]">Driver Profile</p>
+            </div>
+            <PublicDriverProfile profile={result.profile} />
+          </div>
+        )}
       </div>
     </Shell>
   )

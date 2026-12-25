@@ -15,7 +15,7 @@
  * drivers/leagues from it. Names are resolved with separate lookups below.
  */
 import { createAdminClient } from '@/lib/supabase/server'
-import { hasStewwardAccess } from '@/lib/pitboss/stewardAccess'
+import { hasStewwardAccess, STEWARD_ROLES } from '@/lib/pitboss/stewardAccess'
 
 export const TELEMETRY_PORT_MIN = 30000
 export const TELEMETRY_PORT_MAX = 39999
@@ -143,6 +143,35 @@ export async function getStewardLeagues(
   const leagues = new Map<string, string>()
   for (const row of (data ?? []) as any[]) {
     if (row.league?.id) leagues.set(row.league.id, row.league.name ?? '')
+  }
+
+  // A steward licence grants access even without a driver_leagues row, so
+  // include those leagues too (hasStewwardAccess checks the same role codes).
+  const { data: licences, error: licenceError } = await admin
+    .schema('pitboss')
+    .from('licences')
+    .select('league_id')
+    .eq('driver_id', driverId)
+    .eq('status', 'active')
+    .in('role_code', STEWARD_ROLES)
+  if (licenceError) throw licenceError
+  const licenceLeagueIds = [
+    ...new Set(
+      ((licences ?? []) as any[])
+        .map((row) => row.league_id as string | null)
+        .filter((id): id is string => !!id && !leagues.has(id))
+    ),
+  ]
+  if (licenceLeagueIds.length > 0) {
+    const { data: licenceLeagues, error: leagueError } = await admin
+      .schema('pitboss')
+      .from('leagues')
+      .select('id, name')
+      .in('id', licenceLeagueIds)
+    if (leagueError) throw leagueError
+    for (const league of (licenceLeagues ?? []) as any[]) {
+      leagues.set(league.id, league.name ?? '')
+    }
   }
 
   const checks = await Promise.all(

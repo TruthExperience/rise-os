@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
@@ -96,6 +97,15 @@ export default function LoginPage() {
 
         {error && (
           <p className="text-xs text-rise-red text-center mt-4">{error}</p>
+        )}
+
+        {mode === "signin" && (
+          <Link
+            href="/forgot-password"
+            className="w-full text-xs text-white/40 hover:text-white/60 text-center mt-4 block transition-colors"
+          >
+            Forgot password?
+          </Link>
         )}
 
         <button
