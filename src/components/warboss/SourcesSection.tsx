@@ -1,0 +1,137 @@
+import { REFERENCE_SITES } from "@/lib/warboss/sources";
+import SectionTag from "./SectionTag";
+
+const METHOD = [
+  {
+    label: "Warzone builds + import codes",
+    value:
+      "CODMETAHUB, all 30 ranked Modern Warfare 4 Warzone weapons, synced Dec 22, 2026.",
+  },
+  {
+    label: "Warzone Legacy weapons",
+    value:
+      "Older MWII, MWIII, Black Ops 6 and Black Ops 7 guns sit in Warzone's Legacy tab as fixed five-attachment presets. Activision has not published the preset attachments and Legacy weapons have no codes, so Warboss explains them without build sheets.",
+  },
+  {
+    label: "COD Multiplayer + DMZ builds",
+    value:
+      "CODMETAHUB boards, read Dec 23-25, 2026: MW4 Multiplayer 31, MW4 DMZ 31, Black Ops 7 50, Black Ops 6 52 and Modern Warfare 3 71 of 119. Loadout codes appear where CODMETAHUB publishes them.",
+  },
+  {
+    label: "CODM Multiplayer + DMZ: Recon builds",
+    value:
+      "BestLoadout CODM library, read Dec 25, 2026: 28 standard builds on each board, newest dated Dec 23, 2026. 13 builds have an S, A or B badge and 15 show U (no tier published). BestLoadout publishes no import codes. DMZ: Recon reuses the same Gunsmith builds; BR-tagged builds stay off both boards.",
+  },
+  {
+    label: "Warzone stats",
+    value:
+      "CODMunity, Dec 16, 2026 snapshot, for the featured picks. LMG figures come from CODMETAHUB.",
+  },
+  {
+    label: "Battlefield 6 Multiplayer builds + tiers",
+    value:
+      "BF Tactics weapons database, all 67 Battlefield 6 weapons, last updated Nov 11, 2026.",
+  },
+  {
+    label: "Battlefield 6 REDSEC builds",
+    value:
+      "Battlefinity REDSEC board, all 69 weapons, updated Dec 9, 2026. Top REDSEC loadout, tier and point cost for each weapon.",
+  },
+  {
+    label: "Battlefield 6 cross-check",
+    value:
+      "Battlefield Meta class ranks, board dated Dec 9, 2026. Shown beside the BF Tactics grade as a second opinion.",
+  },
+  {
+    label: "Online-only boards",
+    value:
+      "Only games and modes that still run online are shown. Shut-down or unsupported games such as XDefiant, World War 3, Splitgate 2 and Warface: Clutch are excluded. Warzone Mobile closed Apr 17, 2026 and is not listed; Call of Duty: Mobile is live and has its own boards. Legacy MW2 DMZ gets no updates, so the live MW4 DMZ board is shown instead.",
+  },
+];
+
+export default function SourcesSection() {
+  return (
+    <section id="sources" className="scroll-mt-24 py-16 sm:py-20">
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div className="grid gap-10 lg:grid-cols-[0.78fr_1.22fr] lg:gap-14">
+          <div>
+            <SectionTag number="03">Sources & method</SectionTag>
+            <h2 className="mt-4 text-3xl font-black tracking-tight text-white sm:text-4xl">
+              Built from sites players already use.
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-white/55 sm:text-base">
+              Warboss is a static snapshot, not a live tracker. Each board
+              states its own coverage and source. Every sheet links its build
+              source so you can check for updates.
+            </p>
+
+            <dl className="mt-6 space-y-3">
+              {METHOD.map((item) => (
+                <div
+                  key={item.label}
+                  className="border-l border-white/10 pl-3.5"
+                >
+                  <dt className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white/65">
+                    {item.label}
+                  </dt>
+                  <dd className="mt-1 text-xs leading-relaxed text-white/45">
+                    {item.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="mt-7 rounded-2xl border border-white/10 bg-white/[0.025] p-4">
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/40">
+                Independent fan project
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-white/45">
+                Warboss is not affiliated with or endorsed by Activision, EA,
+                DICE or any site listed here. Game and weapon names belong to
+                their owners. Meta information changes with every patch: verify
+                in game.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            {REFERENCE_SITES.map((site) => (
+              <a
+                key={site.id}
+                href={site.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex flex-col rounded-2xl border border-white/10 bg-[#0D110C] p-4 transition hover:border-white/25 hover:bg-[#11160F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF43] sm:p-5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-white/40">
+                    {site.platform}
+                  </span>
+                  <span className="shrink-0 font-mono text-[9px] uppercase tracking-wider text-white/25">
+                    {site.games}
+                  </span>
+                </div>
+
+                <h3 className="mt-4 text-lg font-extrabold tracking-tight text-white">
+                  {site.name}
+                </h3>
+                <p className="mt-2 flex-1 text-xs leading-relaxed text-white/50">
+                  {site.description}
+                </p>
+
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/[0.07] pt-3">
+                  <span className="truncate font-mono text-[9px] uppercase tracking-wider text-white/30">
+                    {site.updated ?? site.host}
+                  </span>
+                  <span className="shrink-0 text-[11px] font-semibold text-white/55 transition group-hover:text-white">
+                    Open <span aria-hidden>↗</span>
+                  </span>
+                </div>
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

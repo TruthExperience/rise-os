@@ -63,6 +63,9 @@ const navItems = [
 export default function BottomNav() {
   const pathname = usePathname();
 
+  // Warboss is a public field guide with its own header and navigation.
+  if (pathname.startsWith("/warboss")) return null;
+
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-[#111111] border-t border-white/10 pb-safe">
       <div className="flex items-center justify-around px-2 h-16">
