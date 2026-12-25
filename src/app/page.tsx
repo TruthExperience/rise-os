@@ -27,13 +27,32 @@ const STEPS = [
   },
 ];
 
-export default async function Home() {
-  let leagueCount = 0;
+// The league count is a nice-to-have on the landing page. Do not let a slow
+// or unavailable Supabase hold the public page open; time out and show zero.
+const LEAGUE_COUNT_TIMEOUT_MS = 900;
+
+async function loadLeagueCount(): Promise<number> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
   try {
-    leagueCount = (await getPublicLeagues()).length;
+    return await Promise.race([
+      getPublicLeagues().then((leagues) => leagues.length),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("public leagues lookup timed out")),
+          LEAGUE_COUNT_TIMEOUT_MS,
+        );
+      }),
+    ]);
   } catch {
-    leagueCount = 0;
+    return 0;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
+}
+
+export default async function Home() {
+  const leagueCount = await loadLeagueCount();
 
   return (
     <main className="min-h-screen bg-rise-black px-6 pb-24 pt-10">
@@ -120,6 +139,31 @@ export default async function Home() {
             franchises, rosters and season operations.
           </p>
         </div>
+
+        {/* Warboss */}
+        <Link
+          href="/warboss"
+          className="group mt-4 block rounded-2xl border border-[rgba(217,255,67,0.25)] bg-[rgba(217,255,67,0.06)] p-5 transition hover:border-[rgba(217,255,67,0.5)]"
+        >
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D9FF43]">
+                Warboss // Field guide
+              </p>
+              <p className="mt-1 text-lg font-bold text-white">Know what wins.</p>
+              <p className="mt-1 text-sm leading-relaxed text-white/50">
+                Live Call of Duty, Battlefield, Delta Force and WARDOGS
+                boards, with full builds and short field guides.
+              </p>
+            </div>
+            <span
+              aria-hidden
+              className="text-xl text-[#D9FF43]/70 transition-transform group-hover:translate-x-1"
+            >
+              →
+            </span>
+          </div>
+        </Link>
 
         <p className="mt-16 text-center text-xs text-white/20">
           TOPS Ecosystem · Rise OS beta 1.0

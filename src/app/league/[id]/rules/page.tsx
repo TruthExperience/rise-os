@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, Suspense } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter, useParams } from 'next/navigation'
+import { motionNumberLabel, type PacketUpdateNotice } from '@/lib/sportsboss/governance'
 
 const UPLOAD_ROLES = ['commissioner', 'co_owner', 'admin', 'head_steward']
 
@@ -39,6 +40,7 @@ function RulesInner() {
  const { id } = useParams<{ id: string }>()
 
  const [documents, setDocuments] = useState<RuleBook[]>([])
+ const [updates, setUpdates] = useState<Record<string, PacketUpdateNotice[]>>({})
  const [loading, setLoading] = useState(true)
  const [canUpload, setCanUpload] = useState(false)
  const [uploadingId, setUploadingId] = useState<string | null>(null)
@@ -65,8 +67,10 @@ function RulesInner() {
      })
      const data = await res.json()
      setDocuments(data.documents ?? [])
+     setUpdates(data.updates ?? {})
    } catch {
      setDocuments([])
+     setUpdates({})
    } finally {
      setLoading(false)
    }
@@ -224,6 +228,19 @@ function RulesInner() {
 
                {doc.tagline && (
                  <p className="text-white/40 text-xs mb-3">{doc.tagline}</p>
+               )}
+
+               {(updates[doc.document_code] ?? []).length > 0 && (
+                 <div className="mb-3 rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-3 py-2">
+                   <p className="text-[10px] font-bold uppercase tracking-wide text-yellow-300">
+                     Update this PDF
+                   </p>
+                   {(updates[doc.document_code] ?? []).map((motion) => (
+                     <p key={motion.motion_number} className="text-xs text-yellow-200/80 mt-0.5">
+                       {motionNumberLabel(motion.motion_number)} passed — {motion.title}
+                     </p>
+                   ))}
+                 </div>
                )}
 
                <div className="flex items-center gap-3 mb-3">

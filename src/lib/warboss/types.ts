@@ -1,0 +1,95 @@
+export type GameId =
+  | "warzone"
+  | "mw4-mp"
+  | "mw4-dmz"
+  | "bo7-mp"
+  | "bo6-mp"
+  | "mw3-mp"
+  | "codm-mp"
+  | "codm-dmz"
+  | "battlefield-6"
+  | "battlefield-redsec"
+  | "delta-force-warfare"
+  | "delta-force-operations"
+  | "wardogs";
+
+export type Franchise = "Call of Duty" | "Battlefield" | "Delta Force" | "WARDOGS";
+
+export type Tier = "S" | "A" | "B" | "C" | "D" | "U";
+
+export interface Game {
+  id: GameId;
+  franchise: Franchise;
+  name: string;
+  title: string;
+  subtitle: string;
+  mode: string;
+  accent: string;
+  accentSoft: string;
+  accentBorder: string;
+  snapshot: string;
+}
+
+export interface LoadoutSlot {
+  slot: string;
+  item: string;
+}
+
+export interface WeaponStat {
+  label: string;
+  value: string;
+}
+
+export interface WeaponSource {
+  name: string;
+  url: string;
+}
+
+export interface Weapon {
+  id: string;
+  game: GameId;
+  name: string;
+  className: string;
+  rankLabel: string;
+  roleLabel: string;
+  tier: Tier;
+  tierLabel: string;
+  stats: WeaponStat[];
+  build: LoadoutSlot[];
+  copyExtras?: string[];
+  code?: string;
+  why: string[];
+  howTo: string;
+  pairLabel: string;
+  pair: string;
+  source: WeaponSource;
+}
+
+export interface GuideSection {
+  heading: string;
+  body?: string;
+  bullets?: string[];
+}
+
+export interface Guide {
+  id: string;
+  number: string;
+  category: string;
+  title: string;
+  summary: string;
+  readTime: string;
+  game: GameId | "all";
+  accent: string;
+  sections: GuideSection[];
+}
+
+export interface ReferenceSite {
+  id: string;
+  name: string;
+  platform: string;
+  games: string;
+  url: string;
+  host: string;
+  description: string;
+  updated?: string;
+}
