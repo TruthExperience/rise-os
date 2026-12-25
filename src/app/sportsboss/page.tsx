@@ -576,7 +576,7 @@ function SportsBossInner() {
         <div className="grid grid-cols-2 gap-3">
           {SPORTSBOSS_MODULES.map((module) => {
             const href = module.href
-              ? module.href === '/sportsboss/calendar' && leagueId
+              ? module.leagueScoped && leagueId
                 ? `${module.href}?league_id=${leagueId}`
                 : module.href
               : null
