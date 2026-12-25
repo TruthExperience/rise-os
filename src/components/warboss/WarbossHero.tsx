@@ -9,6 +9,8 @@ const FEATURED_BOARDS: GameId[] = [
   "warzone",
   "mw4-mp",
   "mw4-dmz",
+  "delta-force-warfare",
+  "wardogs",
   "battlefield-6",
   "battlefield-redsec",
 ];
@@ -58,7 +60,7 @@ export default function WarbossHero({
               className="h-1.5 w-1.5 rounded-full"
               style={{ backgroundColor: BRAND_ACCENT }}
             />
-            Tactical field guide // COD + Battlefield
+            Tactical field guide // live shooter boards
           </p>
 
           <h1 className="mt-6 text-[2.9rem] font-black uppercase leading-[0.9] tracking-[-0.045em] text-white sm:text-6xl md:text-7xl lg:text-[5.3rem]">
@@ -68,10 +70,11 @@ export default function WarbossHero({
           </h1>
 
           <p className="mt-6 max-w-xl text-base leading-relaxed text-white/60 sm:text-lg">
-            Every live Call of Duty and Battlefield board, with its full build,
-            tier where published and source. Warzone's Legacy guns and CODM's
-            DMZ: Recon rules are covered on the boards. Pick a game or mode,
-            copy the build, then get back to the match.
+            Every live board, from Call of Duty and Battlefield to Delta Force
+            and WARDOGS, with its full build, tier where published and source.
+            Warzone's Legacy guns, CODM's DMZ: Recon rules and each board's
+            coverage are noted on the boards. Pick a game or mode, copy the
+            build, then get back to the match.
           </p>
 
           <div className="mt-8 flex flex-wrap gap-3">
@@ -115,7 +118,7 @@ export default function WarbossHero({
                 Top of the meta
               </p>
               <p className="mt-1 text-sm font-bold text-white">
-                Featured picks from five live boards. Full build inside.
+                Featured picks from seven live boards. Full build inside.
               </p>
             </div>
             <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-1 font-mono text-[9px] uppercase tracking-widest text-white/45">

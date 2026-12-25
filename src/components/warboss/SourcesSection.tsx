@@ -43,9 +43,24 @@ const METHOD = [
       "Battlefield Meta class ranks, board dated Dec 9, 2026. Shown beside the BF Tactics grade as a second opinion.",
   },
   {
+    label: "Delta Force Warfare + Operations builds + tiers",
+    value:
+      "TopBuilds Delta Force weapon builds, Season 12 Aurora, updated Dec 25, 2026: full builds, share codes, base stats and Warfare/Operations tiers for 20 meta weapons. 19 Warfare builds and 10 Operations builds; K416 shares one build across both modes. TopBuilds does not cover the full 61-weapon roster.",
+  },
+  {
+    label: "Delta Force stats",
+    value:
+      "Base stats on each Delta Force sheet are TopBuilds' values from the Official Delta Force wiki, compared Dec 15, 2026.",
+  },
+  {
+    label: "WARDOGS builds + tiers",
+    value:
+      "DontLag WARDOGS loadouts, Season 3, updated Dec 10, 2026: 16 builds with attachments, kit, loadout cost, unlock levels, pros and cons. 4 META (S tier) and 12 A tier; the other 22 weapons (B-D tier) say 'No build for this weapon in this mode yet.' DontLag publishes no share codes.",
+  },
+  {
     label: "Online-only boards",
     value:
-      "Only games and modes that still run online are shown. Shut-down or unsupported games such as XDefiant, World War 3, Splitgate 2 and Warface: Clutch are excluded. Warzone Mobile closed Apr 17, 2026 and is not listed; Call of Duty: Mobile is live and has its own boards. Legacy MW2 DMZ gets no updates, so the live MW4 DMZ board is shown instead.",
+      "Only games and modes that still run online are shown. Shut-down or unsupported games such as XDefiant, World War 3, Splitgate 2 and Warface: Clutch are excluded. Warzone Mobile closed Apr 17, 2026 and is not listed; Call of Duty: Mobile is live and has its own boards. Legacy MW2 DMZ gets no updates, so the live MW4 DMZ board is shown instead. Delta Force and WARDOGS are live online games, so each has a board.",
   },
 ];
 
@@ -87,9 +102,10 @@ export default function SourcesSection() {
               </p>
               <p className="mt-2 text-xs leading-relaxed text-white/45">
                 Warboss is not affiliated with or endorsed by Activision, EA,
-                DICE or any site listed here. Game and weapon names belong to
-                their owners. Meta information changes with every patch: verify
-                in game.
+                DICE, Team Jade, TiMi Studio Group, BULKHEAD, Team17 or any
+                site listed here. Game and weapon names belong to their
+                owners. Meta information changes with every patch: verify in
+                game.
               </p>
             </div>
           </div>
