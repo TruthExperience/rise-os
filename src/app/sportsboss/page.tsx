@@ -7,6 +7,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
+import { SPORTSBOSS_MODULES } from '@/lib/sportsboss/modules'
 import {
   MOTION_CATEGORIES,
   MOTION_CATEGORY_LABELS,
@@ -573,23 +574,18 @@ function SportsBossInner() {
           Modules
         </p>
         <div className="grid grid-cols-2 gap-3">
-          {[
-            {
-              name: 'Season Ops',
-              icon: '📅',
-              status: 'Calendar',
-              href: `/sportsboss/calendar${leagueId ? `?league_id=${leagueId}` : ''}`,
-            },
-            { name: 'Franchise', icon: '🏟️', status: 'Open', href: '/franchise' },
-            { name: 'Draft', icon: '📋', status: 'Soon' },
-            { name: 'Discord', icon: '💬', status: 'Soon' },
-            { name: 'Coaching', icon: '🎯', status: 'Soon' },
-          ].map((module) =>
-            module.href ? (
+          {SPORTSBOSS_MODULES.map((module) => {
+            const href = module.href
+              ? module.href === '/sportsboss/calendar' && leagueId
+                ? `${module.href}?league_id=${leagueId}`
+                : module.href
+              : null
+            return href ? (
               <Link
-                key={module.name}
-                href={module.href}
-                className="rounded-xl border border-rise-red/40 bg-rise-red/10 p-4 flex flex-col gap-2 text-left active:scale-[0.98] transition-transform"
+                key={module.id}
+                id={module.id}
+                href={href}
+                className="scroll-mt-4 rounded-xl border border-rise-red/40 bg-rise-red/10 p-4 flex flex-col gap-2 text-left active:scale-[0.98] transition-transform"
               >
                 <span className="text-2xl">{module.icon}</span>
                 <p className="text-sm font-semibold text-white">{module.name}</p>
@@ -597,15 +593,16 @@ function SportsBossInner() {
               </Link>
             ) : (
               <div
-                key={module.name}
-                className="rounded-xl border border-white/10 bg-white/5 p-4 flex flex-col gap-2"
+                key={module.id}
+                id={module.id}
+                className="scroll-mt-4 rounded-xl border border-white/10 bg-white/5 p-4 flex flex-col gap-2"
               >
                 <span className="text-2xl">{module.icon}</span>
                 <p className="text-sm font-semibold text-white">{module.name}</p>
                 <span className="text-xs text-white/30">{module.status}</span>
               </div>
             )
-          )}
+          })}
         </div>
       </div>
     </main>
