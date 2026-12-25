@@ -47,7 +47,6 @@ export async function GET() {
         serves: bot.serves,
         ready: state?.ready ?? false,
         commands: summarize(commands),
-        register_path: `/api/discord/register-commands?bot=${id}`,
       }
     })
 

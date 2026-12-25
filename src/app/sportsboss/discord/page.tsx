@@ -14,7 +14,6 @@ interface BotView {
   serves: string
   ready: boolean
   commands: { name: string; description: string }[]
-  register_path: string
 }
 
 export default function SportsBossDiscordPage() {
@@ -136,10 +135,6 @@ export default function SportsBossDiscordPage() {
                   </div>
                 ))}
               </div>
-
-              <p className="text-[10px] text-white/25 mt-4 break-all">
-                Register commands: {bot.register_path}
-              </p>
             </div>
           )
         })}
