@@ -71,7 +71,8 @@ export async function middleware(request: NextRequest) {
     request.nextUrl.pathname.startsWith('/l/') ||
     request.nextUrl.pathname.startsWith('/pitboss/telemetry/share/') ||
     request.nextUrl.pathname.startsWith('/verify/') ||
-    request.nextUrl.pathname.startsWith('/open-in-safari')
+    request.nextUrl.pathname.startsWith('/open-in-safari') ||
+    request.nextUrl.pathname.startsWith('/warboss')
 
   if (!user && !isExempt) {
     // No session AND it's a likely in-app browser (Discord link taps are
