@@ -197,6 +197,28 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     updated: "Read Dec 25, 2026",
   },
   {
+    id: "deltaforcetools",
+    name: "Delta Force Tools",
+    platform: "Website",
+    games: "Delta Force",
+    url: "https://deltaforcetools.gg/weapon-builds",
+    host: "deltaforcetools.gg",
+    description:
+      "Delta Force weapon build library with Warfare and Hazard Operations filters, share codes, tags, copy counts and build screenshots. Source for 8 Operations sheets: 725 Double-Barrel Shotgun, 93R, Desert Eagle, FS-12, G18, M1911, QSZ-92G and SV-98; codes decoded with Arenyze.",
+    updated: "Pages read Dec 25, 2026",
+  },
+  {
+    id: "zilliongamer",
+    name: "zilliongamer",
+    platform: "Website",
+    games: "Delta Force",
+    url: "https://zilliongamer.com/delta-force/c/weapons/best-compound-bow-build-delta-force",
+    host: "zilliongamer.com",
+    description:
+      "Delta Force weapon build guides with Warfare and Operations codes, attachment lists and cost. Source for the Compound Bow Operations sheet; the three attachments come from the page because Arenyze could not decode the code.",
+    updated: "Updated Dec 25, 2026",
+  },
+  {
     id: "dontlag",
     name: "DontLag",
     platform: "Website",

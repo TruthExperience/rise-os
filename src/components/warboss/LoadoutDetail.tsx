@@ -101,7 +101,7 @@ export default function LoadoutDetail({
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {weapon.build.map((slot, index) => (
             <div
-              key={`${slot.slot}-${slot.item}`}
+              key={`${index}-${slot.slot}-${slot.item}`}
               className="flex items-start gap-3 rounded-xl border border-white/[0.08] bg-black/20 px-3 py-2.5"
             >
               <span className="mt-0.5 font-mono text-[9px] text-white/25">

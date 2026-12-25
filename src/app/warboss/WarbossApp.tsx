@@ -384,29 +384,32 @@ export default function WarbossApp() {
             >
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <h3 className="text-base font-extrabold tracking-tight text-white">
-                  Delta Force boards cover 69 Warfare and 60 Operations builds.
+                  Delta Force boards cover all 69 Warfare and 69 Operations weapons.
                 </h3>
                 <span
                   className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
                   style={{ color: game.accent }}
                 >
-                  Season 12 Aurora · 69 Warfare · 60 Operations
+                  Season 12 Aurora · 69 Warfare · 69 Operations
                 </span>
               </div>
               <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
                 Warfare lists all 69 weapons: 19 TopBuilds builds, 48
                 CODMunity Havoc Warfare builds, AR-57 from Delta Force
-                Builds and FS-12 from RNKD. Operations lists 60: 10 TopBuilds
-                builds, 46 Delta Force Builds community builds, and builds for
-                M870, PSG-1, S12K and M1014 from Delta Game Hub and RNKD.
-                Community codes were decoded with Arenyze. Operations has no
-                verified build for 93R, 725 Double-Barrel Shotgun, Compound
-                Bow, Desert Eagle, FS-12, G18, M1911, QSZ-92G and SV-98. Tier
-                grades come from TopBuilds on its 29 sheets and CODMunity on
-                its 48 Warfare sheets; other community sheets show U because
-                their sources publish no tier. TopBuilds marks M82, KC17,
-                AN-94 and AR-57 as not confirmed, and tags AN-94 as new. Every
-                sheet except FS-12 Warfare includes a share code.
+                Builds and FS-12 from RNKD. Operations lists all 69: 10
+                TopBuilds builds, 46 Delta Force Builds community builds,
+                M870, PSG-1, S12K and M1014 from Delta Game Hub and RNKD, 8
+                Delta Force Tools builds for 725 Double-Barrel Shotgun, 93R,
+                Desert Eagle, FS-12, G18, M1911, QSZ-92G and SV-98, and a
+                zilliongamer build for the Compound Bow. Community codes were
+                decoded with Arenyze, except the Compound Bow Operations
+                code, which Arenyze could not decode, so its three attachments
+                come from zilliongamer. Tier grades come from TopBuilds on its
+                29 sheets and CODMunity on its 48 Warfare sheets; other
+                community sheets show U because their sources publish no
+                tier. TopBuilds marks M82, KC17, AN-94 and AR-57 as not
+                confirmed, and tags AN-94 as new. Every sheet except FS-12
+                Warfare includes a share code.
               </p>
             </aside>
           )}

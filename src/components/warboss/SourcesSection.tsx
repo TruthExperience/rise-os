@@ -45,7 +45,7 @@ const METHOD = [
   {
     label: "Delta Force Warfare + Operations builds + tiers",
     value:
-      "Warfare (69 builds): TopBuilds Season 12 Aurora for 19 weapons (TopBuilds tiers, updated Dec 25, 2026); CODMunity Havoc Warfare pages and tier list for 48 more (read Dec 24, 2026); Delta Force Builds for AR-57 and RNKD for FS-12 (attachments only; code not verified). Operations (60 builds): TopBuilds for 10 weapons plus 50 community builds from Delta Force Builds (46), Delta Game Hub (M870, PSG-1, S12K) and RNKD (M1014), decoded with Arenyze. 9 weapons have no verified Operations build: 93R, 725 Double-Barrel Shotgun, Compound Bow, Desert Eagle, FS-12, G18, M1911, QSZ-92G and SV-98.",
+      "Warfare (69 builds): TopBuilds Season 12 Aurora for 19 weapons (TopBuilds tiers, updated Dec 25, 2026); CODMunity Havoc Warfare pages and tier list for 48 more (read Dec 24, 2026); Delta Force Builds for AR-57 and RNKD for FS-12 (attachments only; code not verified). Operations (69 builds, full roster): TopBuilds for 10 weapons plus 59 community builds from Delta Force Builds (46), Delta Game Hub (M870, PSG-1, S12K), RNKD (M1014), Delta Force Tools (8: 725 Double-Barrel Shotgun, 93R, Desert Eagle, FS-12, G18, M1911, QSZ-92G, SV-98) and zilliongamer (Compound Bow). 58 community codes were decoded with Arenyze; Arenyze could not decode the Compound Bow Operations code, so that sheet's three attachments come from zilliongamer. Both boards cover all 69 weapons.",
   },
   {
     label: "Delta Force stats",
