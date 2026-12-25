@@ -7,7 +7,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { isSimRacing } from '@/lib/games/titles'
+import { getGameTitle, isSimRacing, sportLabel } from '@/lib/games/titles'
 import { pickLabel, type DraftTeamRef } from '@/lib/sportsboss/draft'
 
 interface LeagueOption {
@@ -144,6 +144,13 @@ function DraftInner() {
     [data, selectedDraftId]
   )
 
+  // Each game title has its own draft length (Madden 7, NBA 2K 2, MLB 20,
+  // NHL 7). Games with no draft (college football, FC) keep the 3-round default.
+  const leagueSport = data?.league.sport ?? null
+  const gameTitle = getGameTitle(leagueSport)
+  const defaultRounds = gameTitle?.roster.draftRounds ?? 3
+  const hasRookieDraft = gameTitle?.roster.draftRounds != null
+
   function replaceDraft(draft: DraftView) {
     setData((prev) =>
       prev
@@ -227,7 +234,7 @@ function DraftInner() {
       setSelectedDraftId(created.id)
       setShowNewDraft(false)
       setNewName('Rookie Draft')
-      setNewRounds('3')
+      setNewRounds(String(defaultRounds))
     } catch {
       setActionError('Network error — try again')
     } finally {
@@ -321,7 +328,12 @@ function DraftInner() {
             {data.canManage && (
               <button
                 type="button"
-                onClick={() => setShowNewDraft((v) => !v)}
+                onClick={() =>
+                  setShowNewDraft((v) => {
+                    if (!v) setNewRounds(String(defaultRounds))
+                    return !v
+                  })
+                }
                 className="rounded-full bg-rise-red px-4 py-1.5 text-xs font-bold text-white"
               >
                 {showNewDraft ? 'Cancel' : '+ New draft'}
@@ -365,6 +377,12 @@ function DraftInner() {
                 The draft order is the dynasty&apos;s team list. Every team picks
                 once per round.
               </p>
+              {!hasRookieDraft && (
+                <p className="text-[11px] text-white/30">
+                  {sportLabel(leagueSport)} has no rookie draft in the game. Use
+                  this draft for recruiting or transfers if your league runs one.
+                </p>
+              )}
             </div>
           )}
 
@@ -456,7 +474,7 @@ function DraftInner() {
                       value={position}
                       onChange={(e) => setPosition(e.target.value)}
                       maxLength={12}
-                      placeholder="Pos (e.g. QB)"
+                      placeholder="Position"
                       className="w-28 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/20 focus:border-rise-red focus:outline-none"
                     />
                     <button

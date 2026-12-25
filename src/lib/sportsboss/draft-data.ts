@@ -13,7 +13,7 @@
 //   undo the last pick a governor
 
 import { createAdminClient } from '@/lib/supabase/server'
-import { isSimRacing, sportEmoji, sportLabel } from '@/lib/games/titles'
+import { getGameTitle, isSimRacing, sportEmoji, sportLabel } from '@/lib/games/titles'
 import { getCoach, getDynasty, listTeams } from '@/lib/dynasty/store'
 import type { Dynasty } from '@/lib/dynasty/types'
 import { listAccessibleLeagues, type GovernanceActor, type LeagueHeader } from './data'
@@ -266,7 +266,17 @@ export async function createDraft(
     }
   }
 
-  const validated = validateDraftInput(input)
+  // Default the round count to the game title's real draft length (Madden 7,
+  // NBA 2K 2, MLB 20, NHL 7). Games without a draft fall back to 3 rounds.
+  const title = getGameTitle(context.value.league.sport)
+  const defaultRounds = title?.roster.draftRounds ?? null
+  const validated = validateDraftInput({
+    name: input.name,
+    rounds:
+      input.rounds === undefined || input.rounds === null || input.rounds === ''
+        ? defaultRounds ?? undefined
+        : input.rounds,
+  })
   if (!validated.ok) return { ok: false, status: 400, error: validated.error }
 
   const dynastyResult = await getDynasty(leagueId)
