@@ -3,7 +3,9 @@
 // GET /api/sportsboss/discord
 //   Returns each bot (Rise Dynasty first, then PitBoss): what it serves, which
 //   command names it advertises, and whether it is ready. Credential names and
-//   values are never returned.
+//   values are never returned. Also reports the app/bot sync state: the bots
+//   and the app read and write the same rise_os tables through shared modules,
+//   so there is no separate sync step.
 import { NextResponse } from 'next/server'
 import { currentGovernanceActor } from '@/lib/sportsboss/actor'
 import { BOTS, credentialReport, type BotId } from '@/lib/discord/bots'
@@ -50,7 +52,16 @@ export async function GET() {
       }
     })
 
-    return NextResponse.json({ bots }, { headers: noStore })
+    return NextResponse.json(
+      {
+        bots,
+        sync: {
+          shared_data: true,
+          note: 'The bots and the Rise OS app share one league database. A change in Discord shows in the app, and a change in the app shows in Discord. No manual sync step.',
+        },
+      },
+      { headers: noStore }
+    )
   } catch (error: any) {
     console.error('[sportsboss/discord] GET failed:', error?.message ?? error)
     return NextResponse.json(

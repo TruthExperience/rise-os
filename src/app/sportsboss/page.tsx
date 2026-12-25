@@ -7,7 +7,8 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { SPORTSBOSS_MODULES } from '@/lib/sportsboss/modules'
+import { sportsBossModulesFor } from '@/lib/sportsboss/modules'
+import { sportFamilyOf } from '@/lib/games/titles'
 import {
   MOTION_CATEGORIES,
   MOTION_CATEGORY_LABELS,
@@ -574,7 +575,9 @@ function SportsBossInner() {
           Modules
         </p>
         <div className="grid grid-cols-2 gap-3">
-          {SPORTSBOSS_MODULES.map((module) => {
+          {sportsBossModulesFor(
+            data ? sportFamilyOf(data.league.sport) : null
+          ).map((module) => {
             const href = module.href
               ? module.leagueScoped && leagueId
                 ? `${module.href}?league_id=${leagueId}`

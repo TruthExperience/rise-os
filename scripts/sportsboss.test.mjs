@@ -351,3 +351,76 @@ test("team order jsonb is read safely", () => {
   ]);
   assert.deepEqual(readTeamOrder("not an array"), []);
 });
+
+// ─── Scouting module rules ───────────────────────────────────────────────
+
+import {
+  normalizeProspectStatus,
+  validateProspectInput,
+  validateProspectPatch,
+} from "../src/lib/sportsboss/scouting.ts";
+import { SPORTSBOSS_MODULES, sportsBossModulesFor, sportsBossModuleHref } from "../src/lib/sportsboss/modules.ts";
+
+test("scouting prospect input is cleaned and validated", () => {
+  const ok = validateProspectInput({
+    name: "  Jalen   Carter ",
+    position: "qb",
+    recruit_class: "2028",
+    stars: "5",
+    height: "6'3\"",
+    weight: 210,
+    hometown: "Thomaston",
+    state: "ga",
+    status: "offered",
+    priority: 1,
+    notes: "  Elite arm  ",
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.ok && ok.value.name, "Jalen Carter");
+  assert.equal(ok.ok && ok.value.position, "QB");
+  assert.equal(ok.ok && ok.value.stars, 5);
+  assert.equal(ok.ok && ok.value.weight, 210);
+  assert.equal(ok.ok && ok.value.status, "offered");
+  assert.equal(ok.ok && ok.value.notes, "Elite arm");
+
+  const minimal = validateProspectInput({ name: "Kai", position: "edge" });
+  assert.equal(minimal.ok, true);
+  assert.equal(minimal.ok && minimal.value.status, "target");
+  assert.equal(minimal.ok && minimal.value.stars, null);
+  assert.equal(minimal.ok && minimal.value.position, "EDGE");
+
+  assert.equal(validateProspectInput({ name: "A", position: "QB" }).ok, false);
+  assert.equal(validateProspectInput({ name: "Jalen Carter", position: "" }).ok, false);
+  assert.equal(validateProspectInput({ name: "Jalen Carter", position: "QB", stars: 6 }).ok, false);
+  assert.equal(validateProspectInput({ name: "Jalen Carter", position: "QB", stars: 2.5 }).ok, false);
+  assert.equal(validateProspectInput({ name: "Jalen Carter", position: "QB", status: "signedx" }).ok, false);
+  assert.equal(validateProspectInput({ name: "Jalen Carter", position: "QB", weight: 50 }).ok, false);
+  assert.equal(validateProspectInput({ name: "Jalen Carter", position: "QB", priority: 0 }).ok, false);
+});
+
+test("scouting patch changes only the fields given", () => {
+  const patch = validateProspectPatch({ status: "committed", stars: "4" });
+  assert.equal(patch.ok, true);
+  assert.deepEqual(patch.ok && patch.value, { status: "committed", stars: 4 });
+
+  const notes = validateProspectPatch({ notes: "  Visit set  " });
+  assert.equal(notes.ok, true);
+  assert.deepEqual(notes.ok && notes.value, { notes: "Visit set" });
+
+  assert.equal(validateProspectPatch({}).ok, false);
+  assert.equal(validateProspectPatch({ stars: 9 }).ok, false);
+  assert.equal(normalizeProspectStatus(" COMMITTED "), "committed");
+  assert.equal(normalizeProspectStatus("unknown"), null);
+});
+
+test("sportsboss modules are filtered by sport family", () => {
+  const cfb = sportsBossModulesFor("cfb");
+  const madden = sportsBossModulesFor("madden");
+  assert.ok(cfb.some((m) => m.id === "scouting"));
+  assert.equal(madden.some((m) => m.id === "scouting"), false);
+  assert.equal(sportsBossModulesFor(null).length, SPORTSBOSS_MODULES.length);
+  assert.equal(madden.some((m) => m.id === "draft"), true);
+
+  const scouting = SPORTSBOSS_MODULES.find((m) => m.id === "scouting");
+  assert.equal(sportsBossModuleHref(scouting), "/sportsboss/scouting");
+});

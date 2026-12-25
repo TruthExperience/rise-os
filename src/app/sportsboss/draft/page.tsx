@@ -7,7 +7,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { getGameTitle, isSimRacing, sportLabel } from '@/lib/games/titles'
+import { getGameTitle, isSimRacing, sportFamilyOf, sportLabel } from '@/lib/games/titles'
 import { pickLabel, type DraftTeamRef } from '@/lib/sportsboss/draft'
 
 interface LeagueOption {
@@ -201,6 +201,55 @@ function DraftInner() {
         return
       }
       replaceDraft(json.draft)
+    } catch {
+      setActionError('Network error — try again')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function resetCurrentDraft() {
+    if (!activeDraft) return
+    if (
+      !window.confirm(
+        `Clear all ${activeDraft.picks.length} pick${activeDraft.picks.length === 1 ? '' : 's'} and reopen ${activeDraft.name}?`
+      )
+    )
+      return
+    setBusy(true)
+    setActionError(null)
+    try {
+      const res = await fetch(`/api/sportsboss/draft/${activeDraft.id}/reset`, {
+        method: 'POST',
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setActionError(json?.error ?? 'Could not reset the draft')
+        return
+      }
+      replaceDraft(json.draft)
+    } catch {
+      setActionError('Network error — try again')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function deleteCurrentDraft() {
+    if (!activeDraft) return
+    if (!window.confirm(`Delete ${activeDraft.name} and all its picks? This cannot be undone.`)) {
+      return
+    }
+    setBusy(true)
+    setActionError(null)
+    try {
+      const res = await fetch(`/api/sportsboss/draft/${activeDraft.id}`, { method: 'DELETE' })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setActionError(json?.error ?? 'Could not delete the draft')
+        return
+      }
+      await load()
     } catch {
       setActionError('Network error — try again')
     } finally {
@@ -488,16 +537,57 @@ function DraftInner() {
                   </div>
                 )}
 
-                {activeDraft.can_undo && (
-                  <button
-                    type="button"
-                    onClick={undoPick}
-                    disabled={busy}
-                    className="mt-3 rounded-full border border-white/10 px-4 py-1.5 text-xs text-white/50 disabled:opacity-50"
-                  >
-                    Undo last pick
-                  </button>
+                {(activeDraft.can_undo || data.canManage) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {activeDraft.can_undo && (
+                      <button
+                        type="button"
+                        onClick={undoPick}
+                        disabled={busy}
+                        className="rounded-full border border-white/10 px-4 py-1.5 text-xs text-white/50 disabled:opacity-50"
+                      >
+                        Undo last pick
+                      </button>
+                    )}
+                    {data.canManage && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={resetCurrentDraft}
+                          disabled={busy || activeDraft.picks.length === 0}
+                          className="rounded-full border border-white/10 px-4 py-1.5 text-xs text-white/50 disabled:opacity-30"
+                        >
+                          Reset draft
+                        </button>
+                        <button
+                          type="button"
+                          onClick={deleteCurrentDraft}
+                          disabled={busy}
+                          className="rounded-full border border-rise-red/30 px-4 py-1.5 text-xs text-rise-red disabled:opacity-50"
+                        >
+                          Delete draft
+                        </button>
+                      </>
+                    )}
+                    {sportFamilyOf(leagueSport) === 'cfb' && (
+                      <Link
+                        href={`/sportsboss/scouting?league_id=${leagueId}`}
+                        className="ml-auto text-[11px] text-white/40 underline"
+                      >
+                        Scouting board →
+                      </Link>
+                    )}
+                  </div>
                 )}
+                {sportFamilyOf(leagueSport) === 'cfb' &&
+                  !(activeDraft.can_undo || data.canManage) && (
+                    <Link
+                      href={`/sportsboss/scouting?league_id=${leagueId}`}
+                      className="mt-3 inline-block text-[11px] text-white/40 underline"
+                    >
+                      Scouting board →
+                    </Link>
+                  )}
               </div>
 
               <p className="text-xs text-white/40 uppercase tracking-widest mb-3">
@@ -553,6 +643,47 @@ function DraftInner() {
                   </div>
                 )
               })}
+
+              <p className="text-xs text-white/40 uppercase tracking-widest mb-3">
+                Picks by team
+              </p>
+              <div className="flex flex-col gap-2 mb-6">
+                {activeDraft.team_order.map((team) => {
+                  const teamPicks = activeDraft.picks
+                    .filter((pick) => pick.team_name === team.name)
+                    .sort((a, b) => a.pick_number - b.pick_number)
+                  return (
+                    <div
+                      key={`summary-${team.name}`}
+                      className="rounded-xl border border-white/10 bg-white/5 px-3 py-2"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-white/70 text-xs font-semibold truncate flex-1 min-w-0">
+                          {team.name}
+                        </span>
+                        <span className="text-[10px] text-white/30 flex-shrink-0">
+                          {teamPicks.length} pick{teamPicks.length === 1 ? '' : 's'}
+                        </span>
+                      </div>
+                      {teamPicks.length > 0 && (
+                        <div className="mt-1 flex flex-col gap-1">
+                          {teamPicks.map((pick) => (
+                            <p key={pick.id} className="text-[11px] text-white/50 truncate">
+                              <span className="text-white/30 font-mono">
+                                {pickLabel(pick.round, pick.pick_in_round)}
+                              </span>{' '}
+                              {pick.player_name}
+                              {pick.position && (
+                                <span className="text-white/25"> · {pick.position}</span>
+                              )}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
             </>
           )}
         </>
