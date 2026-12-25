@@ -4,10 +4,13 @@ import type { Weapon } from "./types";
 // Warfare (69): 19 TopBuilds Season 12 Aurora builds (TopBuilds tiers), 48 CODMunity
 // Havoc Warfare builds (CODMunity tier list, updated Dec 24, 2026), AR-57 from Delta
 // Force Builds and FS-12 from RNKD (attachments only; code could not be decoded).
-// Operations (60): 10 TopBuilds builds plus 50 community builds from Delta Force Builds
-// (46), Delta Game Hub (3) and RNKD (1). Community codes were decoded with Arenyze and
-// those sheets show U because their sources publish no tier. Base stats come from
-// TopBuilds on its 20 weapons and from DFLoadout's weapon library for the other 49.
+// Operations (69): 10 TopBuilds builds plus 59 community builds from Delta Force Builds
+// (46), Delta Game Hub (3), RNKD (1), Delta Force Tools (8) and zilliongamer (1).
+// Community codes were decoded with Arenyze except the Compound Bow Operations code,
+// which Arenyze could not decode, so that sheet copies the three attachments listed on
+// zilliongamer. All 69 weapons are on both boards. Community sheets show U because
+// their sources publish no tier. Base stats come from TopBuilds on its 20 weapons and
+// from DFLoadout's weapon library for the other 49.
 
 export const DELTA_FORCE_WARFARE_WEAPONS: Weapon[] = [
   {
@@ -11378,6 +11381,653 @@ export const DELTA_FORCE_OPERATIONS_WEAPONS: Weapon[] = [
     "source": {
       "name": "Delta Force Builds",
       "url": "https://deltaforcebuilds.com/build/1415"
+    }
+  },
+  {
+    "id": "df-operations-725-double-barrel-shotgun",
+    "game": "delta-force-operations",
+    "name": "725 Double-Barrel Shotgun",
+    "className": "Shotgun",
+    "rankLabel": "Community build",
+    "roleLabel": "Community Operations build",
+    "tier": "U",
+    "tierLabel": "Delta Force Tools Operations build",
+    "stats": [
+      {
+        "label": "Damage",
+        "value": "17"
+      },
+      {
+        "label": "Range",
+        "value": "15 m"
+      },
+      {
+        "label": "Control",
+        "value": "25"
+      },
+      {
+        "label": "Handling",
+        "value": "50"
+      },
+      {
+        "label": "Stability",
+        "value": "48"
+      },
+      {
+        "label": "Accuracy",
+        "value": "47"
+      }
+    ],
+    "build": [
+      {
+        "slot": "Barrel",
+        "item": "725 Double-Barrel Shotgun Falcon Long Barrel"
+      },
+      {
+        "slot": "Optic",
+        "item": "Holographic Sight"
+      },
+      {
+        "slot": "Handguard",
+        "item": "725 Tactical Barrel Handguard"
+      },
+      {
+        "slot": "Tactical Device",
+        "item": "DBAL-X2 Purple Laser-Light Combo"
+      },
+      {
+        "slot": "Handguard Panel",
+        "item": "Hornet Handguard Panel"
+      },
+      {
+        "slot": "Handguard Panel",
+        "item": "Hornet Handguard Panel"
+      },
+      {
+        "slot": "Handguard Panel",
+        "item": "Hornet Handguard Panel"
+      },
+      {
+        "slot": "Foregrip",
+        "item": "Competition Hand Stop"
+      },
+      {
+        "slot": "Stock",
+        "item": "725 Double-Barrel Shotgun Governor Short Stock"
+      }
+    ],
+    "code": "725 Double-Barrel Shotgun-Operations-6JIRE6K073PI62OT9AFJ2",
+    "why": [
+      "Community Operations build from Delta Force Tools, build #823 (Close-Range, Beginner-Friendly), posted Mar 31, 2026; 159 copies at its source.",
+      "Arenyze decoded the share code into the attachment list above on Dec 25, 2026; slots left at default are not listed.",
+      "This is a community build, not a TopBuilds Operations pick, so test it before spending high-tier gear."
+    ],
+    "howTo": "In Operations, upgrade your ammo's penetration before spending on attachments. Open the weapon in the armory, choose Operations and import the code; check the attachments after importing, because codes can stop working after balance patches. This is a community build.",
+    "pairLabel": "Community source",
+    "pair": "Delta Force Tools · build #823",
+    "source": {
+      "name": "Delta Force Tools",
+      "url": "https://deltaforcetools.gg/weapon-builds/823"
+    }
+  },
+  {
+    "id": "df-operations-93r",
+    "game": "delta-force-operations",
+    "name": "93R",
+    "className": "Pistol",
+    "rankLabel": "Community build",
+    "roleLabel": "Community Operations build",
+    "tier": "U",
+    "tierLabel": "Delta Force Tools Operations build",
+    "stats": [
+      {
+        "label": "Damage",
+        "value": "34"
+      },
+      {
+        "label": "Range",
+        "value": "22 m"
+      },
+      {
+        "label": "Control",
+        "value": "44"
+      },
+      {
+        "label": "Handling",
+        "value": "67"
+      },
+      {
+        "label": "Stability",
+        "value": "38"
+      },
+      {
+        "label": "Accuracy",
+        "value": "78"
+      }
+    ],
+    "build": [
+      {
+        "slot": "Barrel",
+        "item": "93R Long Range Ultra-Long Barrel"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "Practical Pistol Flash Hider"
+      },
+      {
+        "slot": "Optic",
+        "item": "XRO Quick Response Sight"
+      },
+      {
+        "slot": "Magazine",
+        "item": "93R 24-Round Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "M9 Bakelite Stable Rear Grip"
+      }
+    ],
+    "code": "93R-Operations-6HS2UH40FSH6GRF76DG60",
+    "why": [
+      "Community Operations build from Delta Force Tools, build #618 (Beginner-Friendly, Best Value), posted Oct 16, 2025; 716 copies at its source.",
+      "Arenyze decoded the share code into the attachment list above on Dec 25, 2026; slots left at default are not listed.",
+      "This is a community build, not a TopBuilds Operations pick, so test it before spending high-tier gear."
+    ],
+    "howTo": "In Operations, upgrade your ammo's penetration before spending on attachments. Open the weapon in the armory, choose Operations and import the code; check the attachments after importing, because codes can stop working after balance patches. This is a community build.",
+    "pairLabel": "Community source",
+    "pair": "Delta Force Tools · build #618",
+    "source": {
+      "name": "Delta Force Tools",
+      "url": "https://deltaforcetools.gg/weapon-builds/618"
+    }
+  },
+  {
+    "id": "df-operations-compound-bow",
+    "game": "delta-force-operations",
+    "name": "Compound Bow",
+    "className": "Special Weapon",
+    "rankLabel": "Community build",
+    "roleLabel": "Community Operations build",
+    "tier": "U",
+    "tierLabel": "zilliongamer Operations build",
+    "stats": [
+      {
+        "label": "Damage",
+        "value": "90"
+      },
+      {
+        "label": "Range",
+        "value": "65 m"
+      },
+      {
+        "label": "Control",
+        "value": "32"
+      },
+      {
+        "label": "Handling",
+        "value": "66"
+      },
+      {
+        "label": "Stability",
+        "value": "55"
+      },
+      {
+        "label": "Accuracy",
+        "value": "57"
+      }
+    ],
+    "build": [
+      {
+        "slot": "Stabilizer",
+        "item": "Compound Bow Competition Balanced Stabilizer"
+      },
+      {
+        "slot": "Grip Piece",
+        "item": "Compound Bow Enhanced Grip Piece"
+      },
+      {
+        "slot": "String",
+        "item": "Compound Bow Enhanced String"
+      }
+    ],
+    "code": "Compound Bow-Operations-6GRT4B805E7GMC01NIUGE",
+    "why": [
+      "Community Operations build from zilliongamer's Compound Bow guide, last updated Dec 25, 2026. It lists three attachments and a cost of 117,803 Tekniq alloy.",
+      "Arenyze could not decode this code on Dec 25, 2026: it returned an unknown-or-invalid-code error for this code and for the Delta Force Tools Compound Bow code. The three attachments above are copied from the zilliongamer page, not from a decoded code.",
+      "This is a community build, not a TopBuilds Operations pick, so test it before spending high-tier gear."
+    ],
+    "howTo": "In Operations, upgrade your ammo's penetration before spending on attachments. Open the weapon in the armory, choose Operations and import the code; check the attachments after importing, because codes can stop working after balance patches. This is a community build.",
+    "pairLabel": "Community source",
+    "pair": "zilliongamer · Compound Bow Operations guide",
+    "source": {
+      "name": "zilliongamer",
+      "url": "https://zilliongamer.com/delta-force/c/weapons/best-compound-bow-build-delta-force"
+    }
+  },
+  {
+    "id": "df-operations-desert-eagle",
+    "game": "delta-force-operations",
+    "name": "Desert Eagle",
+    "className": "Pistol",
+    "rankLabel": "Community build",
+    "roleLabel": "Community Operations build",
+    "tier": "U",
+    "tierLabel": "Delta Force Tools Operations build",
+    "stats": [
+      {
+        "label": "Damage",
+        "value": "56"
+      },
+      {
+        "label": "Range",
+        "value": "15 m"
+      },
+      {
+        "label": "Control",
+        "value": "40"
+      },
+      {
+        "label": "Handling",
+        "value": "66"
+      },
+      {
+        "label": "Stability",
+        "value": "39"
+      },
+      {
+        "label": "Accuracy",
+        "value": "71"
+      }
+    ],
+    "build": [
+      {
+        "slot": "Barrel",
+        "item": "Deagle Skeleton Competition Kit"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "SMG Echo Suppressor"
+      },
+      {
+        "slot": "Magazine",
+        "item": "Desert Eagle 13-Round Mag"
+      }
+    ],
+    "code": "Desert Eagle-Operations-6JS2LTO073PLLBL5PBC5K",
+    "why": [
+      "Community Operations build from Delta Force Tools, build #946 (Close-Range, High Burst, Recommended Build), posted Apr 28, 2026; 1,267 copies at its source.",
+      "Arenyze decoded the share code into the attachment list above on Dec 25, 2026; slots left at default are not listed.",
+      "This is a community build, not a TopBuilds Operations pick, so test it before spending high-tier gear."
+    ],
+    "howTo": "In Operations, upgrade your ammo's penetration before spending on attachments. Open the weapon in the armory, choose Operations and import the code; check the attachments after importing, because codes can stop working after balance patches. This is a community build.",
+    "pairLabel": "Community source",
+    "pair": "Delta Force Tools · build #946",
+    "source": {
+      "name": "Delta Force Tools",
+      "url": "https://deltaforcetools.gg/weapon-builds/946"
+    }
+  },
+  {
+    "id": "df-operations-fs-12",
+    "game": "delta-force-operations",
+    "name": "FS-12",
+    "className": "Shotgun",
+    "rankLabel": "Community build",
+    "roleLabel": "Community Operations build",
+    "tier": "U",
+    "tierLabel": "Delta Force Tools Operations build",
+    "stats": [
+      {
+        "label": "Damage",
+        "value": "14"
+      },
+      {
+        "label": "Range",
+        "value": "12 m"
+      },
+      {
+        "label": "Control",
+        "value": "30"
+      },
+      {
+        "label": "Handling",
+        "value": "52"
+      },
+      {
+        "label": "Stability",
+        "value": "47"
+      },
+      {
+        "label": "Accuracy",
+        "value": "51"
+      }
+    ],
+    "build": [
+      {
+        "slot": "Handguard",
+        "item": "FS-12 Ergo Handguard"
+      },
+      {
+        "slot": "Barrel",
+        "item": "FS-12 Sword Tomb Long Barrel"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "Shotgun Practical Choke"
+      },
+      {
+        "slot": "Magazine",
+        "item": "FS-12 Extended Drum Mag"
+      },
+      {
+        "slot": "Stock",
+        "item": "Shadow Rail Stock"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "M7 Stable Rear Grip"
+      }
+    ],
+    "code": "FS-12 Shotgun-Operations-6JIRDKG073PI62OT9AFJ2",
+    "why": [
+      "Community Operations build from Delta Force Tools, build #822 (Best Value, Close-Range), posted Mar 31, 2026; 595 copies at its source.",
+      "Arenyze decoded the share code into the attachment list above on Dec 25, 2026; slots left at default are not listed.",
+      "This is a community build, not a TopBuilds Operations pick, so test it before spending high-tier gear."
+    ],
+    "howTo": "In Operations, upgrade your ammo's penetration before spending on attachments. Open the weapon in the armory, choose Operations and import the code; check the attachments after importing, because codes can stop working after balance patches. This is a community build.",
+    "pairLabel": "Community source",
+    "pair": "Delta Force Tools · build #822",
+    "source": {
+      "name": "Delta Force Tools",
+      "url": "https://deltaforcetools.gg/weapon-builds/822"
+    }
+  },
+  {
+    "id": "df-operations-g18",
+    "game": "delta-force-operations",
+    "name": "G18",
+    "className": "Pistol",
+    "rankLabel": "Community build",
+    "roleLabel": "Community Operations build",
+    "tier": "U",
+    "tierLabel": "Delta Force Tools Operations build",
+    "stats": [
+      {
+        "label": "Damage",
+        "value": "23"
+      },
+      {
+        "label": "Range",
+        "value": "10 m"
+      },
+      {
+        "label": "Control",
+        "value": "30"
+      },
+      {
+        "label": "Handling",
+        "value": "62"
+      },
+      {
+        "label": "Stability",
+        "value": "43"
+      },
+      {
+        "label": "Accuracy",
+        "value": "67"
+      }
+    ],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "G-Series Pistol 33-Round Mag"
+      },
+      {
+        "slot": "Barrel",
+        "item": "G18 Impact Long Barrel"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "Practical Pistol Flash Hider"
+      },
+      {
+        "slot": "Optic",
+        "item": "OSIGHT Red Dot"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "XK Competition Rear Grip"
+      }
+    ],
+    "code": "G18-Operations-6HS2SV80FSH6GRF76DG60",
+    "why": [
+      "Community Operations build from Delta Force Tools, build #616 (Beginner-Friendly, Best Value), posted Oct 16, 2025; 1,598 copies at its source.",
+      "Arenyze decoded the share code into the attachment list above on Dec 25, 2026; slots left at default are not listed.",
+      "This is a community build, not a TopBuilds Operations pick, so test it before spending high-tier gear."
+    ],
+    "howTo": "In Operations, upgrade your ammo's penetration before spending on attachments. Open the weapon in the armory, choose Operations and import the code; check the attachments after importing, because codes can stop working after balance patches. This is a community build.",
+    "pairLabel": "Community source",
+    "pair": "Delta Force Tools · build #616",
+    "source": {
+      "name": "Delta Force Tools",
+      "url": "https://deltaforcetools.gg/weapon-builds/616"
+    }
+  },
+  {
+    "id": "df-operations-m1911",
+    "game": "delta-force-operations",
+    "name": "M1911",
+    "className": "Pistol",
+    "rankLabel": "Community build",
+    "roleLabel": "Community Operations build",
+    "tier": "U",
+    "tierLabel": "Delta Force Tools Operations build",
+    "stats": [
+      {
+        "label": "Damage",
+        "value": "40"
+      },
+      {
+        "label": "Range",
+        "value": "15 m"
+      },
+      {
+        "label": "Control",
+        "value": "39"
+      },
+      {
+        "label": "Handling",
+        "value": "65"
+      },
+      {
+        "label": "Stability",
+        "value": "40"
+      },
+      {
+        "label": "Accuracy",
+        "value": "67"
+      }
+    ],
+    "build": [
+      {
+        "slot": "Tactical Device",
+        "item": "JAD Underbarrel Laser"
+      },
+      {
+        "slot": "Barrel",
+        "item": "M1911 Nighthawk Tactical Barrel"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "Elite Pistol Muzzle Brake"
+      },
+      {
+        "slot": "Optic",
+        "item": "Panoramic Red Dot Sight"
+      },
+      {
+        "slot": "Trigger",
+        "item": "M1911 Nighthawk Tactical Trigger"
+      },
+      {
+        "slot": "Hammer",
+        "item": "M1911 Nighthawk Tactical Hammer"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "M1911 Nighthawk Tactical Rear Grip"
+      },
+      {
+        "slot": "Magazine",
+        "item": "M1911 11-Round Extended Mag"
+      }
+    ],
+    "code": "M1911-Operations-6JS34N8073PLLBL5PBC5K",
+    "why": [
+      "Community Operations build from Delta Force Tools, build #953 (High Handling, Recommended Build, Close-Range), posted Apr 28, 2026; 244 copies at its source.",
+      "Arenyze decoded the share code into the attachment list above on Dec 25, 2026; slots left at default are not listed.",
+      "This is a community build, not a TopBuilds Operations pick, so test it before spending high-tier gear."
+    ],
+    "howTo": "In Operations, upgrade your ammo's penetration before spending on attachments. Open the weapon in the armory, choose Operations and import the code; check the attachments after importing, because codes can stop working after balance patches. This is a community build.",
+    "pairLabel": "Community source",
+    "pair": "Delta Force Tools · build #953",
+    "source": {
+      "name": "Delta Force Tools",
+      "url": "https://deltaforcetools.gg/weapon-builds/953"
+    }
+  },
+  {
+    "id": "df-operations-qsz-92g",
+    "game": "delta-force-operations",
+    "name": "QSZ-92G",
+    "className": "Pistol",
+    "rankLabel": "Community build",
+    "roleLabel": "Community Operations build",
+    "tier": "U",
+    "tierLabel": "Delta Force Tools Operations build",
+    "stats": [
+      {
+        "label": "Damage",
+        "value": "34"
+      },
+      {
+        "label": "Range",
+        "value": "27 m"
+      },
+      {
+        "label": "Control",
+        "value": "55"
+      },
+      {
+        "label": "Handling",
+        "value": "64"
+      },
+      {
+        "label": "Stability",
+        "value": "41"
+      },
+      {
+        "label": "Accuracy",
+        "value": "77"
+      }
+    ],
+    "build": [
+      {
+        "slot": "Tactical Device",
+        "item": "JAD Underbarrel Laser"
+      },
+      {
+        "slot": "Barrel",
+        "item": "QSZ-92G Rattlesnake Tactical Barrel"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "Elite Pistol Muzzle Brake"
+      },
+      {
+        "slot": "Optic",
+        "item": "XRO Quick Response Sight"
+      }
+    ],
+    "code": "QSZ-92G-Operations-6JS2N2G073PLLBL5PBC5K",
+    "why": [
+      "Community Operations build from Delta Force Tools, build #947 (High Handling, Recommended Build), posted Apr 28, 2026; 281 copies at its source.",
+      "Arenyze decoded the share code into the attachment list above on Dec 25, 2026; slots left at default are not listed.",
+      "This is a community build, not a TopBuilds Operations pick, so test it before spending high-tier gear."
+    ],
+    "howTo": "In Operations, upgrade your ammo's penetration before spending on attachments. Open the weapon in the armory, choose Operations and import the code; check the attachments after importing, because codes can stop working after balance patches. This is a community build.",
+    "pairLabel": "Community source",
+    "pair": "Delta Force Tools · build #947",
+    "source": {
+      "name": "Delta Force Tools",
+      "url": "https://deltaforcetools.gg/weapon-builds/947"
+    }
+  },
+  {
+    "id": "df-operations-sv-98",
+    "game": "delta-force-operations",
+    "name": "SV-98",
+    "className": "Sniper Rifle",
+    "rankLabel": "Community build",
+    "roleLabel": "Community Operations build",
+    "tier": "U",
+    "tierLabel": "Delta Force Tools Operations build",
+    "stats": [
+      {
+        "label": "Damage",
+        "value": "60"
+      },
+      {
+        "label": "Range",
+        "value": "150 m"
+      },
+      {
+        "label": "Control",
+        "value": "55"
+      },
+      {
+        "label": "Handling",
+        "value": "49"
+      },
+      {
+        "label": "Stability",
+        "value": "74"
+      },
+      {
+        "label": "Accuracy",
+        "value": "26"
+      }
+    ],
+    "build": [
+      {
+        "slot": "Optic",
+        "item": "3/7 Adjustable Scope"
+      },
+      {
+        "slot": "Handguard Panel",
+        "item": "KC Hound Handguard Panel"
+      },
+      {
+        "slot": "Barrel",
+        "item": "SV-98 Sublime Ultra-Long Barrel"
+      },
+      {
+        "slot": "Tactical Device",
+        "item": "DBAL-X2 Purple Laser-Light Combo"
+      }
+    ],
+    "code": "SV-98 Sniper Rifle-Operations-6JJSLAG073PI62OT9AFJ2",
+    "why": [
+      "Community Operations build from Delta Force Tools, build #848 (Long-Range, Recommended Build), posted Apr 3, 2026; 519 copies at its source.",
+      "Arenyze decoded the share code into the attachment list above on Dec 25, 2026; slots left at default are not listed.",
+      "This is a community build, not a TopBuilds Operations pick, so test it before spending high-tier gear."
+    ],
+    "howTo": "In Operations, upgrade your ammo's penetration before spending on attachments. Open the weapon in the armory, choose Operations and import the code; check the attachments after importing, because codes can stop working after balance patches. This is a community build.",
+    "pairLabel": "Community source",
+    "pair": "Delta Force Tools · build #848",
+    "source": {
+      "name": "Delta Force Tools",
+      "url": "https://deltaforcetools.gg/weapon-builds/848"
     }
   }
 ];

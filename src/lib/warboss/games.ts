@@ -141,12 +141,13 @@ export const GAMES: Game[] = [
     franchise: "Delta Force",
     name: "Delta Force Operations",
     title: "Delta Force",
-    subtitle: "Hazard Operations · 60 of 69 weapons",
+    subtitle: "Hazard Operations · 69 weapons",
     mode: "Hazard Operations",
     accent: "#8FA8FF",
     accentSoft: "rgba(143, 168, 255, 0.09)",
     accentBorder: "rgba(143, 168, 255, 0.4)",
-    snapshot: "TopBuilds, Delta Force Builds, Delta Game Hub, RNKD · Dec 25, 2026",
+    snapshot:
+      "TopBuilds, Delta Force Builds, Delta Game Hub, RNKD, Delta Force Tools, zilliongamer · Dec 25, 2026",
   },
   {
     id: "wardogs",
