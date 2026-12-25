@@ -117,6 +117,10 @@ Catalogs are public and need no session:
 | `GET /api/games/titles` | Every title, grouped by sport family, each with its packet |
 | `GET /api/games/titles/<titleId>` | One title: season shape, roster rules, topics and packet |
 
+## SportsBoss — league governance
+
+SportsBoss (`/sportsboss`) is the governance layer for team-sport leagues: it uses the governance packet's rules by putting **motions** (rule-change proposals) to a vote. A commissioner or governor opens a motion (`M-001`, `M-002`, …) with a category and a threshold (`simple_majority`, `two_thirds`, `unanimous`); active coaches vote yes, no or abstain; closing the motion records `passed` or `failed` from quorum (a majority of eligible voters, abstentions included) and the threshold (decided on yes + no). Pure rules live in `src/lib/sportsboss/governance.ts`, data access in `src/lib/sportsboss/data.ts`, tables in `rise_os.sportsboss_motions` and `rise_os.sportsboss_votes` (migration `20261225_02_sportsboss_governance.sql`), APIs under `/api/sportsboss/*`, and the Rise Dynasty bot serves `/motion list|open|vote|close`. See `docs/SPORTSBOSS.md`. Tests: `npm run test:sportsboss`.
+
 ## Dynasty backbone
 
 A team-sport league runs a **dynasty**: the teams taking part and the coaches who hold them. `rise_os.dynasties`, `rise_os.dynasty_teams` and `rise_os.dynasty_coaches` (migration `20261130_01_dynasty_backbone.sql`) hold it; they live in `rise_os` rather than a new schema because Supabase only serves schemas listed under Project Settings → API → Exposed schemas. Access goes through `src/lib/dynasty/store.ts`, never straight from a handler.

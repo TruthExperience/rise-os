@@ -1,0 +1,281 @@
+// Tests for the SportsBoss governance rules.
+// Run with plain Node: `npm run test:sportsboss`.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  MAX_BODY,
+  MAX_TITLE,
+  canCastVote,
+  canDecideMotion,
+  describeEvaluation,
+  evaluateMotion,
+  groupPassedMotionsByDocument,
+  motionNumberLabel,
+  packetCodeForCategory,
+  packetUpdateDue,
+  normalizeMotionCategory,
+  normalizeVoteChoice,
+  normalizeVoteThreshold,
+  parseMotionNumber,
+  quorumRequired,
+  tallyVotes,
+  thresholdMet,
+  validateMotionInput,
+} from "../src/lib/sportsboss/governance.ts";
+
+test("motion input is cleaned and validated", () => {
+  const ok = validateMotionInput({
+    title: "  Adopt a   two-thirds rule ",
+    body: "  All roster rule changes need two thirds of active coaches.  ",
+    category: "roster",
+    threshold: "two_thirds",
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.ok && ok.title, "Adopt a two-thirds rule");
+  assert.equal(
+    ok.ok && ok.body,
+    "All roster rule changes need two thirds of active coaches."
+  );
+  assert.equal(ok.ok && ok.category, "roster");
+  assert.equal(ok.ok && ok.threshold, "two_thirds");
+
+  assert.equal(validateMotionInput({ title: "Hi", body: "Long enough body" }).ok, false);
+  assert.equal(
+    validateMotionInput({ title: "A valid title", body: "short" }).ok,
+    false
+  );
+  assert.equal(
+    validateMotionInput({ title: "x".repeat(MAX_TITLE + 1), body: "A long enough body" }).ok,
+    false
+  );
+  assert.equal(
+    validateMotionInput({ title: "A valid title", body: "x".repeat(MAX_BODY + 1) }).ok,
+    false
+  );
+  assert.equal(
+    validateMotionInput({ title: "A valid title", body: "A long enough body", category: "trades" }).ok,
+    false
+  );
+  assert.equal(
+    validateMotionInput({ title: "A valid title", body: "A long enough body", threshold: "half" }).ok,
+    false
+  );
+});
+
+test("unknown category and threshold fall back to safe defaults", () => {
+  assert.equal(normalizeMotionCategory("bylaws"), "bylaws");
+  assert.equal(normalizeMotionCategory("nonsense"), "other");
+  assert.equal(normalizeMotionCategory(null), "other");
+  assert.equal(normalizeVoteThreshold("unanimous"), "unanimous");
+  assert.equal(normalizeVoteThreshold("nonsense"), "simple_majority");
+});
+
+test("vote choices accept only yes, no and abstain", () => {
+  assert.equal(normalizeVoteChoice(" YES "), "yes");
+  assert.equal(normalizeVoteChoice("no"), "no");
+  assert.equal(normalizeVoteChoice("Abstain"), "abstain");
+  assert.equal(normalizeVoteChoice("maybe"), null);
+  assert.equal(normalizeVoteChoice(null), null);
+});
+
+test("tally counts each choice and separates quorum from decision", () => {
+  const tally = tallyVotes([
+    { choice: "yes" },
+    { choice: "yes" },
+    { choice: "no" },
+    { choice: "abstain" },
+    { choice: "unknown" },
+  ]);
+  assert.equal(tally.yes, 2);
+  assert.equal(tally.no, 1);
+  assert.equal(tally.abstain, 1);
+  assert.equal(tally.total, 4);
+  assert.equal(tally.decided, 3);
+});
+
+test("quorum is a majority of eligible voters, at least one", () => {
+  assert.equal(quorumRequired(0), 0);
+  assert.equal(quorumRequired(1), 1);
+  assert.equal(quorumRequired(2), 1);
+  assert.equal(quorumRequired(3), 2);
+  assert.equal(quorumRequired(12), 6);
+  assert.equal(quorumRequired(13), 7);
+});
+
+test("thresholds decide yes against yes + no", () => {
+  assert.equal(thresholdMet("simple_majority", 2, 1), true);
+  assert.equal(thresholdMet("simple_majority", 1, 1), false);
+  assert.equal(thresholdMet("simple_majority", 0, 0), false);
+
+  assert.equal(thresholdMet("two_thirds", 2, 1), true);
+  assert.equal(thresholdMet("two_thirds", 3, 2), false);
+  assert.equal(thresholdMet("two_thirds", 4, 2), true);
+
+  assert.equal(thresholdMet("unanimous", 3, 0), true);
+  assert.equal(thresholdMet("unanimous", 3, 1), false);
+  assert.equal(thresholdMet("unanimous", 0, 0), false);
+});
+
+test("evaluateMotion combines quorum and threshold", () => {
+  // 10 eligible → quorum 5. 4 yes, 1 no, 1 abstain → 6 ballots, simple majority.
+  const passed = evaluateMotion({
+    threshold: "simple_majority",
+    eligibleCount: 10,
+    votes: [
+      { choice: "yes" },
+      { choice: "yes" },
+      { choice: "yes" },
+      { choice: "yes" },
+      { choice: "no" },
+      { choice: "abstain" },
+    ],
+  });
+  assert.equal(passed.quorumRequired, 5);
+  assert.equal(passed.quorumMet, true);
+  assert.equal(passed.thresholdMet, true);
+  assert.equal(passed.outcome, "passed");
+  assert.equal(passed.percentYes, 80);
+
+  // Enough votes, wrong balance for a two-thirds rule: 3 yes, 2 no.
+  const short = evaluateMotion({
+    threshold: "two_thirds",
+    eligibleCount: 10,
+    votes: [
+      { choice: "yes" },
+      { choice: "yes" },
+      { choice: "yes" },
+      { choice: "no" },
+      { choice: "no" },
+    ],
+  });
+  assert.equal(short.quorumMet, true);
+  assert.equal(short.thresholdMet, false);
+  assert.equal(short.outcome, "failed");
+
+  // A motion can carry the threshold and still fail without quorum.
+  const noQuorum = evaluateMotion({
+    threshold: "simple_majority",
+    eligibleCount: 10,
+    votes: [{ choice: "yes" }, { choice: "yes" }],
+  });
+  assert.equal(noQuorum.thresholdMet, true);
+  assert.equal(noQuorum.quorumMet, false);
+  assert.equal(noQuorum.outcome, "failed");
+  assert.ok(describeEvaluation(noQuorum, "simple_majority").includes("no quorum"));
+
+  // No eligible voters means no quorum even though nobody voted no.
+  const nobody = evaluateMotion({
+    threshold: "simple_majority",
+    eligibleCount: 0,
+    votes: [{ choice: "yes" }],
+  });
+  assert.equal(nobody.quorumRequired, 0);
+  assert.equal(nobody.quorumMet, false);
+  assert.equal(nobody.outcome, "failed");
+});
+
+test("abstentions count toward quorum but not toward the threshold", () => {
+  // 4 eligible → quorum 2. One yes and one abstain: quorum met, one yes.
+  const result = evaluateMotion({
+    threshold: "simple_majority",
+    eligibleCount: 4,
+    votes: [{ choice: "yes" }, { choice: "abstain" }],
+  });
+  assert.equal(result.quorumMet, true);
+  assert.equal(result.thresholdMet, true);
+  assert.equal(result.outcome, "passed");
+  assert.equal(result.percentYes, 100);
+});
+
+test("voting and closing are gated on status and eligibility", () => {
+  assert.equal(canCastVote({ status: "open", eligible: true }).ok, true);
+  const closed = canCastVote({ status: "passed", eligible: true });
+  assert.equal(closed.ok, false);
+  assert.ok(!closed.ok && closed.error.includes("no longer takes votes"));
+  const ineligible = canCastVote({ status: "open", eligible: false });
+  assert.equal(ineligible.ok, false);
+  assert.ok(!ineligible.ok && ineligible.error.includes("coaches"));
+
+  assert.equal(canDecideMotion("open", "close"), true);
+  assert.equal(canDecideMotion("open", "withdraw"), true);
+  assert.equal(canDecideMotion("passed", "close"), false);
+  assert.equal(canDecideMotion("open", "delete"), false);
+});
+
+test("a passed motion maps to the matching governance packet document", () => {
+  const cfb = [{ code: "CONST" }, { code: "BYLAW" }, { code: "COMP" }, { code: "ROSTER" }, { code: "RECRUIT" }, { code: "COND" }, { code: "DISC" }];
+  assert.equal(packetCodeForCategory("bylaws", cfb), "BYLAW");
+  assert.equal(packetCodeForCategory("competition", cfb), "COMP");
+  assert.equal(packetCodeForCategory("roster", cfb), "ROSTER");
+  assert.equal(packetCodeForCategory("draft", cfb), "RECRUIT");
+  assert.equal(packetCodeForCategory("conduct", cfb), "COND");
+  assert.equal(packetCodeForCategory("discipline", cfb), "DISC");
+  assert.equal(packetCodeForCategory("other", cfb), null);
+
+  // Soccer uses SQUAD and TRANSFER instead of ROSTER and DRAFT.
+  const soccer = [{ code: "CONST" }, { code: "BYLAW" }, { code: "COMP" }, { code: "SQUAD" }, { code: "TRANSFER" }, { code: "COND" }, { code: "DISC" }];
+  assert.equal(packetCodeForCategory("roster", soccer), "SQUAD");
+  assert.equal(packetCodeForCategory("draft", soccer), "TRANSFER");
+
+  // Racing uses SPORT and STWD.
+  const racing = [{ code: "CONST" }, { code: "BYLAW" }, { code: "SPORT" }, { code: "TECH" }, { code: "STWD" }, { code: "COND" }];
+  assert.equal(packetCodeForCategory("competition", racing), "SPORT");
+  assert.equal(packetCodeForCategory("discipline", racing), "STWD");
+  // A category with no document in this packet is not linked to a wrong PDF.
+  assert.equal(packetCodeForCategory("roster", racing), null);
+});
+
+test("passed motions group under their document and skip unmatched ones", () => {
+  const documents = [{ code: "BYLAW" }, { code: "COMP" }, { code: "COND" }];
+  const updates = groupPassedMotionsByDocument(
+    [
+      { motion_number: 3, title: "Expand playoffs", category: "competition", decided_at: "2026-12-20T00:00:00Z" },
+      { motion_number: 2, title: "Silence rule", category: "conduct", decided_at: null },
+      { motion_number: 1, title: "Change the logo", category: "other", decided_at: null },
+      { motion_number: 4, title: "Roster cap change", category: "roster", decided_at: null },
+    ],
+    documents
+  );
+  assert.deepEqual(Object.keys(updates).sort(), ["COMP", "COND"]);
+  assert.equal(updates.COMP.length, 1);
+  assert.equal(updates.COMP[0].motion_number, 3);
+  assert.equal(updates.COMP[0].title, "Expand playoffs");
+  assert.equal(updates.COND[0].motion_number, 2);
+  assert.equal(updates.BYLAW, undefined);
+});
+
+test("an update notice clears when the PDF is re-uploaded after the motion passed", () => {
+  const decided = "2026-12-20T12:00:00.000Z";
+  assert.equal(packetUpdateDue(null, decided), true); // no PDF yet
+  assert.equal(packetUpdateDue("2026-12-10T12:00:00.000Z", decided), true); // uploaded before
+  assert.equal(packetUpdateDue("2026-12-25T12:00:00.000Z", decided), false); // re-uploaded after
+  assert.equal(packetUpdateDue(decided, decided), false); // same moment counts as after
+  assert.equal(packetUpdateDue("not-a-date", decided), true);
+  assert.equal(packetUpdateDue(null, null), true);
+
+  const updates = groupPassedMotionsByDocument(
+    [
+      { motion_number: 1, title: "Expand playoffs", category: "competition", decided_at: decided },
+      { motion_number: 2, title: "Silence rule", category: "conduct", decided_at: decided },
+      { motion_number: 3, title: "Change amendment vote", category: "bylaws", decided_at: decided },
+    ],
+    [
+      { code: "COMP", uploadedAt: "2026-12-01T00:00:00.000Z" }, // old PDF: notice shows
+      { code: "COND", uploadedAt: null }, // no PDF yet: notice shows
+      { code: "BYLAW", uploadedAt: "2026-12-24T00:00:00.000Z" }, // re-uploaded: cleared
+    ]
+  );
+  assert.deepEqual(Object.keys(updates).sort(), ["COMP", "COND"]);
+  assert.equal(updates.BYLAW, undefined);
+});
+
+test("motion numbers format and parse", () => {
+  assert.equal(motionNumberLabel(1), "M-001");
+  assert.equal(motionNumberLabel(42), "M-042");
+  assert.equal(parseMotionNumber("M-003"), 3);
+  assert.equal(parseMotionNumber("m12"), 12);
+  assert.equal(parseMotionNumber("7"), 7);
+  assert.equal(parseMotionNumber("0"), null);
+  assert.equal(parseMotionNumber("motion"), null);
+  assert.equal(parseMotionNumber(null), null);
+});
