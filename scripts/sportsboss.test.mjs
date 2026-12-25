@@ -279,3 +279,75 @@ test("motion numbers format and parse", () => {
   assert.equal(parseMotionNumber("motion"), null);
   assert.equal(parseMotionNumber(null), null);
 });
+
+// ─── Draft module rules ─────────────────────────────────────────────────
+
+import {
+  onClock,
+  pickLabel,
+  pickSlot,
+  readTeamOrder,
+  totalPicks,
+  validateDraftInput,
+  validatePickInput,
+} from "../src/lib/sportsboss/draft.ts";
+
+test("draft input is cleaned and validated", () => {
+  const ok = validateDraftInput({ name: "  2027   Rookie Draft ", rounds: "4" });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.ok && ok.name, "2027 Rookie Draft");
+  assert.equal(ok.ok && ok.rounds, 4);
+
+  const defaults = validateDraftInput({ name: "Rookie Draft" });
+  assert.equal(defaults.ok && defaults.rounds, 3);
+
+  assert.equal(validateDraftInput({ name: "A" }).ok, false);
+  assert.equal(validateDraftInput({ name: "Rookie Draft", rounds: 0 }).ok, false);
+  assert.equal(validateDraftInput({ name: "Rookie Draft", rounds: 21 }).ok, false);
+  assert.equal(validateDraftInput({ name: "Rookie Draft", rounds: 2.5 }).ok, false);
+});
+
+test("pick input is cleaned and validated", () => {
+  const ok = validatePickInput({ player_name: "  Jalen   Carter ", position: "qb" });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.ok && ok.playerName, "Jalen Carter");
+  assert.equal(ok.ok && ok.position, "QB");
+
+  const noPos = validatePickInput({ player_name: "Jalen Carter" });
+  assert.equal(noPos.ok, true);
+  assert.equal(noPos.ok && noPos.position, null);
+
+  assert.equal(validatePickInput({ player_name: "J" }).ok, false);
+  assert.equal(validatePickInput({ player_name: "x".repeat(61) }).ok, false);
+  assert.equal(validatePickInput({ player_name: "Jalen Carter", position: "x".repeat(13) }).ok, false);
+});
+
+test("draft pick order repeats every round", () => {
+  const order = [
+    { id: "a", name: "Alpha" },
+    { id: "b", name: "Bravo" },
+    { id: "c", name: "Charlie" },
+  ];
+  assert.equal(totalPicks(3, 2), 6);
+  assert.equal(totalPicks(0, 3), 0);
+
+  assert.deepEqual(pickSlot(3, 1), { round: 1, pickInRound: 1, teamIndex: 0 });
+  assert.deepEqual(pickSlot(3, 3), { round: 1, pickInRound: 3, teamIndex: 2 });
+  assert.deepEqual(pickSlot(3, 4), { round: 2, pickInRound: 1, teamIndex: 0 });
+  assert.equal(pickSlot(3, 0), null);
+  assert.equal(pickLabel(2, 1), "R2 · P1");
+
+  assert.equal(onClock(order, 1, 2)?.name, "Alpha");
+  assert.equal(onClock(order, 4, 2)?.name, "Alpha");
+  assert.equal(onClock(order, 6, 2)?.name, "Charlie");
+  assert.equal(onClock(order, 7, 2), null);
+  assert.equal(onClock([], 1, 2), null);
+});
+
+test("team order jsonb is read safely", () => {
+  assert.deepEqual(readTeamOrder([{ id: "a", name: "Alpha" }, { name: " Bravo " }, { name: "" }, null]), [
+    { id: "a", name: "Alpha" },
+    { id: null, name: "Bravo" },
+  ]);
+  assert.deepEqual(readTeamOrder("not an array"), []);
+});
