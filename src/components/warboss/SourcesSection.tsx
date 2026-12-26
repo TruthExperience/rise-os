@@ -25,7 +25,7 @@ const METHOD = [
   {
     label: "CODM Battle Royale builds",
     value:
-      "CODM Battle Royale covers all 124 weapons, but no single source publishes BR builds for the full roster. 54 weapons use published BR builds: 14 BestLoadout (6 S tier, 4 A tier, 2 B tier and 2 untiered), 18 SmithBase player-ranked builds with gunsmith codes, 14 zilliongamer builds, 6 MobileMatters Season 9 builds, 1 KeyGold BR build (Fennec, updated Sep 15, 2026) and 1 Esports Guides BR build (Holger 26, Jul 30, 2026). 30 of the 54 carry an in-game loadout code. The other 70 are roster entries with 0 attachments and say no BR build is published; no Multiplayer build is copied onto the BR board. More sites were checked on Dec 26, 2026; ReviByte's alternate Holger 26 BR build is noted on its source card, and MobileMatters pages without a BR section were not used.",
+      "CODM Battle Royale covers all 124 weapons, but no single source publishes BR builds for the full roster. 55 weapons use current 2026 BR builds: 15 BestLoadout (6 S tier, 5 A tier, 2 B tier and 2 untiered), 18 SmithBase player-ranked builds with gunsmith codes, 14 zilliongamer builds, 6 MobileMatters Season 9 builds, 1 KeyGold BR build (Fennec, updated Sep 15, 2026) and 1 Esports Guides BR build (Holger 26, Jul 30, 2026). 31 of the 55 carry an in-game loadout code. The other 69 are roster entries with 0 attachments and say no current BR build is published; no Multiplayer build is copied onto the BR board. More sites were checked on Dec 26, 2026; ReviByte's alternate Holger 26 BR build is noted on its source card, older 2022-2023 codsito BR pages are not shown because they are out of date, and MobileMatters pages without a BR section were not used.",
   },
   {
     label: "Warzone stats",
