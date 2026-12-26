@@ -167,6 +167,27 @@ export const TEAMS_COMMAND = {
     },
     {
       type: 1,
+      name: 'info',
+      description: 'One team: its record, titles and roster from Rise OS',
+      options: [
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation',
+          required: true,
+        },
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many roster players to list (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
       name: 'assign',
       description: 'Put a coach on a team (commissioner only)',
       options: [
@@ -823,11 +844,31 @@ const COACH_COMMAND = {
   ],
 };
 
+// /standings — team records for a team-sport league. The handler in
+// src/lib/discord/commands/standings.ts branches on the league's sport: racing
+// leagues keep driver standings, team sports show franchise records.
+// Option types: 4 = INTEGER
+export const STANDINGS_COMMAND = {
+  name: 'standings',
+  description: 'Team standings: every franchise with its record, best first',
+  options: [
+    {
+      type: 4,
+      name: 'limit',
+      description: 'How many teams to show (default 15, max 25)',
+      required: false,
+      min_value: 1,
+      max_value: 25,
+    },
+  ],
+};
+
 export const RISE_DYNASTY_COMMANDS = [
   GAME_COMMAND,
   PACKET_COMMAND,
   DYNASTY_COMMAND,
   TEAMS_COMMAND,
+  STANDINGS_COMMAND,
   SEASON_COMMAND,
   WEEK_COMMAND,
   ADVANCE_COMMAND,

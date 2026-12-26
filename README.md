@@ -86,7 +86,7 @@ Two Discord applications sit behind the same interactions endpoint, and each reg
 | Bot | `?bot=` | Serves | Commands |
 | --- | --- | --- | --- |
 | PitBoss | `pitboss` (default) | Sim racing leagues | Racing set: setup, steward, appeal, division, cap, ddv, standings, … |
-| Rise Dynasty | `rise-dynasty` | College football, Madden and other team-sport leagues | `/game`, `/packet`, `/dynasty`, `/teams`, `/season`, `/week`, `/advance`, `/motion`, `/scout`, `/draft`, `/coach` |
+| Rise Dynasty | `rise-dynasty` | College football, Madden and other team-sport leagues | `/game`, `/packet`, `/dynasty`, `/teams`, `/standings`, `/season`, `/week`, `/advance`, `/motion`, `/scout`, `/draft`, `/coach` |
 
 The Rise Dynasty token is read from `RISE_DYNASTY_DISCORD_BOT_TOKEN`, `RISE_DYNASTY_BOT_TOKEN` or `DISCORD_BOT_TOKEN`. Its application id comes from `RISE_DYNASTY_DISCORD_APPLICATION_ID`, `RISE_DYNASTY_APP_ID` or `DISCORD_CLIENT_ID` — the last is the dynasty application's own client id under its Vercel name — and, when none is set, straight off the token via `GET /users/@me`. Credential resolution lives in `src/lib/discord/bots.ts`.
 
