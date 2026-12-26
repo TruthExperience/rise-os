@@ -107,7 +107,7 @@ export const DYNASTY_COMMAND = {
     },
     {
       type: 1,
-      name: 'role',
+      name: 'coach-role',
       description: "Change a coach's role (commissioner only)",
       options: [
         { type: 6, name: 'coach', description: 'Person to change', required: true },
@@ -119,6 +119,380 @@ export const DYNASTY_COMMAND = {
           choices: ROLE_CHOICES,
         },
       ],
+    },
+    {
+      type: 1,
+      name: 'role',
+      description: 'Set the Discord role used for this dynasty (commissioner only)',
+      options: [
+        {
+          type: 8,
+          name: 'role',
+          description: 'Discord role for this dynasty (empty shows the current role)',
+          required: false,
+        },
+        {
+          type: 5,
+          name: 'clear',
+          description: 'Remove the saved dynasty role',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'advance-timezone',
+      description: 'Set the timezone used for advance times (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'timezone',
+          description: 'IANA timezone, e.g. America/New_York or Europe/London',
+          required: true,
+          max_length: 64,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'bubble',
+      description: 'Set or show the bubble teams (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'teams',
+          description: 'Comma-separated team names, or clear (empty shows the current list)',
+          required: false,
+          max_length: 400,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'rankings',
+      description: 'Publish up to 25 ranked teams, or show the current list',
+      options: [
+        {
+          type: 3,
+          name: 'teams',
+          description: 'Ranked team names in order, or clear (empty shows the current list)',
+          required: false,
+          max_length: 1200,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'ready',
+      description: 'Mark yourself ready or not ready for the next advance',
+      options: [
+        {
+          type: 3,
+          name: 'state',
+          description: 'Ready or not ready (empty shows who is ready)',
+          required: false,
+          choices: [
+            { name: 'Ready', value: 'ready' },
+            { name: 'Not ready', value: 'not-ready' },
+          ],
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'rules',
+      description: 'Set the quick rules shown on the panel (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'text',
+          description: 'Quick rules text, or clear (empty shows the current text)',
+          required: false,
+          max_length: 1000,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'timezone',
+      description: 'Set your timezone for the 9 PM advance reminder',
+      options: [
+        {
+          type: 3,
+          name: 'timezone',
+          description: 'IANA timezone, e.g. America/New_York or Europe/London',
+          required: false,
+          max_length: 64,
+        },
+      ],
+    },
+  ],
+};
+
+// /league — staff dynasty tools: audit log, backups, league history and coach
+// careers. Handlers live in src/lib/discord/commands/league.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 6 = USER
+export const LEAGUE_COMMAND = {
+  name: 'league',
+  description: 'Staff league tools: audit log, backups, history and coach careers',
+  options: [
+    {
+      type: 1,
+      name: 'audit-log',
+      description: 'Review recent recorded changes for this dynasty (staff only)',
+      options: [
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many changes to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'backup-create',
+      description: 'Create a timestamped backup of all dynasty data (staff only)',
+      options: [
+        {
+          type: 3,
+          name: 'label',
+          description: 'Short label for the backup (optional)',
+          required: false,
+          max_length: 80,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'backup-list',
+      description: 'List recent dynasty backups (staff only)',
+      options: [
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many backups to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'champion',
+      description: 'Record the season champion and championship details (staff only)',
+      options: [
+        {
+          type: 3,
+          name: 'team',
+          description: 'Champion team name or abbreviation',
+          required: true,
+        },
+        {
+          type: 4,
+          name: 'season',
+          description: 'Season number (default: the current season)',
+          required: false,
+          min_value: 1,
+          max_value: 100,
+        },
+        {
+          type: 3,
+          name: 'runner_up',
+          description: 'Runner-up team name or abbreviation (optional)',
+          required: false,
+          max_length: 60,
+        },
+        {
+          type: 3,
+          name: 'record',
+          description: 'Champion record, e.g. 14-1 (optional)',
+          required: false,
+          max_length: 20,
+        },
+        {
+          type: 3,
+          name: 'notes',
+          description: 'Notes, e.g. the championship game result (optional)',
+          required: false,
+          max_length: 300,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'history-record',
+      description: 'Add a historical champion, conference winner, division, award or note (staff only)',
+      options: [
+        {
+          type: 3,
+          name: 'kind',
+          description: 'What kind of record this is',
+          required: true,
+          choices: [
+            { name: 'Champion', value: 'champion' },
+            { name: 'Conference winner', value: 'conference' },
+            { name: 'Division winner', value: 'division' },
+            { name: 'Award', value: 'award' },
+            { name: 'Other', value: 'other' },
+          ],
+        },
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation',
+          required: true,
+        },
+        {
+          type: 3,
+          name: 'label',
+          description: 'Conference, division or award name, e.g. SEC or Heisman (optional)',
+          required: false,
+          max_length: 80,
+        },
+        {
+          type: 4,
+          name: 'season',
+          description: 'Season number (default: the current season)',
+          required: false,
+          min_value: 1,
+          max_value: 100,
+        },
+        {
+          type: 3,
+          name: 'notes',
+          description: 'Notes (optional)',
+          required: false,
+          max_length: 300,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'coach-career',
+      description: 'Staff: add or update a coach career tenure with record and titles',
+      options: [
+        { type: 6, name: 'coach', description: 'Registered coach', required: true },
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team for this tenure (team name, abbreviation or typed name)',
+          required: true,
+          max_length: 60,
+        },
+        {
+          type: 3,
+          name: 'seasons',
+          description: 'Seasons, e.g. 2024-2027 (optional)',
+          required: false,
+          max_length: 60,
+        },
+        {
+          type: 4,
+          name: 'wins',
+          description: 'Wins in this tenure (optional)',
+          required: false,
+          min_value: 0,
+          max_value: 1000,
+        },
+        {
+          type: 4,
+          name: 'losses',
+          description: 'Losses in this tenure (optional)',
+          required: false,
+          min_value: 0,
+          max_value: 1000,
+        },
+        {
+          type: 4,
+          name: 'titles',
+          description: 'Titles won in this tenure (optional)',
+          required: false,
+          min_value: 0,
+          max_value: 100,
+        },
+        {
+          type: 3,
+          name: 'notes',
+          description: 'Notes (optional)',
+          required: false,
+          max_length: 300,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'coach-legacy',
+      description: 'Staff: rank registered coaches using recorded careers',
+      options: [
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many coaches to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'coach-panel',
+      description: 'Create or refresh the public coach profile panel (staff only)',
+    },
+    {
+      type: 1,
+      name: 'history-panel',
+      description: 'Create or refresh the public league history panel (staff only)',
+    },
+  ],
+};
+
+// /import-screenshot — read one screenshot and import a week of results or the
+// rankings. Handler lives in src/lib/discord/commands/import-screenshot.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 5 = BOOLEAN, 11 = ATTACHMENT
+export const IMPORT_SCREENSHOT_COMMAND = {
+  name: 'import-screenshot',
+  description: 'Read a screenshot and import rankings or a week of results',
+  options: [
+    {
+      type: 11,
+      name: 'picture',
+      description: 'Screenshot of the rankings screen or the week results',
+      required: false,
+    },
+    {
+      type: 3,
+      name: 'kind',
+      description: 'What the picture shows (default: week)',
+      required: false,
+      choices: [
+        { name: 'Week results', value: 'week' },
+        { name: 'Rankings', value: 'rankings' },
+      ],
+    },
+    {
+      type: 4,
+      name: 'week',
+      description: 'Week to record results for (week kind only; default: this week)',
+      required: false,
+      min_value: 0,
+      max_value: 30,
+    },
+    {
+      type: 5,
+      name: 'confirm',
+      description: 'Save what the preview showed — without it, nothing is saved',
+      required: false,
+    },
+    {
+      type: 3,
+      name: 'token',
+      description: "Token a preview gave you — saves exactly what it showed",
+      required: false,
     },
   ],
 };
@@ -164,6 +538,27 @@ export const TEAMS_COMMAND = {
       type: 1,
       name: 'list',
       description: 'Every team and the coach who holds it',
+    },
+    {
+      type: 1,
+      name: 'info',
+      description: 'One team: its record, titles and roster from Rise OS',
+      options: [
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation',
+          required: true,
+        },
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many roster players to list (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
     },
     {
       type: 1,
@@ -406,6 +801,30 @@ export const ADVANCE_COMMAND = {
   ],
 };
 
+// /commissioner-center — the commissioner's dashboard for this dynasty:
+// state, blockers and the next command to run.
+export const COMMISSIONER_CENTER_COMMAND = {
+  name: 'commissioner-center',
+  description: "Commissioner tools for this dynasty: state, blockers and what to do next",
+};
+
+// /advance-audit — review recent week advances (rise_os.dynasty_advances).
+// Option types: 4 = INTEGER
+export const ADVANCE_AUDIT_COMMAND = {
+  name: 'advance-audit',
+  description: 'Review recent week advances: who moved the dynasty, from where, and what stopped it',
+  options: [
+    {
+      type: 4,
+      name: 'limit',
+      description: 'How many advances to show (default 5, max 20)',
+      required: false,
+      min_value: 1,
+      max_value: 20,
+    },
+  ],
+};
+
 // /motion — SportsBoss league governance: motions (rule-change proposals),
 // votes, quorum and thresholds. Handlers live in src/lib/discord/commands/motion.ts.
 // Option types: 1 = SUB_COMMAND, 3 = STRING
@@ -568,6 +987,15 @@ export const SCOUT_COMMAND = {
           min_value: 1,
           max_value: 5,
         },
+        { type: 3, name: 'height', description: 'Height, e.g. 6\'2"', required: false, max_length: 12 },
+        {
+          type: 4,
+          name: 'weight',
+          description: 'Weight in pounds',
+          required: false,
+          min_value: 100,
+          max_value: 500,
+        },
         { type: 3, name: 'class', description: 'Recruit class, e.g. 2028', required: false },
         { type: 3, name: 'hometown', description: 'Hometown', required: false },
         { type: 3, name: 'state', description: 'State', required: false },
@@ -640,6 +1068,15 @@ export const SCOUT_COMMAND = {
         { type: 3, name: 'class', description: 'New recruit class', required: false },
         { type: 3, name: 'hometown', description: 'New hometown', required: false },
         { type: 3, name: 'state', description: 'New state', required: false },
+        { type: 3, name: 'height', description: 'New height, e.g. 6\'2"', required: false, max_length: 12 },
+        {
+          type: 4,
+          name: 'weight',
+          description: 'New weight in pounds',
+          required: false,
+          min_value: 100,
+          max_value: 500,
+        },
       ],
     },
     {
@@ -742,6 +1179,19 @@ const DRAFT_COMMAND = {
         },
       ],
     },
+    {
+      type: 1,
+      name: 'delete',
+      description: 'Delete a draft and its picks (governor only)',
+      options: [
+        {
+          type: 3,
+          name: 'draft',
+          description: 'Draft name (default: the open draft)',
+          required: false,
+        },
+      ],
+    },
   ],
 };
 
@@ -758,6 +1208,12 @@ const COACH_COMMAND = {
       name: 'profile',
       description: 'Set your offense and defense scheme and notes',
       options: [
+        {
+          type: 6,
+          name: 'coach',
+          description: 'Another coach to edit (governor only; default: yourself)',
+          required: false,
+        },
         { type: 3, name: 'offense', description: 'Offense scheme, e.g. Air Raid', required: false },
         { type: 3, name: 'defense', description: 'Defense scheme, e.g. 4-3', required: false },
         {
@@ -769,6 +1225,322 @@ const COACH_COMMAND = {
         },
       ],
     },
+    {
+      type: 1,
+      name: 'assign',
+      description: 'Put a coach on a team, move them, or release them (governor only)',
+      options: [
+        { type: 6, name: 'coach', description: 'Coach to move', required: true },
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation, or "none" to release them',
+          required: true,
+        },
+      ],
+    },
+  ],
+};
+
+// /standings — team records for a team-sport league. The handler in
+// src/lib/discord/commands/standings.ts branches on the league's sport: racing
+// leagues keep driver standings, team sports show franchise records.
+// Option types: 4 = INTEGER
+export const STANDINGS_COMMAND = {
+  name: 'standings',
+  description: 'Team standings: every franchise with its record, best first',
+  options: [
+    {
+      type: 4,
+      name: 'limit',
+      description: 'How many teams to show (default 15, max 25)',
+      required: false,
+      min_value: 1,
+      max_value: 25,
+    },
+  ],
+};
+
+// /development — SportsBoss player development (CFB/Madden rosters). Handlers
+// live in src/lib/discord/commands/development.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER
+const DEVELOPMENT_COMMAND = {
+  name: 'development',
+  description: 'Player development: set overall, potential and focus, review growth, apply it',
+  options: [
+    {
+      type: 1,
+      name: 'set',
+      description: "Set a roster player's overall, potential and focus",
+      options: [
+        { type: 3, name: 'player', description: 'Player name', required: true },
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation, if two players share the name',
+          required: false,
+        },
+        {
+          type: 4,
+          name: 'overall',
+          description: 'Current overall (40-99)',
+          required: false,
+          min_value: 40,
+          max_value: 99,
+        },
+        {
+          type: 4,
+          name: 'potential',
+          description: 'Potential ceiling (40-99)',
+          required: false,
+          min_value: 40,
+          max_value: 99,
+        },
+        {
+          type: 3,
+          name: 'focus',
+          description: 'Development focus, e.g. Deep threat (use clear to remove)',
+          required: false,
+          max_length: 60,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'review',
+      description: "Preview this season's player growth from overall to projected",
+      options: [
+        { type: 3, name: 'team', description: 'Only this team', required: false },
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many players to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'apply',
+      description: 'Apply the reviewed growth after the season (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'team',
+          description: 'Only this team (default: whole league)',
+          required: false,
+        },
+      ],
+    },
+  ],
+};
+
+// /dispute — SportsBoss league dispute queue. Handlers live in
+// src/lib/discord/commands/dispute.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 6 = USER
+const DISPUTE_CATEGORY_CHOICES = [
+  { name: 'Game result', value: 'game' },
+  { name: 'Roster', value: 'roster' },
+  { name: 'Rules', value: 'rules' },
+  { name: 'Conduct', value: 'conduct' },
+  { name: 'Other', value: 'other' },
+];
+
+const DISPUTE_STATUS_CHOICES = [
+  { name: 'Open', value: 'open' },
+  { name: 'Assigned', value: 'assigned' },
+  { name: 'Resolved', value: 'resolved' },
+  { name: 'Dismissed', value: 'dismissed' },
+];
+
+const DISPUTE_COMMAND = {
+  name: 'dispute',
+  description: 'League disputes: open a case, staff queue, assign and decisions',
+  options: [
+    {
+      type: 1,
+      name: 'open',
+      description: 'Open a dispute case',
+      options: [
+        {
+          type: 3,
+          name: 'title',
+          description: 'Short title, e.g. Score error in Week 5',
+          required: true,
+          max_length: 120,
+        },
+        {
+          type: 3,
+          name: 'body',
+          description: 'What happened and what you want reviewed',
+          required: true,
+          max_length: 2000,
+        },
+        {
+          type: 3,
+          name: 'category',
+          description: 'What kind of dispute (default: other)',
+          required: false,
+          choices: DISPUTE_CATEGORY_CHOICES,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'submit',
+      description: 'Submit a dispute with screenshot evidence',
+      options: [
+        {
+          type: 3,
+          name: 'title',
+          description: 'Short title, e.g. Score error in Week 5',
+          required: true,
+          max_length: 120,
+        },
+        {
+          type: 3,
+          name: 'body',
+          description: 'What happened and what you want reviewed',
+          required: true,
+          max_length: 2000,
+        },
+        {
+          type: 3,
+          name: 'category',
+          description: 'What kind of dispute (default: other)',
+          required: false,
+          choices: DISPUTE_CATEGORY_CHOICES,
+        },
+        {
+          type: 11,
+          name: 'screenshot',
+          description: 'Screenshot showing the problem (saved with the case)',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'list',
+      description: 'Disputes in this league',
+      options: [
+        {
+          type: 3,
+          name: 'status',
+          description: 'Only this status',
+          required: false,
+          choices: DISPUTE_STATUS_CHOICES,
+        },
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'cases',
+      description: 'Staff case queue: search and filter disputes',
+      options: [
+        {
+          type: 3,
+          name: 'status',
+          description: 'Default: active (open + assigned)',
+          required: false,
+          choices: [{ name: 'Active', value: 'active' }, { name: 'All', value: 'all' }, ...DISPUTE_STATUS_CHOICES],
+        },
+        {
+          type: 3,
+          name: 'search',
+          description: 'Search title, details, coach or number',
+          required: false,
+          max_length: 100,
+        },
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'assign',
+      description: 'Assign a pending dispute to a commissioner or admin',
+      options: [
+        { type: 3, name: 'dispute', description: 'Dispute number, e.g. D-001', required: true },
+        {
+          type: 6,
+          name: 'staff',
+          description: 'Staff member to assign it to (default: you)',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'decide',
+      description: 'Record the decision on a dispute (staff only)',
+      options: [
+        { type: 3, name: 'dispute', description: 'Dispute number, e.g. D-001', required: true },
+        {
+          type: 3,
+          name: 'decision',
+          description: 'The ruling and why',
+          required: true,
+          max_length: 1000,
+        },
+        {
+          type: 3,
+          name: 'outcome',
+          description: 'Resolved (default) or dismissed',
+          required: false,
+          choices: [
+            { name: 'Resolved', value: 'resolved' },
+            { name: 'Dismissed', value: 'dismissed' },
+          ],
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'history',
+      description: 'Recent dispute decisions',
+      options: [
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'panel',
+      description: 'Post or refresh the dynasty support panel (staff only)',
+    },
+    {
+      type: 1,
+      name: 'reconcile',
+      description: 'Restore saved dispute rulings on their Discord messages (staff only)',
+    },
+    {
+      type: 1,
+      name: 'retry-notifications',
+      description: 'Retry failed dispute ruling DMs (staff only)',
+    },
   ],
 };
 
@@ -777,11 +1549,18 @@ export const RISE_DYNASTY_COMMANDS = [
   PACKET_COMMAND,
   DYNASTY_COMMAND,
   TEAMS_COMMAND,
+  STANDINGS_COMMAND,
   SEASON_COMMAND,
   WEEK_COMMAND,
   ADVANCE_COMMAND,
+  COMMISSIONER_CENTER_COMMAND,
+  ADVANCE_AUDIT_COMMAND,
   MOTION_COMMAND,
   SCOUT_COMMAND,
   DRAFT_COMMAND,
   COACH_COMMAND,
+  DEVELOPMENT_COMMAND,
+  DISPUTE_COMMAND,
+  LEAGUE_COMMAND,
+  IMPORT_SCREENSHOT_COMMAND,
 ];

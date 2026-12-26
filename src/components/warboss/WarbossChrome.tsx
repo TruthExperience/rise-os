@@ -94,7 +94,7 @@ export function WarbossFooter() {
             </div>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/45">
               Meta loadouts and field guides for live COD, Battlefield, Delta
-              Force and WARDOGS boards.
+              Force, WARDOGS, PUBG, Rainbow Six Siege X and ARC Raiders boards.
             </p>
           </div>
 

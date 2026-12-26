@@ -70,11 +70,13 @@ export default function WarbossHero({
           </h1>
 
           <p className="mt-6 max-w-xl text-base leading-relaxed text-white/60 sm:text-lg">
-            Every live board, from Call of Duty and Battlefield to Delta Force
-            and WARDOGS, with its full build, tier where published and source.
-            Warzone's Legacy guns, CODM's DMZ: Recon rules and each board's
-            coverage are noted on the boards. Pick a game or mode, copy the
-            build, then get back to the match.
+            Every live board, from Call of Duty and Battlefield to Delta Force,
+            WARDOGS, PUBG: Battlegrounds, Rainbow Six Siege X and ARC Raiders,
+            with its full build, tier where published and source. Warzone's
+            Legacy guns, CODM's Battle Royale coverage, Black Ops 7 and Black
+            Ops 6 Zombies tiers, DMZ: Recon rules and each board's coverage are
+            noted on the boards. Pick a game or mode, copy the build, then get
+            back to the match.
           </p>
 
           <div className="mt-8 flex flex-wrap gap-3">

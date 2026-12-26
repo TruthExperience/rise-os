@@ -15,12 +15,14 @@
 
 import { registerCommand, type CommandContext } from "./registry";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
+import { createAdminClient } from "@/lib/supabase/server";
 import {
   assignTeam,
   getCoach,
   getDynasty,
   listCoaches,
   listTeams,
+  logDynastyChange,
   parseTeamNames,
   resolveTeam,
   setTeamEmoji,
@@ -104,6 +106,16 @@ registerCommand("teams_setup", async (ctx) => {
   if (!result.ok) return say(result.error);
 
   const { created, skipped } = result.value;
+  if (created.length > 0) {
+    await logDynastyChange({
+      dynastyId: dynasty.id,
+      leagueId: dynasty.league_id,
+      action: "teams.setup",
+      summary: `Added teams: ${created.join(", ")}`,
+      actorDiscordId: ctx.discordUserId,
+      actorName: displayNameFor(ctx, ctx.discordUserId),
+    });
+  }
   if (created.length === 0) {
     return say(
       `All ${skipped.length} of those teams are already in **${dynasty.name}**. Nothing changed.`
@@ -166,6 +178,131 @@ registerCommand("teams_list", async (ctx) => {
   return say(lines.join("\n"));
 });
 
+// ─── /teams info ────────────────────────────────────────────────────────
+// One team's record, titles and roster, read from rise_os.franchises and
+// rise_os.players — the same data the app's Franchise page shows. Read-only,
+// so any member may run it.
+
+const ROSTER_DEFAULT = 10;
+const ROSTER_MAX = 25;
+
+interface FranchiseRow {
+  id: string;
+  name: string;
+  abbreviation: string | null;
+  wins: number | null;
+  losses: number | null;
+  championships: number | null;
+}
+
+interface RosterRow {
+  name: string;
+  position: string | null;
+  jersey_number: number | null;
+  class_year: string | null;
+  ovr: number | null;
+}
+
+registerCommand("teams_info", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  const teamQuery = stringOption(ctx, "team");
+  if (!teamQuery) return say("Which team? Give its name or abbreviation.");
+
+  const team = await resolveTeam(dynasty.id, teamQuery);
+  if (!team.ok) return say(team.error);
+
+  const supabase = createAdminClient();
+  const { data: franchiseRows, error: franchiseError } = await supabase
+    .schema("rise_os")
+    .from("franchises")
+    .select("id, name, abbreviation, wins, losses, championships")
+    .eq("league_id", dynasty.league_id);
+
+  if (franchiseError) {
+    return say(`Couldn't read the league's franchises: ${franchiseError.message}`);
+  }
+
+  const keys = new Set(
+    [team.value.name, team.value.abbreviation ?? "", teamQuery]
+      .map((value) => value.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const franchise = ((franchiseRows ?? []) as FranchiseRow[]).find((row) => {
+    const names = [row.name, row.abbreviation]
+      .filter((value): value is string => typeof value === "string" && value.trim() !== "")
+      .map((value) => value.trim().toLowerCase());
+    return names.some((name) => keys.has(name));
+  });
+
+  if (!franchise) {
+    return say(
+      [
+        `🏟️ **${team.value.name}** — no matching Rise OS franchise yet.`,
+        "",
+        "A commissioner can pull the app's franchise list in with `/teams sync`.",
+      ].join("\n")
+    );
+  }
+
+  const limitInput = ctx.options.limit as number | undefined;
+  const limit =
+    limitInput && limitInput > 0
+      ? Math.min(Math.floor(limitInput), ROSTER_MAX)
+      : ROSTER_DEFAULT;
+
+  const { data: playerRows, error: playerError } = await supabase
+    .schema("rise_os")
+    .from("players")
+    .select("name, position, jersey_number, class_year, ovr")
+    .eq("league_id", dynasty.league_id)
+    .eq("franchise_id", franchise.id)
+    .order("ovr", { ascending: false, nullsFirst: false });
+
+  if (playerError) return say(`Couldn't read the roster: ${playerError.message}`);
+
+  const roster = (playerRows ?? []) as RosterRow[];
+  const abbr = franchise.abbreviation ? ` (${franchise.abbreviation})` : "";
+  const titles =
+    franchise.championships && franchise.championships > 0
+      ? ` · ${franchise.championships} title${franchise.championships === 1 ? "" : "s"}`
+      : "";
+
+  const lines = [
+    `🏟️ **${franchise.name}**${abbr} — ${franchise.wins ?? 0}–${franchise.losses ?? 0}${titles}`,
+    "",
+    `**Roster** — ${roster.length} player${roster.length === 1 ? "" : "s"}`,
+  ];
+
+  if (roster.length === 0) {
+    lines.push("_No players on this roster in Rise OS yet._");
+  } else {
+    for (const player of roster.slice(0, limit)) {
+      const head = `${player.jersey_number != null ? `#${player.jersey_number} ` : ""}**${player.name}**`;
+      const detail = [
+        player.position,
+        player.class_year,
+        player.ovr != null ? `${player.ovr} OVR` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      lines.push(detail ? `${head} — ${detail}` : head);
+    }
+    if (roster.length > limit) {
+      lines.push(
+        `…and ${roster.length - limit} more. Ask for up to ${ROSTER_MAX} with \`limit:…\`, or open the Franchise page in the Rise OS app.`
+      );
+    }
+  }
+
+  return say(lines.join("\n"));
+});
+
 // ─── /teams assign ──────────────────────────────────────────────────────
 
 registerCommand("teams_assign", async (ctx) => {
@@ -189,6 +326,15 @@ registerCommand("teams_assign", async (ctx) => {
 
   const assigned = await assignTeam(dynasty.id, target, team.value);
   if (!assigned.ok) return say(assigned.error);
+
+  await logDynastyChange({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    action: "teams.assign",
+    summary: `${displayNameFor(ctx, target)} assigned to ${team.value.name}`,
+    actorDiscordId: ctx.discordUserId,
+    actorName: displayNameFor(ctx, ctx.discordUserId),
+  });
 
   const lines = [
     `**${displayNameFor(ctx, target)}** now coaches **${team.value.name}** in **${dynasty.name}**.`,
@@ -243,6 +389,15 @@ registerCommand("teams_transfer", async (ctx) => {
   const assigned = await assignTeam(dynasty.id, target, team.value);
   if (!assigned.ok) return say(assigned.error);
 
+  await logDynastyChange({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    action: "teams.transfer",
+    summary: `${displayNameFor(ctx, target)} moved${from ? ` from ${from.name}` : ""} to ${team.value.name}`,
+    actorDiscordId: ctx.discordUserId,
+    actorName: displayNameFor(ctx, ctx.discordUserId),
+  });
+
   const lines = [
     `**${displayNameFor(ctx, target)}** moved${from ? ` from **${from.name}**` : ""} to **${team.value.name}**.`,
   ];
@@ -275,6 +430,15 @@ registerCommand("teams_emoji", async (ctx) => {
 
   const saved = await setTeamEmoji(dynasty.id, team.value.id, emoji);
   if (!saved.ok) return say(saved.error);
+
+  await logDynastyChange({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    action: "teams.emoji",
+    summary: `${team.value.name} emoji set to ${emoji}`,
+    actorDiscordId: ctx.discordUserId,
+    actorName: displayNameFor(ctx, ctx.discordUserId),
+  });
 
   return say(`**${team.value.name}** now shows as ${emoji} **${team.value.name}** in team lists.`);
 });

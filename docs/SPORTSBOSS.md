@@ -18,18 +18,25 @@ changes the Bylaws document asks for.
 | Migration (motions, votes) | `supabase/migrations/20261225_02_sportsboss_governance.sql` |
 | Migration (drafts, picks) | `supabase/migrations/20261225_03_sportsboss_draft.sql` |
 | Migration (scouting board, coach profiles) | `supabase/migrations/20261225_04_sportsboss_scouting_coaching.sql` |
+| Migration (player development, disputes) | `supabase/migrations/20261226_02_sportsboss_development_disputes.sql` |
+| Migration (dispute evidence, rulings, panel) | `supabase/migrations/20261226_03_sportsboss_dispute_discord.sql` |
+| Migration (dynasty tools: coach timezones, ready marks, audit log, backups) | `supabase/migrations/20261226_04_sportsboss_dynasty_tools.sql` |
+| Migration (league history records, coach careers) | `supabase/migrations/20261226_05_sportsboss_league_history.sql` |
 | Pure rules (validation, tally, quorum, thresholds) | `src/lib/sportsboss/governance.ts` |
 | Pure rules (draft order, picks) | `src/lib/sportsboss/draft.ts` |
 | Pure rules (CFB 27 prospect validation) | `src/lib/sportsboss/scouting.ts` |
+| Pure rules (player growth, dispute validation) | `src/lib/sportsboss/development.ts`, `src/lib/sportsboss/disputes.ts` |
+| Pure rules (league history, coach careers, legacy ranking, panel text) | `src/lib/dynasty/league-tools.ts` |
 | Server data access (motions) | `src/lib/sportsboss/data.ts` |
 | Server data access (coaching) | `src/lib/sportsboss/coaching.ts` |
 | Server data access (draft) | `src/lib/sportsboss/draft-data.ts` |
 | Server data access (scouting) | `src/lib/sportsboss/scouting-data.ts` |
+| Server data access (development, disputes) | `src/lib/sportsboss/development-data.ts`, `src/lib/sportsboss/dispute-data.ts` |
 | Shared module list | `src/lib/sportsboss/modules.ts` |
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset`, `/coach list|profile` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -84,7 +91,9 @@ defense scheme, notes).
 dynasty commissioner/admin) can edit any profile.
 - A governor can assign a coach to a team, move them, or release them
   (`POST /api/sportsboss/coaching` with `coach_id` and `team_id`; `team_id: null`
-  releases the team).
+  releases the team). In Discord this is `/coach assign coach:@user team:"Team"`
+  (`team:none` releases them), and `/coach profile coach:@user` edits another
+  coach's profile as a governor.
 - Profiles live in `rise_os.sportsboss_coach_profiles`, keyed by
   `(dynasty_id, discord_id)`.
 
@@ -98,7 +107,7 @@ A team-sport league runs a rookie or free-agent draft from `/sportsboss/draft`.
 every round (linear, not snake).
 - A pick can be recorded by a governor or the coach of the team on the clock.
   A governor can undo the last pick, reset the draft (clear all picks, reopen)
-  or delete the draft.
+  or delete the draft. In Discord: `/draft undo`, `/draft reset`, `/draft delete`.
 - The board shows every round and a picks-by-team summary.
 
 ## Scouting (CFB 27)
@@ -108,12 +117,188 @@ only for leagues in the `cfb` sport family and returns 400 for other sports.
 
 - Any signed-in member with league access can read the board.
 - A governor or an active coach of the league's dynasty can add, update and
-  remove prospects. A prospect added by a coach records that coach's team.
+  remove prospects, even before the coach holds a team. A prospect added by a
+  coach with a team records that team.
 - Fields: name, position, recruit class, stars (1–5), height, weight, hometown,
   state, recruiting status (`target`, `offered`, `committed`, `signed`,
   `dropped`), priority (1–5) and notes.
 - Rows live in `rise_os.sportsboss_prospects`; one prospect per league and
   position (case-insensitive name).
+
+## Franchise and standings
+
+The Franchise page lists a team-sport league's teams with record, coach and a
+link to the team roster.
+
+- `/standings [limit]` shows every franchise best first by wins, with titles.
+  On a racing league the same command still shows driver standings: the handler
+  in `src/lib/discord/commands/standings.ts` branches on the league's sport.
+- `/teams info team:… [limit]` shows one team's record, titles and roster from
+  `rise_os.franchises` and `rise_os.players` — the same data as
+  `/franchise/<leagueId>/<teamId>`. `GET /api/franchises/<leagueId>/<teamId>/roster`
+  returns those players for team-sport leagues and keeps the driver-contract
+  shape for racing leagues.
+
+## Commissioner center and advance audit
+
+- `/commissioner-center` is the commissioner's dashboard for one dynasty:
+  season state, what `/advance` does next, this week's unplayed games, coaches
+  without a team, open teams, open motions, open drafts and the governance
+  packet documents still missing a PDF. Each item names the command that fixes
+  it. Commissioners, admins and league owners only.
+- `/advance-audit [limit]` lists recent week advances: who moved the dynasty,
+  from which state to which, whether it was forced past unplayed games, and what
+  stopped it short. Each `/advance` writes one row to
+  `rise_os.dynasty_advances` (migration `20261226_01_dynasty_advances.sql`); a
+  failed log write never blocks the advance.
+
+## Player development
+
+Growth on team-sport rosters uses `rise_os.sportsboss_player_development` (one
+row per player: potential 40–99, focus, last applied season) and the player's
+current overall in `rise_os.players.ovr`. Pure rules: `development.ts`.
+
+- **Growth rule** (one offseason): dev trait first — Elite or X-Factor +4,
+  Star or Superstar +3, Impact +2, Normal +1; otherwise class year — Freshman
+  +4, Sophomore +3, Junior +2, Senior/Graduate +1. No trait and no recognised
+  class year gives +1. Growth stops at potential and never lowers overall.
+- `/development set player:… [team:…] [overall:…] [potential:…] [focus:…]` sets
+  a roster player's overall, potential and focus. Staff (commissioner, admin or
+  league owner) or the coach of that player's team. Potential is needed the
+  first time. `focus:clear` removes the focus.
+- `/development review [team:…] [limit:…]` previews the season's growth:
+  overall → projected, capped at potential. Players already applied this season
+  show the applied mark instead of a second gain.
+- `/development apply [team:…]` (staff only) writes the projected overall to
+  `rise_os.players.ovr` once per season and marks `applied_season`. Running it
+  again in the same season skips those players.
+
+## League disputes
+
+Cases live in `rise_os.sportsboss_disputes`, numbered per league (`D-001`,
+`D-002`, …). Pure rules: `disputes.ts`.
+
+- `/dispute open title:… body:… [category:…]` — any active coach or governor
+  opens a case. Categories: game result, roster, rules, conduct, other.
+- `/dispute submit title:… body:… [category:…] [screenshot:file]` — the same,
+  with a screenshot. The image is copied into the private `incident-evidence`
+  storage bucket (`evidence_path`, `evidence_filename`), so it does not die
+  when the Discord link expires.
+- `/dispute list [status:…] [limit:…]` — cases in the league with status
+  counts; `/dispute history [limit:…]` lists decided cases.
+- `/dispute cases [status:…] [search:…] [limit:…]` — staff case queue (default:
+  active = open + assigned).
+- `/dispute assign dispute:… [staff:@user]` — staff assign a case to a
+  commissioner, admin or league owner (default: yourself).
+- `/dispute decide dispute:… decision:… [outcome:resolved|dismissed]` — staff
+  record the decision. Decided cases leave the active queue and appear in
+  `/dispute history`. The command also posts the public ruling in the channel
+  (`ruling_channel_id`, `ruling_message_id`) and DMs the coach who filed it
+  (`notify_status` = sent, failed or skipped).
+- `/dispute panel` (staff) — posts the support panel in the current channel:
+  how to file, case counts and the last three rulings. When `/dynasty rules`
+  has saved quick rules, the panel shows them too. Running it again edits
+  the same message; the location is saved in
+  `rise_os.sportsboss_discord_panels`. Running it in another channel moves the
+  panel there and deletes the old message.
+- `/dispute reconcile` (staff) — checks the saved ruling message of every
+  decided case. A deleted ruling is posted again in its channel; a case decided
+  before rulings were saved is posted in the current channel. It checks the 25
+  most recent decided cases per run.
+- `/dispute retry-notifications` (staff) — sends the ruling DM again to the
+  filer of every decided case whose DM failed or was never sent. It tries the 25
+  most recent per run and reports the ones that still fail (usually DMs closed).
+
+`/commissioner-center` lists open disputes as a to-do item.
+
+## Dynasty settings
+
+- `/dynasty advance-timezone timezone:…` — sets `rise_os.dynasties.timezone`
+  (an IANA name such as `America/New_York`). Commissioners, admins and server
+  admins only. `/dynasty info`, `/season status` and `/commissioner-center`
+  show the saved timezone.
+- `/dynasty bubble [teams:…]` — sets the bubble teams, e.g.
+  `teams:Alabama, Georgia, Oregon` (team names or abbreviations, up to 16), or
+  `teams:clear` to empty them. Without `teams` it shows the saved list. Saved in
+  `rise_os.dynasties.settings.bubble_teams` and shown by `/standings`,
+  `/dynasty info` and `/commissioner-center`.
+- `/dynasty rankings [teams:…]` — publishes up to 25 ranked teams in order, e.g.
+  `teams:Alabama, Georgia, Oregon` (team names or abbreviations; a leading
+  `1.` is dropped). `teams:clear` empties the list and no `teams` shows the
+  saved ranking. The set reply is public, so the ranking is posted in the
+  channel. Saved in `rise_os.dynasties.settings.rankings`.
+- `/dynasty ready [state:ready|not-ready]` — any active coach marks themselves
+  ready or not ready for the next advance. Without `state` it shows ready,
+  not-ready and no-answer coaches for the current season, week and phase. Rows
+  live in `rise_os.dynasty_ready`, one per coach per season, week and phase, so
+  a new week starts with no answers. `/commissioner-center` shows the count and
+  not-ready names.
+- `/dynasty role [role:@Role] [clear:true]` — sets the Discord role used for
+  this dynasty, saved in `rise_os.dynasties.settings.discord_role_id`. Without
+  options it shows the current role. `/advance` mentions the role at the top of
+  the advance post. The old coach-role change is now
+  `/dynasty coach-role coach:@user role:…`.
+- `/dynasty rules [text:…]` — saves the quick rules text (up to 1000
+  characters), or `text:clear` to empty it. No `text` shows the current text.
+  Shown by `/dynasty info`, `/commissioner-center` and `/dispute panel`.
+- `/dynasty timezone [timezone:…]` — sets your own IANA timezone on your coach
+  row (`rise_os.dynasty_coaches.timezone`). Without `timezone` it shows your
+  timezone and the next 9 PM your time, with the same moment in the league
+  timezone. The bot does not send an automatic 9 PM message yet; the saved
+  timezone is the input for that reminder.
+- `/import-screenshot picture:file [kind:week|rankings] [week:N] [token:…] [confirm:true]`
+  — managers only. `kind:week` (the default) runs the `/week scores` flow on
+  the picture. `kind:rankings` reads the ranked teams in order, matches them to
+  this dynasty's teams and shows a preview with a token; `confirm:true` saves
+  the list to `settings.rankings`.
+
+## League tools (staff)
+
+Staff means dynasty commissioners and admins, league owners, co-owners and
+commissioners, and Discord server admins. All nine commands are ephemeral.
+
+- `/league audit-log [limit:…]` — recent recorded changes for this dynasty,
+  newest first: time, action, summary and the coach who made it. Rows live in
+  `rise_os.dynasty_audit_log`, written by dynasty, team, season and league
+  commands; a failed log write never blocks the change. Week advances also
+  appear in `/advance-audit`.
+- `/league backup-create [label:…]` — saves a timestamped copy of all dynasty
+  data: the dynasty row, its teams, every coach row and its ready rows, as JSON
+  in `rise_os.dynasty_backups`. It changes nothing else.
+- `/league backup-list [limit:…]` — recent backups with time, short id, label,
+  counts and who made them. Restoring a backup from Discord is not built yet.
+
+League history and coach careers live in `rise_os.league_history` and
+`rise_os.league_coach_careers` (migration `20261226_05`). Both public panels
+reuse `rise_os.sportsboss_discord_panels` (`panel_kind` `coach_profiles` and
+`league_history`): running the panel command again edits the same message, and
+moving it to another channel deletes the old message.
+
+- `/league champion team:… [season:…] [runner_up:…] [record:…] [notes:…]` —
+  records the season champion (default: the current season) with an optional
+  runner-up, record such as `14-1` and notes. One champion per season: running it
+  again for the same season replaces it.
+- `/league history-record kind:champion|conference|division|award|other team:…
+  [label:…] [season:…] [notes:…]` — adds one history record. `label` names the
+  conference, division or award (for example `SEC` or `Heisman`) and is required
+  for conference, division and award records. Records are keyed by dynasty,
+  kind, season and label, so two conference winners in one season keep their own
+  rows.
+- `/league coach-career coach:@user team:… [seasons:…] [wins:N] [losses:N]
+  [titles:N] [notes:…]` — adds or updates one tenure of a registered (active)
+  coach with a team. A team name that matches a dynasty team is stored as that
+  team's name; any other typed name is kept as typed. Fields not given keep
+  their saved values. One row per dynasty, coach and team.
+- `/league coach-legacy [limit:…]` — ranks the registered coaches who have a
+  recorded career by titles, then win percentage, then wins. Registered coaches
+  with no recorded career are listed by name.
+- `/league coach-panel` — posts the public coach profile panel in the current
+  channel: each active coach's team, role, offense and defense scheme, profile
+  notes, and combined career record, teams and seasons. Running it again
+  refreshes the same message.
+- `/league history-panel` — posts the public league history panel in the current
+  channel: records grouped by season, newest first, champion first. Running it
+  again refreshes the same message.
 
 ## App and Discord sync
 
@@ -126,13 +311,16 @@ other way round. `GET /api/sportsboss/discord` reports this as
 
 Discord commands are registered on the Rise Dynasty bot only
 (`?bot=rise-dynasty`). Definitions are in `src/lib/discord/dynasty-commands.ts`;
-handlers are in `src/lib/discord/commands/motion.ts`, `scout.ts`, `draft.ts` and
-`coach.ts`. After a new command is added, run
+handlers are in `src/lib/discord/commands/motion.ts`, `scout.ts`, `draft.ts`,
+`coach.ts`, `development.ts`, `dispute.ts`, `dynasty.ts`, `league.ts` and
+`import-screenshot.ts`. After a new command is added, run
 `/api/discord/register-commands?bot=rise-dynasty` once to publish it to Discord.
 
 ## Environment
 
-No new environment variables. Uses the existing Supabase variables.
+No new environment variables. Uses the existing Supabase variables and the
+Rise Dynasty bot token already used for command registration
+(`RISE_DYNASTY_DISCORD_BOT_TOKEN`, with the same fallbacks as `bots.ts`).
 
 ## Automated tests
 

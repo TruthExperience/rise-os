@@ -18,9 +18,19 @@ const METHOD = [
       "CODMETAHUB boards, read Dec 23-25, 2026: MW4 Multiplayer 31, MW4 DMZ 31, Black Ops 7 50, Black Ops 6 52 and all 119 Modern Warfare 3 weapons (71 from CODMETAHUB plus 48 D-tier builds from its WarzoneLoadout.games mirror). Loadout codes appear where CODMETAHUB publishes them.",
   },
   {
+    label: "Black Ops 7 + Black Ops 6 Zombies builds",
+    value:
+      "CODMETAHUB Zombies boards (Dec 21, 2026 sync; cross-checked Dec 26, 2026): Black Ops 7 Zombies covers all 49 weapons and Black Ops 6 Zombies covers all 52 weapons, with one recommended build per weapon. Black Ops 7 tiers: Meta 5, A Tier 18 and D Tier 26; 31 sheets changed from CODMunity's five grades (8 B to A, 23 C to D). Black Ops 6 tiers: Meta 9, A Tier 17 and D Tier 26; 28 sheets changed (11 B to A, 17 C to D). Every build and loadout code matches CODMunity's build on the same weapon: 48 of 49 Black Ops 7 sheets carry a loadout code (VST lists N/A), and CODMETAHUB publishes no codes for Black Ops 6. Each Black Ops 6 build is tagged High Rounds, Camo Grind or Pack-a-Punchers. Black Ops 7 sheets keep CODMunity TTK and EaseScore figures where listed; Black Ops 6 sheets have no stat boxes.",
+  },
+  {
     label: "CODM Multiplayer + DMZ: Recon builds",
     value:
-      "CODM Multiplayer and DMZ: Recon cover all 124 weapons on each board. 28 use BestLoadout standard builds (read Dec 25, 2026; 13 have an S, A or B badge, 15 show U, no import codes). 96 more use SmithBase player-ranked Gunsmith builds (updated December 2026) with slots and in-game gunsmith codes; SmithBase publishes no S/A/B tier, so they show U. DMZ: Recon reuses the same Gunsmith builds; BR-tagged BestLoadout builds stay off both boards. zilliongamer's weapon lists cross-checked the roster and classes.",
+      "CODM Multiplayer and DMZ: Recon cover all 124 weapons on each board. 28 use BestLoadout standard builds (read Dec 25, 2026; 13 have an S, A or B badge, 15 show U, no import codes). 96 more use SmithBase player-ranked Gunsmith builds (updated December 2026) with slots and in-game gunsmith codes; SmithBase publishes no S/A/B tier, so they show U. DMZ: Recon reuses the same Gunsmith builds; BR-tagged BestLoadout builds stay off both boards and live on the CODM Battle Royale board. zilliongamer's weapon lists cross-checked the roster and classes.",
+  },
+  {
+    label: "CODM Battle Royale builds",
+    value:
+      "CODM Battle Royale covers all 124 weapons, but no single source publishes BR builds for the full roster. 55 weapons use current 2026 BR builds: 15 BestLoadout (6 S tier, 5 A tier, 2 B tier and 2 untiered), 18 SmithBase player-ranked builds with gunsmith codes, 14 zilliongamer builds, 6 MobileMatters Season 9 builds, 1 KeyGold BR build (Fennec, updated Sep 15, 2026) and 1 Esports Guides BR build (Holger 26, Jul 30, 2026). 31 of the 55 carry an in-game loadout code. The other 69 are roster entries with 0 attachments and say no current BR build is published; no Multiplayer build is copied onto the BR board. A Dec 26, 2026 recheck of the BestLoadout sitemap, all 11 MobileMatters BR pages, Shwoom, ReviByte, non-English 2026 guides and other sources found no extra verified current BR build: MobileMatters' Peacekeeper MK2 BR page is already the board's AR sheet, not the MK2 marksman rifle. ReviByte's alternate Holger 26 BR build is noted on its source card, older 2022-2023 codsito BR pages are not shown because they are out of date, and MobileMatters pages without a BR section were not used.",
   },
   {
     label: "Warzone stats",
@@ -60,7 +70,22 @@ const METHOD = [
   {
     label: "Online-only boards",
     value:
-      "Only games and modes that still run online are shown. Shut-down or unsupported games such as XDefiant, World War 3, Splitgate 2 and Warface: Clutch are excluded. Warzone Mobile closed Apr 17, 2026 and is not listed; Call of Duty: Mobile is live and has its own boards. Legacy MW2 DMZ gets no updates, so the live MW4 DMZ board is shown instead. Delta Force and WARDOGS are live online games, so each has a board.",
+      "Only games and modes that still run online are shown. Shut-down or unsupported games such as XDefiant, World War 3, Splitgate 2 and Warface: Clutch are excluded. Warzone Mobile closed Apr 17, 2026 and is not listed; Call of Duty: Mobile is live and has its own boards. Legacy MW2 DMZ gets no updates, so the live MW4 DMZ board is shown instead. Delta Force, WARDOGS, PUBG: Battlegrounds, Rainbow Six Siege X and ARC Raiders are live online games, so each has a board.",
+  },
+  {
+    label: "PUBG: Battlegrounds builds",
+    value:
+      "Ethilos guide to every PUBG weapon, updated Dec 11, 2026 (patch 43.2; Update 44.2 items read Dec 11, 2026). 47 table weapons: 45 recommended builds with 1-5 slots (muzzle, grip, magazine, stock, sight) and 2 roster entries (P90 built-in sight only, Sawed-off no attachments). No tiers or share codes; attachments are found as loot in a match.",
+  },
+  {
+    label: "Rainbow Six Siege X builds",
+    value:
+      "Timesaver R6 best loadout for every operator (Y11S4.1), published Sep 8, 2026 and updated Dec 24, 2026. All 78 operators: 39 Attackers and 39 Defenders, with primary, barrel where listed, secondary where listed and gadget. Timesaver publishes only the barrel per operator; no tiers or share codes.",
+  },
+  {
+    label: "ARC Raiders builds + tiers",
+    value:
+      "coe.gg best attachments for all 26 guns (updated Dec 11, 2026) supplies 21 builds with 1-4 mods and 5 roster entries with no mod slots (Bantam, Dolabra, Equalizer, Jupiter, Rascal). CFNBoost's weapon tier list (updated Dec 23, 2026) supplies the grades: S 4, A 9, B 9, C 4. No share codes; check mod fit in game because coe.gg notes some wiki compatibility lists are not fully updated.",
   },
 ];
 
@@ -102,10 +127,10 @@ export default function SourcesSection() {
               </p>
               <p className="mt-2 text-xs leading-relaxed text-white/45">
                 Warboss is not affiliated with or endorsed by Activision, EA,
-                DICE, Team Jade, TiMi Studio Group, BULKHEAD, Team17 or any
-                site listed here. Game and weapon names belong to their
-                owners. Meta information changes with every patch: verify in
-                game.
+                DICE, Team Jade, TiMi Studio Group, BULKHEAD, Team17, Krafton,
+                Ubisoft, Embark Studios or any site listed here. Game and
+                weapon names belong to their owners. Meta information changes
+                with every patch: verify in game.
               </p>
             </div>
           </div>

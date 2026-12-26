@@ -5,12 +5,12 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     id: "codmetahub",
     name: "CODMETAHUB",
     platform: "Website",
-    games: "COD boards",
+    games: "COD boards, Zombies",
     url: "https://codmetahub.com/game/warzone",
     host: "codmetahub.com",
     description:
-      "Warzone plus MW4 Multiplayer and DMZ, Black Ops 7, Black Ops 6 and Modern Warfare 3 boards with tiers, attachment builds and loadout codes where published. MW3 has 119 weapons: 71 builds come from here and 48 D-tier builds from the WarzoneLoadout.games mirror.",
-    updated: "Read 22-25 Dec 2026",
+      "Warzone plus MW4 Multiplayer and DMZ, Black Ops 7, Black Ops 6 and Modern Warfare 3 boards with tiers, attachment builds and loadout codes where published. Tier source for all 49 Black Ops 7 Zombies and 52 Black Ops 6 Zombies sheets from the Dec 21, 2026 sync (Meta, A Tier and D Tier); their builds and codes match CODMunity's build on each weapon. MW3 has 119 weapons: 71 builds come from here and 48 D-tier builds from the WarzoneLoadout.games mirror.",
+    updated: "Read 22-25 Dec 2026; Zombies boards checked Dec 26, 2026",
   },
   {
     id: "cod-legacy-rules",
@@ -42,7 +42,7 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://bestloadout.com/mobile",
     host: "bestloadout.com",
     description:
-      "Call of Duty: Mobile loadout library with tiers, attachment builds and page dates. Source for 28 of the 124 CODM Multiplayer and DMZ: Recon weapons; publishes no import codes. The other 96 use SmithBase.",
+      "Call of Duty: Mobile loadout library with tiers, attachment builds and page dates. Source for 28 of the 124 CODM Multiplayer and DMZ: Recon weapons and for 14 CODM Battle Royale weapons; publishes no codes on its standard CODM pages and publishes loadout codes on 12 of its 14 BR pages.",
     updated: "Latest loadout dated Dec 23, 2026",
   },
   {
@@ -53,19 +53,20 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://smithbase.bobbyplays.com/best-cod-mobile-guns",
     host: "smithbase.bobbyplays.com",
     description:
-      "Community Gunsmith library with player-ranked builds, 4-5 attachments, attachment slots and in-game gunsmith codes. Source for 96 of the 124 CODM Multiplayer and DMZ: Recon sheets (the other 28 come from BestLoadout).",
+      "Community Gunsmith library with player-ranked builds, 4-5 attachments, attachment slots and in-game gunsmith codes. Source for 96 of the 124 CODM Multiplayer and DMZ: Recon sheets (the other 28 come from BestLoadout) and for 18 CODM Battle Royale sheets.",
     updated: "Updated December 2026",
   },
   {
     id: "codmunity",
     name: "CODMunity",
     platform: "Website + app",
-    games: "Warzone, Delta Force, MW3",
+    games: "Warzone, Delta Force, MW3, Zombies",
     url: "https://codmunity.gg/",
     host: "codmunity.gg",
     description:
-      "Tier list, pick rate, TTK figures and detailed weapon pages. Source for Warzone stats and for 48 Delta Force Havoc Warfare builds and their tier grades (tier list updated Dec 24, 2026). Its MW3 Multiplayer builds were checked as an independent cross-source for the 48 missing weapons.",
-    updated: "Warzone snapshot 16 Dec 2026; Delta Force read Dec 24, 2026",
+      "Tier list, pick rate, TTK figures and detailed weapon pages. Source for Warzone stats, for 48 Delta Force Havoc Warfare builds and their tier grades (tier list updated Dec 24, 2026), and for all 49 Black Ops 7 Zombies and 52 Black Ops 6 Zombies builds and their TTK/EaseScore figures (boards checked Dec 26, 2026; tiers on these two boards follow CODMETAHUB's Dec 21, 2026 sync). Its MW3 Multiplayer builds were checked as an independent cross-source for the 48 missing weapons.",
+    updated:
+      "Warzone snapshot 16 Dec 2026; Delta Force read Dec 24, 2026; Zombies boards checked Dec 26, 2026",
   },
   {
     id: "wzstats",
@@ -223,11 +224,66 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     name: "zilliongamer",
     platform: "Website",
     games: "Delta Force, CODM",
-    url: "https://zilliongamer.com/delta-force/c/weapons/best-compound-bow-build-delta-force",
+    url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-list",
     host: "zilliongamer.com",
     description:
-      "Delta Force weapon build guides with Warfare and Operations codes, attachment lists and cost. Source for the Compound Bow Operations sheet; the three attachments come from the page because Arenyze could not decode the code. Its full CODM weapon lists and class pages were also checked to cross-check the 124-weapon CODM roster and classes.",
-    updated: "Updated Dec 25, 2026",
+      "Weapon build guides for Delta Force and Call of Duty: Mobile. Source for the Compound Bow Operations sheet (three attachments from the page because Arenyze could not decode the code) and for 14 CODM Battle Royale sheets, which publish no gunsmith codes. Its CODM weapon lists cross-checked the 124-weapon roster and classes.",
+    updated: "Pages updated Dec 24-25, 2026",
+  },
+  {
+    id: "mobilematters",
+    name: "MobileMatters",
+    platform: "Website",
+    games: "CODM",
+    url: "https://mobilematters.gg/cod-mobile",
+    host: "mobilematters.gg",
+    description:
+      "Call of Duty: Mobile guides with Season 9 loadout pages. Source for 6 CODM Battle Royale sheets (CBR4, HVK-30, M13, MAC-10, PPSh-41 and Peacekeeper MK2); publishes no gunsmith codes and gives labelled slots. Its other CODM loadout pages (Fennec, Locus, KRM-262, Chopper, KSP 45, Groza, FFAR 1, DR-H, DL Q33, HDR and ASM10) have no Battle Royale section.",
+    updated: "Season 9 pages dated Oct 25, 2026",
+  },
+  {
+    id: "keygold",
+    name: "KeyGold.gg",
+    platform: "Website",
+    games: "CODM",
+    url: "https://keygold.gg/blog/detail/cod-mobile-best-loadout",
+    host: "keygold.gg",
+    description:
+      "Call of Duty: Mobile loadout guide (published May 7, 2026; last updated Sep 15, 2026) with a Recommended BR builds table. Source for the Fennec Battle Royale sheet (five attachments, no slot labels or codes); its table also lists alternate BR builds for AK117, M13 and Holger 26.",
+    updated: "Updated Sep 15, 2026",
+  },
+  {
+    id: "esportsguides",
+    name: "Esports Guides",
+    platform: "Website",
+    games: "CODM",
+    url: "https://esportsguides.co.uk/2026/07/30/call-of-duty-mobile-holger-26-loadout",
+    host: "esportsguides.co.uk",
+    description:
+      "Call of Duty: Mobile guides. Its July 30, 2026 Battle Royale LMG guide provides the Holger 26 Battle Royale sheet with five labelled slots; it names the Chopper as an alternative but gives no full Chopper build.",
+    updated: "Jul 30, 2026",
+  },
+  {
+    id: "codsito",
+    name: "codsito",
+    platform: "Website",
+    games: "CODM",
+    url: "https://codsito.com/",
+    host: "codsito.com",
+    description:
+      "Spanish Call of Duty: Mobile guide site. Its weapon pages have explicit Battle Royale sections for 50 CODM weapons that still lack a current BR build, but the pages are dated 2022-2023, some mix Perks into the attachment list and many lack slot labels, so Warboss keeps them off the current BR board.",
+    updated: "Pages dated Jul 2022-Oct 2023",
+  },
+  {
+    id: "revibyte",
+    name: "ReviByte Opinions",
+    platform: "Website",
+    games: "CODM",
+    url: "https://revibyte.blog/codm/best-loadouts-codm-season-6-2026",
+    host: "revibyte.blog",
+    description:
+      "Call of Duty: Mobile Season 6 guide (Jul 21, 2026) with an alternate Holger 26 Battle Royale build (Monolithic Suppressor, OWC Marksman, Ranger Foregrip, Fast Mag, Granulated Grip Tape) and Multiplayer builds. Warboss uses the newer Esports Guides Holger 26 BR build for the sheet because ReviByte's other builds are Multiplayer or do not list BR attachments.",
+    updated: "Jul 21, 2026",
   },
   {
     id: "dontlag",
@@ -305,5 +361,49 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     description:
       "Official WARDOGS site. Confirms the PC Early Access launch and live Season 3.",
     updated: "Checked Dec 25, 2026",
+  },
+  {
+    id: "ethilos",
+    name: "Ethilos",
+    platform: "Website",
+    games: "PUBG: Battlegrounds",
+    url: "https://ethilos.fr/en/pubg/armes",
+    host: "ethilos.fr",
+    description:
+      "PUBG: Battlegrounds weapon guide covering 47 firearms (patch 43.2; updated Dec 11, 2026) with per-gun picks for muzzle, grip, magazine, stock and sight slots. Source for all 47 PUBG: Battlegrounds sheets; publishes no tier or share code.",
+    updated: "Updated Dec 11, 2026",
+  },
+  {
+    id: "timesaver-r6",
+    name: "Timesaver R6",
+    platform: "Website",
+    games: "Rainbow Six Siege X",
+    url: "https://timesaver.gg/blog/rainbow-six-siege-best-loadout-every-operator-y11s3",
+    host: "timesaver.gg",
+    description:
+      "Rainbow Six Siege X loadout guide with one loadout for each of the 78 operators (Y11S4.1; published Sep 8, 2026, updated Dec 24, 2026). Source for all 78 Siege X sheets: primary, barrel, secondary and gadget as listed. Publishes only the barrel per operator, with no tier or share code.",
+    updated: "Updated Dec 24, 2026",
+  },
+  {
+    id: "coe-gg",
+    name: "coe.gg ARC Raiders",
+    platform: "Website",
+    games: "ARC Raiders",
+    url: "https://www.coe.gg/best-attachments",
+    host: "coe.gg",
+    description:
+      "ARC Raiders best attachments guide for all 26 guns (updated Dec 11, 2026), with weapon class, rarity, ammo and slot-by-slot mod picks. Source for all 26 ARC Raiders sheets; publishes no share codes. Five guns have no mod slots.",
+    updated: "Updated Dec 11, 2026",
+  },
+  {
+    id: "cfnboost",
+    name: "CFNBoost",
+    platform: "Website",
+    games: "ARC Raiders",
+    url: "https://cfnboost.com/blog/arc-raiders/tier-lists/arc-raiders-weapon-tier-list-cfnboost",
+    host: "cfnboost.com",
+    description:
+      "ARC Raiders weapon tier list ranking all 26 guns S to C (updated Dec 23, 2026). Source for the ARC Raiders tier grades; mod builds come from coe.gg.",
+    updated: "Updated Dec 23, 2026",
   },
 ];

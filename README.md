@@ -86,7 +86,7 @@ Two Discord applications sit behind the same interactions endpoint, and each reg
 | Bot | `?bot=` | Serves | Commands |
 | --- | --- | --- | --- |
 | PitBoss | `pitboss` (default) | Sim racing leagues | Racing set: setup, steward, appeal, division, cap, ddv, standings, … |
-| Rise Dynasty | `rise-dynasty` | College football, Madden and other team-sport leagues | `/game`, `/packet` |
+| Rise Dynasty | `rise-dynasty` | College football, Madden and other team-sport leagues | `/game`, `/packet`, `/dynasty`, `/teams`, `/standings`, `/season`, `/week`, `/advance`, `/commissioner-center`, `/advance-audit`, `/motion`, `/scout`, `/draft`, `/coach`, `/development`, `/dispute` |
 
 The Rise Dynasty token is read from `RISE_DYNASTY_DISCORD_BOT_TOKEN`, `RISE_DYNASTY_BOT_TOKEN` or `DISCORD_BOT_TOKEN`. Its application id comes from `RISE_DYNASTY_DISCORD_APPLICATION_ID`, `RISE_DYNASTY_APP_ID` or `DISCORD_CLIENT_ID` — the last is the dynasty application's own client id under its Vercel name — and, when none is set, straight off the token via `GET /users/@me`. Credential resolution lives in `src/lib/discord/bots.ts`.
 
@@ -134,7 +134,24 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/dynasty create [name] [timezone]` | league owner/commissioner or server admin | Creates the dynasty; the caller becomes its first commissioner |
 | `/dynasty join` / `leave` | anyone | Adds or removes you from the coach list |
 | `/dynasty info` / `members` | anyone | State, counts, your role and team; who coaches what |
-| `/dynasty add` / `remove` / `role` | dynasty commissioner/admin or server admin | Manage the coach list and roles |
+| `/dynasty add` / `remove` / `coach-role` | dynasty commissioner/admin or server admin | Manage the coach list and coach roles |
+| `/dynasty advance-timezone <timezone>` | dynasty commissioner/admin or server admin | Sets the dynasty's advance timezone (IANA name) |
+| `/dynasty bubble [teams]` | dynasty commissioner/admin or server admin | Sets or shows the bubble teams; `/standings`, `/dynasty info` and `/commissioner-center` show them |
+| `/dynasty rankings [teams]` | show: anyone; set: managers | Publishes, shows or clears up to 25 ranked teams (public reply when set) |
+| `/dynasty ready [state]` | active coaches | Marks yourself ready or not ready for the next advance; shows who is ready |
+| `/dynasty role [role] [clear]` | managers | Sets the Discord role used for the dynasty; `/advance` mentions it |
+| `/dynasty rules [text]` | managers (text); anyone (show) | Quick rules shown by `/dynasty info`, `/commissioner-center` and `/dispute panel` |
+| `/dynasty timezone [timezone]` | active coaches | Sets your own timezone and shows the next 9 PM your time in league time |
+| `/import-screenshot [picture] [kind] [week] [token] [confirm]` | managers | Reads a screenshot and imports week results or the rankings |
+| `/league audit-log [limit]` | staff | Recent recorded changes for the dynasty |
+| `/league backup-create [label]` | staff | Saves a timestamped JSON backup of all dynasty data |
+| `/league backup-list [limit]` | staff | Lists recent dynasty backups |
+| `/league champion team:… [season] [runner_up] [record] [notes]` | staff | Records the season champion and championship details |
+| `/league history-record kind:… team:… [label] [season] [notes]` | staff | Adds a historical champion, conference winner, division, award or note |
+| `/league coach-career coach:… team:… [seasons] [wins] [losses] [titles] [notes]` | staff | Adds or updates a registered coach's career tenure |
+| `/league coach-legacy [limit]` | staff | Ranks registered coaches using recorded careers |
+| `/league coach-panel` | staff | Posts or refreshes the public coach profile panel |
+| `/league history-panel` | staff | Posts or refreshes the public league history panel |
 | `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
@@ -192,7 +209,7 @@ When the regular season ends, the post-season is built from the standings the re
 
 Seeding has a floor: every seed must have played **9 of 12** regular-season games (three quarters of the title's season, `BRACKET_SAMPLE_RATIO`) before the bracket builds itself, because two weeks of results leaves half a league undefeated and the tiebreak then settles the field on two games of point differential. `/advance` refuses and names the rule and the short seeds; `confirm:true` overrides it and says so on the round it built. A commissioner who knows the field from the game's own CFP screen can skip the standings entirely with `/season playoffs teams:…` in seed order (`teams:clear` to go back), and the bracket uses that order for every round. The field is scoped to the season it was named for, so last year's seeds cannot seed this year's bracket.
 
-These commands are registered on the Rise Dynasty bot only (`?bot=rise-dynasty`); PitBoss keeps the racing set.
+These commands are registered on the Rise Dynasty bot only (`?bot=rise-dynasty`); PitBoss keeps the racing set. SportsBoss commands (`/motion`, `/scout`, `/draft`, `/coach`) share the app's data modules — see `docs/SPORTSBOSS.md`.
 
 ## Workers
 

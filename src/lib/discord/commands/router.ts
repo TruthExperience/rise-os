@@ -301,6 +301,17 @@ import "./scout";
 import "./draft";
 // Side-effect import: registers the /coach list and /coach profile commands.
 import "./coach";
+// Side-effect import: registers the development_* commands (player development).
+import "./development";
+// Side-effect import: registers the dispute_* commands (league dispute queue).
+import "./dispute";
+// Side-effect import: registers /commissioner-center and /advance-audit.
+import "./commissioner-center";
+import "./advance-audit";
+// Side-effect import: registers the league_* commands (audit log, backups).
+import "./league";
+// Side-effect import: registers /import-screenshot.
+import "./import-screenshot";
 // Side-effect import: registers the setup command.
 import "./setup";
 // Side-effect import: registers the results command.

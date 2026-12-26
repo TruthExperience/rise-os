@@ -22,6 +22,51 @@ import {
   thresholdMet,
   validateMotionInput,
 } from "../src/lib/sportsboss/governance.ts";
+import {
+  growthFor,
+  normalizeClassYear,
+  normalizeDevTrait,
+  projectOverall,
+  validateDevelopmentInput,
+} from "../src/lib/sportsboss/development.ts";
+import {
+  canDecideDispute,
+  disputeNumberLabel,
+  disputePanelText,
+  disputeRulingDm,
+  disputeRulingText,
+  needsNotifyRetry,
+  normalizeDisputeCategory,
+  normalizeDisputeStatus,
+  normalizeNotifyStatus,
+  parseDisputeNumber,
+  validateDisputeDecision,
+  validateDisputeInput,
+} from "../src/lib/sportsboss/disputes.ts";
+import {
+  isValidTimezone,
+  parseBubbleTeamNames,
+  readBubbleTeams,
+} from "../src/lib/dynasty/types.ts";
+import {
+  formatLocalTime,
+  nextNinePm,
+  parseRankedTeams,
+  rankingsLines,
+  readDiscordRoleId,
+  readRankings,
+  readRulesText,
+  summarizeReadiness,
+} from "../src/lib/dynasty/team-tools.ts";
+import {
+  careerRecordLabel,
+  cleanLeagueText,
+  coachPanelText,
+  historyPanelText,
+  normalizeHistoryKind,
+  parseCount,
+  rankCoachLegacy,
+} from "../src/lib/dynasty/league-tools.ts";
 
 test("motion input is cleaned and validated", () => {
   const ok = validateMotionInput({
@@ -423,4 +468,301 @@ test("sportsboss modules are filtered by sport family", () => {
 
   const scouting = SPORTSBOSS_MODULES.find((m) => m.id === "scouting");
   assert.equal(sportsBossModuleHref(scouting), "/sportsboss/scouting");
+});
+
+test("development growth uses dev trait first, then class year", () => {
+  assert.equal(growthFor({ dev_trait: "Elite", class_year: "Senior" }), 4);
+  assert.equal(growthFor({ dev_trait: "x-factor", class_year: "Senior" }), 4);
+  assert.equal(growthFor({ dev_trait: "Star", class_year: "Freshman" }), 3);
+  assert.equal(growthFor({ dev_trait: "superstar" }), 3);
+  assert.equal(growthFor({ dev_trait: "Impact" }), 2);
+  assert.equal(growthFor({ dev_trait: "Normal", class_year: "Freshman" }), 1);
+  assert.equal(growthFor({ dev_trait: null, class_year: "Freshman" }), 4);
+  assert.equal(growthFor({ dev_trait: null, class_year: "R-So." }), 3);
+  assert.equal(growthFor({ dev_trait: null, class_year: "JR" }), 2);
+  assert.equal(growthFor({ dev_trait: null, class_year: "Sr." }), 1);
+  assert.equal(growthFor({ dev_trait: null, class_year: "Gr." }), 1);
+  assert.equal(growthFor({ dev_trait: null, class_year: null }), 1);
+  assert.equal(growthFor({ dev_trait: "mystery", class_year: "weird" }), 1);
+  assert.equal(normalizeClassYear("R-Fr."), "freshman");
+  assert.equal(normalizeClassYear("Rf."), "freshman");
+  assert.equal(normalizeDevTrait("College Star"), "star");
+});
+
+test("development projection stops at potential and never drops", () => {
+  assert.equal(projectOverall({ overall: 80, potential: 90, dev_trait: "Elite" }), 84);
+  assert.equal(projectOverall({ overall: 88, potential: 90, dev_trait: "Elite" }), 90);
+  assert.equal(projectOverall({ overall: 92, potential: 90, class_year: "Freshman" }), 92);
+  assert.equal(projectOverall({ overall: 70, potential: 75, class_year: "Junior" }), 72);
+  assert.equal(projectOverall({ overall: null, potential: 90 }), null);
+  assert.equal(projectOverall({ overall: 80, potential: null }), null);
+});
+
+test("development set input validates ranges and clears focus", () => {
+  const full = validateDevelopmentInput({ overall: "82", potential: 91, focus: "  Deep   threat " });
+  assert.equal(full.ok, true);
+  assert.deepEqual(full.ok && full.value, { overall: 82, potential: 91, focus: "Deep threat" });
+
+  const clear = validateDevelopmentInput({ focus: "" });
+  assert.equal(clear.ok, true);
+  assert.deepEqual(clear.ok && clear.value, { overall: undefined, potential: undefined, focus: null });
+
+  assert.equal(validateDevelopmentInput({}).ok, false);
+  assert.equal(validateDevelopmentInput({ overall: 39 }).ok, false);
+  assert.equal(validateDevelopmentInput({ overall: 100 }).ok, false);
+  assert.equal(validateDevelopmentInput({ potential: 39 }).ok, false);
+  assert.equal(validateDevelopmentInput({ potential: 100 }).ok, false);
+  assert.equal(validateDevelopmentInput({ overall: 82.5 }).ok, false);
+  assert.equal(validateDevelopmentInput({ focus: "x".repeat(61) }).ok, false);
+});
+
+test("dispute numbers parse and format", () => {
+  assert.equal(disputeNumberLabel(1), "D-001");
+  assert.equal(disputeNumberLabel(27), "D-027");
+  assert.equal(disputeNumberLabel(1234), "D-1234");
+  assert.equal(parseDisputeNumber("D-001"), 1);
+  assert.equal(parseDisputeNumber("d12"), 12);
+  assert.equal(parseDisputeNumber(" 007 "), 7);
+  assert.equal(parseDisputeNumber(9), 9);
+  assert.equal(parseDisputeNumber("D-0"), null);
+  assert.equal(parseDisputeNumber("motion"), null);
+  assert.equal(parseDisputeNumber("D-1x"), null);
+  assert.equal(parseDisputeNumber(null), null);
+});
+
+test("dispute input and decision validate", () => {
+  const ok = validateDisputeInput({
+    title: "  Score  error in Week 5 ",
+    body: "  The final score says 21-14, the screenshot shows 24-14.  ",
+    category: "GAME",
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.ok && ok.value.title, "Score error in Week 5");
+  assert.equal(ok.ok && ok.value.body, "The final score says 21-14, the screenshot shows 24-14.");
+  assert.equal(ok.ok && ok.value.category, "game");
+
+  assert.equal(validateDisputeInput({ title: "Hi", body: "Long enough body" }).ok, false);
+  assert.equal(validateDisputeInput({ title: "A valid title", body: "no" }).ok, false);
+  assert.equal(
+    validateDisputeInput({ title: "x".repeat(121), body: "A long enough body" }).ok,
+    false
+  );
+  assert.equal(
+    validateDisputeInput({ title: "A valid title", body: "x".repeat(2001) }).ok,
+    false
+  );
+  assert.equal(normalizeDisputeCategory("trades"), "other");
+  assert.equal(normalizeDisputeStatus(" ASSIGNED "), "assigned");
+  assert.equal(normalizeDisputeStatus("closed"), null);
+
+  const accepted = validateDisputeDecision({ decision: " Game replayed. ", outcome: "dismissed" });
+  assert.equal(accepted.ok, true);
+  assert.deepEqual(accepted.ok && accepted.value, { decision: "Game replayed.", outcome: "dismissed" });
+
+  const defaulted = validateDisputeDecision({ decision: "Upheld" });
+  assert.equal(defaulted.ok, true);
+  assert.equal(defaulted.ok && defaulted.value.outcome, "resolved");
+
+  assert.equal(validateDisputeDecision({ decision: "" }).ok, false);
+  assert.equal(validateDisputeDecision({ decision: "Fine", outcome: "closed" }).ok, false);
+  assert.equal(canDecideDispute("open"), true);
+  assert.equal(canDecideDispute("assigned"), true);
+  assert.equal(canDecideDispute("resolved"), false);
+  assert.equal(canDecideDispute("dismissed"), false);
+});
+
+test("dispute rulings retry only failed or unsent DMs", () => {
+  assert.equal(needsNotifyRetry(null), true);
+  assert.equal(needsNotifyRetry("failed"), true);
+  assert.equal(needsNotifyRetry("pending"), true);
+  assert.equal(needsNotifyRetry("sent"), false);
+  assert.equal(needsNotifyRetry("skipped"), false);
+  assert.equal(normalizeNotifyStatus(" SENT "), "sent");
+  assert.equal(normalizeNotifyStatus("lost"), null);
+});
+
+test("dispute ruling, DM and panel text render the case", () => {
+  const ruling = disputeRulingText({
+    leagueName: "Rise Dynasty",
+    disputeNumber: 3,
+    title: "Score error",
+    status: "resolved",
+    decision: "Game replayed.",
+    decidedByName: "Commish",
+    decidedByDiscordId: "42",
+    decidedAt: "2026-12-26T00:00:00Z",
+  });
+  assert.match(ruling, /D-003 Resolved/);
+  assert.match(ruling, /<@42>/);
+  assert.match(ruling, /Game replayed\./);
+  const dm = disputeRulingDm({
+    leagueName: "Rise Dynasty",
+    disputeNumber: 3,
+    title: "Score error",
+    status: "dismissed",
+    decision: "No rule broken.",
+  });
+  assert.match(dm, /D-003 Dismissed/);
+  assert.match(dm, /No rule broken\./);
+  const panel = disputePanelText({
+    leagueName: "Rise Dynasty",
+    counts: { open: 2, assigned: 1, resolved: 4, dismissed: 1 },
+    recent: [{ disputeNumber: 4, title: "Roster issue", status: "resolved", decision: "Upheld" }],
+  });
+  assert.match(panel, /2 open · 1 assigned · 4 resolved · 1 dismissed/);
+  assert.match(panel, /\/dispute submit/);
+  assert.match(panel, /D-004/);
+});
+
+test("advance timezone and bubble team helpers validate input", () => {
+  assert.equal(isValidTimezone("America/New_York"), true);
+  assert.equal(isValidTimezone("Europe/London"), true);
+  assert.equal(isValidTimezone("America/Not_A_City"), false);
+  assert.equal(isValidTimezone(""), false);
+  assert.equal(isValidTimezone("../../etc/passwd"), false);
+  assert.deepEqual(parseBubbleTeamNames(" Alabama, georgia ; ALABAMA ,, Oregon "), [
+    "Alabama",
+    "georgia",
+    "Oregon",
+  ]);
+  assert.deepEqual(parseBubbleTeamNames(""), []);
+  assert.deepEqual(readBubbleTeams({ bubble_teams: [" Alabama ", "", 7, "Oregon"] }), [
+    "Alabama",
+    "Oregon",
+  ]);
+  assert.deepEqual(readBubbleTeams({}), []);
+  assert.deepEqual(readBubbleTeams(null), []);
+});
+
+test("dynasty rankings, rules, role, timezone and ready helpers work", () => {
+  assert.deepEqual(parseRankedTeams("1. Alabama\n2) Georgia, 3 - Oregon, alabama"), [
+    "Alabama",
+    "Georgia",
+    "Oregon",
+  ]);
+  assert.deepEqual(readRankings({ rankings: [" Alabama ", "", 3, "Oregon"] }), [
+    "Alabama",
+    "Oregon",
+  ]);
+  assert.deepEqual(readRankings(null), []);
+  assert.deepEqual(rankingsLines(["Alabama", "Oregon"]), ["1. Alabama", "2. Oregon"]);
+  assert.equal(readRulesText({ rules_text: "  Be on time.  " }), "Be on time.");
+  assert.equal(readRulesText({ rules_text: 7 }), "");
+  assert.equal(readRulesText(null), "");
+  assert.equal(
+    readDiscordRoleId({ discord_role_id: "123456789012345678" }),
+    "123456789012345678"
+  );
+  assert.equal(readDiscordRoleId({ discord_role_id: "not-a-role" }), null);
+  assert.equal(readDiscordRoleId(null), null);
+
+  // 9 PM in New York (UTC-5 in January) is 02:00 UTC the next day.
+  const nine = nextNinePm("America/New_York", new Date("2026-01-15T12:00:00Z"));
+  assert.equal(nine.toISOString(), "2026-01-16T02:00:00.000Z");
+  const afterNine = nextNinePm("America/New_York", new Date("2026-01-16T03:00:00Z"));
+  assert.equal(afterNine.toISOString(), "2026-01-17T02:00:00.000Z");
+  assert.match(formatLocalTime(nine, "America/New_York"), /9:00\s?PM/);
+
+  const summary = summarizeReadiness(
+    ["a", "b", "c"],
+    [
+      { discord_id: "a", ready: true },
+      { discord_id: "b", ready: false },
+    ]
+  );
+  assert.deepEqual(summary, { ready: ["a"], notReady: ["b"], unmarked: ["c"] });
+
+  const panel = disputePanelText({
+    leagueName: "Rise Dynasty",
+    counts: { open: 0, assigned: 0, resolved: 0, dismissed: 0 },
+    recent: [],
+    rules: "Be on time.",
+  });
+  assert.match(panel, /Quick rules/);
+  assert.match(panel, /Be on time\./);
+});
+
+test("league history and coach career helpers rank and format", () => {
+  assert.equal(normalizeHistoryKind("Conference Winner"), "conference");
+  assert.equal(normalizeHistoryKind("heisman"), null);
+  assert.equal(normalizeHistoryKind(""), "other");
+  assert.equal(cleanLeagueText("  hello   world ", 8), "hello wo");
+  assert.equal(cleanLeagueText("   ", 8), null);
+  assert.equal(parseCount(" 3 "), 3);
+  assert.equal(parseCount(-1), null);
+  assert.equal(parseCount(1.5), null);
+  assert.equal(careerRecordLabel(45, 12, 2), "45-12 (0.789) · 2 titles");
+  assert.equal(careerRecordLabel(1, 1, 1), "1-1 (0.500) · 1 title");
+  assert.equal(careerRecordLabel(0, 0), "0-0");
+
+  const { ranked, unranked } = rankCoachLegacy(
+    [
+      { discord_id: "a", display_name: "Coach A" },
+      { discord_id: "b", display_name: "Coach B" },
+      { discord_id: "c", display_name: "Coach C" },
+    ],
+    [
+      { coach_discord_id: "a", team: "Alabama", seasons: "2024-2025", wins: 20, losses: 5, titles: 0 },
+      { coach_discord_id: "b", team: "Georgia", seasons: "2024-2027", wins: 40, losses: 10, titles: 1 },
+      { coach_discord_id: "c", team: "Oregon", seasons: "2025", wins: 10, losses: 2, titles: 1 },
+    ]
+  );
+  assert.deepEqual(ranked.map((entry) => entry.name), ["Coach C", "Coach B", "Coach A"]);
+  assert.equal(ranked[0].winPct.toFixed(3), "0.833");
+  assert.equal(unranked.length, 0);
+  const noCareer = rankCoachLegacy([{ discord_id: "d", display_name: "Coach D" }], []);
+  assert.equal(noCareer.ranked.length, 0);
+  assert.deepEqual(noCareer.unranked, [{ discordId: "d", name: "Coach D" }]);
+
+  const history = historyPanelText({
+    dynastyName: "Rise Dynasty",
+    records: [
+      { kind: "conference", season_number: 2, label: "SEC", team: "Georgia" },
+      {
+        kind: "champion",
+        season_number: 2,
+        label: "",
+        team: "Alabama",
+        runner_up: "Georgia",
+        record: "14-1",
+      },
+      { kind: "champion", season_number: 1, label: "", team: "Ohio State" },
+    ],
+  });
+  assert.match(history, /Season 2/);
+  assert.match(history, /Champion\*\* — Alabama/);
+  assert.match(history, /Conference winner · SEC/);
+  assert.ok(history.indexOf("Alabama") < history.indexOf("Georgia"));
+  assert.ok(history.indexOf("Season 2") < history.indexOf("Season 1"));
+  assert.match(
+    historyPanelText({ dynastyName: "Rise Dynasty", records: [] }),
+    /No history recorded yet/
+  );
+
+  const coachPanel = coachPanelText({
+    dynastyName: "Rise Dynasty",
+    coaches: [
+      {
+        discordId: "a",
+        name: "Coach A",
+        roleLabel: "Commissioner",
+        team: "Alabama",
+        profile: { offense_scheme: "Air Raid", defense_scheme: "4-3", notes: "Run the ball" },
+      },
+    ],
+    careers: [
+      {
+        coach_discord_id: "a",
+        team: "Alabama",
+        seasons: "2024-2027",
+        wins: 45,
+        losses: 12,
+        titles: 2,
+      },
+    ],
+  });
+  assert.match(coachPanel, /Coach A/);
+  assert.match(coachPanel, /Off: Air Raid · Def: 4-3/);
+  assert.match(coachPanel, /Career: 45-12 \(0\.789\) · 2 titles · Alabama · 2024-2027/);
+  assert.match(coachPanel, /Notes: Run the ball/);
 });

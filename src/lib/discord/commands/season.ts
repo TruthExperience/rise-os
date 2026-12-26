@@ -22,8 +22,11 @@ import {
   getDynasty,
   listCoaches,
   listTeams,
+  logDynastyChange,
   parseTeamNames,
 } from "@/lib/dynasty/store";
+import { readDiscordRoleId } from "@/lib/dynasty/team-tools";
+import { recordAdvance } from "@/lib/dynasty/advances";
 import {
   MAX_ADVANCE_STEPS,
   advanceState,
@@ -280,6 +283,15 @@ registerCommand("season_start", async (ctx) => {
     settings,
   });
   if (!applied.ok) return say(applied.error);
+
+  await logDynastyChange({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    action: "season.start",
+    summary: `Opened the Season ${applied.value.season_number} preseason`,
+    actorDiscordId: ctx.discordUserId,
+    actorName: ctx.resolvedUsers[ctx.discordUserId]?.username ?? null,
+  });
 
   const config = seasonConfig(applied.value);
   const lines = [
@@ -1334,6 +1346,41 @@ registerCommand("advance", async (ctx) => {
   });
   if (!applied.ok) return say(applied.error);
 
+  // Keep the move in the advance log for `/advance-audit`. The state has
+  // already moved, so a failed log write is logged and never blocks the reply.
+  const logged = await recordAdvance({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    seasonNumber: dynasty.season_number,
+    fromPhase: dynasty.phase,
+    fromWeek: dynasty.week,
+    toPhase: applied.value.phase,
+    toWeek: applied.value.week,
+    weeksAdvanced: steps.length,
+    forced: force,
+    blockedLabel: blocked ? blocked.point.label : null,
+    blockedUnplayed: blocked ? blocked.unresolved.length : null,
+    notes: [...steps.map((step) => step.note), ...notes],
+    byDiscordId: ctx.discordUserId,
+    byName: ctx.resolvedUsers[ctx.discordUserId]?.username ?? null,
+  });
+  if (!logged.ok) console.error("[advance] audit log failed:", logged.error);
+
+  await logDynastyChange({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    action: "season.advance",
+    summary: `Advanced from ${dynastyStateLabel(dynasty)} to ${dynastyStateLabel(applied.value)}`,
+    details: {
+      from: dynastyStateOf(dynasty),
+      to: dynastyStateOf(applied.value),
+      weeks: steps.length,
+      forced: force,
+    },
+    actorDiscordId: ctx.discordUserId,
+    actorName: ctx.resolvedUsers[ctx.discordUserId]?.username ?? null,
+  });
+
   const moved = steps.length;
   const lines = [
     `**${dynasty.name}** — ${moved === 1 ? "Week advanced" : `${moved} weeks advanced`}`,
@@ -1363,5 +1410,7 @@ registerCommand("advance", async (ctx) => {
     }
   }
 
-  return announce(lines.join("\n"));
+  const roleId = readDiscordRoleId(applied.value.settings);
+  const content = lines.join("\n");
+  return announce(roleId ? `<@&${roleId}>\n${content}` : content);
 });
