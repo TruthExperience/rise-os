@@ -18,6 +18,11 @@ const METHOD = [
       "CODMETAHUB boards, read Dec 23-25, 2026: MW4 Multiplayer 31, MW4 DMZ 31, Black Ops 7 50, Black Ops 6 52 and all 119 Modern Warfare 3 weapons (71 from CODMETAHUB plus 48 D-tier builds from its WarzoneLoadout.games mirror). Loadout codes appear where CODMETAHUB publishes them.",
   },
   {
+    label: "Black Ops 7 + Black Ops 6 Zombies builds",
+    value:
+      "CODMunity Zombies boards (checked Dec 26, 2026): Black Ops 7 Zombies covers all 49 weapons and Black Ops 6 Zombies covers all 52 weapons, with one recommended build per weapon. Black Ops 7 tiers: Absolute Meta (S) 5, Meta (A) 10, Contenders (B) 8, Average Performers (C) 23 and Below Average (D) 3; 48 of 49 carry a loadout code (VST lists N/A). Black Ops 6 tiers: S 9, A 6, B 11, C 17 and D 9; CODMunity publishes no codes for this board, and each build is tagged High Rounds, Camo Grind or Pack-a-Punchers. Black Ops 7 sheets show TTK and EaseScore where CODMunity lists them; Black Ops 6 sheets have no stat boxes.",
+  },
+  {
     label: "CODM Multiplayer + DMZ: Recon builds",
     value:
       "CODM Multiplayer and DMZ: Recon cover all 124 weapons on each board. 28 use BestLoadout standard builds (read Dec 25, 2026; 13 have an S, A or B badge, 15 show U, no import codes). 96 more use SmithBase player-ranked Gunsmith builds (updated December 2026) with slots and in-game gunsmith codes; SmithBase publishes no S/A/B tier, so they show U. DMZ: Recon reuses the same Gunsmith builds; BR-tagged BestLoadout builds stay off both boards and live on the CODM Battle Royale board. zilliongamer's weapon lists cross-checked the roster and classes.",
