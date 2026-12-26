@@ -194,6 +194,56 @@ function isF2Division(d: { series_label?: string | null; division_code?: string 
   return String(d.division_code ?? "").trim().toUpperCase() === "F2";
 }
 
+// Every Discord role a division's drivers must hold: the division's own
+// check-in role plus the league driver role, EXCEPT F2, whose own role is its
+// driver role. T2 is an F1 division, so T2 members get both the T2 check-in
+// role (W11: Thursday Pitlane Driver) and the league driver role (W11:
+// Saturday pitlane drivers).
+function divisionMemberRoleIds(
+  d: { series_label?: string | null; division_code?: string | null; discord_checkin_role_id?: string | null },
+  leagueDriverRoleId: string | null
+): string[] {
+  const ids: string[] = [];
+  const own = String(d.discord_checkin_role_id ?? "").trim();
+  if (own) ids.push(own);
+  if (!isF2Division(d) && leagueDriverRoleId && !ids.includes(leagueDriverRoleId)) {
+    ids.push(leagueDriverRoleId);
+  }
+  return ids;
+}
+
+// Grants a driver every role their division gives them (see
+// divisionMemberRoleIds). Every /division assign path calls this, including a
+// repeat assign, so a missing role is repaired instead of left behind.
+async function grantDivisionRoles(
+  guildId: string | undefined,
+  discordUserId: string,
+  division: { division_code?: string | null; series_label?: string | null; discord_checkin_role_id?: string | null },
+  leagueId: string,
+  notes: string[],
+  missingRoleNote?: string
+): Promise<void> {
+  if (guildId) {
+    if (division.discord_checkin_role_id) {
+      const granted = await discordRequest(
+        "PUT",
+        `/guilds/${guildId}/members/${discordUserId}/roles/${division.discord_checkin_role_id}`
+      );
+      if (!granted.ok) {
+        notes.push(
+          `Couldn't grant the ${division.division_code} role ${grantRefusal(granted)} — is the driver in this server?`
+        );
+      }
+    } else {
+      notes.push(
+        missingRoleNote ??
+          `Division ${division.division_code} has no role linked yet (\`/division link\`), so they can't see its check-in channel.`
+      );
+    }
+  }
+  if (!isF2Division(division)) await grantDriverRole(leagueId, guildId, discordUserId, notes);
+}
+
 async function findDivision(leagueId: string, code: string) {
   const supabase = createAdminClient();
   const { data, error } = await supabase
@@ -616,9 +666,13 @@ registerCommand("division_sync", async (ctx) => {
         let grantFailuresHere = 0;
         let removedHere = 0;
         const removedMentions: string[] = [];
-        // F2 members get its own role (Friday Pitlane Drivers), not the league
-        // driver role (W11: Saturday pitlane drivers).
-        const leagueDriverRoleId = isF2Division(d) ? null : driverRole.roleId;
+        // T2 members hold both their own check-in role (Thursday Pitlane
+        // Driver) and the league driver role (Saturday pitlane drivers); only
+        // F2 uses its own role alone (Friday Pitlane Drivers).
+        const memberRoleIds = divisionMemberRoleIds(
+          { ...d, discord_checkin_role_id: roleId },
+          driverRole.roleId
+        );
         {
           const { data: members, error: membersError } = await supabase
             .schema("pitboss")
@@ -627,24 +681,42 @@ registerCommand("division_sync", async (ctx) => {
             .eq("league_id", leagueId)
             .eq("division_id", d.id)
             .eq("active", true);
+          // Reserves get the same division roles as main drivers (assign
+          // reserve:true grants them), so a reserve row created outside the
+          // command is repaired here too.
+          const { data: reserves, error: reservesError } = await supabase
+            .schema("pitboss")
+            .from("division_reserves")
+            .select("driver_id, drivers(discord_id)")
+            .eq("league_id", leagueId)
+            .eq("division_id", d.id)
+            .eq("active", true);
           if (membersError) {
             console.error("[division_sync] member lookup failed:", membersError);
             problems.push(`member roles (${membersError.message})`);
-          } else {
-            for (const m of members ?? []) {
-              const driverId = (m as any).driver_id as string | undefined;
-              const discordId = (m as any).drivers?.discord_id as string | undefined;
+          }
+          if (reservesError) {
+            console.error("[division_sync] reserve lookup failed:", reservesError);
+            problems.push(`reserve roles (${reservesError.message})`);
+          }
+          if (!membersError || !reservesError) {
+            // One entry per driver, so a driver who is both a member and a
+            // reserve of this division is not granted the same role twice.
+            const seats = new Map<string, { driverId: string; discordId: string }>();
+            for (const row of [...(members ?? []), ...(reserves ?? [])]) {
+              const driverId = (row as any).driver_id as string | undefined;
+              const discordId = (row as any).drivers?.discord_id as string | undefined;
               if (!driverId || !discordId) continue;
-
+              if (!seats.has(discordId)) seats.set(discordId, { driverId, discordId });
+            }
+            for (const { driverId, discordId } of seats.values()) {
               const currentRoles = guildMemberRoles?.get(discordId);
               const grants: { label: string; roleId: string; kind: "division" | "driver" }[] = [];
-              if (roleId) {
-                if (currentRoles?.includes(roleId)) alreadyHadTotal += 1;
-                else grants.push({ label: "division role", roleId, kind: "division" });
-              }
-              if (leagueDriverRoleId) {
-                if (currentRoles?.includes(leagueDriverRoleId)) alreadyHadTotal += 1;
-                else grants.push({ label: "driver role", roleId: leagueDriverRoleId, kind: "driver" });
+              for (const memberRoleId of memberRoleIds) {
+                const kind: "division" | "driver" = memberRoleId === roleId ? "division" : "driver";
+                const label = kind === "division" ? "division role" : "driver role";
+                if (currentRoles?.includes(memberRoleId)) alreadyHadTotal += 1;
+                else grants.push({ label, roleId: memberRoleId, kind });
               }
               if (grants.length === 0) continue;
 
@@ -914,7 +986,12 @@ registerCommand("division_assign", async (ctx) => {
       return { content: `Something went wrong: ${reserveLookupError.message}`, ephemeral: true };
     }
     if (existingReserve) {
-      return { content: `<@${targetId}> is already a reserve for Division ${division.division_code}.`, ephemeral: true };
+      const notes: string[] = [];
+      await grantDivisionRoles(ctx.guildId, targetId, division, leagueId, notes, `Division ${division.division_code} has no role linked yet (\`/division link\`), so they can't see its check-in channel.`);
+      return {
+        content: [`<@${targetId}> is already a reserve for Division **${division.division_code}**.`, ...notes].join("\n"),
+        ephemeral: true,
+      };
     }
     const { error: reserveInsertError } = await supabase
       .schema("pitboss")
@@ -931,19 +1008,7 @@ registerCommand("division_assign", async (ctx) => {
     }
 
     const notes: string[] = [];
-    if (ctx.guildId) {
-      if (division.discord_checkin_role_id) {
-        const granted = await discordRequest(
-          "PUT",
-          `/guilds/${ctx.guildId}/members/${targetId}/roles/${division.discord_checkin_role_id}`
-        );
-        if (!granted.ok) notes.push(`Couldn't grant the ${division.division_code} role (${granted.status}) — is the driver in this server?`);
-      } else {
-        notes.push(`Division ${division.division_code} has no role linked yet (\`/division link\`), so they can't see its check-in channel.`);
-      }
-    }
-
-    if (!isF2Division(division)) await grantDriverRole(leagueId, ctx.guildId, targetId, notes);
+    await grantDivisionRoles(ctx.guildId, targetId, division, leagueId, notes);
 
     return {
       content: [
@@ -977,16 +1042,7 @@ registerCommand("division_assign", async (ctx) => {
     // treats a repeat PUT as success, so this is safe to run any number of
     // times.
     const notes: string[] = [];
-    if (division.discord_checkin_role_id && ctx.guildId) {
-      const granted = await discordRequest(
-        "PUT",
-        `/guilds/${ctx.guildId}/members/${targetId}/roles/${division.discord_checkin_role_id}`
-      );
-      if (!granted.ok) notes.push(`Couldn't grant the ${division.division_code} role (${granted.status}) — is the driver in this server?`);
-    } else if (!division.discord_checkin_role_id) {
-      notes.push(`Division ${division.division_code} has no role linked yet (\`/division link\`), so they can't see its check-in channel.`);
-    }
-    if (!isF2Division(division)) await grantDriverRole(leagueId, ctx.guildId, targetId, notes);
+    await grantDivisionRoles(ctx.guildId, targetId, division, leagueId, notes);
 
     return {
       content: [`<@${targetId}> is already in Division **${division.division_code}**.`, ...notes].join("\n"),
@@ -1045,26 +1101,18 @@ registerCommand("division_assign", async (ctx) => {
 
   const notes: string[] = [];
   const guildId = ctx.guildId;
-  if (guildId) {
-    if (previousDivision?.discord_checkin_role_id) {
-      const removed = await discordRequest(
-        "DELETE",
-        `/guilds/${guildId}/members/${targetId}/roles/${previousDivision.discord_checkin_role_id}`
-      );
-      if (!removed.ok) notes.push(`Couldn't remove the old ${previousDivision.division_code} role (${removed.status}).`);
-    }
-    if (division.discord_checkin_role_id) {
-      const granted = await discordRequest(
-        "PUT",
-        `/guilds/${guildId}/members/${targetId}/roles/${division.discord_checkin_role_id}`
-      );
-      if (!granted.ok) notes.push(`Couldn't grant the ${division.division_code} role (${granted.status}) — is the driver in this server?`);
-    } else {
-      notes.push(`Division ${division.division_code} has no role linked yet (\`/division link\`).`);
-    }
+  if (
+    guildId &&
+    previousDivision?.discord_checkin_role_id &&
+    previousDivision.discord_checkin_role_id !== division.discord_checkin_role_id
+  ) {
+    const removed = await discordRequest(
+      "DELETE",
+      `/guilds/${guildId}/members/${targetId}/roles/${previousDivision.discord_checkin_role_id}`
+    );
+    if (!removed.ok) notes.push(`Couldn't remove the old ${previousDivision.division_code} role (${removed.status}).`);
   }
-
-  if (!isF2Division(division)) await grantDriverRole(leagueId, guildId, targetId, notes);
+  await grantDivisionRoles(guildId, targetId, division, leagueId, notes, `Division ${division.division_code} has no role linked yet (\`/division link\`).`);
 
   const moved = previousDivision ? ` (moved from ${previousDivision.division_code})` : "";
   return {
