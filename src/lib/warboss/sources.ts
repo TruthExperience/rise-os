@@ -361,4 +361,48 @@ export const REFERENCE_SITES: ReferenceSite[] = [
       "Official WARDOGS site. Confirms the PC Early Access launch and live Season 3.",
     updated: "Checked Dec 25, 2026",
   },
+  {
+    id: "ethilos",
+    name: "Ethilos",
+    platform: "Website",
+    games: "PUBG: Battlegrounds",
+    url: "https://ethilos.fr/en/pubg/armes",
+    host: "ethilos.fr",
+    description:
+      "PUBG: Battlegrounds weapon guide covering 47 firearms (patch 43.2; updated Dec 11, 2026) with per-gun picks for muzzle, grip, magazine, stock and sight slots. Source for all 47 PUBG: Battlegrounds sheets; publishes no tier or share code.",
+    updated: "Updated Dec 11, 2026",
+  },
+  {
+    id: "timesaver-r6",
+    name: "Timesaver R6",
+    platform: "Website",
+    games: "Rainbow Six Siege X",
+    url: "https://timesaver.gg/blog/rainbow-six-siege-best-loadout-every-operator-y11s3",
+    host: "timesaver.gg",
+    description:
+      "Rainbow Six Siege X loadout guide with one loadout for each of the 78 operators (Y11S4.1; published Sep 8, 2026, updated Dec 24, 2026). Source for all 78 Siege X sheets: primary, barrel, secondary and gadget as listed. Publishes only the barrel per operator, with no tier or share code.",
+    updated: "Updated Dec 24, 2026",
+  },
+  {
+    id: "coe-gg",
+    name: "coe.gg ARC Raiders",
+    platform: "Website",
+    games: "ARC Raiders",
+    url: "https://www.coe.gg/best-attachments",
+    host: "coe.gg",
+    description:
+      "ARC Raiders best attachments guide for all 26 guns (updated Dec 11, 2026), with weapon class, rarity, ammo and slot-by-slot mod picks. Source for all 26 ARC Raiders sheets; publishes no share codes. Five guns have no mod slots.",
+    updated: "Updated Dec 11, 2026",
+  },
+  {
+    id: "cfnboost",
+    name: "CFNBoost",
+    platform: "Website",
+    games: "ARC Raiders",
+    url: "https://cfnboost.com/blog/arc-raiders/tier-lists/arc-raiders-weapon-tier-list-cfnboost",
+    host: "cfnboost.com",
+    description:
+      "ARC Raiders weapon tier list ranking all 26 guns S to C (updated Dec 23, 2026). Source for the ARC Raiders tier grades; mod builds come from coe.gg.",
+    updated: "Updated Dec 23, 2026",
+  },
 ];

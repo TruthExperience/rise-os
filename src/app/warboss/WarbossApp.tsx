@@ -251,7 +251,7 @@ export default function WarbossApp() {
                                 active ? "text-black/55" : "text-white/30"
                               }`}
                             >
-                              {count} guns
+                              {count} {item.id === "r6-siege-x" ? "ops" : "guns"}
                             </span>
                           </button>
                         );
@@ -403,8 +403,11 @@ export default function WarbossApp() {
                 code (13 BestLoadout, 18 SmithBase). The other 69 weapons stay
                 on the board as roster entries with 0 attachments and say no
                 current BR build is published; older 2022-2023 codsito BR
-                pages are not shown because they are out of date. Warboss does
-                not copy Multiplayer builds onto this board.
+                pages are not shown because they are out of date. A broader
+                Dec 26, 2026 recheck of MobileMatters, BestLoadout, Shwoom,
+                ReviByte, non-English guides and other sources found no extra
+                verified current BR build. Warboss does not copy Multiplayer
+                builds onto this board.
               </p>
               <p className="mt-3 text-[11px] font-semibold">
                 <a
@@ -492,6 +495,105 @@ export default function WarbossApp() {
                 sheets are roster entries with 0 attachments. No WARDOGS
                 source publishes share codes, so sheets copy the slot list
                 plus kit, cost and unlock notes where listed.
+              </p>
+            </aside>
+          )}
+
+          {gameId === "pubg" && (
+            <aside
+              aria-label="PUBG coverage note"
+              className="mt-5 rounded-2xl border p-4 sm:p-5"
+              style={{
+                borderColor: game.accentBorder,
+                backgroundColor: game.accentSoft,
+              }}
+            >
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <h3 className="text-base font-extrabold tracking-tight text-white">
+                  PUBG: Battlegrounds covers all 47 table weapons; 45 have
+                  Ethilos attachment picks.
+                </h3>
+                <span
+                  className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
+                  style={{ color: game.accent }}
+                >
+                  Battle Royale · 47 weapons · 45 builds
+                </span>
+              </div>
+              <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
+                Ethilos (updated Dec 11, 2026; patch 43.2 with Update 44.2
+                items read Dec 11, 2026) lists 47 firearms. 45 have recommended
+                attachments across muzzle, grip, magazine, stock and sight
+                (1-5 slots per gun). P90 has only a built-in Red Dot Sight and
+                Sawed-off takes no attachments, so those two are roster entries
+                with 0 slots. Ethilos publishes no tier or share code;
+                attachments are looted during a match. Repeating Crossbow is not
+                in Ethilos&apos;s table.
+              </p>
+            </aside>
+          )}
+
+          {gameId === "r6-siege-x" && (
+            <aside
+              aria-label="Rainbow Six Siege X coverage note"
+              className="mt-5 rounded-2xl border p-4 sm:p-5"
+              style={{
+                borderColor: game.accentBorder,
+                backgroundColor: game.accentSoft,
+              }}
+            >
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <h3 className="text-base font-extrabold tracking-tight text-white">
+                  Rainbow Six Siege X covers all 78 operators for Y11S4.1.
+                </h3>
+                <span
+                  className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
+                  style={{ color: game.accent }}
+                >
+                  Y11S4.1 · 78 operators · 39 Attackers · 39 Defenders
+                </span>
+              </div>
+              <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
+                Timesaver R6 (published Sep 8, 2026; updated Dec 24, 2026 for
+                Y11S4.1) lists one loadout per operator: primary, barrel where
+                the source gives one, secondary where listed, and gadget. Blitz,
+                Kali, Montagne and Clash have no barrel listed, and Blackbeard
+                has no secondary listed. Timesaver publishes only the barrel
+                per operator, not a full sight, grip and laser set, and
+                publishes no tier or share code.
+              </p>
+            </aside>
+          )}
+
+          {gameId === "arc-raiders" && (
+            <aside
+              aria-label="ARC Raiders coverage note"
+              className="mt-5 rounded-2xl border p-4 sm:p-5"
+              style={{
+                borderColor: game.accentBorder,
+                backgroundColor: game.accentSoft,
+              }}
+            >
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <h3 className="text-base font-extrabold tracking-tight text-white">
+                  ARC Raiders covers all 26 guns; 21 have coe.gg mod picks.
+                </h3>
+                <span
+                  className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
+                  style={{ color: game.accent }}
+                >
+                  26 guns · 21 with mods · 5 with no mod slots
+                </span>
+              </div>
+              <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
+                coe.gg (updated Dec 11, 2026) gives recommended mods for all 26
+                guns: 21 carry 1-4 mods across muzzle, underbarrel, magazine
+                and stock; Bantam, Dolabra, Equalizer, Jupiter and Rascal have
+                no mod slots and show as 0-mod roster entries. Tier grades come
+                from CFNBoost&apos;s weapon tier list updated Dec 23, 2026
+                (S 4, A 9, B 9, C 4). coe.gg publishes no share code, and notes
+                some wiki mod compatibility lists are not fully updated, so
+                check each mod fits in game.
               </p>
             </aside>
           )}
@@ -606,7 +708,7 @@ export default function WarbossApp() {
                           </span>
                           <span className="flex shrink-0 items-center gap-2">
                             <span className="hidden font-mono text-[9px] uppercase tracking-wider text-white/30 sm:inline">
-                              {weapon.build.length} slots
+                              {weapon.build.length} {weapon.build.length === 1 ? "slot" : "slots"}
                             </span>
                             <span
                               className="flex h-7 w-7 items-center justify-center rounded-lg border font-mono text-xs font-black"

@@ -25,7 +25,7 @@ const METHOD = [
   {
     label: "CODM Battle Royale builds",
     value:
-      "CODM Battle Royale covers all 124 weapons, but no single source publishes BR builds for the full roster. 55 weapons use current 2026 BR builds: 15 BestLoadout (6 S tier, 5 A tier, 2 B tier and 2 untiered), 18 SmithBase player-ranked builds with gunsmith codes, 14 zilliongamer builds, 6 MobileMatters Season 9 builds, 1 KeyGold BR build (Fennec, updated Sep 15, 2026) and 1 Esports Guides BR build (Holger 26, Jul 30, 2026). 31 of the 55 carry an in-game loadout code. The other 69 are roster entries with 0 attachments and say no current BR build is published; no Multiplayer build is copied onto the BR board. More sites were checked on Dec 26, 2026; ReviByte's alternate Holger 26 BR build is noted on its source card, older 2022-2023 codsito BR pages are not shown because they are out of date, and MobileMatters pages without a BR section were not used.",
+      "CODM Battle Royale covers all 124 weapons, but no single source publishes BR builds for the full roster. 55 weapons use current 2026 BR builds: 15 BestLoadout (6 S tier, 5 A tier, 2 B tier and 2 untiered), 18 SmithBase player-ranked builds with gunsmith codes, 14 zilliongamer builds, 6 MobileMatters Season 9 builds, 1 KeyGold BR build (Fennec, updated Sep 15, 2026) and 1 Esports Guides BR build (Holger 26, Jul 30, 2026). 31 of the 55 carry an in-game loadout code. The other 69 are roster entries with 0 attachments and say no current BR build is published; no Multiplayer build is copied onto the BR board. A Dec 26, 2026 recheck of the BestLoadout sitemap, all 11 MobileMatters BR pages, Shwoom, ReviByte, non-English 2026 guides and other sources found no extra verified current BR build: MobileMatters' Peacekeeper MK2 BR page is already the board's AR sheet, not the MK2 marksman rifle. ReviByte's alternate Holger 26 BR build is noted on its source card, older 2022-2023 codsito BR pages are not shown because they are out of date, and MobileMatters pages without a BR section were not used.",
   },
   {
     label: "Warzone stats",
@@ -65,7 +65,22 @@ const METHOD = [
   {
     label: "Online-only boards",
     value:
-      "Only games and modes that still run online are shown. Shut-down or unsupported games such as XDefiant, World War 3, Splitgate 2 and Warface: Clutch are excluded. Warzone Mobile closed Apr 17, 2026 and is not listed; Call of Duty: Mobile is live and has its own boards. Legacy MW2 DMZ gets no updates, so the live MW4 DMZ board is shown instead. Delta Force and WARDOGS are live online games, so each has a board.",
+      "Only games and modes that still run online are shown. Shut-down or unsupported games such as XDefiant, World War 3, Splitgate 2 and Warface: Clutch are excluded. Warzone Mobile closed Apr 17, 2026 and is not listed; Call of Duty: Mobile is live and has its own boards. Legacy MW2 DMZ gets no updates, so the live MW4 DMZ board is shown instead. Delta Force, WARDOGS, PUBG: Battlegrounds, Rainbow Six Siege X and ARC Raiders are live online games, so each has a board.",
+  },
+  {
+    label: "PUBG: Battlegrounds builds",
+    value:
+      "Ethilos guide to every PUBG weapon, updated Dec 11, 2026 (patch 43.2; Update 44.2 items read Dec 11, 2026). 47 table weapons: 45 recommended builds with 1-5 slots (muzzle, grip, magazine, stock, sight) and 2 roster entries (P90 built-in sight only, Sawed-off no attachments). No tiers or share codes; attachments are found as loot in a match.",
+  },
+  {
+    label: "Rainbow Six Siege X builds",
+    value:
+      "Timesaver R6 best loadout for every operator (Y11S4.1), published Sep 8, 2026 and updated Dec 24, 2026. All 78 operators: 39 Attackers and 39 Defenders, with primary, barrel where listed, secondary where listed and gadget. Timesaver publishes only the barrel per operator; no tiers or share codes.",
+  },
+  {
+    label: "ARC Raiders builds + tiers",
+    value:
+      "coe.gg best attachments for all 26 guns (updated Dec 11, 2026) supplies 21 builds with 1-4 mods and 5 roster entries with no mod slots (Bantam, Dolabra, Equalizer, Jupiter, Rascal). CFNBoost's weapon tier list (updated Dec 23, 2026) supplies the grades: S 4, A 9, B 9, C 4. No share codes; check mod fit in game because coe.gg notes some wiki compatibility lists are not fully updated.",
   },
 ];
 
@@ -107,10 +122,10 @@ export default function SourcesSection() {
               </p>
               <p className="mt-2 text-xs leading-relaxed text-white/45">
                 Warboss is not affiliated with or endorsed by Activision, EA,
-                DICE, Team Jade, TiMi Studio Group, BULKHEAD, Team17 or any
-                site listed here. Game and weapon names belong to their
-                owners. Meta information changes with every patch: verify in
-                game.
+                DICE, Team Jade, TiMi Studio Group, BULKHEAD, Team17, Krafton,
+                Ubisoft, Embark Studios or any site listed here. Game and
+                weapon names belong to their owners. Meta information changes
+                with every patch: verify in game.
               </p>
             </div>
           </div>

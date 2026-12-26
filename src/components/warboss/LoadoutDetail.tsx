@@ -14,6 +14,19 @@ export default function LoadoutDetail({
   game,
   framed = true,
 }: LoadoutDetailProps) {
+  const buildUnit =
+    game.id === "r6-siege-x"
+      ? weapon.build.length === 1
+        ? "loadout slot"
+        : "loadout slots"
+      : game.id === "arc-raiders"
+        ? weapon.build.length === 1
+          ? "mod"
+          : "mods"
+        : weapon.build.length === 1
+          ? "attachment"
+          : "attachments";
+
   return (
     <article
       className={
@@ -88,7 +101,7 @@ export default function LoadoutDetail({
               The build
             </p>
             <p className="mt-1 text-sm font-bold text-white">
-              {weapon.build.length} attachments
+              {weapon.build.length} {buildUnit}
             </p>
           </div>
           <CopyButton
