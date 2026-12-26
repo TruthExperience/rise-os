@@ -111,7 +111,7 @@ export const GAMES: Game[] = [
     accentSoft: "rgba(255, 155, 113, 0.09)",
     accentBorder: "rgba(255, 155, 113, 0.4)",
     snapshot:
-      "BestLoadout + SmithBase + zilliongamer + MobileMatters · Dec 25, 2026",
+      "BestLoadout + SmithBase + zilliongamer + MobileMatters + KeyGold + Esports Guides · Dec 26, 2026",
   },
   {
     id: "battlefield-6",

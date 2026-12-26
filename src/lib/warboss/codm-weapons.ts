@@ -5548,18 +5548,26 @@ export const CODM_DMZ_WEAPONS: Weapon[] = ALL_RAW.map((weapon) => ({
 
 // CODM Battle Royale board.
 // No single site publishes Battle Royale builds for all 124 CODM weapons.
-// 52 weapons use published BR builds: BestLoadout 14, SmithBase 18,
-// zilliongamer 14 and MobileMatters 6. Source priority is BestLoadout >
-// SmithBase > zilliongamer > MobileMatters; SO-14, MG 82 and DP27 use
-// zilliongamer's own BR-labelled sets instead of SmithBase's garbled SO-14.
-// The other 72 are roster entries with 0 attachments and say no BR build
-// is published. No Multiplayer build is copied onto this board.
+// 54 weapons use published BR builds: BestLoadout 14, SmithBase 18,
+// zilliongamer 14, MobileMatters 6, KeyGold 1 and Esports Guides 1. Source
+// priority is BestLoadout > SmithBase > zilliongamer > MobileMatters; SO-14,
+// MG 82 and DP27 use zilliongamer's own BR-labelled sets instead of
+// SmithBase's garbled SO-14. KeyGold and Esports Guides fill Fennec and
+// Holger 26 from 2026 Battle Royale sections. The other 70 are roster entries
+// with 0 attachments and say no BR build is published. No Multiplayer build
+// is copied onto this board.
 const BR_GAME: GameId = "codm-br";
 
 type BrSlot = [slot: string, item: string];
 
 type BrSpec = {
-  source: "BestLoadout" | "SmithBase" | "zilliongamer" | "MobileMatters";
+  source:
+    | "BestLoadout"
+    | "SmithBase"
+    | "zilliongamer"
+    | "MobileMatters"
+    | "KeyGold"
+    | "EsportsGuides";
   url: string;
   build: BrSlot[];
   dateLabel?: string;
@@ -5816,6 +5824,19 @@ const BR_BUILD_SPECS: Record<string, BrSpec> = {
       ["Rear Grip", "Firm Grip Tape"],
     ],
   },
+  "fennec": {
+    source: "KeyGold",
+    url: "https://keygold.gg/blog/detail/cod-mobile-best-loadout",
+    dateLabel: "Sep 15, 2026",
+    slotNote: "KeyGold's Battle Royale table lists five attachments separated by slashes without slot labels, so Warboss marks each slot as Attachment.",
+    build: [
+      ["Attachment", "Monolithic Suppressor"],
+      ["Attachment", "MIP Extended Light Barrel"],
+      ["Attachment", "MIP Laser 5mW"],
+      ["Attachment", "Extended Mag A"],
+      ["Attachment", "Stippled Grip Tape"],
+    ],
+  },
   "grau-5-56": {
     source: "SmithBase",
     url: "https://smithbase.bobbyplays.com/p/707mBVYRhSxUmlBZ5NhJ",
@@ -5882,6 +5903,18 @@ const BR_BUILD_SPECS: Record<string, BrSpec> = {
       ["Underbarrel", "Strike Foregrip"],
       ["Ammo", "40 Round Fast Reload"],
       ["Rear Grip", "Stippled Grip Tape"],
+    ],
+  },
+  "holger-26": {
+    source: "EsportsGuides",
+    url: "https://esportsguides.co.uk/2026/07/30/call-of-duty-mobile-holger-26-loadout",
+    dateLabel: "Jul 30, 2026",
+    build: [
+      ["Muzzle", "Monolithic Suppressor"],
+      ["Barrel", "OWC Marksman"],
+      ["Stock", "No Stock"],
+      ["Laser", "OWC Laser - Tactical"],
+      ["Rear Grip", "Granulated Grip Tape"],
     ],
   },
   "hs0405": {
@@ -6332,6 +6365,22 @@ function brMeta(
       tierLabel: "zilliongamer BR build",
     };
   }
+  if (spec.source === "KeyGold") {
+    return {
+      rankLabel: "KeyGold BR build",
+      roleLabel: "Battle Royale build",
+      tier: "U",
+      tierLabel: "KeyGold BR build",
+    };
+  }
+  if (spec.source === "EsportsGuides") {
+    return {
+      rankLabel: "Esports Guides BR build",
+      roleLabel: "Battle Royale build",
+      tier: "U",
+      tierLabel: "Esports Guides BR build",
+    };
+  }
   return {
     rankLabel: "MobileMatters BR build",
     roleLabel: "Battle Royale build",
@@ -6370,6 +6419,20 @@ function brWhy(weapon: RawWeapon, spec: BrSpec): string[] {
       spec.slotNote ??
         "Slot labels are copied as zilliongamer lists them.",
       "zilliongamer publishes no gunsmith code for this loadout, so copy the slot list. It publishes no S/A/B tier for individual builds, so this sheet shows U.",
+    ];
+  }
+  if (spec.source === "KeyGold") {
+    return [
+      `KeyGold lists this ${weapon.name} loadout in its Recommended BR builds table (published May 7, 2026; last updated Sep 15, 2026), so Warboss treats it as a Battle Royale build.`,
+      spec.slotNote ?? "KeyGold lists five attachments separated by slashes.",
+      "KeyGold publishes no gunsmith code or S/A/B tier for this BR build, so copy the slot list and this sheet shows U.",
+    ];
+  }
+  if (spec.source === "EsportsGuides") {
+    return [
+      `Esports Guides publishes this ${weapon.className} Battle Royale loadout in its Season 6 LMG guide dated ${spec.dateLabel}, using ${n} labelled slots.`,
+      "Esports Guides publishes no gunsmith code for this loadout, so copy the slot list.",
+      "Esports Guides publishes no S/A/B tier for individual builds, so this sheet shows U. Its guide names the Chopper as an alternative but gives no full Chopper build.",
     ];
   }
   return [
@@ -6417,7 +6480,7 @@ const BR_ROSTER: Weapon[] = ALL_RAW.filter(
   build: [],
   copyExtras: ["No attachments fitted. This sheet is a roster entry, not a build."],
   why: [
-    `No reviewed source publishes a Battle Royale attachment build for the ${weapon.name}. Warboss checked BestLoadout, SmithBase, zilliongamer and MobileMatters for BR builds on Dec 25, 2026.`,
+    `No reviewed source publishes a Battle Royale attachment build for the ${weapon.name}. Warboss checked BestLoadout, SmithBase, zilliongamer, MobileMatters, KeyGold, Esports Guides and ReviByte for BR builds on Dec 26, 2026.`,
     `The live CODM roster lists the ${weapon.name} as a ${weapon.className}; the linked page is its standard CODM source and has no Battle Royale build.`,
     "This sheet is a roster entry with 0 attachments, so Warboss does not copy a Multiplayer build or invent one.",
   ],

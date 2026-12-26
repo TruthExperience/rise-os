@@ -237,8 +237,41 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://mobilematters.gg/cod-mobile",
     host: "mobilematters.gg",
     description:
-      "Call of Duty: Mobile guides with Season 9 loadout pages. Source for 6 CODM Battle Royale sheets (CBR4, HVK-30, M13, MAC-10, PPSh-41 and Peacekeeper MK2); publishes no gunsmith codes and gives labelled slots.",
+      "Call of Duty: Mobile guides with Season 9 loadout pages. Source for 6 CODM Battle Royale sheets (CBR4, HVK-30, M13, MAC-10, PPSh-41 and Peacekeeper MK2); publishes no gunsmith codes and gives labelled slots. Its other CODM loadout pages (Fennec, Locus, KRM-262, Chopper, KSP 45, Groza, FFAR 1, DR-H, DL Q33, HDR and ASM10) have no Battle Royale section.",
     updated: "Season 9 pages dated Oct 25, 2026",
+  },
+  {
+    id: "keygold",
+    name: "KeyGold.gg",
+    platform: "Website",
+    games: "CODM",
+    url: "https://keygold.gg/blog/detail/cod-mobile-best-loadout",
+    host: "keygold.gg",
+    description:
+      "Call of Duty: Mobile loadout guide (published May 7, 2026; last updated Sep 15, 2026) with a Recommended BR builds table. Source for the Fennec Battle Royale sheet (five attachments, no slot labels or codes); its table also lists alternate BR builds for AK117, M13 and Holger 26.",
+    updated: "Updated Sep 15, 2026",
+  },
+  {
+    id: "esportsguides",
+    name: "Esports Guides",
+    platform: "Website",
+    games: "CODM",
+    url: "https://esportsguides.co.uk/2026/07/30/call-of-duty-mobile-holger-26-loadout",
+    host: "esportsguides.co.uk",
+    description:
+      "Call of Duty: Mobile guides. Its July 30, 2026 Battle Royale LMG guide provides the Holger 26 Battle Royale sheet with five labelled slots; it names the Chopper as an alternative but gives no full Chopper build.",
+    updated: "Jul 30, 2026",
+  },
+  {
+    id: "revibyte",
+    name: "ReviByte Opinions",
+    platform: "Website",
+    games: "CODM",
+    url: "https://revibyte.blog/codm/best-loadouts-codm-season-6-2026",
+    host: "revibyte.blog",
+    description:
+      "Call of Duty: Mobile Season 6 guide (Jul 21, 2026) with an alternate Holger 26 Battle Royale build (Monolithic Suppressor, OWC Marksman, Ranger Foregrip, Fast Mag, Granulated Grip Tape) and Multiplayer builds. Warboss uses the newer Esports Guides Holger 26 BR build for the sheet because ReviByte's other builds are Multiplayer or do not list BR attachments.",
+    updated: "Jul 21, 2026",
   },
   {
     id: "dontlag",
