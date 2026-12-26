@@ -10,6 +10,8 @@
 //   /dynasty add      coach:@user [role]   add someone who hasn't joined
 //   /dynasty remove   coach:@user          take someone off the coach list
 //   /dynasty role     coach:@user role:…   promote/demote a coach
+//   /dynasty advance-timezone timezone:…   set the advance timezone
+//   /dynasty bubble   [teams:…]             set or show the bubble teams
 //
 // Teams live in ./dynasty-teams.ts. Everything here is a thin wrapper over
 // src/lib/dynasty/store.ts, which owns the writes; this module owns the words
@@ -24,6 +26,7 @@ import { getLeagueMembership, hasAnyFlag } from "../permissions";
 import { sportLabel } from "@/lib/games/titles";
 import {
   addCoach,
+  applyDynastyState,
   createDynasty,
   getCoach,
   getDynasty,
@@ -34,11 +37,16 @@ import {
   listTeams,
   removeCoach,
   setCoachRole,
+  setDynastyTimezone,
 } from "@/lib/dynasty/store";
 import {
   dynastyStateLabel,
+  dynastyStateOf,
   isDynastyManager,
   isDynastyRole,
+  isValidTimezone,
+  parseBubbleTeamNames,
+  readBubbleTeams,
   roleLabel,
   type Dynasty,
   type DynastyRole,
@@ -70,15 +78,6 @@ function displayNameFor(ctx: CommandContext, discordId: string): string {
 function stringOption(ctx: CommandContext, name: string): string {
   const raw = ctx.options[name];
   return typeof raw === "string" ? raw.trim() : "";
-}
-
-function validTimezone(value: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -136,7 +135,7 @@ registerCommand("dynasty_create", async (ctx) => {
   }
 
   const timezone = stringOption(ctx, "timezone");
-  if (timezone && !validTimezone(timezone)) {
+  if (timezone && !isValidTimezone(timezone)) {
     return say(
       `\`${timezone}\` isn't a timezone name. Use an IANA one like \`America/New_York\` or \`Europe/London\`.`
     );
@@ -254,6 +253,11 @@ registerCommand("dynasty_info", async (ctx) => {
 
   if (commissioners.length > 0) {
     lines.push(`**Commissioners** — ${commissioners.join(", ")}`);
+  }
+
+  const bubble = readBubbleTeams(dynasty.settings);
+  if (bubble.length > 0) {
+    lines.push(`**Bubble teams** — ${bubble.join(", ")}`);
   }
 
   if (mine && mine.status === "active") {
@@ -378,5 +382,110 @@ registerCommand("dynasty_role", async (ctx) => {
 
   return say(
     `**${displayNameFor(ctx, target)}** is now ${roleLabel(role)} in **${dynasty.name}**.`
+  );
+});
+
+// ─── /dynasty advance-timezone ──────────────────────────────────────────
+
+registerCommand("dynasty_advance-timezone", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  const denied = await managerError(ctx, dynasty);
+  if (denied) return say(denied);
+
+  const timezone = stringOption(ctx, "timezone");
+  if (!timezone) {
+    return say("Give an IANA timezone, e.g. `America/New_York` or `Europe/London`.");
+  }
+  if (!isValidTimezone(timezone)) {
+    return say(
+      `\`${timezone}\` isn't a timezone name. Use an IANA one like \`America/New_York\` or \`Europe/London\`.`
+    );
+  }
+  if (timezone === dynasty.timezone) {
+    return say(`The advance timezone is already **${timezone}**.`);
+  }
+
+  const updated = await setDynastyTimezone(dynasty.id, timezone);
+  if (!updated.ok) return say(updated.error);
+
+  return say(
+    `Advance timezone set to **${updated.value.timezone}** (was ${dynasty.timezone}). ` +
+      "`/dynasty info`, `/season status` and `/commissioner-center` show it."
+  );
+});
+
+// ─── /dynasty bubble ────────────────────────────────────────────────────
+
+registerCommand("dynasty_bubble", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  const current = readBubbleTeams(dynasty.settings);
+  const raw = stringOption(ctx, "teams");
+  if (!raw) {
+    return say(
+      current.length > 0
+        ? [
+            `**${dynasty.name} — bubble teams**`,
+            current.join(", "),
+            "",
+            "Change them with `/dynasty bubble teams:Team A, Team B`, or clear them with `teams:clear`.",
+          ].join("\n")
+        : `No bubble teams are set for **${dynasty.name}**. Use \`/dynasty bubble teams:Team A, Team B\` (or \`teams:clear\` to empty).`
+    );
+  }
+
+  const denied = await managerError(ctx, dynasty);
+  if (denied) return say(denied);
+
+  let next: string[] = [];
+  if (raw.toLowerCase() !== "clear") {
+    const requested = parseBubbleTeamNames(raw);
+    if (requested.length === 0) return say("Give team names separated by commas.");
+
+    const teamsResult = await listTeams(dynasty.id);
+    if (!teamsResult.ok) return say(teamsResult.error);
+    const teams = teamsResult.value;
+
+    const unknown: string[] = [];
+    for (const name of requested) {
+      const key = name.toLowerCase();
+      const match = teams.find(
+        (team) => team.name.toLowerCase() === key || (team.abbreviation ?? "").toLowerCase() === key
+      );
+      if (!match) unknown.push(name);
+      else if (!next.includes(match.name)) next.push(match.name);
+    }
+    if (unknown.length > 0) {
+      return say(
+        `Not a team in this dynasty: ${unknown.join(", ")}. Run \`/teams list\` to see the team names.`
+      );
+    }
+  }
+
+  const state = dynastyStateOf(dynasty);
+  const saved = await applyDynastyState({
+    dynastyId: dynasty.id,
+    expected: state,
+    next: state,
+    settings: { ...(dynasty.settings ?? {}), bubble_teams: next },
+    expectedSettings: dynasty.settings ?? {},
+  });
+  if (!saved.ok) return say(saved.error);
+
+  return say(
+    next.length > 0
+      ? `Bubble teams set for **${dynasty.name}**: ${next.join(", ")}. \`/standings\`, \`/dynasty info\` and \`/commissioner-center\` show them.`
+      : `Bubble teams cleared for **${dynasty.name}**.`
   );
 });

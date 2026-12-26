@@ -251,6 +251,52 @@ export function parseBowlAssignments(raw: string): {
   return { entries, problems };
 }
 
+/** True for an IANA timezone name such as America/New_York. */
+export function isValidTimezone(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 64) return false;
+  if (!/^[A-Za-z][A-Za-z0-9_+\-/]*$/.test(trimmed)) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: trimmed });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const BUBBLE_TEAMS_MAX = 16;
+
+/**
+ * Bubble team names from a comma-separated string: trimmed, empty pieces
+ * dropped, duplicates (case-insensitive) dropped, capped at 16.
+ */
+export function parseBubbleTeamNames(raw: unknown): string[] {
+  if (typeof raw !== "string") return [];
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const piece of raw.split(/[,\n;]/)) {
+    const name = piece.replace(/\s+/g, " ").trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+    if (names.length >= BUBBLE_TEAMS_MAX) break;
+  }
+  return names;
+}
+
+/** The bubble team names saved on the dynasty, or an empty list. */
+export function readBubbleTeams(settings: Record<string, unknown> | null | undefined): string[] {
+  const raw = settings?.bubble_teams;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, BUBBLE_TEAMS_MAX);
+}
+
 /** The state of a dynasty row, for writers that compare before they write. */
 export function dynastyStateOf(dynasty: Dynasty): DynastyState {
   return {
