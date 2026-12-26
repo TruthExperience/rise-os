@@ -120,6 +120,34 @@ export const DYNASTY_COMMAND = {
         },
       ],
     },
+    {
+      type: 1,
+      name: 'advance-timezone',
+      description: 'Set the timezone used for advance times (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'timezone',
+          description: 'IANA timezone, e.g. America/New_York or Europe/London',
+          required: true,
+          max_length: 64,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'bubble',
+      description: 'Set or show the bubble teams (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'teams',
+          description: 'Comma-separated team names, or clear (empty shows the current list)',
+          required: false,
+          max_length: 400,
+        },
+      ],
+    },
   ],
 };
 
@@ -1015,6 +1043,40 @@ const DISPUTE_COMMAND = {
     },
     {
       type: 1,
+      name: 'submit',
+      description: 'Submit a dispute with screenshot evidence',
+      options: [
+        {
+          type: 3,
+          name: 'title',
+          description: 'Short title, e.g. Score error in Week 5',
+          required: true,
+          max_length: 120,
+        },
+        {
+          type: 3,
+          name: 'body',
+          description: 'What happened and what you want reviewed',
+          required: true,
+          max_length: 2000,
+        },
+        {
+          type: 3,
+          name: 'category',
+          description: 'What kind of dispute (default: other)',
+          required: false,
+          choices: DISPUTE_CATEGORY_CHOICES,
+        },
+        {
+          type: 11,
+          name: 'screenshot',
+          description: 'Screenshot showing the problem (saved with the case)',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
       name: 'list',
       description: 'Disputes in this league',
       options: [
@@ -1117,6 +1179,21 @@ const DISPUTE_COMMAND = {
           max_value: 25,
         },
       ],
+    },
+    {
+      type: 1,
+      name: 'panel',
+      description: 'Post or refresh the dynasty support panel (staff only)',
+    },
+    {
+      type: 1,
+      name: 'reconcile',
+      description: 'Restore saved dispute rulings on their Discord messages (staff only)',
+    },
+    {
+      type: 1,
+      name: 'retry-notifications',
+      description: 'Retry failed dispute ruling DMs (staff only)',
     },
   ],
 };

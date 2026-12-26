@@ -19,6 +19,7 @@ changes the Bylaws document asks for.
 | Migration (drafts, picks) | `supabase/migrations/20261225_03_sportsboss_draft.sql` |
 | Migration (scouting board, coach profiles) | `supabase/migrations/20261225_04_sportsboss_scouting_coaching.sql` |
 | Migration (player development, disputes) | `supabase/migrations/20261226_02_sportsboss_development_disputes.sql` |
+| Migration (dispute evidence, rulings, panel) | `supabase/migrations/20261226_03_sportsboss_dispute_discord.sql` |
 | Pure rules (validation, tally, quorum, thresholds) | `src/lib/sportsboss/governance.ts` |
 | Pure rules (draft order, picks) | `src/lib/sportsboss/draft.ts` |
 | Pure rules (CFB 27 prospect validation) | `src/lib/sportsboss/scouting.ts` |
@@ -32,7 +33,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|list|cases|assign|decide|history` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -176,6 +177,10 @@ Cases live in `rise_os.sportsboss_disputes`, numbered per league (`D-001`,
 
 - `/dispute open title:… body:… [category:…]` — any active coach or governor
   opens a case. Categories: game result, roster, rules, conduct, other.
+- `/dispute submit title:… body:… [category:…] [screenshot:file]` — the same,
+  with a screenshot. The image is copied into the private `incident-evidence`
+  storage bucket (`evidence_path`, `evidence_filename`), so it does not die
+  when the Discord link expires.
 - `/dispute list [status:…] [limit:…]` — cases in the league with status
   counts; `/dispute history [limit:…]` lists decided cases.
 - `/dispute cases [status:…] [search:…] [limit:…]` — staff case queue (default:
@@ -184,9 +189,35 @@ Cases live in `rise_os.sportsboss_disputes`, numbered per league (`D-001`,
   commissioner, admin or league owner (default: yourself).
 - `/dispute decide dispute:… decision:… [outcome:resolved|dismissed]` — staff
   record the decision. Decided cases leave the active queue and appear in
-  `/dispute history`.
+  `/dispute history`. The command also posts the public ruling in the channel
+  (`ruling_channel_id`, `ruling_message_id`) and DMs the coach who filed it
+  (`notify_status` = sent, failed or skipped).
+- `/dispute panel` (staff) — posts the support panel in the current channel:
+  how to file, case counts and the last three rulings. Running it again edits
+  the same message; the location is saved in
+  `rise_os.sportsboss_discord_panels`. Running it in another channel moves the
+  panel there and deletes the old message.
+- `/dispute reconcile` (staff) — checks the saved ruling message of every
+  decided case. A deleted ruling is posted again in its channel; a case decided
+  before rulings were saved is posted in the current channel. It checks the 25
+  most recent decided cases per run.
+- `/dispute retry-notifications` (staff) — sends the ruling DM again to the
+  filer of every decided case whose DM failed or was never sent. It tries the 25
+  most recent per run and reports the ones that still fail (usually DMs closed).
 
 `/commissioner-center` lists open disputes as a to-do item.
+
+## Dynasty settings
+
+- `/dynasty advance-timezone timezone:…` — sets `rise_os.dynasties.timezone`
+  (an IANA name such as `America/New_York`). Commissioners, admins and server
+  admins only. `/dynasty info`, `/season status` and `/commissioner-center`
+  show the saved timezone.
+- `/dynasty bubble [teams:…]` — sets the bubble teams, e.g.
+  `teams:Alabama, Georgia, Oregon` (team names or abbreviations, up to 16), or
+  `teams:clear` to empty them. Without `teams` it shows the saved list. Saved in
+  `rise_os.dynasties.settings.bubble_teams` and shown by `/standings`,
+  `/dynasty info` and `/commissioner-center`.
 
 ## App and Discord sync
 
@@ -205,7 +236,9 @@ handlers are in `src/lib/discord/commands/motion.ts`, `scout.ts`, `draft.ts`,
 
 ## Environment
 
-No new environment variables. Uses the existing Supabase variables.
+No new environment variables. Uses the existing Supabase variables and the
+Rise Dynasty bot token already used for command registration
+(`RISE_DYNASTY_DISCORD_BOT_TOKEN`, with the same fallbacks as `bots.ts`).
 
 ## Automated tests
 

@@ -1,6 +1,8 @@
 import { registerCommand } from "./registry";
 import { createAdminClient } from "@/lib/supabase/server";
 import { isSimRacing } from "@/lib/games/titles";
+import { getDynasty } from "@/lib/dynasty/store";
+import { readBubbleTeams } from "@/lib/dynasty/types";
 
 // Keeps the leaderboard readable inside a single Discord embed field
 // (Discord field values cap at 1024 chars) — /standings limit can ask
@@ -130,9 +132,17 @@ async function teamStandings(
     return `**${index + 1}.** ${row.name}${abbr} — ${row.wins ?? 0}–${row.losses ?? 0}${titles}`;
   });
 
+  // Bubble teams are set with /dynasty bubble; show them under the table.
+  const dynastyResult = await getDynasty(leagueId);
+  const bubble =
+    dynastyResult.ok && dynastyResult.value
+      ? readBubbleTeams(dynastyResult.value.settings)
+      : [];
+  const bubbleLine = bubble.length > 0 ? `\n\n🫧 **On the bubble** — ${bubble.join(", ")}` : "";
+
   const embed = {
     title: `🏆 ${leagueName} — Team Standings`,
-    description: lines.join("\n"),
+    description: `${lines.join("\n")}${bubbleLine}`,
     color: 0xe10600,
     footer: {
       text: `Showing top ${lines.length}${rows.length > limit ? ` of ${rows.length}` : ""} teams — W–L`,

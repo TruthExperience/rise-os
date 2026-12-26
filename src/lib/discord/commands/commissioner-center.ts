@@ -25,7 +25,7 @@ import {
   readSeasonWeek,
 } from "@/lib/dynasty/schedule";
 import { nextAdvanceLabel, seasonConfig } from "@/lib/dynasty/season";
-import { dynastyStateLabel, dynastyStateOf } from "@/lib/dynasty/types";
+import { dynastyStateLabel, dynastyStateOf, readBubbleTeams } from "@/lib/dynasty/types";
 import { canManageDynasty } from "./dynasty-access";
 
 const DISCORD_MAX = 2000;
@@ -189,6 +189,9 @@ registerCommand("commissioner-center", async (ctx) => {
     `**Teams** — ${teams.length} of ${dynasty.max_teams} · **Coaches** — ${coaches.length}`,
     ...(weekLine ? [`**This week** — ${weekLine}`] : []),
     `**Advance timezone** — ${dynasty.timezone}`,
+    ...(readBubbleTeams(dynasty.settings).length > 0
+      ? [`**Bubble teams** — ${readBubbleTeams(dynasty.settings).join(", ")}`]
+      : []),
     "",
     "**To do**",
   ];

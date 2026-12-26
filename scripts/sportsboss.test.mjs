@@ -32,12 +32,22 @@ import {
 import {
   canDecideDispute,
   disputeNumberLabel,
+  disputePanelText,
+  disputeRulingDm,
+  disputeRulingText,
+  needsNotifyRetry,
   normalizeDisputeCategory,
   normalizeDisputeStatus,
+  normalizeNotifyStatus,
   parseDisputeNumber,
   validateDisputeDecision,
   validateDisputeInput,
 } from "../src/lib/sportsboss/disputes.ts";
+import {
+  isValidTimezone,
+  parseBubbleTeamNames,
+  readBubbleTeams,
+} from "../src/lib/dynasty/types.ts";
 
 test("motion input is cleaned and validated", () => {
   const ok = validateMotionInput({
@@ -540,4 +550,67 @@ test("dispute input and decision validate", () => {
   assert.equal(canDecideDispute("assigned"), true);
   assert.equal(canDecideDispute("resolved"), false);
   assert.equal(canDecideDispute("dismissed"), false);
+});
+
+test("dispute rulings retry only failed or unsent DMs", () => {
+  assert.equal(needsNotifyRetry(null), true);
+  assert.equal(needsNotifyRetry("failed"), true);
+  assert.equal(needsNotifyRetry("pending"), true);
+  assert.equal(needsNotifyRetry("sent"), false);
+  assert.equal(needsNotifyRetry("skipped"), false);
+  assert.equal(normalizeNotifyStatus(" SENT "), "sent");
+  assert.equal(normalizeNotifyStatus("lost"), null);
+});
+
+test("dispute ruling, DM and panel text render the case", () => {
+  const ruling = disputeRulingText({
+    leagueName: "Rise Dynasty",
+    disputeNumber: 3,
+    title: "Score error",
+    status: "resolved",
+    decision: "Game replayed.",
+    decidedByName: "Commish",
+    decidedByDiscordId: "42",
+    decidedAt: "2026-12-26T00:00:00Z",
+  });
+  assert.match(ruling, /D-003 Resolved/);
+  assert.match(ruling, /<@42>/);
+  assert.match(ruling, /Game replayed\./);
+  const dm = disputeRulingDm({
+    leagueName: "Rise Dynasty",
+    disputeNumber: 3,
+    title: "Score error",
+    status: "dismissed",
+    decision: "No rule broken.",
+  });
+  assert.match(dm, /D-003 Dismissed/);
+  assert.match(dm, /No rule broken\./);
+  const panel = disputePanelText({
+    leagueName: "Rise Dynasty",
+    counts: { open: 2, assigned: 1, resolved: 4, dismissed: 1 },
+    recent: [{ disputeNumber: 4, title: "Roster issue", status: "resolved", decision: "Upheld" }],
+  });
+  assert.match(panel, /2 open · 1 assigned · 4 resolved · 1 dismissed/);
+  assert.match(panel, /\/dispute submit/);
+  assert.match(panel, /D-004/);
+});
+
+test("advance timezone and bubble team helpers validate input", () => {
+  assert.equal(isValidTimezone("America/New_York"), true);
+  assert.equal(isValidTimezone("Europe/London"), true);
+  assert.equal(isValidTimezone("America/Not_A_City"), false);
+  assert.equal(isValidTimezone(""), false);
+  assert.equal(isValidTimezone("../../etc/passwd"), false);
+  assert.deepEqual(parseBubbleTeamNames(" Alabama, georgia ; ALABAMA ,, Oregon "), [
+    "Alabama",
+    "georgia",
+    "Oregon",
+  ]);
+  assert.deepEqual(parseBubbleTeamNames(""), []);
+  assert.deepEqual(readBubbleTeams({ bubble_teams: [" Alabama ", "", 7, "Oregon"] }), [
+    "Alabama",
+    "Oregon",
+  ]);
+  assert.deepEqual(readBubbleTeams({}), []);
+  assert.deepEqual(readBubbleTeams(null), []);
 });

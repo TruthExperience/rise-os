@@ -133,6 +133,8 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/dynasty join` / `leave` | anyone | Adds or removes you from the coach list |
 | `/dynasty info` / `members` | anyone | State, counts, your role and team; who coaches what |
 | `/dynasty add` / `remove` / `role` | dynasty commissioner/admin or server admin | Manage the coach list and roles |
+| `/dynasty advance-timezone <timezone>` | dynasty commissioner/admin or server admin | Sets the dynasty's advance timezone (IANA name) |
+| `/dynasty bubble [teams]` | dynasty commissioner/admin or server admin | Sets or shows the bubble teams; `/standings`, `/dynasty info` and `/commissioner-center` show them |
 | `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
