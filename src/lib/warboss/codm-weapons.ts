@@ -5548,14 +5548,15 @@ export const CODM_DMZ_WEAPONS: Weapon[] = ALL_RAW.map((weapon) => ({
 
 // CODM Battle Royale board.
 // No single site publishes Battle Royale builds for all 124 CODM weapons.
-// 54 weapons use published BR builds: BestLoadout 14, SmithBase 18,
+// 55 weapons use current 2026 BR builds: BestLoadout 15, SmithBase 18,
 // zilliongamer 14, MobileMatters 6, KeyGold 1 and Esports Guides 1. Source
 // priority is BestLoadout > SmithBase > zilliongamer > MobileMatters; SO-14,
 // MG 82 and DP27 use zilliongamer's own BR-labelled sets instead of
 // SmithBase's garbled SO-14. KeyGold and Esports Guides fill Fennec and
-// Holger 26 from 2026 Battle Royale sections. The other 70 are roster entries
-// with 0 attachments and say no BR build is published. No Multiplayer build
-// is copied onto this board.
+// Holger 26. The other 69 are roster entries with 0 attachments. Older
+// 2021-2024 BR-labelled pages found on codsito and other sites are not shown
+// because they are out of date and often lack slot labels. No Multiplayer
+// build is copied onto this board.
 const BR_GAME: GameId = "codm-br";
 
 type BrSlot = [slot: string, item: string];
@@ -6006,6 +6007,21 @@ const BR_BUILD_SPECS: Record<string, BrSpec> = {
       ["Laser", "Aim Assist Laser"],
       ["Underbarrel", "BO Foregrip"],
       ["Ammo", "Large Extended Mag B"],
+    ],
+  },
+  "lachmann-556": {
+    source: "BestLoadout",
+    url: "https://bestloadout.com/mobile/loadouts/ar/lachmann-556-loadout-with-optic-cod-mobile-br",
+    dateLabel: "Oct 28, 2026",
+    tier: "A",
+    role: "Long-Range",
+    code: "Lachmann-556-1C2A3A6C7O",
+    build: [
+      ["Barrel", "15.9\" Lachmann RAPP Barrel"],
+      ["Laser", "Corio LAZ-44 V3"],
+      ["Muzzle", "Polarfire-S"],
+      ["Optic", "Classic Red Dot Sight"],
+      ["Underbarrel", "Bruen Warrior Grip"],
     ],
   },
   "lag-53": {
@@ -6480,11 +6496,11 @@ const BR_ROSTER: Weapon[] = ALL_RAW.filter(
   build: [],
   copyExtras: ["No attachments fitted. This sheet is a roster entry, not a build."],
   why: [
-    `No reviewed source publishes a Battle Royale attachment build for the ${weapon.name}. Warboss checked BestLoadout, SmithBase, zilliongamer, MobileMatters, KeyGold, Esports Guides and ReviByte for BR builds on Dec 26, 2026.`,
-    `The live CODM roster lists the ${weapon.name} as a ${weapon.className}; the linked page is its standard CODM source and has no Battle Royale build.`,
+    `No current reviewed source publishes a Battle Royale attachment build for the ${weapon.name}. Warboss checked BestLoadout, SmithBase, zilliongamer, MobileMatters, KeyGold, Esports Guides and ReviByte for 2026 BR builds on Dec 26, 2026.`,
+    `The live CODM roster lists the ${weapon.name} as a ${weapon.className}; the linked page is its standard CODM source and has no current Battle Royale build. Older 2021-2024 BR pages, such as codsito's 2022-2023 Spanish pages, are not shown because they are out of date and often lack slot labels.`,
     "This sheet is a roster entry with 0 attachments, so Warboss does not copy a Multiplayer build or invent one.",
   ],
-  howTo: `No published Battle Royale build is available for the ${weapon.name} yet. Recheck the BR sources listed below after the next patch.`,
+  howTo: `No current published Battle Royale build is available for the ${weapon.name} yet. Recheck the BR sources listed below after the next patch.`,
   pairLabel: "Pair with",
   pair: BR_PAIR[weapon.className] ?? "A gun that covers your main range.",
   source: weapon.source,

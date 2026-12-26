@@ -263,6 +263,17 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     updated: "Jul 30, 2026",
   },
   {
+    id: "codsito",
+    name: "codsito",
+    platform: "Website",
+    games: "CODM",
+    url: "https://codsito.com/",
+    host: "codsito.com",
+    description:
+      "Spanish Call of Duty: Mobile guide site. Its weapon pages have explicit Battle Royale sections for 50 CODM weapons that still lack a current BR build, but the pages are dated 2022-2023, some mix Perks into the attachment list and many lack slot labels, so Warboss keeps them off the current BR board.",
+    updated: "Pages dated Jul 2022-Oct 2023",
+  },
+  {
     id: "revibyte",
     name: "ReviByte Opinions",
     platform: "Website",
