@@ -67,6 +67,7 @@ export interface LeagueFinancialConfig {
   dead_cap_counts_apron: boolean;
   source_document: string | null;
   effective_date: string;
+  cap_group?: string | null;
 }
 
 export interface CapHitBreakdown {
@@ -136,6 +137,38 @@ export async function getLeagueCapConfig(
   }
 
   return data as LeagueFinancialConfig;
+}
+
+/**
+ * Divisions whose contracts share one team cap with the given config row.
+ * Config rows in a league with the same cap_group count against one payroll
+ * total (W11: T1 and T2). A null cap_group means the division is its own
+ * group, so single-division leagues behave as before.
+ */
+async function capGroupDivisions(
+  supabase: SupabaseClient,
+  leagueId: string,
+  config: LeagueFinancialConfig
+): Promise<string[]> {
+  const group = config.cap_group ?? config.division;
+  const { data, error } = await supabase
+    .schema('pitboss')
+    .from('league_financial_config')
+    .select('division, cap_group')
+    .eq('league_id', leagueId);
+
+  if (error) {
+    throw new Error(`Failed to fetch league_financial_config cap group: ${error.message}`);
+  }
+
+  const rows = (data ?? []) as { division: string; cap_group?: string | null }[];
+  const divisions = new Set<string>([config.division]);
+  for (const row of rows) {
+    if (row.division && (row.cap_group ?? row.division) === group) {
+      divisions.add(row.division);
+    }
+  }
+  return Array.from(divisions);
 }
 
 // ---------------------------------------------------------------------------
@@ -222,6 +255,7 @@ export async function calculateCapHit(
   }
 ): Promise<CapHitBreakdown> {
   const config = await getLeagueCapConfig(supabase, params.leagueId, params.division);
+  const divisions = await capGroupDivisions(supabase, params.leagueId, config);
 
   // Active contracts: every contract that covers THIS season is charged its
   // base for it, from its own base_salary_per_season schedule — the same
@@ -237,7 +271,7 @@ export async function calculateCapHit(
     )
     .eq('league_id', params.leagueId)
     .eq('franchise_id', params.franchiseId)
-    .eq('division', params.division)
+    .in('division', divisions)
     .eq('status', 'active');
 
   if (activeErr) {
@@ -267,7 +301,7 @@ export async function calculateCapHit(
     .select('signing_bonus, season_start')
     .eq('league_id', params.leagueId)
     .eq('franchise_id', params.franchiseId)
-    .eq('division', params.division)
+    .in('division', divisions)
     .gt('signing_bonus', 0);
 
   if (signingErr) {
@@ -302,7 +336,7 @@ export async function calculateCapHit(
     .select('contract_value, dead_cap_pct')
     .eq('league_id', params.leagueId)
     .eq('franchise_id', params.franchiseId)
-    .eq('division', params.division)
+    .in('division', divisions)
     .eq('season_start', params.season)
     .in('status', ['released', 'bought_out'])
     .not('dead_cap_pct', 'is', null);

@@ -279,9 +279,12 @@ export async function loadCheckinCardData(args: {
     }
 
     // ---- Who has not answered yet ----------------------------------------
-    // Every active seat on this division's teams, plus the division's active
-    // reserves, that has no round_checkins row.
-    const [seatRes, reserveRes] = await Promise.all([
+    // Every active seat on this division's teams, its active members and its
+    // active reserves, that has no round_checkins row. A member can hold a
+    // reserve seat labelled for another division (W11 T1 reserves are T2
+    // members), so its team comes from any active seat on a team in this
+    // division.
+    const [seatRes, reserveRes, memberRes] = await Promise.all([
       pb
         .from("franchise_rosters")
         .select("driver_id, franchise_id, division, created_at")
@@ -293,8 +296,18 @@ export async function loadCheckinCardData(args: {
         .select("driver_id")
         .eq("division_id", args.divisionId)
         .eq("active", true),
+      pb
+        .from("division_members")
+        .select("driver_id")
+        .eq("division_id", args.divisionId)
+        .eq("active", true),
     ]);
     const rosterDivision = (division?.roster_division ?? "").trim().toLowerCase();
+    const anySeatTeam = new Map<string, string | null>();
+    for (const r of (seatRes.data ?? []) as any[]) {
+      if (r.franchise_id && !teamIds.has(r.franchise_id)) continue;
+      if (!anySeatTeam.has(r.driver_id)) anySeatTeam.set(r.driver_id, r.franchise_id ?? null);
+    }
     const seatTeam = new Map<string, string | null>();
     for (const r of (seatRes.data ?? []) as any[]) {
       const label = String(r.division ?? "").trim().toLowerCase();
@@ -302,8 +315,8 @@ export async function loadCheckinCardData(args: {
       if (r.franchise_id && !teamIds.has(r.franchise_id)) continue;
       if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, r.franchise_id ?? null);
     }
-    for (const r of (reserveRes.data ?? []) as any[]) {
-      if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, null);
+    for (const r of [...((reserveRes.data ?? []) as any[]), ...((memberRes.data ?? []) as any[])]) {
+      if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, anySeatTeam.get(r.driver_id) ?? null);
     }
 
     const answered = new Set(responderDriverIds);

@@ -514,7 +514,7 @@ export async function GET(req: NextRequest) {
           .roster_division ?? "")
           .trim()
           .toLowerCase();
-        const [seatRes, reserveRes] = await Promise.all([
+        const [seatRes, reserveRes, memberRes] = await Promise.all([
           supabase
             .schema("pitboss")
             .from("franchise_rosters")
@@ -528,9 +528,23 @@ export async function GET(req: NextRequest) {
             .select("driver_id")
             .eq("division_id", divisionRow.id)
             .eq("active", true),
+          supabase
+            .schema("pitboss")
+            .from("division_members")
+            .select("driver_id")
+            .eq("division_id", divisionRow.id)
+            .eq("active", true),
         ]);
 
-        // Newest seat wins, the same rule the check-in embed uses.
+        // Newest seat wins, the same rule the check-in embed uses. A member
+        // can hold a reserve seat labelled for another division (W11 T1
+        // reserves are T2 members), so keep its team from any active seat on
+        // a team in this division.
+        const anySeatTeam = new Map<string, string | null>();
+        for (const r of (seatRes.data ?? []) as any[]) {
+          if (r.franchise_id && !divisionTeamIds.has(r.franchise_id)) continue;
+          if (!anySeatTeam.has(r.driver_id)) anySeatTeam.set(r.driver_id, r.franchise_id ?? null);
+        }
         const seatTeam = new Map<string, string | null>();
         for (const r of (seatRes.data ?? []) as any[]) {
           const label = String(r.division ?? "").trim().toLowerCase();
@@ -540,8 +554,8 @@ export async function GET(req: NextRequest) {
           if (r.franchise_id && !divisionTeamIds.has(r.franchise_id)) continue;
           if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, r.franchise_id ?? null);
         }
-        for (const r of (reserveRes.data ?? []) as any[]) {
-          if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, null);
+        for (const r of [...((reserveRes.data ?? []) as any[]), ...((memberRes.data ?? []) as any[])]) {
+          if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, anySeatTeam.get(r.driver_id) ?? null);
         }
 
         const pendingIds = [...seatTeam.keys()].filter((id) => !answered.has(id));
