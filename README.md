@@ -1,6 +1,6 @@
 # Rise OS
 
-Rise OS is a Next.js and Supabase platform that runs multiple sim racing leagues (including AARL, WSC, TRL, SRH and HRL) and team-sport dynasties on EA SPORTS College Football 25/26/27 and Madden NFL 25/26/27, plus NBA 2K, MLB The Show, NHL and EA SPORTS FC leagues. It covers league and franchise pages, driver profiles, certification exams and licences, stewarding (incidents, appeals, penalties), results and standings, telemetry and car setups, the per-game governance packet, and a Discord bot (PitBoss) that exposes much of the same data as slash commands.
+Rise OS is a Next.js and Supabase platform that runs multiple sim racing leagues (including AARL, WSC, TRL, SRH and HRL) and team-sport dynasties on EA SPORTS College Football 25/26/27 and Madden NFL 25/26/27, plus NBA 2K, MLB The Show, NHL and EA SPORTS FC leagues. It covers league and franchise pages, driver profiles, certification exams and licences, stewarding (incidents, appeals, penalties), results and standings, telemetry and car setups, the per-game governance packet, and a Discord bot (PitBoss) that exposes much of the same data as slash commands. Warboss is a public loadout and field guide hub at `/warboss` for live shooter boards: Call of Duty (Warzone 30 ranked weapons; MW4 Multiplayer and DMZ 31 each; Black Ops 7 50; Black Ops 6 52; Modern Warfare 3 71 of 119; Call of Duty: Mobile Multiplayer and DMZ: Recon 28 current BestLoadout builds each), Battlefield 6 Multiplayer (67) and BF6 REDSEC (69), Delta Force Warfare (19 TopBuilds meta builds) and Operations (10), and WARDOGS (16 of 38 weapons). Dead or support-ended games are not listed; Warzone Mobile closed on Apr 17, 2026. Warzone Legacy weapons (MWII-BO7) are explained in a Warzone board note and guide 06; the five fixed preset attachments are unpublished, so they have no build sheets. CODM builds publish no import codes, the BestLoadout set covers 28 weapons (15 untiered), and guide 07 covers the DMZ: Recon kit. Delta Force sheets use TopBuilds' Season 12 Aurora builds and include share codes. WARDOGS uses DontLag's Season 3 builds, publishes no share codes, and covers only the 16 weapons with a published build.
 
 Current version: **1.2.0-beta**
 
@@ -27,6 +27,7 @@ src/
     api/cron/           Scheduled jobs (see "Cron jobs")
     pitboss/            Racing UI
     franchise/, league/ League and franchise UI
+    warboss/            Warboss meta board and field guides
   components/           Shared UI (BottomNav lives in components/ui)
   lib/
     games/              Game-title catalog (CFB/Madden/NBA/MLB/NHL/FC/F1) and governance packets
@@ -35,6 +36,7 @@ src/
     compat/             next-auth/react compatibility shim backed by Supabase Auth
     discord/            Command router, command modules, permissions
     pitboss/            Racing domain logic (setup engine, telemetry, stewarding access, ...)
+    warboss/            Warboss weapon, guide and reference-source data
   middleware.ts         Session refresh and login redirect
 telemetry-forwarder/    VM-side UDP forwarder + Azure setup for live telemetry
 pitboss-guardian/       Cloudflare Worker: anti-raid and anti-nuke

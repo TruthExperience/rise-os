@@ -130,6 +130,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-2 gap-3">
         {[
           { name: "Pitboss", icon: "🎓", status: "Certification", href: "/pitboss/cert" },
+          { name: "Warboss", icon: "⚔️", status: "Meta & guides", href: "/warboss" },
           { name: "SportsBoss", icon: "⚖️", status: "Governance", href: "/sportsboss" },
         ].map((module) => (
           <button
