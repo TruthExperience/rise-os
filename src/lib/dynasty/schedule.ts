@@ -937,3 +937,70 @@ export async function recordScores(
 
   return { ok: true, value: { updated: scores.length, recomputed: !recomputeError } };
 }
+
+/**
+ * One game in a calendar week between two franchises, in either home/away
+ * order. Used by `/league report` and `/league result` so a typed pair of team
+ * names lands on the real fixture instead of a second copy of it.
+ */
+export async function findWeekGame(input: {
+  leagueId: string;
+  week: number;
+  teamAId: string;
+  teamBId: string;
+}): Promise<Result<ScheduleGame | null>> {
+  const games = await readGamesForWeeks(input.leagueId, [input.week]);
+  if (!games.ok) return games;
+  const match = games.value.find(
+    (game) =>
+      (game.homeTeamId === input.teamAId && game.awayTeamId === input.teamBId) ||
+      (game.homeTeamId === input.teamBId && game.awayTeamId === input.teamAId)
+  );
+  return { ok: true, value: match ?? null };
+}
+
+/**
+ * Writes a final score onto one game, first result or correction, keeping the
+ * original `played_at` when the game was already played, and recomputes the
+ * franchise win/loss records.
+ */
+export async function setGameScore(input: {
+  leagueId: string;
+  gameId: string;
+  homeScore: number;
+  awayScore: number;
+}): Promise<Result<{ updated: number; recomputed: boolean }>> {
+  const { data: existing, error: readError } = await db()
+    .from("games")
+    .select("id, played_at")
+    .eq("id", input.gameId)
+    .eq("league_id", input.leagueId)
+    .maybeSingle();
+  if (readError) return failed("game read", readError);
+  if (!existing) {
+    return { ok: false, error: "That fixture is no longer on the calendar." };
+  }
+
+  const now = new Date().toISOString();
+  const { error } = await db()
+    .from("games")
+    .update({
+      home_score: input.homeScore,
+      away_score: input.awayScore,
+      played_at: (existing as { played_at: string | null }).played_at ?? now,
+      updated_at: now,
+    })
+    .eq("id", input.gameId)
+    .eq("league_id", input.leagueId);
+  if (error) {
+    console.error("[dynasty] final score write failed:", error);
+    return { ok: false, error: `Couldn't save the final score (${error.message}).` };
+  }
+
+  const { error: recomputeError } = await db().rpc("recompute_franchise_records", {
+    p_league_id: input.leagueId,
+  });
+  if (recomputeError) console.error("[dynasty] standings recompute failed:", recomputeError);
+
+  return { ok: true, value: { updated: 1, recomputed: !recomputeError } };
+}

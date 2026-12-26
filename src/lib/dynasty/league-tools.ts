@@ -311,3 +311,334 @@ export function coachPanelText(input: {
   }
   return clipLines(lines, 1900);
 }
+
+// ─── Batch 7: score reports, panels, rankings, audits ────────────────────
+
+export const REPORT_SCORE_MAX = 500;
+export const REPORT_NOTE_MAX = 300;
+
+export type ScoreReportStatus = "pending" | "approved" | "rejected";
+
+export const SCORE_REPORT_STATUS_LABEL: Record<ScoreReportStatus, string> = {
+  pending: "Pending",
+  approved: "Approved",
+  rejected: "Rejected",
+};
+
+/** `R-001` for report number 1. */
+export function formatReportNumber(value: number): string {
+  return `R-${String(Math.max(1, Math.trunc(value))).padStart(3, "0")}`;
+}
+
+/** Report number from `R-001`, `r-1` or `1`, or null when unreadable. */
+export function parseReportNumber(raw: unknown): number | null {
+  if (typeof raw === "number") return Number.isInteger(raw) && raw >= 1 ? raw : null;
+  if (typeof raw !== "string") return null;
+  const match = /^(?:r[-\s]?)?(\d{1,6})$/i.exec(raw.trim());
+  if (!match) return null;
+  const value = Number(match[1]);
+  return Number.isInteger(value) && value >= 1 ? value : null;
+}
+
+export function scoreReportStatusLabel(status: unknown): string {
+  return SCORE_REPORT_STATUS_LABEL[status as ScoreReportStatus] ?? "Pending";
+}
+
+export interface StandingLineInput {
+  name: string;
+  abbreviation?: string | null;
+  wins?: number | null;
+  losses?: number | null;
+  championships?: number | null;
+}
+
+/** Team rows best record first: most wins, then fewest losses, then name. */
+export function sortStandingRows<T extends { name: string; wins?: number | null; losses?: number | null }>(
+  rows: T[]
+): T[] {
+  return [...rows].sort(
+    (a, b) =>
+      (b.wins ?? 0) - (a.wins ?? 0) ||
+      (a.losses ?? 0) - (b.losses ?? 0) ||
+      a.name.localeCompare(b.name)
+  );
+}
+
+/** `Alabama (ALA) — 12–1 · 2 🏆` for one standings row. */
+export function standingLine(row: StandingLineInput): string {
+  const abbr = row.abbreviation ? ` (${row.abbreviation})` : "";
+  const record = `${row.wins ?? 0}–${row.losses ?? 0}`;
+  const titles = row.championships && row.championships > 0 ? ` · ${row.championships} 🏆` : "";
+  return `${row.name}${abbr} — ${record}${titles}`;
+}
+
+export interface RankingsRow {
+  name: string;
+  wins?: number | null;
+  losses?: number | null;
+}
+
+/** Text of the public rankings panel: official Top 25 (CFB) or league rankings. */
+export function rankingsPanelText(input: {
+  dynastyName: string;
+  isCfb: boolean;
+  rows: RankingsRow[];
+  fromSavedList: boolean;
+}): string {
+  const title = input.isCfb ? "official Top 25" : "official league rankings";
+  const lines = [
+    input.isCfb
+      ? `🏈 **${input.dynastyName} — ${title}**`
+      : `🏆 **${input.dynastyName} — ${title}**`,
+  ];
+  if (input.rows.length === 0) {
+    lines.push(
+      "",
+      "No rankings to publish yet.",
+      "Staff can set a list with `/dynasty rankings` or add teams and results in the app."
+    );
+    return lines.join("\n");
+  }
+  lines.push("");
+  input.rows.forEach((row, index) => {
+    const hasRecord = typeof row.wins === "number" || typeof row.losses === "number";
+    lines.push(
+      `${index + 1}. **${row.name}**${hasRecord ? ` — ${row.wins ?? 0}–${row.losses ?? 0}` : ""}`
+    );
+  });
+  lines.push(
+    "",
+    input.fromSavedList
+      ? "Published from `/dynasty rankings`."
+      : "Published from team records in Rise OS."
+  );
+  return clipLines(lines, 1900);
+}
+
+/** Text of the public competition panel. */
+export function competitionPanelText(input: {
+  dynastyName: string;
+  stateLabel: string;
+  standings: StandingLineInput[];
+  rankings: string[];
+  bubble: string[];
+  champion?: { season: number; team: string; record?: string | null } | null;
+  maxStandings?: number;
+}): string {
+  const lines = [`🏆 **${input.dynastyName} — competition**`, `**State** — ${input.stateLabel}`];
+  if (input.champion) {
+    const record = input.champion.record ? ` (${input.champion.record})` : "";
+    lines.push(`**Reigning champion** — ${input.champion.team}${record} · Season ${input.champion.season}`);
+  }
+  if (input.rankings.length > 0) {
+    lines.push("", "**Rankings**");
+    input.rankings.forEach((team, index) => lines.push(`${index + 1}. ${team}`));
+  }
+  const sorted = sortStandingRows(input.standings);
+  if (sorted.length > 0) {
+    const limit = input.maxStandings ?? 15;
+    lines.push("", "**Standings**");
+    sorted.slice(0, limit).forEach((row, index) => lines.push(`${index + 1}. ${standingLine(row)}`));
+    if (sorted.length > limit) lines.push(`…and ${sorted.length - limit} more teams.`);
+  }
+  if (input.bubble.length > 0) lines.push("", `🫧 **On the bubble** — ${input.bubble.join(", ")}`);
+  if (sorted.length === 0 && input.rankings.length === 0) {
+    lines.push("", "No teams or rankings recorded yet.");
+  }
+  lines.push("", "Refresh with `/league panel`.");
+  return clipLines(lines, 1900);
+}
+
+export interface ScoreReportLike {
+  report_number: number;
+  week: number;
+  home_team: string;
+  away_team: string;
+  home_score: number;
+  away_score: number;
+  status: string;
+  notes?: string | null;
+  submitted_by_name?: string | null;
+  reviewed_by_name?: string | null;
+  review_note?: string | null;
+}
+
+/** One score report in readable form. */
+export function scoreReportText(dynastyName: string, report: ScoreReportLike): string {
+  const lines = [
+    `📝 **${dynastyName} — score report ${formatReportNumber(report.report_number)}**`,
+    `**Status** — ${scoreReportStatusLabel(report.status)}`,
+    `**Week** — ${report.week}`,
+    `**Game** — ${report.home_team} ${report.home_score}–${report.away_score} ${report.away_team}`,
+  ];
+  if (report.submitted_by_name) lines.push(`**Submitted by** — ${report.submitted_by_name}`);
+  if (report.notes) lines.push(`**Notes** — ${report.notes}`);
+  if (report.reviewed_by_name) lines.push(`**Reviewed by** — ${report.reviewed_by_name}`);
+  if (report.review_note) lines.push(`**Review note** — ${report.review_note}`);
+  return lines.join("\n");
+}
+
+// ─── Roster audit helpers ────────────────────────────────────────────────
+
+const CLASS_YEAR_OK =
+  /^(r[-\s]?)?(freshman|frosh|fr|rf|rsf|sophomore|so|rso|junior|jr|rjr|senior|sr|rsr|graduate|grad|gr)$/i;
+
+/** True when a class-year string is one the development rules read. */
+export function isReadableClassYear(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const cleaned = value.trim().replace(/\./g, "").replace(/\s+/g, "-").toLowerCase();
+  if (!cleaned) return false;
+  return CLASS_YEAR_OK.test(cleaned);
+}
+
+export interface AuditPlayer {
+  name: string;
+  position: string | null;
+  ovr: number | null;
+  dev_trait: string | null;
+  class_year: string | null;
+  franchise_id: string | null;
+}
+
+export interface RosterAuditSummary {
+  total: number;
+  missingOvr: number;
+  missingPosition: number;
+  missingClassYear: number;
+  unknownClassYear: number;
+  missingDevTrait: number;
+  duplicateNames: number;
+}
+
+export interface RosterAuditTeamSummary extends RosterAuditSummary {
+  franchiseId: string | null;
+}
+
+/** Counts data gaps in a roster: totals and per-team rows, worst first. */
+export function auditRoster(players: AuditPlayer[]): {
+  total: RosterAuditSummary;
+  teams: RosterAuditTeamSummary[];
+} {
+  const empty = (franchiseId: string | null): RosterAuditTeamSummary => ({
+    franchiseId,
+    total: 0,
+    missingOvr: 0,
+    missingPosition: 0,
+    missingClassYear: 0,
+    unknownClassYear: 0,
+    missingDevTrait: 0,
+    duplicateNames: 0,
+  });
+  const total = empty(null);
+  const teams = new Map<string | null, RosterAuditTeamSummary>();
+  const namesByTeam = new Map<string | null, Map<string, number>>();
+
+  for (const player of players) {
+    const id = player.franchise_id ?? null;
+    const team = teams.get(id) ?? empty(id);
+    for (const summary of [total, team] as RosterAuditSummary[]) {
+      summary.total += 1;
+      if (player.ovr == null) summary.missingOvr += 1;
+      if (!player.position || !player.position.trim()) summary.missingPosition += 1;
+      if (!player.class_year || !player.class_year.trim()) summary.missingClassYear += 1;
+      else if (!isReadableClassYear(player.class_year)) summary.unknownClassYear += 1;
+      if (!player.dev_trait || !player.dev_trait.trim()) summary.missingDevTrait += 1;
+    }
+    const key = (player.name ?? "").trim().toLowerCase();
+    const counts = namesByTeam.get(id) ?? new Map<string, number>();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    namesByTeam.set(id, counts);
+    teams.set(id, team);
+  }
+
+  for (const [id, counts] of namesByTeam) {
+    let duplicates = 0;
+    for (const count of counts.values()) {
+      if (count > 1) duplicates += count;
+    }
+    if (duplicates === 0) continue;
+    total.duplicateNames += duplicates;
+    const team = teams.get(id);
+    if (team) team.duplicateNames += duplicates;
+  }
+
+  const gapScore = (row: RosterAuditSummary) =>
+    row.missingOvr + row.missingPosition + row.missingClassYear + row.unknownClassYear + row.duplicateNames;
+  const teamList = [...teams.values()].sort(
+    (a, b) => gapScore(b) - gapScore(a) || b.total - a.total || (a.franchiseId ?? "").localeCompare(b.franchiseId ?? "")
+  );
+  return { total, teams: teamList };
+}
+
+// ─── Player history audit helpers ────────────────────────────────────────
+
+export interface HistoryAuditInput {
+  currentSeason: number;
+  drafts: { id: string; season_number: number; status: string }[];
+  picks: { player_name: string; position?: string | null }[];
+  history: { kind: string; season_number: number; label?: string | null; team: string }[];
+  devAppliedBySeason: Record<string, number>;
+  developmentRows: number;
+}
+
+export interface HistoryAuditSummary {
+  drafts: number;
+  openDrafts: number;
+  draftPicks: number;
+  picksMissingPosition: number;
+  records: number;
+  champions: number;
+  awards: number;
+  awardsList: { season: number; label: string; team: string }[];
+  seasonsMissingChampion: number[];
+  developmentRows: number;
+  appliedBySeason: { season: number; players: number }[];
+}
+
+/** Checks recorded player history: drafts, awards, champions and applied growth. */
+export function auditPlayerHistory(input: HistoryAuditInput): HistoryAuditSummary {
+  const championsBySeason = new Set<number>();
+  let champions = 0;
+  const awardsList: { season: number; label: string; team: string }[] = [];
+
+  for (const record of input.history) {
+    const kind = normalizeHistoryKind(record.kind) ?? "other";
+    const season = Number(record.season_number) || 0;
+    if (kind === "champion") {
+      champions += 1;
+      championsBySeason.add(season);
+    } else if (kind === "award") {
+      awardsList.push({
+        season,
+        label: (record.label ?? "").trim() || "Award",
+        team: record.team,
+      });
+    }
+  }
+  awardsList.sort((a, b) => b.season - a.season || a.label.localeCompare(b.label) || a.team.localeCompare(b.team));
+
+  const seasonsMissingChampion: number[] = [];
+  const lastDone = Math.max(0, Math.trunc(input.currentSeason) - 1);
+  for (let season = 1; season <= lastDone; season += 1) {
+    if (!championsBySeason.has(season)) seasonsMissingChampion.push(season);
+  }
+
+  const appliedBySeason = Object.entries(input.devAppliedBySeason)
+    .map(([season, players]) => ({ season: Number(season), players: Number(players) || 0 }))
+    .filter((row) => Number.isFinite(row.season) && row.players > 0)
+    .sort((a, b) => b.season - a.season);
+
+  return {
+    drafts: input.drafts.length,
+    openDrafts: input.drafts.filter((draft) => draft.status === "open").length,
+    draftPicks: input.picks.length,
+    picksMissingPosition: input.picks.filter((pick) => !pick.position || !pick.position.trim()).length,
+    records: input.history.length,
+    champions,
+    awards: awardsList.length,
+    awardsList,
+    seasonsMissingChampion,
+    developmentRows: input.developmentRows,
+    appliedBySeason,
+  };
+}

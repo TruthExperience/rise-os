@@ -152,6 +152,16 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/league coach-legacy [limit]` | staff | Ranks registered coaches using recorded careers |
 | `/league coach-panel` | staff | Posts or refreshes the public coach profile panel |
 | `/league history-panel` | staff | Posts or refreshes the public league history panel |
+| `/league offseason-review [team] [limit]` | staff | Previews roster progression and signed recruits |
+| `/league offseason-advance [team]` | staff | Applies player progression in the off-season |
+| `/league panel` | staff | Posts or refreshes the public competition panel |
+| `/league player-history-audit [limit]` | staff | Checks drafts, awards, history records and applied growth |
+| `/league rankings [limit]` | staff | Posts or refreshes the official Top 25 (CFB) or league rankings |
+| `/league recruit-prospect team:… name:… position:… [stars] [status] [priority] [class] [hometown] [state] [height] [weight] [notes]` | staff | Adds or updates a CFB 27 recruiting prospect for a team |
+| `/league report home:… away:… home_score:… away_score:… [week] [notes]` | active coaches and staff | Submits a game score for manager approval |
+| `/league report report:R-001 [decision] [notes]` | staff | Approves or rejects a pending score report |
+| `/league result home:… away:… home_score:… away_score:… [week]` | staff | Records or corrects a final game score |
+| `/league roster-audit [team] [limit]` | staff | Checks roster and recruiting records for data gaps |
 | `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
