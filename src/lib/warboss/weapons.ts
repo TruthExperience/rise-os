@@ -1,3 +1,4 @@
+import { ARC_RAIDERS_WEAPONS } from "./arc-raiders-weapons";
 import { BATTLEFIELD_REDSEC_WEAPONS } from "./battlefield-redsec-weapons";
 import { BATTLEFIELD_WEAPONS } from "./battlefield-weapons";
 import { BO6_MP_WEAPONS } from "./bo6-mp-weapons";
@@ -15,6 +16,8 @@ import { GAMES, GAME_BY_ID, SNAPSHOT_DATE } from "./games";
 import { MW3_MP_WEAPONS } from "./mw3-mp-weapons";
 import { MW4_DMZ_WEAPONS } from "./mw4-dmz-weapons";
 import { MW4_MP_WEAPONS } from "./mw4-mp-weapons";
+import { PUBG_WEAPONS } from "./pubg-weapons";
+import { SIEGE_X_WEAPONS } from "./siege-weapons";
 import { TIER_ORDER } from "./tier";
 import type { Game, Weapon } from "./types";
 import { WARDOGS_WEAPONS } from "./wardogs-weapons";
@@ -37,6 +40,9 @@ export const WEAPONS: Weapon[] = [
   ...DELTA_FORCE_WARFARE_WEAPONS,
   ...DELTA_FORCE_OPERATIONS_WEAPONS,
   ...WARDOGS_WEAPONS,
+  ...PUBG_WEAPONS,
+  ...SIEGE_X_WEAPONS,
+  ...ARC_RAIDERS_WEAPONS,
 ];
 
 export function weaponsForGame(gameId: Game["id"]): Weapon[] {

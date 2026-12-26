@@ -12,9 +12,19 @@ export type GameId =
   | "battlefield-redsec"
   | "delta-force-warfare"
   | "delta-force-operations"
-  | "wardogs";
+  | "wardogs"
+  | "pubg"
+  | "r6-siege-x"
+  | "arc-raiders";
 
-export type Franchise = "Call of Duty" | "Battlefield" | "Delta Force" | "WARDOGS";
+export type Franchise =
+  | "Call of Duty"
+  | "Battlefield"
+  | "Delta Force"
+  | "WARDOGS"
+  | "PUBG"
+  | "Rainbow Six"
+  | "ARC Raiders";
 
 export type Tier = "S" | "A" | "B" | "C" | "D" | "U";
 
