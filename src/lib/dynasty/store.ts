@@ -126,6 +126,25 @@ export async function createDynasty(input: {
   return { ok: true, value: data as Dynasty };
 }
 
+/** Set the advance timezone (caller validates the IANA name first). */
+export async function setDynastyTimezone(
+  dynastyId: string,
+  timezone: string
+): Promise<Result<Dynasty>> {
+  const { data, error } = await db()
+    .from("dynasties")
+    .update({ timezone: timezone.trim() })
+    .eq("id", dynastyId)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] timezone write failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't save the advance timezone." };
+  }
+  return { ok: true, value: data as Dynasty };
+}
+
 // ─── Season state ───────────────────────────────────────────────────────
 
 /**

@@ -28,6 +28,9 @@ export const DISPUTE_STATUS_LABELS: Record<DisputeStatus, string> = {
 export const DISPUTE_OUTCOMES = ['resolved', 'dismissed'] as const
 export type DisputeOutcome = (typeof DISPUTE_OUTCOMES)[number]
 
+export const DISPUTE_NOTIFY_STATUSES = ['pending', 'sent', 'failed', 'skipped'] as const
+export type DisputeNotifyStatus = (typeof DISPUTE_NOTIFY_STATUSES)[number]
+
 export const DISPUTE_TITLE_MIN = 4
 export const DISPUTE_TITLE_MAX = 120
 export const DISPUTE_BODY_MIN = 4
@@ -114,6 +117,90 @@ export function validateDisputeInput(input: {
 /** A case only takes a decision while it is still open or assigned. */
 export function canDecideDispute(status: DisputeStatus): boolean {
   return status === 'open' || status === 'assigned'
+}
+
+export function normalizeNotifyStatus(value: unknown): DisputeNotifyStatus | null {
+  const key = cleanText(value).toLowerCase()
+  return (DISPUTE_NOTIFY_STATUSES as readonly string[]).includes(key)
+    ? (key as DisputeNotifyStatus)
+    : null
+}
+
+/** Only a failed DM (or one never sent) is worth retrying. */
+export function needsNotifyRetry(status: string | null | undefined): boolean {
+  if (status == null || status === '') return true
+  return status === 'failed' || status === 'pending'
+}
+
+/** The public ruling message: case, outcome, ruling text and who decided it. */
+export function disputeRulingText(input: {
+  leagueName: string
+  disputeNumber: number
+  title: string
+  status: DisputeStatus
+  decision: string | null
+  decidedByName?: string | null
+  decidedByDiscordId?: string | null
+  decidedAt?: string | null
+}): string {
+  const by = input.decidedByDiscordId
+    ? `<@${input.decidedByDiscordId}>`
+    : input.decidedByName ?? 'staff'
+  const when = input.decidedAt
+    ? ` · <t:${Math.floor(new Date(input.decidedAt).getTime() / 1000)}:R>`
+    : ''
+  return [
+    `⚖️ **${input.leagueName} — ${disputeNumberLabel(input.disputeNumber)} ${DISPUTE_STATUS_LABELS[input.status]}**`,
+    `**${input.title}**`,
+    input.decision ?? '—',
+    `Decided by ${by}${when}`,
+  ].join('\n')
+}
+
+/** The DM sent to the coach who filed a case when it is decided. */
+export function disputeRulingDm(input: {
+  leagueName: string
+  disputeNumber: number
+  title: string
+  status: DisputeStatus
+  decision: string | null
+}): string {
+  return [
+    `**${input.leagueName} — ${disputeNumberLabel(input.disputeNumber)} ${DISPUTE_STATUS_LABELS[input.status]}**`,
+    `Your dispute "${input.title}":`,
+    input.decision ?? '—',
+  ].join('\n')
+}
+
+/** The support panel message posted by /dispute panel. */
+export function disputePanelText(input: {
+  leagueName: string
+  counts: Record<DisputeStatus, number>
+  recent: Array<{
+    disputeNumber: number
+    title: string
+    status: DisputeStatus
+    decision: string | null
+  }>
+}): string {
+  const lines = [
+    `📋 **${input.leagueName} — support & disputes**`,
+    `${input.counts.open} open · ${input.counts.assigned} assigned · ` +
+      `${input.counts.resolved} resolved · ${input.counts.dismissed} dismissed`,
+    '',
+    '**File a dispute** — run `/dispute submit` with a title, what happened and a screenshot.',
+    '**Check a case** — run `/dispute list` for every case and its status.',
+    '**Staff** — `/dispute cases`, `/dispute assign`, `/dispute decide`.',
+  ]
+  if (input.recent.length > 0) {
+    lines.push('', '**Recent rulings**')
+    for (const row of input.recent) {
+      lines.push(
+        `• **${disputeNumberLabel(row.disputeNumber)}** · _${DISPUTE_STATUS_LABELS[row.status]}_ · **${row.title}** — ${row.decision ?? '—'}`
+      )
+    }
+  }
+  return lines.join('\n')
 }
 
 export function validateDisputeDecision(input: {
