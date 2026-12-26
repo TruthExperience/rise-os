@@ -5,12 +5,12 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     id: "codmetahub",
     name: "CODMETAHUB",
     platform: "Website",
-    games: "COD boards",
+    games: "COD boards, Zombies",
     url: "https://codmetahub.com/game/warzone",
     host: "codmetahub.com",
     description:
-      "Warzone plus MW4 Multiplayer and DMZ, Black Ops 7, Black Ops 6 and Modern Warfare 3 boards with tiers, attachment builds and loadout codes where published. MW3 has 119 weapons: 71 builds come from here and 48 D-tier builds from the WarzoneLoadout.games mirror.",
-    updated: "Read 22-25 Dec 2026",
+      "Warzone plus MW4 Multiplayer and DMZ, Black Ops 7, Black Ops 6 and Modern Warfare 3 boards with tiers, attachment builds and loadout codes where published. Tier source for all 49 Black Ops 7 Zombies and 52 Black Ops 6 Zombies sheets from the Dec 21, 2026 sync (Meta, A Tier and D Tier); their builds and codes match CODMunity's build on each weapon. MW3 has 119 weapons: 71 builds come from here and 48 D-tier builds from the WarzoneLoadout.games mirror.",
+    updated: "Read 22-25 Dec 2026; Zombies boards checked Dec 26, 2026",
   },
   {
     id: "cod-legacy-rules",
@@ -64,7 +64,7 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://codmunity.gg/",
     host: "codmunity.gg",
     description:
-      "Tier list, pick rate, TTK figures and detailed weapon pages. Source for Warzone stats, for 48 Delta Force Havoc Warfare builds and their tier grades (tier list updated Dec 24, 2026), and for all 49 Black Ops 7 Zombies and 52 Black Ops 6 Zombies builds and S-D tiers (boards checked Dec 26, 2026). Its MW3 Multiplayer builds were checked as an independent cross-source for the 48 missing weapons.",
+      "Tier list, pick rate, TTK figures and detailed weapon pages. Source for Warzone stats, for 48 Delta Force Havoc Warfare builds and their tier grades (tier list updated Dec 24, 2026), and for all 49 Black Ops 7 Zombies and 52 Black Ops 6 Zombies builds and their TTK/EaseScore figures (boards checked Dec 26, 2026; tiers on these two boards follow CODMETAHUB's Dec 21, 2026 sync). Its MW3 Multiplayer builds were checked as an independent cross-source for the 48 missing weapons.",
     updated:
       "Warzone snapshot 16 Dec 2026; Delta Force read Dec 24, 2026; Zombies boards checked Dec 26, 2026",
   },

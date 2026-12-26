@@ -12,7 +12,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#1 overall",
     "roleLabel": "Zombies",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -62,8 +62,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #1 overall in Absolute Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. CODMunity publishes no loadout code for this sheet, so apply the attachments by hand."
+      "CODMETAHUB lists it at #1 overall in Meta on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. CODMETAHUB lists N/A for the loadout code, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -80,7 +80,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#2 overall",
     "roleLabel": "Zombies",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -131,8 +131,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "M03-2TKIF-FFL83-51",
     "why": [
-      "CODMunity ranks it #2 overall in Absolute Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #2 overall in Meta on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -149,7 +149,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#3 overall",
     "roleLabel": "Zombies",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [],
     "build": [
       {
@@ -187,8 +187,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "R02-C44Y3-JHKBK-11",
     "why": [
-      "CODMunity ranks it #3 overall in Absolute Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #3 overall in Meta on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -205,7 +205,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#4 overall",
     "roleLabel": "Zombies",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -256,8 +256,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "L10-693JW-UQDY1-1",
     "why": [
-      "CODMunity ranks it #4 overall in Absolute Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #4 overall in Meta on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Hold a long lane with the trigger down and watch your ammo. Buy ammo crates and Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -274,7 +274,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#5 overall",
     "roleLabel": "Zombies",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [],
     "build": [
       {
@@ -312,8 +312,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "C05-21WSX-8A6C8-NY11",
     "why": [
-      "CODMunity ranks it #5 overall in Absolute Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #5 overall in Meta on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Fight close and back away while firing. Aim for headshots and use Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -330,7 +330,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#6 overall",
     "roleLabel": "Zombies",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -368,8 +368,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "M02-BFTE4-LWUCS-31",
     "why": [
-      "CODMunity ranks it #6 overall in Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #6 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -386,7 +386,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#7 overall",
     "roleLabel": "Zombies",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -420,8 +420,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "C01-AXMQM-1EUL1-1",
     "why": [
-      "CODMunity ranks it #7 overall in Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 7 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #7 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 7 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Fight close and back away while firing. Aim for headshots and use Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -438,7 +438,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#8 overall",
     "roleLabel": "Zombies",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -485,8 +485,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "L02-2BK3Y-6REY5-51",
     "why": [
-      "CODMunity ranks it #8 overall in Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 7 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #8 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 7 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Hold a long lane with the trigger down and watch your ammo. Buy ammo crates and Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -503,7 +503,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#9 overall",
     "roleLabel": "Zombies",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -550,8 +550,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "S03-2WA8H-RHMZ4-71",
     "why": [
-      "CODMunity ranks it #9 overall in Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 7 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #9 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 7 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -568,7 +568,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#10 overall",
     "roleLabel": "Zombies",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -615,8 +615,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "S16-3MHUI-7S531",
     "why": [
-      "CODMunity ranks it #10 overall in Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 7 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #10 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 7 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -633,7 +633,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#11 overall",
     "roleLabel": "Zombies",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -684,8 +684,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "S10-L5W86-B8JWU-31",
     "why": [
-      "CODMunity ranks it #11 overall in Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #11 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -702,7 +702,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#12 overall",
     "roleLabel": "Zombies",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -736,8 +736,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "C03-2JE7B-NUIMI-SY11",
     "why": [
-      "CODMunity ranks it #12 overall in Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 7 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #12 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 7 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Fight close and back away while firing. Aim for headshots and use Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -754,7 +754,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#13 overall",
     "roleLabel": "Zombies",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -805,8 +805,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A05-TTVIK-6MYFU-51",
     "why": [
-      "CODMunity ranks it #13 overall in Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #13 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -823,7 +823,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#14 overall",
     "roleLabel": "Zombies",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -862,8 +862,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "P03-LXRKJ-2ZB11",
     "why": [
-      "CODMunity ranks it #14 overall in Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 5 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #14 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 5 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Keep it as a fast backup or build it for akimbo close fights. Aim for headshots and upgrade it when points allow.",
     "pairLabel": "Pair with",
@@ -880,7 +880,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#15 overall",
     "roleLabel": "Zombies",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -919,8 +919,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "P01-AAEBZ-5YCNQ-11",
     "why": [
-      "CODMunity ranks it #15 overall in Meta on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 5 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #15 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 5 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Keep it as a fast backup or build it for akimbo close fights. Aim for headshots and upgrade it when points allow.",
     "pairLabel": "Pair with",
@@ -936,8 +936,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#16 overall",
     "roleLabel": "Zombies",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -988,8 +988,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "S07-2W296-BEF9Y-51",
     "why": [
-      "CODMunity ranks it #16 overall in Contenders on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #16 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1005,8 +1005,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#17 overall",
     "roleLabel": "Zombies",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1057,8 +1057,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "S04-2WF86-Z6XZS-51",
     "why": [
-      "CODMunity ranks it #17 overall in Contenders on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #17 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1074,8 +1074,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#18 overall",
     "roleLabel": "Zombies",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1126,8 +1126,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "S05-2W29F-6Q2XW-51",
     "why": [
-      "CODMunity ranks it #18 overall in Contenders on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #18 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1143,8 +1143,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#19 overall",
     "roleLabel": "Zombies",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1195,8 +1195,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "S01-2W29F-6PWUQ-51",
     "why": [
-      "CODMunity ranks it #19 overall in Contenders on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #19 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1212,8 +1212,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#20 overall",
     "roleLabel": "Zombies",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1264,8 +1264,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "S14-2W299-6PK6S-31",
     "why": [
-      "CODMunity ranks it #20 overall in Contenders on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #20 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1281,8 +1281,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#21 overall",
     "roleLabel": "Zombies",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1307,10 +1307,6 @@ const RAW: RawWeapon[] = [
         "item": "Redwell Shade-X Suppressor"
       },
       {
-        "slot": "Barrel",
-        "item": "8.6” MFS Stratus-X Barrel"
-      },
-      {
         "slot": "Underbarrel",
         "item": "Quickstep Foregrip"
       },
@@ -1329,12 +1325,16 @@ const RAW: RawWeapon[] = [
       {
         "slot": "Fire Mods",
         "item": "Recoil Sync Unit"
+      },
+      {
+        "slot": "Barrel",
+        "item": "8.6\" MFS Stratus-X Barrel"
       }
     ],
     "code": "S06-2W29F-6PWMF-51",
     "why": [
-      "CODMunity ranks it #21 overall in Contenders on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #21 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1350,8 +1350,8 @@ const RAW: RawWeapon[] = [
     "className": "Pistol",
     "rankLabel": "#22 overall",
     "roleLabel": "Zombies",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1390,8 +1390,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "P07-AABQ1-587VN-31",
     "why": [
-      "CODMunity ranks it #22 overall in Contenders on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 5 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #22 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 5 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Keep it as a fast backup or build it for akimbo close fights. Aim for headshots and upgrade it when points allow.",
     "pairLabel": "Pair with",
@@ -1407,8 +1407,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#23 overall",
     "roleLabel": "Zombies",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1459,8 +1459,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "S15-2W29H-ZHF3D-11",
     "why": [
-      "CODMunity ranks it #23 overall in Contenders on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #23 overall in A tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1476,8 +1476,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#24 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1528,8 +1528,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A09-34THF-1D6MJ-51",
     "why": [
-      "CODMunity ranks it #24 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #24 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1545,8 +1545,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#25 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1597,8 +1597,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "S02-2W26M-MQBZN-31",
     "why": [
-      "CODMunity ranks it #25 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #25 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1614,8 +1614,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#26 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1640,10 +1640,6 @@ const RAW: RawWeapon[] = [
         "item": "Redwell Shade-X Suppressor"
       },
       {
-        "slot": "Barrel",
-        "item": "Tokay Hunter Barrel"
-      },
-      {
         "slot": "Underbarrel",
         "item": "Strider Handstop"
       },
@@ -1662,12 +1658,16 @@ const RAW: RawWeapon[] = [
       {
         "slot": "Fire Mods",
         "item": "Recoil Sync Unit"
+      },
+      {
+        "slot": "Barrel",
+        "item": "Tokay Hunter Barrel"
       }
     ],
     "code": "S09-LFIE1-9CNE7-31",
     "why": [
-      "CODMunity ranks it #26 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #26 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1683,8 +1683,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#27 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1735,8 +1735,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A02-34FGE-EITVJ-51",
     "why": [
-      "CODMunity ranks it #27 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #27 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1752,8 +1752,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#28 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1796,8 +1796,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A01-32TV6-58WDH-X311",
     "why": [
-      "CODMunity ranks it #28 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 6 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #28 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 6 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1813,8 +1813,8 @@ const RAW: RawWeapon[] = [
     "className": "LMG",
     "rankLabel": "#29 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1865,8 +1865,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "L04-2R4V5-9Q1DQ-51",
     "why": [
-      "CODMunity ranks it #29 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #29 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Hold a long lane with the trigger down and watch your ammo. Buy ammo crates and Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -1882,8 +1882,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#30 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -1934,8 +1934,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A17-2JDGL-TLDDG-8F11",
     "why": [
-      "CODMunity ranks it #30 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #30 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1951,8 +1951,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#31 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2003,8 +2003,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A16-AV4T6-T8LL5-1",
     "why": [
-      "CODMunity ranks it #31 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #31 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2020,8 +2020,8 @@ const RAW: RawWeapon[] = [
     "className": "Marksman Rifle",
     "rankLabel": "#32 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2072,8 +2072,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "M01-2TVYV-DN7SU-51",
     "why": [
-      "CODMunity ranks it #32 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #32 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -2089,8 +2089,8 @@ const RAW: RawWeapon[] = [
     "className": "Shotgun",
     "rankLabel": "#33 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2124,8 +2124,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "C02-B6FDR-6HPJ1-1",
     "why": [
-      "CODMunity ranks it #33 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 7 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #33 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 7 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Fight close and back away while firing. Aim for headshots and use Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -2141,8 +2141,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#34 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2193,8 +2193,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A06-34FGE-EITRS-51",
     "why": [
-      "CODMunity ranks it #34 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #34 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2210,8 +2210,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#35 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2262,8 +2262,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A03-36W7E-5T5AN-51",
     "why": [
-      "CODMunity ranks it #35 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #35 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2279,8 +2279,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#36 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2331,8 +2331,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A13-34FDP-PA5N5-51",
     "why": [
-      "CODMunity ranks it #36 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #36 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2348,8 +2348,8 @@ const RAW: RawWeapon[] = [
     "className": "Sniper Rifle",
     "rankLabel": "#37 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2387,8 +2387,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "R01-32TQ3-F27QH-JL11",
     "why": [
-      "CODMunity ranks it #37 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #37 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -2404,8 +2404,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#38 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2456,8 +2456,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A11-34FJ6-XIIAB-31",
     "why": [
-      "CODMunity ranks it #38 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #38 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2473,8 +2473,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#39 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2525,8 +2525,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A14-34FKM-X4A1D-51",
     "why": [
-      "CODMunity ranks it #39 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #39 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2542,8 +2542,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#40 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2594,8 +2594,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A12-34QVF-ZM3IW-31",
     "why": [
-      "CODMunity ranks it #40 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #40 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2611,8 +2611,8 @@ const RAW: RawWeapon[] = [
     "className": "Marksman Rifle",
     "rankLabel": "#41 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2663,8 +2663,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "M07-2TW4J-NF3LH-11",
     "why": [
-      "CODMunity ranks it #41 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #41 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -2680,8 +2680,8 @@ const RAW: RawWeapon[] = [
     "className": "Marksman Rifle",
     "rankLabel": "#42 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2732,8 +2732,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "M05-2TYMN-CFNQ1-71",
     "why": [
-      "CODMunity ranks it #42 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #42 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -2749,8 +2749,8 @@ const RAW: RawWeapon[] = [
     "className": "LMG",
     "rankLabel": "#43 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2801,8 +2801,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "L01-2RHTW-36WLQ-51",
     "why": [
-      "CODMunity ranks it #43 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #43 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Hold a long lane with the trigger down and watch your ammo. Buy ammo crates and Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -2818,8 +2818,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#44 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2870,8 +2870,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "A07-34FJ3-Z3L7L-31",
     "why": [
-      "CODMunity ranks it #44 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #44 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2887,8 +2887,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#45 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2913,10 +2913,6 @@ const RAW: RawWeapon[] = [
         "item": "Redwell Shade-X Suppressor"
       },
       {
-        "slot": "Barrel",
-        "item": "14.6” MFS Pulse Load+ Barrel"
-      },
-      {
         "slot": "Underbarrel",
         "item": "Quickstep Foregrip"
       },
@@ -2935,12 +2931,16 @@ const RAW: RawWeapon[] = [
       {
         "slot": "Fire Mods",
         "item": "Bolt Carrier Group"
+      },
+      {
+        "slot": "Barrel",
+        "item": "14.6\" MFS Pulse Load+ Barrel"
       }
     ],
     "code": "A04-34QVY-TDPW1-31",
     "why": [
-      "CODMunity ranks it #45 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #45 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2956,8 +2956,8 @@ const RAW: RawWeapon[] = [
     "className": "Pistol",
     "rankLabel": "#46 overall",
     "roleLabel": "Zombies",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [
       {
         "label": "TTK 0–10 m",
@@ -2996,8 +2996,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "P02-N6MDR-3BND5-1",
     "why": [
-      "CODMunity ranks it #46 overall in Average Performers on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 5 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #46 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 5 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Keep it as a fast backup or build it for akimbo close fights. Aim for headshots and upgrade it when points allow.",
     "pairLabel": "Pair with",
@@ -3014,7 +3014,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#47 overall",
     "roleLabel": "Zombies",
     "tier": "D",
-    "tierLabel": "Below Average",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -3048,8 +3048,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "R03-6J4M2-VVJ31",
     "why": [
-      "CODMunity ranks it #47 overall in Below Average on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 7 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #47 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 7 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -3066,7 +3066,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#48 overall",
     "roleLabel": "Zombies",
     "tier": "D",
-    "tierLabel": "Below Average",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -3104,8 +3104,8 @@ const RAW: RawWeapon[] = [
     ],
     "code": "R07-2RHW8-QW6QD-11",
     "why": [
-      "CODMunity ranks it #48 overall in Below Average on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #48 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -3122,7 +3122,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#49 overall",
     "roleLabel": "Zombies",
     "tier": "D",
-    "tierLabel": "Below Average",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -3132,10 +3132,6 @@ const RAW: RawWeapon[] = [
       {
         "slot": "Muzzle",
         "item": "Redwell Shade-X Suppressor"
-      },
-      {
-        "slot": "Barrel",
-        "item": "MFS 25\" Voltve Barrel"
       },
       {
         "slot": "Underbarrel",
@@ -3156,12 +3152,16 @@ const RAW: RawWeapon[] = [
       {
         "slot": "Fire Mods",
         "item": "Light Bolt"
+      },
+      {
+        "slot": "Barrel",
+        "item": "MFS 25\" Voltve Barrel"
       }
     ],
     "code": "R05-2R4TK-3W9Y9-11",
     "why": [
-      "CODMunity ranks it #49 overall in Below Average on its Black Ops 7 Zombies board (checked Dec 26, 2026).",
-      "This recommended Zombies build uses 8 attachments. Copy the loadout code to apply it in game."
+      "CODMETAHUB lists it at #49 overall in D tier on the Black Ops 7 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Zombies build uses 8 attachments and matches CODMETAHUB. Copy the loadout code to apply it in game."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -3171,7 +3171,7 @@ const RAW: RawWeapon[] = [
       "url": "https://codmunity.gg/weapon/bo7/hawker-hx"
     }
   }
-];
+]
 
 export const BO7_ZOMBIES_WEAPONS: Weapon[] = RAW.map((weapon) => ({
   ...weapon,

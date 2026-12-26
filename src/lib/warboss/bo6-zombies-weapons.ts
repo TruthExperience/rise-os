@@ -12,7 +12,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#1 overall",
     "roleLabel": "High Rounds",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [],
     "build": [
       {
@@ -49,8 +49,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #1 overall in Absolute Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #1 overall in Meta on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Hold a long lane with the trigger down and watch your ammo. Buy ammo crates and Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -67,7 +67,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#2 overall",
     "roleLabel": "High Rounds",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [],
     "build": [
       {
@@ -104,8 +104,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #2 overall in Absolute Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #2 overall in Meta on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -122,7 +122,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#3 overall",
     "roleLabel": "High Rounds",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [],
     "build": [
       {
@@ -159,8 +159,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #3 overall in Absolute Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #3 overall in Meta on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Hold a long lane with the trigger down and watch your ammo. Buy ammo crates and Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -177,7 +177,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#4 overall",
     "roleLabel": "High Rounds",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [],
     "build": [
       {
@@ -214,8 +214,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #4 overall in Absolute Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #4 overall in Meta on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Fight close and back away while firing. Aim for headshots and use Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -232,7 +232,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#5 overall",
     "roleLabel": "High Rounds",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [],
     "build": [
       {
@@ -269,8 +269,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #5 overall in Absolute Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #5 overall in Meta on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -287,7 +287,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#6 overall",
     "roleLabel": "High Rounds",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [],
     "build": [
       {
@@ -324,8 +324,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #6 overall in Absolute Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #6 overall in Meta on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -342,7 +342,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#7 overall",
     "roleLabel": "High Rounds",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [],
     "build": [
       {
@@ -379,8 +379,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #7 overall in Absolute Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #7 overall in Meta on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Hold a long lane with the trigger down and watch your ammo. Buy ammo crates and Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -397,7 +397,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#8 overall",
     "roleLabel": "High Rounds",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [],
     "build": [
       {
@@ -430,8 +430,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #8 overall in Absolute Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 7 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #8 overall in Meta on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 7 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Fight close and back away while firing. Aim for headshots and use Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -448,7 +448,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#9 overall",
     "roleLabel": "High Rounds",
     "tier": "S",
-    "tierLabel": "Absolute Meta",
+    "tierLabel": "Meta",
     "stats": [],
     "build": [
       {
@@ -485,8 +485,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #9 overall in Absolute Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #9 overall in Meta on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Fight close and back away while firing. Aim for headshots and use Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -503,7 +503,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#10 overall",
     "roleLabel": "High Rounds",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -540,8 +540,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #10 overall in Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #10 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Hold a long lane with the trigger down and watch your ammo. Buy ammo crates and Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -558,7 +558,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#11 overall",
     "roleLabel": "High Rounds",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -579,8 +579,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #11 overall in Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 4 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #11 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 4 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Use its special effect and keep a backup gun for raw damage. Aim for headshots and Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -597,7 +597,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#12 overall",
     "roleLabel": "High Rounds",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -634,8 +634,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #12 overall in Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #12 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -652,7 +652,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#13 overall",
     "roleLabel": "High Rounds",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -689,8 +689,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #13 overall in Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #13 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -707,7 +707,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#14 overall",
     "roleLabel": "High Rounds",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -732,8 +732,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #14 overall in Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 5 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #14 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 5 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Keep it as a fast backup or build it for akimbo close fights. Aim for headshots and upgrade it when points allow.",
     "pairLabel": "Pair with",
@@ -750,7 +750,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#15 overall",
     "roleLabel": "High Rounds",
     "tier": "A",
-    "tierLabel": "Meta",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -787,8 +787,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #15 overall in Meta on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #15 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -804,8 +804,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#16 overall",
     "roleLabel": "High Rounds",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -842,8 +842,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #16 overall in Contenders on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #16 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -859,8 +859,8 @@ const RAW: RawWeapon[] = [
     "className": "Pistol",
     "rankLabel": "#17 overall",
     "roleLabel": "Camo Grind",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -885,8 +885,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #17 overall in Contenders on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Camo Grind build uses 5 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #17 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Camo Grind build uses 5 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Keep it as a fast backup or build it for akimbo close fights. Aim for headshots and upgrade it when points allow.",
     "pairLabel": "Pair with",
@@ -902,8 +902,8 @@ const RAW: RawWeapon[] = [
     "className": "Marksman Rifle",
     "rankLabel": "#18 overall",
     "roleLabel": "High Rounds",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -940,8 +940,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #18 overall in Contenders on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #18 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -957,8 +957,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#19 overall",
     "roleLabel": "High Rounds",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -991,8 +991,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #19 overall in Contenders on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 7 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #19 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 7 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1008,8 +1008,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#20 overall",
     "roleLabel": "High Rounds",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -1046,8 +1046,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #20 overall in Contenders on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #20 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1063,8 +1063,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#21 overall",
     "roleLabel": "High Rounds",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -1101,8 +1101,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #21 overall in Contenders on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #21 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1118,8 +1118,8 @@ const RAW: RawWeapon[] = [
     "className": "Marksman Rifle",
     "rankLabel": "#22 overall",
     "roleLabel": "High Rounds",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -1156,8 +1156,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #22 overall in Contenders on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #22 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -1173,8 +1173,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#23 overall",
     "roleLabel": "High Rounds",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -1203,8 +1203,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #23 overall in Contenders on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 6 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #23 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 6 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1220,8 +1220,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#24 overall",
     "roleLabel": "High Rounds",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -1258,8 +1258,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #24 overall in Contenders on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #24 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1275,8 +1275,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#25 overall",
     "roleLabel": "High Rounds",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -1313,8 +1313,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #25 overall in Contenders on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #25 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1330,8 +1330,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#26 overall",
     "roleLabel": "High Rounds",
-    "tier": "B",
-    "tierLabel": "Contenders",
+    "tier": "A",
+    "tierLabel": "A tier",
     "stats": [],
     "build": [
       {
@@ -1368,8 +1368,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #26 overall in Contenders on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #26 overall in A tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1385,8 +1385,8 @@ const RAW: RawWeapon[] = [
     "className": "Sniper",
     "rankLabel": "#27 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -1423,8 +1423,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #27 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #27 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -1440,8 +1440,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#28 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -1478,8 +1478,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #28 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #28 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1495,8 +1495,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#29 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -1533,8 +1533,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #29 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #29 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1550,8 +1550,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#30 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -1588,8 +1588,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #30 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #30 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1605,8 +1605,8 @@ const RAW: RawWeapon[] = [
     "className": "Sniper",
     "rankLabel": "#31 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -1643,8 +1643,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #31 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #31 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -1660,8 +1660,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#32 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -1698,8 +1698,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #32 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #32 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1715,8 +1715,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#33 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -1753,8 +1753,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #33 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #33 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1770,8 +1770,8 @@ const RAW: RawWeapon[] = [
     "className": "Pistol",
     "rankLabel": "#34 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -1796,8 +1796,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #34 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 5 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #34 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 5 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Keep it as a fast backup or build it for akimbo close fights. Aim for headshots and upgrade it when points allow.",
     "pairLabel": "Pair with",
@@ -1813,8 +1813,8 @@ const RAW: RawWeapon[] = [
     "className": "Marksman Rifle",
     "rankLabel": "#35 overall",
     "roleLabel": "Pack-a-Punchers",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -1851,8 +1851,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #35 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Pack-a-Punchers build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #35 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Pack-a-Punchers build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -1868,8 +1868,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#36 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -1906,8 +1906,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #36 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #36 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1923,8 +1923,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#37 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -1961,8 +1961,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #37 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #37 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -1978,8 +1978,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#38 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2016,8 +2016,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #38 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #38 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2033,8 +2033,8 @@ const RAW: RawWeapon[] = [
     "className": "LMG",
     "rankLabel": "#39 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2071,8 +2071,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #39 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #39 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Hold a long lane with the trigger down and watch your ammo. Buy ammo crates and Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -2088,8 +2088,8 @@ const RAW: RawWeapon[] = [
     "className": "Sniper",
     "rankLabel": "#40 overall",
     "roleLabel": "Camo Grind",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2126,8 +2126,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #40 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Camo Grind build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #40 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Camo Grind build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -2143,8 +2143,8 @@ const RAW: RawWeapon[] = [
     "className": "SMG",
     "rankLabel": "#41 overall",
     "roleLabel": "High Rounds",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2181,8 +2181,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #41 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #41 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2198,8 +2198,8 @@ const RAW: RawWeapon[] = [
     "className": "Pistol",
     "rankLabel": "#42 overall",
     "roleLabel": "Camo Grind",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2224,8 +2224,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #42 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Camo Grind build uses 5 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #42 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Camo Grind build uses 5 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Keep it as a fast backup or build it for akimbo close fights. Aim for headshots and upgrade it when points allow.",
     "pairLabel": "Pair with",
@@ -2241,8 +2241,8 @@ const RAW: RawWeapon[] = [
     "className": "Assault Rifle",
     "rankLabel": "#43 overall",
     "roleLabel": "Camo Grind",
-    "tier": "C",
-    "tierLabel": "Average Performers",
+    "tier": "D",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2279,8 +2279,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #43 overall in Average Performers on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Camo Grind build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #43 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Camo Grind build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2297,7 +2297,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#44 overall",
     "roleLabel": "Camo Grind",
     "tier": "D",
-    "tierLabel": "Below Average",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2322,8 +2322,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #44 overall in Below Average on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Camo Grind build uses 5 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #44 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Camo Grind build uses 5 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Use its special effect and keep a backup gun for raw damage. Aim for headshots and Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -2340,7 +2340,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#45 overall",
     "roleLabel": "Camo Grind",
     "tier": "D",
-    "tierLabel": "Below Average",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2373,8 +2373,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #45 overall in Below Average on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Camo Grind build uses 7 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #45 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Camo Grind build uses 7 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -2391,7 +2391,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#46 overall",
     "roleLabel": "Camo Grind",
     "tier": "D",
-    "tierLabel": "Below Average",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2400,8 +2400,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #46 overall in Below Average on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Camo Grind build uses 1 attachment. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #46 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Camo Grind build uses 1 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Use its special effect and keep a backup gun for raw damage. Aim for headshots and Pack-a-Punch when points allow.",
     "pairLabel": "Pair with",
@@ -2418,7 +2418,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#47 overall",
     "roleLabel": "Camo Grind",
     "tier": "D",
-    "tierLabel": "Below Average",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2455,8 +2455,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #47 overall in Below Average on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Camo Grind build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #47 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Camo Grind build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -2473,7 +2473,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#48 overall",
     "roleLabel": "Camo Grind",
     "tier": "D",
-    "tierLabel": "Below Average",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2498,8 +2498,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #48 overall in Below Average on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Camo Grind build uses 5 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #48 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Camo Grind build uses 5 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Keep it as a fast backup or build it for akimbo close fights. Aim for headshots and upgrade it when points allow.",
     "pairLabel": "Pair with",
@@ -2516,16 +2516,12 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#49 overall",
     "roleLabel": "Camo Grind",
     "tier": "D",
-    "tierLabel": "Below Average",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
         "slot": "Optic",
         "item": "Kepler Microflex"
-      },
-      {
-        "slot": "Muzzle",
-        "item": "Suppressor"
       },
       {
         "slot": "Barrel",
@@ -2550,11 +2546,15 @@ const RAW: RawWeapon[] = [
       {
         "slot": "Fire Mods",
         "item": "Recoil Springs"
+      },
+      {
+        "slot": "Muzzle",
+        "item": "Suppressor"
       }
     ],
     "why": [
-      "CODMunity ranks it #49 overall in Below Average on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Camo Grind build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #49 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Camo Grind build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -2571,7 +2571,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#50 overall",
     "roleLabel": "High Rounds",
     "tier": "D",
-    "tierLabel": "Below Average",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2608,8 +2608,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #50 overall in Below Average on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended High Rounds build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #50 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended High Rounds build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Train zombies in a loop at close to mid range. Aim for headshots and buy Pack-a-Punch upgrades when points allow.",
     "pairLabel": "Pair with",
@@ -2626,7 +2626,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#51 overall",
     "roleLabel": "Camo Grind",
     "tier": "D",
-    "tierLabel": "Below Average",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2663,8 +2663,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #51 overall in Below Average on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Camo Grind build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #51 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Camo Grind build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -2681,7 +2681,7 @@ const RAW: RawWeapon[] = [
     "rankLabel": "#52 overall",
     "roleLabel": "Camo Grind",
     "tier": "D",
-    "tierLabel": "Below Average",
+    "tierLabel": "D tier",
     "stats": [],
     "build": [
       {
@@ -2718,8 +2718,8 @@ const RAW: RawWeapon[] = [
       }
     ],
     "why": [
-      "CODMunity ranks it #52 overall in Below Average on its Black Ops 6 Zombies board (checked Dec 26, 2026).",
-      "This recommended Camo Grind build uses 8 attachments. CODMunity publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
+      "CODMETAHUB lists it at #52 overall in D tier on the Black Ops 6 Zombies board (Dec 21, 2026 sync).",
+      "The recommended Camo Grind build uses 8 attachments and matches CODMETAHUB. CODMETAHUB publishes no loadout code for its Black Ops 6 Zombies builds, so apply the attachments by hand."
     ],
     "howTo": "Kill from the back line and line up headshots. Keep a fast sidearm for zombies that get close.",
     "pairLabel": "Pair with",
@@ -2729,7 +2729,7 @@ const RAW: RawWeapon[] = [
       "url": "https://codmunity.gg/weapon/bo6/hdr"
     }
   }
-];
+]
 
 export const BO6_ZOMBIES_WEAPONS: Weapon[] = RAW.map((weapon) => ({
   ...weapon,
