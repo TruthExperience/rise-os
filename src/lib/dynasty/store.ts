@@ -11,6 +11,7 @@
 
 import { createAdminClient } from "@/lib/supabase/server";
 import { normalizeGameValue } from "@/lib/games/titles";
+import type { LeagueHistoryKind } from "./league-tools";
 import {
   roleRank,
   type CoachWithTeam,
@@ -1172,4 +1173,245 @@ export async function listDynastyBackups(
 
   if (error) return readFailed("backup list read", error);
   return { ok: true, value: (data ?? []) as DynastyBackupMeta[] };
+}
+
+// ─── League history ──────────────────────────────────────────────────────
+
+export interface LeagueHistoryRow {
+  id: string;
+  dynasty_id: string;
+  league_id: string;
+  kind: LeagueHistoryKind;
+  season_number: number;
+  label: string;
+  team: string;
+  runner_up: string | null;
+  record: string | null;
+  notes: string | null;
+  created_by_discord_id: string | null;
+  created_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** History records for one dynasty, newest season first. */
+export async function listLeagueHistory(
+  dynastyId: string,
+  seasonNumber?: number | null
+): Promise<Result<LeagueHistoryRow[]>> {
+  let query = db()
+    .from("league_history")
+    .select("*")
+    .eq("dynasty_id", dynastyId);
+  if (typeof seasonNumber === "number") {
+    query = query.eq("season_number", seasonNumber);
+  }
+  const { data, error } = await query
+    .order("season_number", { ascending: false })
+    .order("kind", { ascending: true })
+    .order("created_at", { ascending: true });
+
+  if (error) return readFailed("league history read", error);
+  return { ok: true, value: (data ?? []) as LeagueHistoryRow[] };
+}
+
+/**
+ * Adds or updates one history record. The key is dynasty, kind, season and
+ * label: recording a season's champion again replaces it instead of adding a
+ * second row, while two conference winners in one season keep their labels.
+ */
+export async function saveLeagueHistoryRecord(input: {
+  dynastyId: string;
+  leagueId: string;
+  kind: LeagueHistoryKind;
+  seasonNumber: number;
+  label?: string | null;
+  team: string;
+  runnerUp?: string | null;
+  record?: string | null;
+  notes?: string | null;
+  actorDiscordId?: string | null;
+  actorName?: string | null;
+}): Promise<Result<LeagueHistoryRow>> {
+  const { data, error } = await db()
+    .from("league_history")
+    .upsert(
+      {
+        dynasty_id: input.dynastyId,
+        league_id: input.leagueId,
+        kind: input.kind,
+        season_number: input.seasonNumber,
+        label: (input.label ?? "").trim(),
+        team: input.team.trim(),
+        runner_up: input.runnerUp?.trim() || null,
+        record: input.record?.trim() || null,
+        notes: input.notes?.trim() || null,
+        created_by_discord_id: input.actorDiscordId ?? null,
+        created_by_name: input.actorName ?? null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "dynasty_id,kind,season_number,label" }
+    )
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] league history write failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't save the history record." };
+  }
+  return { ok: true, value: data as LeagueHistoryRow };
+}
+
+// ─── Coach careers ──────────────────────────────────────────────────────
+
+export interface CoachCareerRow {
+  id: string;
+  dynasty_id: string;
+  league_id: string;
+  coach_discord_id: string;
+  coach_name: string | null;
+  team: string;
+  seasons: string | null;
+  wins: number;
+  losses: number;
+  titles: number;
+  notes: string | null;
+  created_by_discord_id: string | null;
+  created_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Every recorded coach career tenure for one dynasty. */
+export async function listCoachCareers(dynastyId: string): Promise<Result<CoachCareerRow[]>> {
+  const { data, error } = await db()
+    .from("league_coach_careers")
+    .select("*")
+    .eq("dynasty_id", dynastyId)
+    .order("created_at", { ascending: true });
+
+  if (error) return readFailed("coach career read", error);
+  return { ok: true, value: (data ?? []) as CoachCareerRow[] };
+}
+
+/** Adds or updates one coach's tenure with one team. */
+export async function saveCoachCareer(input: {
+  dynastyId: string;
+  leagueId: string;
+  coachDiscordId: string;
+  coachName?: string | null;
+  team: string;
+  seasons?: string | null;
+  wins: number;
+  losses: number;
+  titles: number;
+  notes?: string | null;
+  actorDiscordId?: string | null;
+  actorName?: string | null;
+}): Promise<Result<CoachCareerRow>> {
+  const { data, error } = await db()
+    .from("league_coach_careers")
+    .upsert(
+      {
+        dynasty_id: input.dynastyId,
+        league_id: input.leagueId,
+        coach_discord_id: input.coachDiscordId,
+        coach_name: input.coachName ?? null,
+        team: input.team.trim(),
+        seasons: input.seasons?.trim() || null,
+        wins: input.wins,
+        losses: input.losses,
+        titles: input.titles,
+        notes: input.notes?.trim() || null,
+        created_by_discord_id: input.actorDiscordId ?? null,
+        created_by_name: input.actorName ?? null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "dynasty_id,coach_discord_id,team" }
+    )
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] coach career write failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't save the coach career." };
+  }
+  return { ok: true, value: data as CoachCareerRow };
+}
+
+// ─── Coach profiles (read side for the panel) ────────────────────────────
+
+export interface CoachProfileRow {
+  discord_id: string;
+  offense_scheme: string | null;
+  defense_scheme: string | null;
+  notes: string | null;
+}
+
+export async function listCoachProfiles(dynastyId: string): Promise<Result<CoachProfileRow[]>> {
+  const { data, error } = await db()
+    .from("sportsboss_coach_profiles")
+    .select("discord_id, offense_scheme, defense_scheme, notes")
+    .eq("dynasty_id", dynastyId);
+
+  if (error) return readFailed("coach profile read", error);
+  return { ok: true, value: (data ?? []) as CoachProfileRow[] };
+}
+
+// ─── Saved Discord panels ───────────────────────────────────────────────
+
+export interface LeaguePanelRow {
+  league_id: string;
+  panel_kind: string;
+  channel_id: string;
+  message_id: string;
+}
+
+/** The saved Discord message for one league panel kind, or null. */
+export async function getLeaguePanel(
+  leagueId: string,
+  panelKind: string
+): Promise<Result<LeaguePanelRow | null>> {
+  const { data, error } = await db()
+    .from("sportsboss_discord_panels")
+    .select("league_id, panel_kind, channel_id, message_id")
+    .eq("league_id", leagueId)
+    .eq("panel_kind", panelKind)
+    .maybeSingle();
+
+  if (error) return readFailed("panel read", error);
+  return { ok: true, value: (data as LeaguePanelRow | null) ?? null };
+}
+
+/** Saves where one league panel lives, so a refresh edits the same message. */
+export async function saveLeaguePanel(input: {
+  leagueId: string;
+  panelKind: string;
+  channelId: string;
+  messageId: string;
+  actorDiscordId?: string | null;
+  actorName?: string | null;
+}): Promise<Result<LeaguePanelRow>> {
+  const { data, error } = await db()
+    .from("sportsboss_discord_panels")
+    .upsert(
+      {
+        league_id: input.leagueId,
+        panel_kind: input.panelKind,
+        channel_id: input.channelId,
+        message_id: input.messageId,
+        updated_by: input.actorDiscordId ?? null,
+        updated_by_name: input.actorName ?? null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "league_id,panel_kind" }
+    )
+    .select("league_id, panel_kind, channel_id, message_id")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] panel write failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't save the panel location." };
+  }
+  return { ok: true, value: data as LeaguePanelRow };
 }
