@@ -14,11 +14,13 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { sportEmoji, sportFamilyOf, sportLabel } from '@/lib/games/titles'
 import { getCoach, getDynasty, listTeams } from '@/lib/dynasty/store'
 import {
+  isGovernanceAdmin,
   listAccessibleLeagues,
   type GovernanceActor,
   type LeagueHeader,
 } from './data'
 import {
+  PROSPECT_NAME_MIN,
   PROSPECT_STATUSES,
   validateProspectInput,
   validateProspectPatch,
@@ -317,6 +319,117 @@ export async function updateProspect(
 
   const teamNames = await teamNamesFor(context.value.dynasty?.id ?? null)
   return { ok: true, value: toView(data as ProspectRow, teamNames) }
+}
+
+/**
+ * Staff add or update of one prospect for a chosen dynasty team
+ * (`/league recruit-prospect`). One prospect per league, name and position:
+ * running it again for the same name and position updates that row (fields
+ * not given keep their saved values) and puts it on the chosen team.
+ */
+export async function saveRecruitProspect(
+  leagueId: string,
+  actor: GovernanceActor,
+  input: { teamId: string; fields: Record<string, unknown> }
+): Promise<Result<{ prospect: ProspectView; created: boolean }>> {
+  const context = await scoutingContext(leagueId, actor)
+  if (!context.ok) return context
+  if (!context.value.canManage && !(await isGovernanceAdmin(leagueId, actor))) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Only a league governor can add or update a recruiting prospect for a team.',
+    }
+  }
+
+  const cleanName =
+    typeof input.fields.name === 'string'
+      ? input.fields.name.replace(/\s+/g, ' ').trim()
+      : ''
+  const cleanPosition =
+    typeof input.fields.position === 'string'
+      ? input.fields.position.replace(/\s+/g, ' ').trim().toUpperCase()
+      : ''
+  if (cleanName.length < PROSPECT_NAME_MIN) {
+    return { ok: false, status: 400, error: 'Enter the prospect name (at least 2 characters).' }
+  }
+  if (cleanPosition === '') {
+    return { ok: false, status: 400, error: 'Enter the prospect position, e.g. QB or EDGE.' }
+  }
+
+  const { data: candidates, error: findError } = await db()
+    .from('sportsboss_prospects')
+    .select('*')
+    .eq('league_id', leagueId)
+    .ilike('name', cleanName)
+  if (findError) return { ok: false, status: 500, error: findError.message }
+
+  const wantedName = cleanName.toLowerCase()
+  const existing = ((candidates ?? []) as ProspectRow[]).find(
+    (row) =>
+      row.name.replace(/\s+/g, ' ').trim().toLowerCase() === wantedName &&
+      row.position.trim().toUpperCase() === cleanPosition
+  )
+
+  if (existing) {
+    const patchInput: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(input.fields)) {
+      if (value !== undefined) patchInput[key] = value
+    }
+    const validated = validateProspectPatch(patchInput)
+    if (!validated.ok) return { ok: false, status: 400, error: validated.error }
+
+    const { data, error } = await db()
+      .from('sportsboss_prospects')
+      .update({ ...validated.value, team_id: input.teamId })
+      .eq('id', existing.id)
+      .select('*')
+      .single()
+    if (error || !data) {
+      return { ok: false, status: 500, error: error?.message ?? 'Could not update the prospect.' }
+    }
+    const teamNames = await teamNamesFor(context.value.dynasty?.id ?? null)
+    return { ok: true, value: { prospect: toView(data as ProspectRow, teamNames), created: false } }
+  }
+
+  const validated = validateProspectInput(input.fields)
+  if (!validated.ok) return { ok: false, status: 400, error: validated.error }
+  const fields = validated.value
+
+  const { data, error } = await db()
+    .from('sportsboss_prospects')
+    .insert({
+      league_id: leagueId,
+      name: fields.name,
+      position: fields.position,
+      recruit_class: fields.recruit_class,
+      stars: fields.stars,
+      height: fields.height,
+      weight: fields.weight,
+      hometown: fields.hometown,
+      state: fields.state,
+      status: fields.status,
+      priority: fields.priority,
+      notes: fields.notes,
+      team_id: input.teamId,
+      created_by: actor.discordId ?? actor.userId ?? null,
+      created_by_name: actor.name ?? null,
+    })
+    .select('*')
+    .single()
+  if (error || !data) {
+    if ((error as { code?: string } | null)?.code === '23505') {
+      return {
+        ok: false,
+        status: 409,
+        error: `${fields.name} (${fields.position}) is already on the scouting board.`,
+      }
+    }
+    return { ok: false, status: 500, error: error?.message ?? 'Could not add the prospect.' }
+  }
+
+  const teamNames = await teamNamesFor(context.value.dynasty?.id ?? null)
+  return { ok: true, value: { prospect: toView(data as ProspectRow, teamNames), created: true } }
 }
 
 export async function deleteProspect(

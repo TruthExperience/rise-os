@@ -22,21 +22,23 @@ changes the Bylaws document asks for.
 | Migration (dispute evidence, rulings, panel) | `supabase/migrations/20261226_03_sportsboss_dispute_discord.sql` |
 | Migration (dynasty tools: coach timezones, ready marks, audit log, backups) | `supabase/migrations/20261226_04_sportsboss_dynasty_tools.sql` |
 | Migration (league history records, coach careers) | `supabase/migrations/20261226_05_sportsboss_league_history.sql` |
+| Migration (score reports) | `supabase/migrations/20261226_06_sportsboss_score_reports.sql` |
 | Pure rules (validation, tally, quorum, thresholds) | `src/lib/sportsboss/governance.ts` |
 | Pure rules (draft order, picks) | `src/lib/sportsboss/draft.ts` |
 | Pure rules (CFB 27 prospect validation) | `src/lib/sportsboss/scouting.ts` |
 | Pure rules (player growth, dispute validation) | `src/lib/sportsboss/development.ts`, `src/lib/sportsboss/disputes.ts` |
-| Pure rules (league history, coach careers, legacy ranking, panel text) | `src/lib/dynasty/league-tools.ts` |
+| Pure rules (league history, coach careers, legacy ranking, panels, score report numbers, audits) | `src/lib/dynasty/league-tools.ts` |
 | Server data access (motions) | `src/lib/sportsboss/data.ts` |
 | Server data access (coaching) | `src/lib/sportsboss/coaching.ts` |
 | Server data access (draft) | `src/lib/sportsboss/draft-data.ts` |
 | Server data access (scouting) | `src/lib/sportsboss/scouting-data.ts` |
 | Server data access (development, disputes) | `src/lib/sportsboss/development-data.ts`, `src/lib/sportsboss/dispute-data.ts` |
+| Server data access (league audits) | `src/lib/sportsboss/league-audit-data.ts` |
 | Shared module list | `src/lib/sportsboss/modules.ts` |
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -255,7 +257,10 @@ Cases live in `rise_os.sportsboss_disputes`, numbered per league (`D-001`,
 ## League tools (staff)
 
 Staff means dynasty commissioners and admins, league owners, co-owners and
-commissioners, and Discord server admins. All nine commands are ephemeral.
+commissioners, and Discord server admins. Commands answer ephemerally; the
+four public panels (`panel`, `rankings`, `coach-panel`, `history-panel`) post
+or edit a public message in the channel. `/league report` can also be used by
+an active coach to submit a score for approval.
 
 - `/league audit-log [limit:…]` — recent recorded changes for this dynasty,
   newest first: time, action, summary and the coach who made it. Rows live in
@@ -299,6 +304,58 @@ moving it to another channel deletes the old message.
 - `/league history-panel` — posts the public league history panel in the current
   channel: records grouped by season, newest first, champion first. Running it
   again refreshes the same message.
+
+Score reports live in `rise_os.sportsboss_score_reports` (migration
+`20261226_06`), numbered `R-001`, `R-002`, … per league. `/league panel` and
+`/league rankings` reuse `rise_os.sportsboss_discord_panels` (`panel_kind`
+`competition` and `league_rankings`).
+
+- `/league report home:… away:… home_score:… away_score:… [week:…] [notes:…]` —
+  an active coach (or staff) submits a game score for manager approval. The
+  teams must be a fixture on the calendar for that week (default: the current
+  week). The command saves a pending report and gives its number. The score is
+  not written until staff approve it. A game that already has a final score is
+  refused; staff correct it with `/league result`.
+- `/league report report:R-001 [decision:approve|reject] [notes:…]` — staff
+  approve (default) or reject a pending report. Approval writes the score onto
+  the fixture in `rise_os.games` and recomputes team records; rejection leaves
+  the calendar unchanged. `notes` is saved as the review note.
+- `/league result home:… away:… home_score:… away_score:… [week:…]` — staff
+  record a final score or correct one already on record. It finds the fixture
+  by week and teams (either home/away order), saves the scores, keeps an
+  existing `played_at`, and recomputes team records.
+- `/league offseason-review [team:…] [limit:…]` — previews next offseason's
+  roster growth from player development (same data as `/development review`)
+  and, for CFB 27 leagues, lists signed and committed recruits from the
+  scouting board.
+- `/league offseason-advance [team:…]` — applies player progression after the
+  season closes. Works only in the `offseason` phase (use `/development apply`
+  at other times). Growth follows the development rules (dev trait, else class
+  year, capped at potential), once per player per season.
+- `/league panel` — posts or refreshes the public competition panel: season
+  state, reigning champion, rankings, team standings (best record first) and
+  bubble teams.
+- `/league rankings [limit:…]` — posts or refreshes the public rankings panel:
+  official Top 25 for CFB leagues, or league rankings for other team sports.
+  Uses the list set with `/dynasty rankings` when present, with franchise
+  records beside each team; otherwise ranks teams by their Rise OS records.
+  Default limit 25.
+- `/league recruit-prospect team:… name:… position:… [stars:…] [status:…]
+  [priority:…] [class:…] [hometown:…] [state:…] [height:…] [weight:…]
+  [notes:…]` — staff add or update one CFB 27 recruiting prospect for a
+  chosen dynasty team. Same name and position again updates that prospect
+  (fields not given keep their saved values) and sets the team; otherwise a
+  new prospect is added. Writes the same `rise_os.sportsboss_prospects` rows
+  the app and `/scout` use.
+- `/league roster-audit [team:…] [limit:…]` — staff check active roster
+  players (missing overall, position, class year or dev trait; unreadable
+  class years; duplicate names on a team) and, for CFB 27, the recruiting
+  board (prospects without a team, stars or class). Lists the teams with the
+  most gaps first. Read-only.
+- `/league player-history-audit [limit:…]` — staff check recorded player
+  history: drafts and picks (picks without a position), history records
+  (champions, seasons without a champion, awards such as the Heisman) and
+  applied player development by season. Read-only.
 
 ## App and Discord sync
 

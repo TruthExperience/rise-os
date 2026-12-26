@@ -1415,3 +1415,177 @@ export async function saveLeaguePanel(input: {
   }
   return { ok: true, value: data as LeaguePanelRow };
 }
+
+// ─── Franchise records (standings and rankings panels) ───────────────────
+
+export interface FranchiseRecordRow {
+  id: string;
+  name: string;
+  abbreviation: string | null;
+  wins: number | null;
+  losses: number | null;
+  championships: number | null;
+}
+
+/** Every franchise in the league with the records the app shows. */
+export async function listFranchiseRecords(leagueId: string): Promise<Result<FranchiseRecordRow[]>> {
+  const { data, error } = await db()
+    .from("franchises")
+    .select("id, name, abbreviation, wins, losses, championships")
+    .eq("league_id", leagueId);
+
+  if (error) return readFailed("franchise records read", error);
+  return { ok: true, value: (data ?? []) as FranchiseRecordRow[] };
+}
+
+// ─── Score reports ───────────────────────────────────────────────────────
+
+export interface ScoreReportRow {
+  id: string;
+  league_id: string;
+  dynasty_id: string | null;
+  report_number: number;
+  season_number: number | null;
+  week: number;
+  home_franchise_id: string | null;
+  away_franchise_id: string | null;
+  home_team: string;
+  away_team: string;
+  home_score: number;
+  away_score: number;
+  notes: string | null;
+  status: "pending" | "approved" | "rejected";
+  submitted_by_discord_id: string | null;
+  submitted_by_name: string | null;
+  reviewed_by_discord_id: string | null;
+  reviewed_by_name: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  game_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Saves a pending score report. Report numbers are sequential per league
+ * (`R-001`, `R-002`, ...); a rare race on the number is retried.
+ */
+export async function createScoreReport(input: {
+  leagueId: string;
+  dynastyId?: string | null;
+  seasonNumber?: number | null;
+  week: number;
+  homeFranchiseId?: string | null;
+  awayFranchiseId?: string | null;
+  homeTeam: string;
+  awayTeam: string;
+  homeScore: number;
+  awayScore: number;
+  notes?: string | null;
+  submittedByDiscordId?: string | null;
+  submittedByName?: string | null;
+}): Promise<Result<ScoreReportRow>> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data: latest, error: numberError } = await db()
+      .from("sportsboss_score_reports")
+      .select("report_number")
+      .eq("league_id", input.leagueId)
+      .order("report_number", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (numberError) return readFailed("score report number read", numberError);
+
+    const reportNumber = ((latest?.report_number as number | undefined) ?? 0) + 1;
+    const { data, error } = await db()
+      .from("sportsboss_score_reports")
+      .insert({
+        league_id: input.leagueId,
+        dynasty_id: input.dynastyId ?? null,
+        report_number: reportNumber,
+        season_number: input.seasonNumber ?? null,
+        week: input.week,
+        home_franchise_id: input.homeFranchiseId ?? null,
+        away_franchise_id: input.awayFranchiseId ?? null,
+        home_team: input.homeTeam.trim(),
+        away_team: input.awayTeam.trim(),
+        home_score: input.homeScore,
+        away_score: input.awayScore,
+        notes: input.notes?.trim() || null,
+        status: "pending",
+        submitted_by_discord_id: input.submittedByDiscordId ?? null,
+        submitted_by_name: input.submittedByName ?? null,
+      })
+      .select("*")
+      .single();
+
+    if (!error && data) return { ok: true, value: data as ScoreReportRow };
+    if (error?.code === "23505") continue;
+    console.error("[dynasty] score report write failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't save the score report." };
+  }
+  return { ok: false, error: "Couldn't save the score report — try again." };
+}
+
+/** One score report by its per-league number, or null. */
+export async function getScoreReport(
+  leagueId: string,
+  reportNumber: number
+): Promise<Result<ScoreReportRow | null>> {
+  const { data, error } = await db()
+    .from("sportsboss_score_reports")
+    .select("*")
+    .eq("league_id", leagueId)
+    .eq("report_number", reportNumber)
+    .maybeSingle();
+  if (error) return readFailed("score report read", error);
+  return { ok: true, value: (data as ScoreReportRow | null) ?? null };
+}
+
+/** Recent score reports, newest first, optionally by status. */
+export async function listScoreReports(
+  leagueId: string,
+  options: { status?: string | null; limit?: number } = {}
+): Promise<Result<ScoreReportRow[]>> {
+  let query = db()
+    .from("sportsboss_score_reports")
+    .select("*")
+    .eq("league_id", leagueId);
+  if (options.status) query = query.eq("status", options.status);
+  const { data, error } = await query
+    .order("created_at", { ascending: false })
+    .limit(Math.min(Math.max(options.limit ?? 20, 1), 50));
+  if (error) return readFailed("score report list read", error);
+  return { ok: true, value: (data ?? []) as ScoreReportRow[] };
+}
+
+/** Marks a pending score report approved or rejected and saves the reviewer. */
+export async function reviewScoreReport(input: {
+  id: string;
+  status: "approved" | "rejected";
+  reviewerDiscordId?: string | null;
+  reviewerName?: string | null;
+  reviewNote?: string | null;
+  gameId?: string | null;
+}): Promise<Result<ScoreReportRow>> {
+  const { data, error } = await db()
+    .from("sportsboss_score_reports")
+    .update({
+      status: input.status,
+      reviewed_by_discord_id: input.reviewerDiscordId ?? null,
+      reviewed_by_name: input.reviewerName ?? null,
+      reviewed_at: new Date().toISOString(),
+      review_note: input.reviewNote?.trim() || null,
+      game_id: input.gameId ?? null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", input.id)
+    .eq("status", "pending")
+    .select("*")
+    .maybeSingle();
+
+  if (error) return readFailed("score report review write", error);
+  if (!data) {
+    return { ok: false, error: "That report was already reviewed by someone else." };
+  }
+  return { ok: true, value: data as ScoreReportRow };
+}
