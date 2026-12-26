@@ -22,6 +22,22 @@ import {
   thresholdMet,
   validateMotionInput,
 } from "../src/lib/sportsboss/governance.ts";
+import {
+  growthFor,
+  normalizeClassYear,
+  normalizeDevTrait,
+  projectOverall,
+  validateDevelopmentInput,
+} from "../src/lib/sportsboss/development.ts";
+import {
+  canDecideDispute,
+  disputeNumberLabel,
+  normalizeDisputeCategory,
+  normalizeDisputeStatus,
+  parseDisputeNumber,
+  validateDisputeDecision,
+  validateDisputeInput,
+} from "../src/lib/sportsboss/disputes.ts";
 
 test("motion input is cleaned and validated", () => {
   const ok = validateMotionInput({
@@ -423,4 +439,105 @@ test("sportsboss modules are filtered by sport family", () => {
 
   const scouting = SPORTSBOSS_MODULES.find((m) => m.id === "scouting");
   assert.equal(sportsBossModuleHref(scouting), "/sportsboss/scouting");
+});
+
+test("development growth uses dev trait first, then class year", () => {
+  assert.equal(growthFor({ dev_trait: "Elite", class_year: "Senior" }), 4);
+  assert.equal(growthFor({ dev_trait: "x-factor", class_year: "Senior" }), 4);
+  assert.equal(growthFor({ dev_trait: "Star", class_year: "Freshman" }), 3);
+  assert.equal(growthFor({ dev_trait: "superstar" }), 3);
+  assert.equal(growthFor({ dev_trait: "Impact" }), 2);
+  assert.equal(growthFor({ dev_trait: "Normal", class_year: "Freshman" }), 1);
+  assert.equal(growthFor({ dev_trait: null, class_year: "Freshman" }), 4);
+  assert.equal(growthFor({ dev_trait: null, class_year: "R-So." }), 3);
+  assert.equal(growthFor({ dev_trait: null, class_year: "JR" }), 2);
+  assert.equal(growthFor({ dev_trait: null, class_year: "Sr." }), 1);
+  assert.equal(growthFor({ dev_trait: null, class_year: "Gr." }), 1);
+  assert.equal(growthFor({ dev_trait: null, class_year: null }), 1);
+  assert.equal(growthFor({ dev_trait: "mystery", class_year: "weird" }), 1);
+  assert.equal(normalizeClassYear("R-Fr."), "freshman");
+  assert.equal(normalizeClassYear("Rf."), "freshman");
+  assert.equal(normalizeDevTrait("College Star"), "star");
+});
+
+test("development projection stops at potential and never drops", () => {
+  assert.equal(projectOverall({ overall: 80, potential: 90, dev_trait: "Elite" }), 84);
+  assert.equal(projectOverall({ overall: 88, potential: 90, dev_trait: "Elite" }), 90);
+  assert.equal(projectOverall({ overall: 92, potential: 90, class_year: "Freshman" }), 92);
+  assert.equal(projectOverall({ overall: 70, potential: 75, class_year: "Junior" }), 72);
+  assert.equal(projectOverall({ overall: null, potential: 90 }), null);
+  assert.equal(projectOverall({ overall: 80, potential: null }), null);
+});
+
+test("development set input validates ranges and clears focus", () => {
+  const full = validateDevelopmentInput({ overall: "82", potential: 91, focus: "  Deep   threat " });
+  assert.equal(full.ok, true);
+  assert.deepEqual(full.ok && full.value, { overall: 82, potential: 91, focus: "Deep threat" });
+
+  const clear = validateDevelopmentInput({ focus: "" });
+  assert.equal(clear.ok, true);
+  assert.deepEqual(clear.ok && clear.value, { overall: undefined, potential: undefined, focus: null });
+
+  assert.equal(validateDevelopmentInput({}).ok, false);
+  assert.equal(validateDevelopmentInput({ overall: 39 }).ok, false);
+  assert.equal(validateDevelopmentInput({ overall: 100 }).ok, false);
+  assert.equal(validateDevelopmentInput({ potential: 39 }).ok, false);
+  assert.equal(validateDevelopmentInput({ potential: 100 }).ok, false);
+  assert.equal(validateDevelopmentInput({ overall: 82.5 }).ok, false);
+  assert.equal(validateDevelopmentInput({ focus: "x".repeat(61) }).ok, false);
+});
+
+test("dispute numbers parse and format", () => {
+  assert.equal(disputeNumberLabel(1), "D-001");
+  assert.equal(disputeNumberLabel(27), "D-027");
+  assert.equal(disputeNumberLabel(1234), "D-1234");
+  assert.equal(parseDisputeNumber("D-001"), 1);
+  assert.equal(parseDisputeNumber("d12"), 12);
+  assert.equal(parseDisputeNumber(" 007 "), 7);
+  assert.equal(parseDisputeNumber(9), 9);
+  assert.equal(parseDisputeNumber("D-0"), null);
+  assert.equal(parseDisputeNumber("motion"), null);
+  assert.equal(parseDisputeNumber("D-1x"), null);
+  assert.equal(parseDisputeNumber(null), null);
+});
+
+test("dispute input and decision validate", () => {
+  const ok = validateDisputeInput({
+    title: "  Score  error in Week 5 ",
+    body: "  The final score says 21-14, the screenshot shows 24-14.  ",
+    category: "GAME",
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.ok && ok.value.title, "Score error in Week 5");
+  assert.equal(ok.ok && ok.value.body, "The final score says 21-14, the screenshot shows 24-14.");
+  assert.equal(ok.ok && ok.value.category, "game");
+
+  assert.equal(validateDisputeInput({ title: "Hi", body: "Long enough body" }).ok, false);
+  assert.equal(validateDisputeInput({ title: "A valid title", body: "no" }).ok, false);
+  assert.equal(
+    validateDisputeInput({ title: "x".repeat(121), body: "A long enough body" }).ok,
+    false
+  );
+  assert.equal(
+    validateDisputeInput({ title: "A valid title", body: "x".repeat(2001) }).ok,
+    false
+  );
+  assert.equal(normalizeDisputeCategory("trades"), "other");
+  assert.equal(normalizeDisputeStatus(" ASSIGNED "), "assigned");
+  assert.equal(normalizeDisputeStatus("closed"), null);
+
+  const accepted = validateDisputeDecision({ decision: " Game replayed. ", outcome: "dismissed" });
+  assert.equal(accepted.ok, true);
+  assert.deepEqual(accepted.ok && accepted.value, { decision: "Game replayed.", outcome: "dismissed" });
+
+  const defaulted = validateDisputeDecision({ decision: "Upheld" });
+  assert.equal(defaulted.ok, true);
+  assert.equal(defaulted.ok && defaulted.value.outcome, "resolved");
+
+  assert.equal(validateDisputeDecision({ decision: "" }).ok, false);
+  assert.equal(validateDisputeDecision({ decision: "Fine", outcome: "closed" }).ok, false);
+  assert.equal(canDecideDispute("open"), true);
+  assert.equal(canDecideDispute("assigned"), true);
+  assert.equal(canDecideDispute("resolved"), false);
+  assert.equal(canDecideDispute("dismissed"), false);
 });

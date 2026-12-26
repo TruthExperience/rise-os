@@ -887,6 +887,240 @@ export const STANDINGS_COMMAND = {
   ],
 };
 
+// /development — SportsBoss player development (CFB/Madden rosters). Handlers
+// live in src/lib/discord/commands/development.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER
+const DEVELOPMENT_COMMAND = {
+  name: 'development',
+  description: 'Player development: set overall, potential and focus, review growth, apply it',
+  options: [
+    {
+      type: 1,
+      name: 'set',
+      description: "Set a roster player's overall, potential and focus",
+      options: [
+        { type: 3, name: 'player', description: 'Player name', required: true },
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation, if two players share the name',
+          required: false,
+        },
+        {
+          type: 4,
+          name: 'overall',
+          description: 'Current overall (40-99)',
+          required: false,
+          min_value: 40,
+          max_value: 99,
+        },
+        {
+          type: 4,
+          name: 'potential',
+          description: 'Potential ceiling (40-99)',
+          required: false,
+          min_value: 40,
+          max_value: 99,
+        },
+        {
+          type: 3,
+          name: 'focus',
+          description: 'Development focus, e.g. Deep threat (use clear to remove)',
+          required: false,
+          max_length: 60,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'review',
+      description: "Preview this season's player growth from overall to projected",
+      options: [
+        { type: 3, name: 'team', description: 'Only this team', required: false },
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many players to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'apply',
+      description: 'Apply the reviewed growth after the season (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'team',
+          description: 'Only this team (default: whole league)',
+          required: false,
+        },
+      ],
+    },
+  ],
+};
+
+// /dispute — SportsBoss league dispute queue. Handlers live in
+// src/lib/discord/commands/dispute.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 6 = USER
+const DISPUTE_CATEGORY_CHOICES = [
+  { name: 'Game result', value: 'game' },
+  { name: 'Roster', value: 'roster' },
+  { name: 'Rules', value: 'rules' },
+  { name: 'Conduct', value: 'conduct' },
+  { name: 'Other', value: 'other' },
+];
+
+const DISPUTE_STATUS_CHOICES = [
+  { name: 'Open', value: 'open' },
+  { name: 'Assigned', value: 'assigned' },
+  { name: 'Resolved', value: 'resolved' },
+  { name: 'Dismissed', value: 'dismissed' },
+];
+
+const DISPUTE_COMMAND = {
+  name: 'dispute',
+  description: 'League disputes: open a case, staff queue, assign and decisions',
+  options: [
+    {
+      type: 1,
+      name: 'open',
+      description: 'Open a dispute case',
+      options: [
+        {
+          type: 3,
+          name: 'title',
+          description: 'Short title, e.g. Score error in Week 5',
+          required: true,
+          max_length: 120,
+        },
+        {
+          type: 3,
+          name: 'body',
+          description: 'What happened and what you want reviewed',
+          required: true,
+          max_length: 2000,
+        },
+        {
+          type: 3,
+          name: 'category',
+          description: 'What kind of dispute (default: other)',
+          required: false,
+          choices: DISPUTE_CATEGORY_CHOICES,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'list',
+      description: 'Disputes in this league',
+      options: [
+        {
+          type: 3,
+          name: 'status',
+          description: 'Only this status',
+          required: false,
+          choices: DISPUTE_STATUS_CHOICES,
+        },
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'cases',
+      description: 'Staff case queue: search and filter disputes',
+      options: [
+        {
+          type: 3,
+          name: 'status',
+          description: 'Default: active (open + assigned)',
+          required: false,
+          choices: [{ name: 'Active', value: 'active' }, { name: 'All', value: 'all' }, ...DISPUTE_STATUS_CHOICES],
+        },
+        {
+          type: 3,
+          name: 'search',
+          description: 'Search title, details, coach or number',
+          required: false,
+          max_length: 100,
+        },
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'assign',
+      description: 'Assign a pending dispute to a commissioner or admin',
+      options: [
+        { type: 3, name: 'dispute', description: 'Dispute number, e.g. D-001', required: true },
+        {
+          type: 6,
+          name: 'staff',
+          description: 'Staff member to assign it to (default: you)',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'decide',
+      description: 'Record the decision on a dispute (staff only)',
+      options: [
+        { type: 3, name: 'dispute', description: 'Dispute number, e.g. D-001', required: true },
+        {
+          type: 3,
+          name: 'decision',
+          description: 'The ruling and why',
+          required: true,
+          max_length: 1000,
+        },
+        {
+          type: 3,
+          name: 'outcome',
+          description: 'Resolved (default) or dismissed',
+          required: false,
+          choices: [
+            { name: 'Resolved', value: 'resolved' },
+            { name: 'Dismissed', value: 'dismissed' },
+          ],
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'history',
+      description: 'Recent dispute decisions',
+      options: [
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+  ],
+};
+
 export const RISE_DYNASTY_COMMANDS = [
   GAME_COMMAND,
   PACKET_COMMAND,
@@ -902,4 +1136,6 @@ export const RISE_DYNASTY_COMMANDS = [
   SCOUT_COMMAND,
   DRAFT_COMMAND,
   COACH_COMMAND,
+  DEVELOPMENT_COMMAND,
+  DISPUTE_COMMAND,
 ];

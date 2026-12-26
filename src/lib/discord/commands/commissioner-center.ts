@@ -114,6 +114,14 @@ registerCommand("commissioner-center", async (ctx) => {
     .eq("status", "open");
   if (draftError) return say(`Couldn't read drafts: ${draftError.message}`);
 
+  const { count: openDisputes, error: disputeError } = await supabase
+    .schema("rise_os")
+    .from("sportsboss_disputes")
+    .select("id", { count: "exact", head: true })
+    .eq("league_id", ctx.leagueId)
+    .in("status", ["open", "assigned"]);
+  if (disputeError) return say(`Couldn't read disputes: ${disputeError.message}`);
+
   // Governance packet: which required documents still lack a PDF.
   const { data: ruleRows, error: ruleError } = await supabase
     .schema("pitboss")
@@ -156,6 +164,11 @@ registerCommand("commissioner-center", async (ctx) => {
       `${plural(openDrafts ?? 0, "open draft")} — \`/draft board\``
     );
   }
+  if ((openDisputes ?? 0) > 0) {
+    blockers.push(
+      `${plural(openDisputes ?? 0, "open dispute")} — \`/dispute cases\``
+    );
+  }
   if (published < evaluated.length) {
     blockers.push(
       `Governance packet: ${published} of ${evaluated.length} documents published — \`/packet\``
@@ -190,7 +203,7 @@ registerCommand("commissioner-center", async (ctx) => {
   if (appUrl) {
     lines.push(
       "",
-      `Commissioner tools — \`/packet\` · \`/motion list\` · \`/draft list\` · \`/coach list\` · \`/advance-audit\``,
+      `Commissioner tools — \`/packet\` · \`/motion list\` · \`/draft list\` · \`/dispute cases\` · \`/coach list\` · \`/advance-audit\``,
       `App — ${appUrl}/sportsboss?league_id=${ctx.leagueId}`
     );
   }
