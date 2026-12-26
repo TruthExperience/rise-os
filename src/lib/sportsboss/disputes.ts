@@ -182,6 +182,8 @@ export function disputePanelText(input: {
     status: DisputeStatus
     decision: string | null
   }>
+  /** Quick rules saved with `/dynasty rules`, when any are set. */
+  rules?: string | null
 }): string {
   const lines = [
     `📋 **${input.leagueName} — support & disputes**`,
@@ -192,6 +194,10 @@ export function disputePanelText(input: {
     '**Check a case** — run `/dispute list` for every case and its status.',
     '**Staff** — `/dispute cases`, `/dispute assign`, `/dispute decide`.',
   ]
+  const rules = (input.rules ?? '').trim()
+  if (rules) {
+    lines.push('', '**Quick rules**', rules)
+  }
   if (input.recent.length > 0) {
     lines.push('', '**Recent rulings**')
     for (const row of input.recent) {

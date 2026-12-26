@@ -48,6 +48,16 @@ import {
   parseBubbleTeamNames,
   readBubbleTeams,
 } from "../src/lib/dynasty/types.ts";
+import {
+  formatLocalTime,
+  nextNinePm,
+  parseRankedTeams,
+  rankingsLines,
+  readDiscordRoleId,
+  readRankings,
+  readRulesText,
+  summarizeReadiness,
+} from "../src/lib/dynasty/team-tools.ts";
 
 test("motion input is cleaned and validated", () => {
   const ok = validateMotionInput({
@@ -613,4 +623,52 @@ test("advance timezone and bubble team helpers validate input", () => {
   ]);
   assert.deepEqual(readBubbleTeams({}), []);
   assert.deepEqual(readBubbleTeams(null), []);
+});
+
+test("dynasty rankings, rules, role, timezone and ready helpers work", () => {
+  assert.deepEqual(parseRankedTeams("1. Alabama\n2) Georgia, 3 - Oregon, alabama"), [
+    "Alabama",
+    "Georgia",
+    "Oregon",
+  ]);
+  assert.deepEqual(readRankings({ rankings: [" Alabama ", "", 3, "Oregon"] }), [
+    "Alabama",
+    "Oregon",
+  ]);
+  assert.deepEqual(readRankings(null), []);
+  assert.deepEqual(rankingsLines(["Alabama", "Oregon"]), ["1. Alabama", "2. Oregon"]);
+  assert.equal(readRulesText({ rules_text: "  Be on time.  " }), "Be on time.");
+  assert.equal(readRulesText({ rules_text: 7 }), "");
+  assert.equal(readRulesText(null), "");
+  assert.equal(
+    readDiscordRoleId({ discord_role_id: "123456789012345678" }),
+    "123456789012345678"
+  );
+  assert.equal(readDiscordRoleId({ discord_role_id: "not-a-role" }), null);
+  assert.equal(readDiscordRoleId(null), null);
+
+  // 9 PM in New York (UTC-5 in January) is 02:00 UTC the next day.
+  const nine = nextNinePm("America/New_York", new Date("2026-01-15T12:00:00Z"));
+  assert.equal(nine.toISOString(), "2026-01-16T02:00:00.000Z");
+  const afterNine = nextNinePm("America/New_York", new Date("2026-01-16T03:00:00Z"));
+  assert.equal(afterNine.toISOString(), "2026-01-17T02:00:00.000Z");
+  assert.match(formatLocalTime(nine, "America/New_York"), /9:00\s?PM/);
+
+  const summary = summarizeReadiness(
+    ["a", "b", "c"],
+    [
+      { discord_id: "a", ready: true },
+      { discord_id: "b", ready: false },
+    ]
+  );
+  assert.deepEqual(summary, { ready: ["a"], notReady: ["b"], unmarked: ["c"] });
+
+  const panel = disputePanelText({
+    leagueName: "Rise Dynasty",
+    counts: { open: 0, assigned: 0, resolved: 0, dismissed: 0 },
+    recent: [],
+    rules: "Be on time.",
+  });
+  assert.match(panel, /Quick rules/);
+  assert.match(panel, /Be on time\./);
 });

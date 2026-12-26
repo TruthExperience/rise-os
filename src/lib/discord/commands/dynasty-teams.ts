@@ -22,6 +22,7 @@ import {
   getDynasty,
   listCoaches,
   listTeams,
+  logDynastyChange,
   parseTeamNames,
   resolveTeam,
   setTeamEmoji,
@@ -105,6 +106,16 @@ registerCommand("teams_setup", async (ctx) => {
   if (!result.ok) return say(result.error);
 
   const { created, skipped } = result.value;
+  if (created.length > 0) {
+    await logDynastyChange({
+      dynastyId: dynasty.id,
+      leagueId: dynasty.league_id,
+      action: "teams.setup",
+      summary: `Added teams: ${created.join(", ")}`,
+      actorDiscordId: ctx.discordUserId,
+      actorName: displayNameFor(ctx, ctx.discordUserId),
+    });
+  }
   if (created.length === 0) {
     return say(
       `All ${skipped.length} of those teams are already in **${dynasty.name}**. Nothing changed.`
@@ -316,6 +327,15 @@ registerCommand("teams_assign", async (ctx) => {
   const assigned = await assignTeam(dynasty.id, target, team.value);
   if (!assigned.ok) return say(assigned.error);
 
+  await logDynastyChange({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    action: "teams.assign",
+    summary: `${displayNameFor(ctx, target)} assigned to ${team.value.name}`,
+    actorDiscordId: ctx.discordUserId,
+    actorName: displayNameFor(ctx, ctx.discordUserId),
+  });
+
   const lines = [
     `**${displayNameFor(ctx, target)}** now coaches **${team.value.name}** in **${dynasty.name}**.`,
   ];
@@ -369,6 +389,15 @@ registerCommand("teams_transfer", async (ctx) => {
   const assigned = await assignTeam(dynasty.id, target, team.value);
   if (!assigned.ok) return say(assigned.error);
 
+  await logDynastyChange({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    action: "teams.transfer",
+    summary: `${displayNameFor(ctx, target)} moved${from ? ` from ${from.name}` : ""} to ${team.value.name}`,
+    actorDiscordId: ctx.discordUserId,
+    actorName: displayNameFor(ctx, ctx.discordUserId),
+  });
+
   const lines = [
     `**${displayNameFor(ctx, target)}** moved${from ? ` from **${from.name}**` : ""} to **${team.value.name}**.`,
   ];
@@ -401,6 +430,15 @@ registerCommand("teams_emoji", async (ctx) => {
 
   const saved = await setTeamEmoji(dynasty.id, team.value.id, emoji);
   if (!saved.ok) return say(saved.error);
+
+  await logDynastyChange({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    action: "teams.emoji",
+    summary: `${team.value.name} emoji set to ${emoji}`,
+    actorDiscordId: ctx.discordUserId,
+    actorName: displayNameFor(ctx, ctx.discordUserId),
+  });
 
   return say(`**${team.value.name}** now shows as ${emoji} **${team.value.name}** in team lists.`);
 });

@@ -132,9 +132,18 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/dynasty create [name] [timezone]` | league owner/commissioner or server admin | Creates the dynasty; the caller becomes its first commissioner |
 | `/dynasty join` / `leave` | anyone | Adds or removes you from the coach list |
 | `/dynasty info` / `members` | anyone | State, counts, your role and team; who coaches what |
-| `/dynasty add` / `remove` / `role` | dynasty commissioner/admin or server admin | Manage the coach list and roles |
+| `/dynasty add` / `remove` / `coach-role` | dynasty commissioner/admin or server admin | Manage the coach list and coach roles |
 | `/dynasty advance-timezone <timezone>` | dynasty commissioner/admin or server admin | Sets the dynasty's advance timezone (IANA name) |
 | `/dynasty bubble [teams]` | dynasty commissioner/admin or server admin | Sets or shows the bubble teams; `/standings`, `/dynasty info` and `/commissioner-center` show them |
+| `/dynasty rankings [teams]` | show: anyone; set: managers | Publishes, shows or clears up to 25 ranked teams (public reply when set) |
+| `/dynasty ready [state]` | active coaches | Marks yourself ready or not ready for the next advance; shows who is ready |
+| `/dynasty role [role] [clear]` | managers | Sets the Discord role used for the dynasty; `/advance` mentions it |
+| `/dynasty rules [text]` | managers (text); anyone (show) | Quick rules shown by `/dynasty info`, `/commissioner-center` and `/dispute panel` |
+| `/dynasty timezone [timezone]` | active coaches | Sets your own timezone and shows the next 9 PM your time in league time |
+| `/import-screenshot [picture] [kind] [week] [token] [confirm]` | managers | Reads a screenshot and imports week results or the rankings |
+| `/league audit-log [limit]` | staff | Recent recorded changes for the dynasty |
+| `/league backup-create [label]` | staff | Saves a timestamped JSON backup of all dynasty data |
+| `/league backup-list [limit]` | staff | Lists recent dynasty backups |
 | `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
