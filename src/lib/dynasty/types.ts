@@ -81,6 +81,8 @@ export interface DynastyCoach {
   team_id: string | null;
   role: DynastyRole;
   status: CoachStatus;
+  /** The coach's own IANA timezone, or null when they have not set one. */
+  timezone?: string | null;
   joined_at: string;
   created_at: string;
   updated_at: string;
