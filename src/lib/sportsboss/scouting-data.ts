@@ -106,6 +106,9 @@ async function scoutingContext(
 
   let dynasty: { id: string; name: string } | null = null
   let viewerTeam: { id: string; name: string } | null = null
+  // An active coach can edit the board even before a team is assigned to them,
+  // the same rule the coaching module uses for a coach profile.
+  let isActiveCoach = false
   const dynastyResult = await getDynasty(leagueId)
   if (!dynastyResult.ok) {
     return { ok: false, status: 500, error: dynastyResult.error }
@@ -114,11 +117,14 @@ async function scoutingContext(
     dynasty = { id: dynastyResult.value.id, name: dynastyResult.value.name }
     if (actor.discordId) {
       const coach = await getCoach(dynastyResult.value.id, actor.discordId)
-      if (coach.ok && coach.value?.status === 'active' && coach.value.team_id) {
-        const teams = await listTeams(dynastyResult.value.id)
-        if (teams.ok) {
-          const team = teams.value.find((t) => t.id === coach.value?.team_id)
-          if (team) viewerTeam = { id: team.id, name: team.name }
+      if (coach.ok && coach.value?.status === 'active') {
+        isActiveCoach = true
+        if (coach.value.team_id) {
+          const teams = await listTeams(dynastyResult.value.id)
+          if (teams.ok) {
+            const team = teams.value.find((t) => t.id === coach.value?.team_id)
+            if (team) viewerTeam = { id: team.id, name: team.name }
+          }
         }
       }
     }
@@ -129,7 +135,7 @@ async function scoutingContext(
     value: {
       league: header,
       canManage: league.canManage,
-      canEdit: league.canManage || viewerTeam !== null,
+      canEdit: league.canManage || isActiveCoach,
       dynasty,
       viewerTeam,
     },

@@ -3,8 +3,8 @@
 // CFB 27 scouting board on the Rise Dynasty bot:
 //
 //   /scout list   [status:…] [position:…]
-//   /scout add    name:… position:… [stars:…] [class:…] [hometown:…] [state:…] [priority:…] [status:…] [notes:…]
-//   /scout update name:… [position:…] [status:…] [stars:…] [priority:…] [notes:…] [class:…] [hometown:…] [state:…]
+//   /scout add    name:… position:… [stars:…] [height:…] [weight:…] [class:…] [hometown:…] [state:…] [priority:…] [status:…] [notes:…]
+//   /scout update name:… [position:…] [status:…] [stars:…] [priority:…] [notes:…] [class:…] [hometown:…] [state:…] [height:…] [weight:…]
 //   /scout remove name:… [position:…]
 //
 // Thin wrapper over src/lib/sportsboss/scouting-data.ts, the same module the
@@ -139,6 +139,8 @@ registerCommand('scout_add', async (ctx) => {
     name: ctx.options.name,
     position: ctx.options.position,
     stars: ctx.options.stars,
+    height: ctx.options.height,
+    weight: ctx.options.weight,
     recruit_class: ctx.options.class,
     hometown: ctx.options.hometown,
     state: ctx.options.state,
@@ -171,9 +173,13 @@ registerCommand('scout_update', async (ctx) => {
   if (hasOption(ctx, 'class')) patch.recruit_class = ctx.options.class
   if (hasOption(ctx, 'hometown')) patch.hometown = ctx.options.hometown
   if (hasOption(ctx, 'state')) patch.state = ctx.options.state
+  if (hasOption(ctx, 'height')) patch.height = ctx.options.height
+  if (hasOption(ctx, 'weight')) patch.weight = ctx.options.weight
 
   if (Object.keys(patch).length === 0) {
-    return say('Give at least one field to change: status, stars, priority, notes, class, hometown or state.')
+    return say(
+      'Give at least one field to change: status, stars, priority, notes, class, hometown, state, height or weight.'
+    )
   }
 
   const actor = await sportsBossActorFor(ctx)

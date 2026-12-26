@@ -8,6 +8,7 @@
 //   /draft pick   player:… [position:…] [draft:…]
 //   /draft undo   [draft:…]
 //   /draft reset  [draft:…]
+//   /draft delete [draft:…]
 //
 // Thin wrapper over src/lib/sportsboss/draft-data.ts, the same module the
 // app's /sportsboss/draft page uses. A pick made here shows in the app, and a
@@ -17,6 +18,7 @@ import { registerCommand, type CommandContext } from './registry'
 import { sportsBossActorFor } from './sportsboss-actor'
 import {
   createDraft,
+  deleteDraft,
   getLeagueDrafts,
   recordPick,
   resetDraft,
@@ -192,4 +194,17 @@ registerCommand('draft_reset', async (ctx) => {
   const result = await resetDraft(resolved.draft.id, loaded.actor)
   if (!result.ok) return say(result.error)
   return say(`**${result.value.name} reset.** All picks cleared and the draft is open again.`)
+})
+
+// ─── /draft delete ──────────────────────────────────────────────────────
+
+registerCommand('draft_delete', async (ctx) => {
+  const loaded = await loadDrafts(ctx)
+  if (!loaded.ok) return say(loaded.error)
+  const resolved = resolveDraft(loaded.data, stringOption(ctx, 'draft'))
+  if (!resolved.ok) return say(resolved.error)
+
+  const result = await deleteDraft(resolved.draft.id, loaded.actor)
+  if (!result.ok) return say(result.error)
+  return say(`**${resolved.draft.name} deleted**, with all its picks.`)
 })

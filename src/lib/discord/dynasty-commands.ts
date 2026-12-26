@@ -568,6 +568,15 @@ export const SCOUT_COMMAND = {
           min_value: 1,
           max_value: 5,
         },
+        { type: 3, name: 'height', description: 'Height, e.g. 6\'2"', required: false, max_length: 12 },
+        {
+          type: 4,
+          name: 'weight',
+          description: 'Weight in pounds',
+          required: false,
+          min_value: 100,
+          max_value: 500,
+        },
         { type: 3, name: 'class', description: 'Recruit class, e.g. 2028', required: false },
         { type: 3, name: 'hometown', description: 'Hometown', required: false },
         { type: 3, name: 'state', description: 'State', required: false },
@@ -640,6 +649,15 @@ export const SCOUT_COMMAND = {
         { type: 3, name: 'class', description: 'New recruit class', required: false },
         { type: 3, name: 'hometown', description: 'New hometown', required: false },
         { type: 3, name: 'state', description: 'New state', required: false },
+        { type: 3, name: 'height', description: 'New height, e.g. 6\'2"', required: false, max_length: 12 },
+        {
+          type: 4,
+          name: 'weight',
+          description: 'New weight in pounds',
+          required: false,
+          min_value: 100,
+          max_value: 500,
+        },
       ],
     },
     {
@@ -742,6 +760,19 @@ const DRAFT_COMMAND = {
         },
       ],
     },
+    {
+      type: 1,
+      name: 'delete',
+      description: 'Delete a draft and its picks (governor only)',
+      options: [
+        {
+          type: 3,
+          name: 'draft',
+          description: 'Draft name (default: the open draft)',
+          required: false,
+        },
+      ],
+    },
   ],
 };
 
@@ -758,6 +789,12 @@ const COACH_COMMAND = {
       name: 'profile',
       description: 'Set your offense and defense scheme and notes',
       options: [
+        {
+          type: 6,
+          name: 'coach',
+          description: 'Another coach to edit (governor only; default: yourself)',
+          required: false,
+        },
         { type: 3, name: 'offense', description: 'Offense scheme, e.g. Air Raid', required: false },
         { type: 3, name: 'defense', description: 'Defense scheme, e.g. 4-3', required: false },
         {
@@ -766,6 +803,20 @@ const COACH_COMMAND = {
           description: 'Coaching notes',
           required: false,
           max_length: 1000,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'assign',
+      description: 'Put a coach on a team, move them, or release them (governor only)',
+      options: [
+        { type: 6, name: 'coach', description: 'Coach to move', required: true },
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation, or "none" to release them',
+          required: true,
         },
       ],
     },
