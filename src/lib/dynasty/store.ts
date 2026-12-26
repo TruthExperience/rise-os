@@ -905,3 +905,271 @@ export async function assignTeam(
     : null;
   return { ok: true, value: { coach: data as DynastyCoach, released: releasedName } };
 }
+
+// ─── Coach timezone ─────────────────────────────────────────────────────
+
+/** Set one active coach's own timezone (caller validates the IANA name). */
+export async function setCoachTimezone(
+  dynastyId: string,
+  discordId: string,
+  timezone: string
+): Promise<Result<DynastyCoach>> {
+  const found = await getCoach(dynastyId, discordId);
+  if (!found.ok) return found;
+  const coach = found.value;
+  if (!coach || coach.status !== "active") {
+    return {
+      ok: false,
+      error: "You're not an active coach in this dynasty. Run `/dynasty join` first.",
+    };
+  }
+
+  const { data, error } = await db()
+    .from("dynasty_coaches")
+    .update({ timezone: timezone.trim() })
+    .eq("id", coach.id)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] coach timezone write failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't save your timezone." };
+  }
+  return { ok: true, value: data as DynastyCoach };
+}
+
+// ─── Ready checks ───────────────────────────────────────────────────────
+
+export interface DynastyReadyRow {
+  id: string;
+  dynasty_id: string;
+  league_id: string;
+  discord_id: string;
+  display_name: string | null;
+  season_number: number;
+  week: number;
+  phase: string;
+  ready: boolean;
+  note: string | null;
+  updated_at: string;
+  created_at: string;
+}
+
+/** Ready marks for one season, week and phase. */
+export async function listReady(
+  dynastyId: string,
+  seasonNumber: number,
+  week: number,
+  phase: string
+): Promise<Result<DynastyReadyRow[]>> {
+  const { data, error } = await db()
+    .from("dynasty_ready")
+    .select("*")
+    .eq("dynasty_id", dynastyId)
+    .eq("season_number", seasonNumber)
+    .eq("week", week)
+    .eq("phase", phase);
+
+  if (error) return readFailed("ready read", error);
+  return { ok: true, value: (data ?? []) as DynastyReadyRow[] };
+}
+
+/**
+ * Marks one coach ready or not ready for the next advance. One row per coach,
+ * season, week and phase: marking again replaces the earlier answer.
+ */
+export async function setReady(input: {
+  dynastyId: string;
+  leagueId: string;
+  discordId: string;
+  displayName?: string | null;
+  seasonNumber: number;
+  week: number;
+  phase: string;
+  ready: boolean;
+  note?: string | null;
+}): Promise<Result<DynastyReadyRow>> {
+  const { data, error } = await db()
+    .from("dynasty_ready")
+    .upsert(
+      {
+        dynasty_id: input.dynastyId,
+        league_id: input.leagueId,
+        discord_id: input.discordId,
+        display_name: input.displayName ?? null,
+        season_number: input.seasonNumber,
+        week: input.week,
+        phase: input.phase,
+        ready: input.ready,
+        note: input.note ?? null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "dynasty_id,discord_id,season_number,week,phase" }
+    )
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] ready write failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't save your ready mark." };
+  }
+  return { ok: true, value: data as DynastyReadyRow };
+}
+
+// ─── Audit log ──────────────────────────────────────────────────────────
+
+export interface DynastyAuditRow {
+  id: string;
+  dynasty_id: string;
+  league_id: string;
+  action: string;
+  summary: string;
+  details: Record<string, unknown>;
+  actor_discord_id: string | null;
+  actor_name: string | null;
+  created_at: string;
+}
+
+/**
+ * Records one change for `/league audit-log`.
+ *
+ * Never throws and never blocks the change it describes: a failed audit write
+ * is logged and the command still reports its own result.
+ */
+export async function logDynastyChange(input: {
+  dynastyId: string;
+  leagueId: string;
+  action: string;
+  summary: string;
+  details?: Record<string, unknown>;
+  actorDiscordId?: string | null;
+  actorName?: string | null;
+}): Promise<void> {
+  try {
+    const { error } = await db()
+      .from("dynasty_audit_log")
+      .insert({
+        dynasty_id: input.dynastyId,
+        league_id: input.leagueId,
+        action: input.action.slice(0, 60),
+        summary: input.summary.slice(0, 1000),
+        details: input.details ?? {},
+        actor_discord_id: input.actorDiscordId ?? null,
+        actor_name: input.actorName ?? null,
+      });
+    if (error) console.error("[dynasty] audit log write failed:", error);
+  } catch (err) {
+    console.error("[dynasty] audit log write threw:", err);
+  }
+}
+
+/** Recent recorded changes for one dynasty, newest first. */
+export async function listDynastyAudit(
+  dynastyId: string,
+  limit: number
+): Promise<Result<DynastyAuditRow[]>> {
+  const { data, error } = await db()
+    .from("dynasty_audit_log")
+    .select("*")
+    .eq("dynasty_id", dynastyId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) return readFailed("audit log read", error);
+  return { ok: true, value: (data ?? []) as DynastyAuditRow[] };
+}
+
+// ─── Backups ────────────────────────────────────────────────────────────
+
+export interface DynastyBackupMeta {
+  id: string;
+  dynasty_id: string;
+  league_id: string;
+  label: string | null;
+  team_count: number;
+  coach_count: number;
+  ready_count: number;
+  created_by_discord_id: string | null;
+  created_by_name: string | null;
+  created_at: string;
+}
+
+/**
+ * Saves a timestamped copy of all dynasty data — the dynasty row, its teams,
+ * every coach row (active or not) and its ready rows — into
+ * rise_os.dynasty_backups. Nothing existing is changed.
+ */
+export async function createDynastyBackup(input: {
+  dynasty: Dynasty;
+  actorDiscordId?: string | null;
+  actorName?: string | null;
+  label?: string | null;
+}): Promise<Result<DynastyBackupMeta>> {
+  const { dynasty } = input;
+
+  const [teamsResult, coachRows, readyRows] = await Promise.all([
+    listTeams(dynasty.id),
+    db().from("dynasty_coaches").select("*").eq("dynasty_id", dynasty.id),
+    db().from("dynasty_ready").select("*").eq("dynasty_id", dynasty.id),
+  ]);
+
+  if (!teamsResult.ok) return teamsResult;
+  if (coachRows.error) return readFailed("backup coach read", coachRows.error);
+  if (readyRows.error) return readFailed("backup ready read", readyRows.error);
+
+  const teams = teamsResult.value;
+  const coaches = (coachRows.data ?? []) as DynastyCoach[];
+  const ready = (readyRows.data ?? []) as DynastyReadyRow[];
+  const label = (input.label ?? "").trim().slice(0, 80) || null;
+
+  const snapshot = {
+    version: 1,
+    taken_at: new Date().toISOString(),
+    dynasty,
+    teams,
+    coaches,
+    ready,
+  };
+
+  const { data, error } = await db()
+    .from("dynasty_backups")
+    .insert({
+      dynasty_id: dynasty.id,
+      league_id: dynasty.league_id,
+      label,
+      snapshot,
+      team_count: teams.length,
+      coach_count: coaches.length,
+      ready_count: ready.length,
+      created_by_discord_id: input.actorDiscordId ?? null,
+      created_by_name: input.actorName ?? null,
+    })
+    .select(
+      "id, dynasty_id, league_id, label, team_count, coach_count, ready_count, created_by_discord_id, created_by_name, created_at"
+    )
+    .single();
+
+  if (error || !data) {
+    console.error("[dynasty] backup write failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't save the backup." };
+  }
+  return { ok: true, value: data as DynastyBackupMeta };
+}
+
+/** Recent backups for one dynasty, newest first. */
+export async function listDynastyBackups(
+  dynastyId: string,
+  limit: number
+): Promise<Result<DynastyBackupMeta[]>> {
+  const { data, error } = await db()
+    .from("dynasty_backups")
+    .select(
+      "id, dynasty_id, league_id, label, team_count, coach_count, ready_count, created_by_discord_id, created_by_name, created_at"
+    )
+    .eq("dynasty_id", dynastyId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) return readFailed("backup list read", error);
+  return { ok: true, value: (data ?? []) as DynastyBackupMeta[] };
+}
