@@ -59,13 +59,22 @@ import {
   summarizeReadiness,
 } from "../src/lib/dynasty/team-tools.ts";
 import {
+  auditPlayerHistory,
+  auditRoster,
   careerRecordLabel,
   cleanLeagueText,
   coachPanelText,
+  competitionPanelText,
+  formatReportNumber,
   historyPanelText,
+  isReadableClassYear,
   normalizeHistoryKind,
   parseCount,
+  parseReportNumber,
   rankCoachLegacy,
+  rankingsPanelText,
+  scoreReportText,
+  sortStandingRows,
 } from "../src/lib/dynasty/league-tools.ts";
 
 test("motion input is cleaned and validated", () => {
@@ -765,4 +774,123 @@ test("league history and coach career helpers rank and format", () => {
   assert.match(coachPanel, /Off: Air Raid · Def: 4-3/);
   assert.match(coachPanel, /Career: 45-12 \(0\.789\) · 2 titles · Alabama · 2024-2027/);
   assert.match(coachPanel, /Notes: Run the ball/);
+});
+
+test("league score reports, panels and audits format and count", () => {
+  assert.equal(formatReportNumber(1), "R-001");
+  assert.equal(formatReportNumber(42), "R-042");
+  assert.equal(parseReportNumber("R-003"), 3);
+  assert.equal(parseReportNumber("r-12"), 12);
+  assert.equal(parseReportNumber("7"), 7);
+  assert.equal(parseReportNumber("R-0"), null);
+  assert.equal(parseReportNumber("abc"), null);
+
+  const report = scoreReportText("Rise Dynasty", {
+    report_number: 2,
+    week: 5,
+    home_team: "Alabama",
+    away_team: "Georgia",
+    home_score: 31,
+    away_score: 24,
+    status: "pending",
+    submitted_by_name: "Coach A",
+  });
+  assert.match(report, /R-002/);
+  assert.match(report, /Alabama 31–24 Georgia/);
+  assert.match(report, /Pending/);
+  assert.match(report, /Submitted by\*\* — Coach A/);
+
+  assert.deepEqual(
+    sortStandingRows([
+      { name: "Georgia", wins: 8, losses: 2 },
+      { name: "Alabama", wins: 10, losses: 1 },
+      { name: "Oregon", wins: 8, losses: 1 },
+    ]).map((row) => row.name),
+    ["Alabama", "Oregon", "Georgia"]
+  );
+
+  const top25 = rankingsPanelText({
+    dynastyName: "Rise Dynasty",
+    isCfb: true,
+    rows: [{ name: "Alabama", wins: 10, losses: 1 }, { name: "Oregon" }],
+    fromSavedList: true,
+  });
+  assert.match(top25, /official Top 25/);
+  assert.match(top25, /1\. \*\*Alabama\*\* — 10–1/);
+  assert.match(top25, /2\. \*\*Oregon\*\*/);
+  assert.match(top25, /\/dynasty rankings/);
+  const leagueRankings = rankingsPanelText({
+    dynastyName: "Madden League",
+    isCfb: false,
+    rows: [],
+    fromSavedList: false,
+  });
+  assert.match(leagueRankings, /official league rankings/);
+  assert.match(leagueRankings, /No rankings to publish yet/);
+
+  const panel = competitionPanelText({
+    dynastyName: "Rise Dynasty",
+    stateLabel: "Season 2 · Regular season · Week 5",
+    standings: [
+      { name: "Georgia", abbreviation: "UGA", wins: 8, losses: 2 },
+      { name: "Alabama", abbreviation: "ALA", wins: 10, losses: 1, championships: 2 },
+    ],
+    rankings: ["Alabama", "Georgia"],
+    bubble: ["Oregon"],
+    champion: { season: 1, team: "Ohio State", record: "14-1" },
+  });
+  assert.match(panel, /Reigning champion\*\* — Ohio State \(14-1\) · Season 1/);
+  assert.match(panel, /1\. Alabama \(ALA\) — 10–1 · 2 🏆/);
+  assert.match(panel, /On the bubble\*\* — Oregon/);
+  assert.ok(panel.indexOf("Alabama") < panel.indexOf("Georgia"));
+
+  assert.equal(isReadableClassYear("R-So."), true);
+  assert.equal(isReadableClassYear("Senior"), true);
+  assert.equal(isReadableClassYear("graduate"), true);
+  assert.equal(isReadableClassYear("2027"), false);
+  assert.equal(isReadableClassYear(""), false);
+
+  const roster = auditRoster([
+    { name: "John Smith", position: "QB", ovr: 80, dev_trait: "Star", class_year: "Junior", franchise_id: "t1" },
+    { name: "john smith", position: "QB", ovr: null, dev_trait: null, class_year: "2027", franchise_id: "t1" },
+    { name: "Alex Doe", position: null, ovr: 70, dev_trait: null, class_year: null, franchise_id: "t2" },
+  ]);
+  assert.equal(roster.total.total, 3);
+  assert.equal(roster.total.missingOvr, 1);
+  assert.equal(roster.total.missingPosition, 1);
+  assert.equal(roster.total.missingClassYear, 1);
+  assert.equal(roster.total.unknownClassYear, 1);
+  assert.equal(roster.total.missingDevTrait, 2);
+  assert.equal(roster.total.duplicateNames, 2);
+  assert.equal(roster.teams.length, 2);
+  assert.equal(roster.teams[0].franchiseId, "t1");
+
+  const history = auditPlayerHistory({
+    currentSeason: 3,
+    drafts: [
+      { id: "d1", season_number: 1, status: "complete" },
+      { id: "d2", season_number: 2, status: "open" },
+    ],
+    picks: [
+      { player_name: "A Player", position: "QB" },
+      { player_name: "B Player", position: null },
+    ],
+    history: [
+      { kind: "champion", season_number: 1, label: "", team: "Ohio State" },
+      { kind: "award", season_number: 1, label: "Heisman", team: "Alabama" },
+      { kind: "conference", season_number: 1, label: "SEC", team: "Georgia" },
+    ],
+    devAppliedBySeason: { "1": 12, "2": 0 },
+    developmentRows: 20,
+  });
+  assert.equal(history.drafts, 2);
+  assert.equal(history.openDrafts, 1);
+  assert.equal(history.draftPicks, 2);
+  assert.equal(history.picksMissingPosition, 1);
+  assert.equal(history.champions, 1);
+  assert.equal(history.awards, 1);
+  assert.deepEqual(history.awardsList, [{ season: 1, label: "Heisman", team: "Alabama" }]);
+  assert.deepEqual(history.seasonsMissingChampion, [2]);
+  assert.deepEqual(history.appliedBySeason, [{ season: 1, players: 12 }]);
+  assert.equal(history.developmentRows, 20);
 });
