@@ -146,6 +146,12 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/league audit-log [limit]` | staff | Recent recorded changes for the dynasty |
 | `/league backup-create [label]` | staff | Saves a timestamped JSON backup of all dynasty data |
 | `/league backup-list [limit]` | staff | Lists recent dynasty backups |
+| `/league champion team:… [season] [runner_up] [record] [notes]` | staff | Records the season champion and championship details |
+| `/league history-record kind:… team:… [label] [season] [notes]` | staff | Adds a historical champion, conference winner, division, award or note |
+| `/league coach-career coach:… team:… [seasons] [wins] [losses] [titles] [notes]` | staff | Adds or updates a registered coach's career tenure |
+| `/league coach-legacy [limit]` | staff | Ranks registered coaches using recorded careers |
+| `/league coach-panel` | staff | Posts or refreshes the public coach profile panel |
+| `/league history-panel` | staff | Posts or refreshes the public league history panel |
 | `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |

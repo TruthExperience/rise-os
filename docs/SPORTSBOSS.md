@@ -21,10 +21,12 @@ changes the Bylaws document asks for.
 | Migration (player development, disputes) | `supabase/migrations/20261226_02_sportsboss_development_disputes.sql` |
 | Migration (dispute evidence, rulings, panel) | `supabase/migrations/20261226_03_sportsboss_dispute_discord.sql` |
 | Migration (dynasty tools: coach timezones, ready marks, audit log, backups) | `supabase/migrations/20261226_04_sportsboss_dynasty_tools.sql` |
+| Migration (league history records, coach careers) | `supabase/migrations/20261226_05_sportsboss_league_history.sql` |
 | Pure rules (validation, tally, quorum, thresholds) | `src/lib/sportsboss/governance.ts` |
 | Pure rules (draft order, picks) | `src/lib/sportsboss/draft.ts` |
 | Pure rules (CFB 27 prospect validation) | `src/lib/sportsboss/scouting.ts` |
 | Pure rules (player growth, dispute validation) | `src/lib/sportsboss/development.ts`, `src/lib/sportsboss/disputes.ts` |
+| Pure rules (league history, coach careers, legacy ranking, panel text) | `src/lib/dynasty/league-tools.ts` |
 | Server data access (motions) | `src/lib/sportsboss/data.ts` |
 | Server data access (coaching) | `src/lib/sportsboss/coaching.ts` |
 | Server data access (draft) | `src/lib/sportsboss/draft-data.ts` |
@@ -34,7 +36,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -253,7 +255,7 @@ Cases live in `rise_os.sportsboss_disputes`, numbered per league (`D-001`,
 ## League tools (staff)
 
 Staff means dynasty commissioners and admins, league owners, co-owners and
-commissioners, and Discord server admins. All three commands are ephemeral.
+commissioners, and Discord server admins. All nine commands are ephemeral.
 
 - `/league audit-log [limit:…]` — recent recorded changes for this dynasty,
   newest first: time, action, summary and the coach who made it. Rows live in
@@ -265,6 +267,38 @@ commissioners, and Discord server admins. All three commands are ephemeral.
   in `rise_os.dynasty_backups`. It changes nothing else.
 - `/league backup-list [limit:…]` — recent backups with time, short id, label,
   counts and who made them. Restoring a backup from Discord is not built yet.
+
+League history and coach careers live in `rise_os.league_history` and
+`rise_os.league_coach_careers` (migration `20261226_05`). Both public panels
+reuse `rise_os.sportsboss_discord_panels` (`panel_kind` `coach_profiles` and
+`league_history`): running the panel command again edits the same message, and
+moving it to another channel deletes the old message.
+
+- `/league champion team:… [season:…] [runner_up:…] [record:…] [notes:…]` —
+  records the season champion (default: the current season) with an optional
+  runner-up, record such as `14-1` and notes. One champion per season: running it
+  again for the same season replaces it.
+- `/league history-record kind:champion|conference|division|award|other team:…
+  [label:…] [season:…] [notes:…]` — adds one history record. `label` names the
+  conference, division or award (for example `SEC` or `Heisman`) and is required
+  for conference, division and award records. Records are keyed by dynasty,
+  kind, season and label, so two conference winners in one season keep their own
+  rows.
+- `/league coach-career coach:@user team:… [seasons:…] [wins:N] [losses:N]
+  [titles:N] [notes:…]` — adds or updates one tenure of a registered (active)
+  coach with a team. A team name that matches a dynasty team is stored as that
+  team's name; any other typed name is kept as typed. Fields not given keep
+  their saved values. One row per dynasty, coach and team.
+- `/league coach-legacy [limit:…]` — ranks the registered coaches who have a
+  recorded career by titles, then win percentage, then wins. Registered coaches
+  with no recorded career are listed by name.
+- `/league coach-panel` — posts the public coach profile panel in the current
+  channel: each active coach's team, role, offense and defense scheme, profile
+  notes, and combined career record, teams and seasons. Running it again
+  refreshes the same message.
+- `/league history-panel` — posts the public league history panel in the current
+  channel: records grouped by season, newest first, champion first. Running it
+  again refreshes the same message.
 
 ## App and Discord sync
 

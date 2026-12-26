@@ -58,6 +58,15 @@ import {
   readRulesText,
   summarizeReadiness,
 } from "../src/lib/dynasty/team-tools.ts";
+import {
+  careerRecordLabel,
+  cleanLeagueText,
+  coachPanelText,
+  historyPanelText,
+  normalizeHistoryKind,
+  parseCount,
+  rankCoachLegacy,
+} from "../src/lib/dynasty/league-tools.ts";
 
 test("motion input is cleaned and validated", () => {
   const ok = validateMotionInput({
@@ -671,4 +680,89 @@ test("dynasty rankings, rules, role, timezone and ready helpers work", () => {
   });
   assert.match(panel, /Quick rules/);
   assert.match(panel, /Be on time\./);
+});
+
+test("league history and coach career helpers rank and format", () => {
+  assert.equal(normalizeHistoryKind("Conference Winner"), "conference");
+  assert.equal(normalizeHistoryKind("heisman"), null);
+  assert.equal(normalizeHistoryKind(""), "other");
+  assert.equal(cleanLeagueText("  hello   world ", 8), "hello wo");
+  assert.equal(cleanLeagueText("   ", 8), null);
+  assert.equal(parseCount(" 3 "), 3);
+  assert.equal(parseCount(-1), null);
+  assert.equal(parseCount(1.5), null);
+  assert.equal(careerRecordLabel(45, 12, 2), "45-12 (0.789) · 2 titles");
+  assert.equal(careerRecordLabel(1, 1, 1), "1-1 (0.500) · 1 title");
+  assert.equal(careerRecordLabel(0, 0), "0-0");
+
+  const { ranked, unranked } = rankCoachLegacy(
+    [
+      { discord_id: "a", display_name: "Coach A" },
+      { discord_id: "b", display_name: "Coach B" },
+      { discord_id: "c", display_name: "Coach C" },
+    ],
+    [
+      { coach_discord_id: "a", team: "Alabama", seasons: "2024-2025", wins: 20, losses: 5, titles: 0 },
+      { coach_discord_id: "b", team: "Georgia", seasons: "2024-2027", wins: 40, losses: 10, titles: 1 },
+      { coach_discord_id: "c", team: "Oregon", seasons: "2025", wins: 10, losses: 2, titles: 1 },
+    ]
+  );
+  assert.deepEqual(ranked.map((entry) => entry.name), ["Coach C", "Coach B", "Coach A"]);
+  assert.equal(ranked[0].winPct.toFixed(3), "0.833");
+  assert.equal(unranked.length, 0);
+  const noCareer = rankCoachLegacy([{ discord_id: "d", display_name: "Coach D" }], []);
+  assert.equal(noCareer.ranked.length, 0);
+  assert.deepEqual(noCareer.unranked, [{ discordId: "d", name: "Coach D" }]);
+
+  const history = historyPanelText({
+    dynastyName: "Rise Dynasty",
+    records: [
+      { kind: "conference", season_number: 2, label: "SEC", team: "Georgia" },
+      {
+        kind: "champion",
+        season_number: 2,
+        label: "",
+        team: "Alabama",
+        runner_up: "Georgia",
+        record: "14-1",
+      },
+      { kind: "champion", season_number: 1, label: "", team: "Ohio State" },
+    ],
+  });
+  assert.match(history, /Season 2/);
+  assert.match(history, /Champion\*\* — Alabama/);
+  assert.match(history, /Conference winner · SEC/);
+  assert.ok(history.indexOf("Alabama") < history.indexOf("Georgia"));
+  assert.ok(history.indexOf("Season 2") < history.indexOf("Season 1"));
+  assert.match(
+    historyPanelText({ dynastyName: "Rise Dynasty", records: [] }),
+    /No history recorded yet/
+  );
+
+  const coachPanel = coachPanelText({
+    dynastyName: "Rise Dynasty",
+    coaches: [
+      {
+        discordId: "a",
+        name: "Coach A",
+        roleLabel: "Commissioner",
+        team: "Alabama",
+        profile: { offense_scheme: "Air Raid", defense_scheme: "4-3", notes: "Run the ball" },
+      },
+    ],
+    careers: [
+      {
+        coach_discord_id: "a",
+        team: "Alabama",
+        seasons: "2024-2027",
+        wins: 45,
+        losses: 12,
+        titles: 2,
+      },
+    ],
+  });
+  assert.match(coachPanel, /Coach A/);
+  assert.match(coachPanel, /Off: Air Raid · Def: 4-3/);
+  assert.match(coachPanel, /Career: 45-12 \(0\.789\) · 2 titles · Alabama · 2024-2027/);
+  assert.match(coachPanel, /Notes: Run the ball/);
 });

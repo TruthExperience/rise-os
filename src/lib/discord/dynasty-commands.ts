@@ -229,12 +229,12 @@ export const DYNASTY_COMMAND = {
   ],
 };
 
-// /league — staff dynasty tools: audit log and backups. Handlers live in
-// src/lib/discord/commands/league.ts.
-// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER
+// /league — staff dynasty tools: audit log, backups, league history and coach
+// careers. Handlers live in src/lib/discord/commands/league.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 6 = USER
 export const LEAGUE_COMMAND = {
   name: 'league',
-  description: 'Staff league tools: audit log and dynasty backups',
+  description: 'Staff league tools: audit log, backups, history and coach careers',
   options: [
     {
       type: 1,
@@ -279,6 +279,174 @@ export const LEAGUE_COMMAND = {
           max_value: 25,
         },
       ],
+    },
+    {
+      type: 1,
+      name: 'champion',
+      description: 'Record the season champion and championship details (staff only)',
+      options: [
+        {
+          type: 3,
+          name: 'team',
+          description: 'Champion team name or abbreviation',
+          required: true,
+        },
+        {
+          type: 4,
+          name: 'season',
+          description: 'Season number (default: the current season)',
+          required: false,
+          min_value: 1,
+          max_value: 100,
+        },
+        {
+          type: 3,
+          name: 'runner_up',
+          description: 'Runner-up team name or abbreviation (optional)',
+          required: false,
+          max_length: 60,
+        },
+        {
+          type: 3,
+          name: 'record',
+          description: 'Champion record, e.g. 14-1 (optional)',
+          required: false,
+          max_length: 20,
+        },
+        {
+          type: 3,
+          name: 'notes',
+          description: 'Notes, e.g. the championship game result (optional)',
+          required: false,
+          max_length: 300,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'history-record',
+      description: 'Add a historical champion, conference winner, division, award or note (staff only)',
+      options: [
+        {
+          type: 3,
+          name: 'kind',
+          description: 'What kind of record this is',
+          required: true,
+          choices: [
+            { name: 'Champion', value: 'champion' },
+            { name: 'Conference winner', value: 'conference' },
+            { name: 'Division winner', value: 'division' },
+            { name: 'Award', value: 'award' },
+            { name: 'Other', value: 'other' },
+          ],
+        },
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation',
+          required: true,
+        },
+        {
+          type: 3,
+          name: 'label',
+          description: 'Conference, division or award name, e.g. SEC or Heisman (optional)',
+          required: false,
+          max_length: 80,
+        },
+        {
+          type: 4,
+          name: 'season',
+          description: 'Season number (default: the current season)',
+          required: false,
+          min_value: 1,
+          max_value: 100,
+        },
+        {
+          type: 3,
+          name: 'notes',
+          description: 'Notes (optional)',
+          required: false,
+          max_length: 300,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'coach-career',
+      description: 'Staff: add or update a coach career tenure with record and titles',
+      options: [
+        { type: 6, name: 'coach', description: 'Registered coach', required: true },
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team for this tenure (team name, abbreviation or typed name)',
+          required: true,
+          max_length: 60,
+        },
+        {
+          type: 3,
+          name: 'seasons',
+          description: 'Seasons, e.g. 2024-2027 (optional)',
+          required: false,
+          max_length: 60,
+        },
+        {
+          type: 4,
+          name: 'wins',
+          description: 'Wins in this tenure (optional)',
+          required: false,
+          min_value: 0,
+          max_value: 1000,
+        },
+        {
+          type: 4,
+          name: 'losses',
+          description: 'Losses in this tenure (optional)',
+          required: false,
+          min_value: 0,
+          max_value: 1000,
+        },
+        {
+          type: 4,
+          name: 'titles',
+          description: 'Titles won in this tenure (optional)',
+          required: false,
+          min_value: 0,
+          max_value: 100,
+        },
+        {
+          type: 3,
+          name: 'notes',
+          description: 'Notes (optional)',
+          required: false,
+          max_length: 300,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'coach-legacy',
+      description: 'Staff: rank registered coaches using recorded careers',
+      options: [
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many coaches to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'coach-panel',
+      description: 'Create or refresh the public coach profile panel (staff only)',
+    },
+    {
+      type: 1,
+      name: 'history-panel',
+      description: 'Create or refresh the public league history panel (staff only)',
     },
   ],
 };
