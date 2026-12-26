@@ -24,6 +24,7 @@ import {
   listTeams,
   parseTeamNames,
 } from "@/lib/dynasty/store";
+import { recordAdvance } from "@/lib/dynasty/advances";
 import {
   MAX_ADVANCE_STEPS,
   advanceState,
@@ -1333,6 +1334,26 @@ registerCommand("advance", async (ctx) => {
     settings,
   });
   if (!applied.ok) return say(applied.error);
+
+  // Keep the move in the advance log for `/advance-audit`. The state has
+  // already moved, so a failed log write is logged and never blocks the reply.
+  const logged = await recordAdvance({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    seasonNumber: dynasty.season_number,
+    fromPhase: dynasty.phase,
+    fromWeek: dynasty.week,
+    toPhase: applied.value.phase,
+    toWeek: applied.value.week,
+    weeksAdvanced: steps.length,
+    forced: force,
+    blockedLabel: blocked ? blocked.point.label : null,
+    blockedUnplayed: blocked ? blocked.unresolved.length : null,
+    notes: [...steps.map((step) => step.note), ...notes],
+    byDiscordId: ctx.discordUserId,
+    byName: ctx.resolvedUsers[ctx.discordUserId]?.username ?? null,
+  });
+  if (!logged.ok) console.error("[advance] audit log failed:", logged.error);
 
   const moved = steps.length;
   const lines = [

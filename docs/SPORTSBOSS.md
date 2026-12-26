@@ -29,7 +29,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -117,6 +117,33 @@ only for leagues in the `cfb` sport family and returns 400 for other sports.
   `dropped`), priority (1–5) and notes.
 - Rows live in `rise_os.sportsboss_prospects`; one prospect per league and
   position (case-insensitive name).
+
+## Franchise and standings
+
+The Franchise page lists a team-sport league's teams with record, coach and a
+link to the team roster.
+
+- `/standings [limit]` shows every franchise best first by wins, with titles.
+  On a racing league the same command still shows driver standings: the handler
+  in `src/lib/discord/commands/standings.ts` branches on the league's sport.
+- `/teams info team:… [limit]` shows one team's record, titles and roster from
+  `rise_os.franchises` and `rise_os.players` — the same data as
+  `/franchise/<leagueId>/<teamId>`. `GET /api/franchises/<leagueId>/<teamId>/roster`
+  returns those players for team-sport leagues and keeps the driver-contract
+  shape for racing leagues.
+
+## Commissioner center and advance audit
+
+- `/commissioner-center` is the commissioner's dashboard for one dynasty:
+  season state, what `/advance` does next, this week's unplayed games, coaches
+  without a team, open teams, open motions, open drafts and the governance
+  packet documents still missing a PDF. Each item names the command that fixes
+  it. Commissioners, admins and league owners only.
+- `/advance-audit [limit]` lists recent week advances: who moved the dynasty,
+  from which state to which, whether it was forced past unplayed games, and what
+  stopped it short. Each `/advance` writes one row to
+  `rise_os.dynasty_advances` (migration `20261226_01_dynasty_advances.sql`); a
+  failed log write never blocks the advance.
 
 ## App and Discord sync
 

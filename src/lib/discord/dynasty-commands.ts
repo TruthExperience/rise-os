@@ -167,6 +167,27 @@ export const TEAMS_COMMAND = {
     },
     {
       type: 1,
+      name: 'info',
+      description: 'One team: its record, titles and roster from Rise OS',
+      options: [
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation',
+          required: true,
+        },
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many roster players to list (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
       name: 'assign',
       description: 'Put a coach on a team (commissioner only)',
       options: [
@@ -402,6 +423,30 @@ export const ADVANCE_COMMAND = {
       description:
         'Seed the playoff bracket from the standings even if the season sample is short',
       required: false,
+    },
+  ],
+};
+
+// /commissioner-center — the commissioner's dashboard for this dynasty:
+// state, blockers and the next command to run.
+export const COMMISSIONER_CENTER_COMMAND = {
+  name: 'commissioner-center',
+  description: "Commissioner tools for this dynasty: state, blockers and what to do next",
+};
+
+// /advance-audit — review recent week advances (rise_os.dynasty_advances).
+// Option types: 4 = INTEGER
+export const ADVANCE_AUDIT_COMMAND = {
+  name: 'advance-audit',
+  description: 'Review recent week advances: who moved the dynasty, from where, and what stopped it',
+  options: [
+    {
+      type: 4,
+      name: 'limit',
+      description: 'How many advances to show (default 5, max 20)',
+      required: false,
+      min_value: 1,
+      max_value: 20,
     },
   ],
 };
@@ -823,14 +868,36 @@ const COACH_COMMAND = {
   ],
 };
 
+// /standings — team records for a team-sport league. The handler in
+// src/lib/discord/commands/standings.ts branches on the league's sport: racing
+// leagues keep driver standings, team sports show franchise records.
+// Option types: 4 = INTEGER
+export const STANDINGS_COMMAND = {
+  name: 'standings',
+  description: 'Team standings: every franchise with its record, best first',
+  options: [
+    {
+      type: 4,
+      name: 'limit',
+      description: 'How many teams to show (default 15, max 25)',
+      required: false,
+      min_value: 1,
+      max_value: 25,
+    },
+  ],
+};
+
 export const RISE_DYNASTY_COMMANDS = [
   GAME_COMMAND,
   PACKET_COMMAND,
   DYNASTY_COMMAND,
   TEAMS_COMMAND,
+  STANDINGS_COMMAND,
   SEASON_COMMAND,
   WEEK_COMMAND,
   ADVANCE_COMMAND,
+  COMMISSIONER_CENTER_COMMAND,
+  ADVANCE_AUDIT_COMMAND,
   MOTION_COMMAND,
   SCOUT_COMMAND,
   DRAFT_COMMAND,
