@@ -2,7 +2,9 @@ import { ARC_RAIDERS_WEAPONS } from "./arc-raiders-weapons";
 import { BATTLEFIELD_REDSEC_WEAPONS } from "./battlefield-redsec-weapons";
 import { BATTLEFIELD_WEAPONS } from "./battlefield-weapons";
 import { BO6_MP_WEAPONS } from "./bo6-mp-weapons";
+import { BO6_ZOMBIES_WEAPONS } from "./bo6-zombies-weapons";
 import { BO7_MP_WEAPONS } from "./bo7-mp-weapons";
+import { BO7_ZOMBIES_WEAPONS } from "./bo7-zombies-weapons";
 import {
   CODM_BR_WEAPONS,
   CODM_DMZ_WEAPONS,
@@ -30,7 +32,9 @@ export const WEAPONS: Weapon[] = [
   ...MW4_MP_WEAPONS,
   ...MW4_DMZ_WEAPONS,
   ...BO7_MP_WEAPONS,
+  ...BO7_ZOMBIES_WEAPONS,
   ...BO6_MP_WEAPONS,
+  ...BO6_ZOMBIES_WEAPONS,
   ...MW3_MP_WEAPONS,
   ...CODM_MP_WEAPONS,
   ...CODM_DMZ_WEAPONS,

@@ -359,8 +359,9 @@ export default function WarbossApp() {
                 in-game gunsmith codes; SmithBase publishes no S/A/B tier, so
                 those sheets show U. DMZ: Recon uses the same Gunsmith builds
                 as Multiplayer. BR-tagged builds stay off both boards and live
-                on the CODM Battle Royale board; Zombies has no separate board
-                yet.
+                on the CODM Battle Royale board. CODM Zombies has no board
+                because no current full-roster Zombies build source was
+                verified.
               </p>
               <p className="mt-3 text-[11px] font-semibold">
                 <a
@@ -417,6 +418,38 @@ export default function WarbossApp() {
                 >
                   Read the CODM Battle Royale guide
                 </a>
+              </p>
+            </aside>
+          )}
+
+          {(gameId === "bo7-zombies" || gameId === "bo6-zombies") && (
+            <aside
+              aria-label="Zombies coverage note"
+              className="mt-5 rounded-2xl border p-4 sm:p-5"
+              style={{
+                borderColor: game.accentBorder,
+                backgroundColor: game.accentSoft,
+              }}
+            >
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <h3 className="text-base font-extrabold tracking-tight text-white">
+                  {gameId === "bo7-zombies"
+                    ? "Black Ops 7 Zombies covers all 49 weapons."
+                    : "Black Ops 6 Zombies covers all 52 weapons."}
+                </h3>
+                <span
+                  className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
+                  style={{ color: game.accent }}
+                >
+                  {gameId === "bo7-zombies"
+                    ? "Zombies · 49 builds · 48 loadout codes"
+                    : "Zombies · 52 builds · no loadout codes"}
+                </span>
+              </div>
+              <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
+                {gameId === "bo7-zombies"
+                  ? "CODMunity's Black Ops 7 Zombies board (checked Dec 26, 2026) ranks all 49 weapons in five tiers: Absolute Meta (S) 5, Meta (A) 10, Contenders (B) 8, Average Performers (C) 23 and Below Average (D) 3. Each sheet carries one recommended Zombies build. 48 of 49 list a loadout code; VST lists N/A. Sheets show TTK and EaseScore figures where CODMunity publishes them. The board is separate from the CODMETAHUB Black Ops 7 Multiplayer board, so tiers and builds can differ."
+                  : "CODMunity's Black Ops 6 Zombies board (checked Dec 26, 2026) ranks all 52 weapons in five tiers: Absolute Meta (S) 9, Meta (A) 6, Contenders (B) 11, Average Performers (C) 17 and Below Average (D) 9. Each sheet carries one recommended Zombies build, tagged High Rounds, Camo Grind or Pack-a-Punchers. CODMunity publishes no loadout codes for this board, and it publishes no stat boxes for these builds. Olympia has a one-attachment build (Cut-Off Stock)."}
               </p>
             </aside>
           )}

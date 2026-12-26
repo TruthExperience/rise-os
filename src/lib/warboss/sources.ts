@@ -60,12 +60,13 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     id: "codmunity",
     name: "CODMunity",
     platform: "Website + app",
-    games: "Warzone, Delta Force, MW3",
+    games: "Warzone, Delta Force, MW3, Zombies",
     url: "https://codmunity.gg/",
     host: "codmunity.gg",
     description:
-      "Tier list, pick rate, TTK figures and detailed weapon pages. Source for Warzone stats and for 48 Delta Force Havoc Warfare builds and their tier grades (tier list updated Dec 24, 2026). Its MW3 Multiplayer builds were checked as an independent cross-source for the 48 missing weapons.",
-    updated: "Warzone snapshot 16 Dec 2026; Delta Force read Dec 24, 2026",
+      "Tier list, pick rate, TTK figures and detailed weapon pages. Source for Warzone stats, for 48 Delta Force Havoc Warfare builds and their tier grades (tier list updated Dec 24, 2026), and for all 49 Black Ops 7 Zombies and 52 Black Ops 6 Zombies builds and S-D tiers (boards checked Dec 26, 2026). Its MW3 Multiplayer builds were checked as an independent cross-source for the 48 missing weapons.",
+    updated:
+      "Warzone snapshot 16 Dec 2026; Delta Force read Dec 24, 2026; Zombies boards checked Dec 26, 2026",
   },
   {
     id: "wzstats",
