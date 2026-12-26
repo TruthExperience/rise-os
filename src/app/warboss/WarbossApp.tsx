@@ -385,24 +385,25 @@ export default function WarbossApp() {
             >
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <h3 className="text-base font-extrabold tracking-tight text-white">
-                  No single BR source covers all 124 CODM weapons; 52 have
+                  No single BR source covers all 124 CODM weapons; 54 have
                   published BR builds.
                 </h3>
                 <span
                   className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
                   style={{ color: game.accent }}
                 >
-                  Battle Royale · 52 builds · 72 roster entries
+                  Battle Royale · 54 builds · 70 roster entries
                 </span>
               </div>
               <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
-                BestLoadout (14), SmithBase (18), zilliongamer (14) and
-                MobileMatters (6) publish Battle Royale builds for 52 weapons:
-                6 S tier, 4 A tier, 2 B tier and 40 untiered. 30 of the 52
-                carry an in-game loadout code (12 BestLoadout, 18 SmithBase).
-                The other 72 weapons stay on the board as roster entries with 0
-                attachments and say no BR build is published; Warboss does not
-                copy Multiplayer builds onto this board.
+                BestLoadout (14), SmithBase (18), zilliongamer (14),
+                MobileMatters (6), KeyGold (1) and Esports Guides (1) publish
+                Battle Royale builds for 54 weapons: 6 S tier, 4 A tier, 2 B
+                tier and 42 untiered. 30 of the 54 carry an in-game loadout
+                code (12 BestLoadout, 18 SmithBase). The other 70 weapons stay
+                on the board as roster entries with 0 attachments and say no BR
+                build is published; Warboss does not copy Multiplayer builds
+                onto this board.
               </p>
               <p className="mt-3 text-[11px] font-semibold">
                 <a
