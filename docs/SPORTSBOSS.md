@@ -20,6 +20,7 @@ changes the Bylaws document asks for.
 | Migration (scouting board, coach profiles) | `supabase/migrations/20261225_04_sportsboss_scouting_coaching.sql` |
 | Migration (player development, disputes) | `supabase/migrations/20261226_02_sportsboss_development_disputes.sql` |
 | Migration (dispute evidence, rulings, panel) | `supabase/migrations/20261226_03_sportsboss_dispute_discord.sql` |
+| Migration (dynasty tools: coach timezones, ready marks, audit log, backups) | `supabase/migrations/20261226_04_sportsboss_dynasty_tools.sql` |
 | Pure rules (validation, tally, quorum, thresholds) | `src/lib/sportsboss/governance.ts` |
 | Pure rules (draft order, picks) | `src/lib/sportsboss/draft.ts` |
 | Pure rules (CFB 27 prospect validation) | `src/lib/sportsboss/scouting.ts` |
@@ -33,7 +34,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -193,7 +194,8 @@ Cases live in `rise_os.sportsboss_disputes`, numbered per league (`D-001`,
   (`ruling_channel_id`, `ruling_message_id`) and DMs the coach who filed it
   (`notify_status` = sent, failed or skipped).
 - `/dispute panel` (staff) — posts the support panel in the current channel:
-  how to file, case counts and the last three rulings. Running it again edits
+  how to file, case counts and the last three rulings. When `/dynasty rules`
+  has saved quick rules, the panel shows them too. Running it again edits
   the same message; the location is saved in
   `rise_os.sportsboss_discord_panels`. Running it in another channel moves the
   panel there and deletes the old message.
@@ -218,6 +220,51 @@ Cases live in `rise_os.sportsboss_disputes`, numbered per league (`D-001`,
   `teams:clear` to empty them. Without `teams` it shows the saved list. Saved in
   `rise_os.dynasties.settings.bubble_teams` and shown by `/standings`,
   `/dynasty info` and `/commissioner-center`.
+- `/dynasty rankings [teams:…]` — publishes up to 25 ranked teams in order, e.g.
+  `teams:Alabama, Georgia, Oregon` (team names or abbreviations; a leading
+  `1.` is dropped). `teams:clear` empties the list and no `teams` shows the
+  saved ranking. The set reply is public, so the ranking is posted in the
+  channel. Saved in `rise_os.dynasties.settings.rankings`.
+- `/dynasty ready [state:ready|not-ready]` — any active coach marks themselves
+  ready or not ready for the next advance. Without `state` it shows ready,
+  not-ready and no-answer coaches for the current season, week and phase. Rows
+  live in `rise_os.dynasty_ready`, one per coach per season, week and phase, so
+  a new week starts with no answers. `/commissioner-center` shows the count and
+  not-ready names.
+- `/dynasty role [role:@Role] [clear:true]` — sets the Discord role used for
+  this dynasty, saved in `rise_os.dynasties.settings.discord_role_id`. Without
+  options it shows the current role. `/advance` mentions the role at the top of
+  the advance post. The old coach-role change is now
+  `/dynasty coach-role coach:@user role:…`.
+- `/dynasty rules [text:…]` — saves the quick rules text (up to 1000
+  characters), or `text:clear` to empty it. No `text` shows the current text.
+  Shown by `/dynasty info`, `/commissioner-center` and `/dispute panel`.
+- `/dynasty timezone [timezone:…]` — sets your own IANA timezone on your coach
+  row (`rise_os.dynasty_coaches.timezone`). Without `timezone` it shows your
+  timezone and the next 9 PM your time, with the same moment in the league
+  timezone. The bot does not send an automatic 9 PM message yet; the saved
+  timezone is the input for that reminder.
+- `/import-screenshot picture:file [kind:week|rankings] [week:N] [token:…] [confirm:true]`
+  — managers only. `kind:week` (the default) runs the `/week scores` flow on
+  the picture. `kind:rankings` reads the ranked teams in order, matches them to
+  this dynasty's teams and shows a preview with a token; `confirm:true` saves
+  the list to `settings.rankings`.
+
+## League tools (staff)
+
+Staff means dynasty commissioners and admins, league owners, co-owners and
+commissioners, and Discord server admins. All three commands are ephemeral.
+
+- `/league audit-log [limit:…]` — recent recorded changes for this dynasty,
+  newest first: time, action, summary and the coach who made it. Rows live in
+  `rise_os.dynasty_audit_log`, written by dynasty, team, season and league
+  commands; a failed log write never blocks the change. Week advances also
+  appear in `/advance-audit`.
+- `/league backup-create [label:…]` — saves a timestamped copy of all dynasty
+  data: the dynasty row, its teams, every coach row and its ready rows, as JSON
+  in `rise_os.dynasty_backups`. It changes nothing else.
+- `/league backup-list [limit:…]` — recent backups with time, short id, label,
+  counts and who made them. Restoring a backup from Discord is not built yet.
 
 ## App and Discord sync
 
@@ -231,7 +278,8 @@ other way round. `GET /api/sportsboss/discord` reports this as
 Discord commands are registered on the Rise Dynasty bot only
 (`?bot=rise-dynasty`). Definitions are in `src/lib/discord/dynasty-commands.ts`;
 handlers are in `src/lib/discord/commands/motion.ts`, `scout.ts`, `draft.ts`,
-`coach.ts`, `development.ts` and `dispute.ts`. After a new command is added, run
+`coach.ts`, `development.ts`, `dispute.ts`, `dynasty.ts`, `league.ts` and
+`import-screenshot.ts`. After a new command is added, run
 `/api/discord/register-commands?bot=rise-dynasty` once to publish it to Discord.
 
 ## Environment

@@ -52,6 +52,8 @@ import {
   sendDynastyDm,
 } from '../dispute-discord'
 import type { GovernanceActor } from '@/lib/sportsboss/data'
+import { getDynasty } from '@/lib/dynasty/store'
+import { readRulesText } from '@/lib/dynasty/team-tools'
 
 const DISCORD_MAX = 2000
 const DEFAULT_LIMIT = 10
@@ -538,10 +540,16 @@ registerCommand('dispute_panel', async (ctx) => {
           status: d.status,
           decision: d.decision,
         }))
+      const dynastyResult = await getDynasty(leagueId)
+      const rules =
+        dynastyResult.ok && dynastyResult.value
+          ? readRulesText(dynastyResult.value.settings)
+          : ''
       const content = disputePanelText({
         leagueName: data.league.name,
         counts: data.counts,
         recent,
+        rules,
       })
 
       const saved = await getDisputePanel(leagueId)

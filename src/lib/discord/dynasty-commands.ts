@@ -107,7 +107,7 @@ export const DYNASTY_COMMAND = {
     },
     {
       type: 1,
-      name: 'role',
+      name: 'coach-role',
       description: "Change a coach's role (commissioner only)",
       options: [
         { type: 6, name: 'coach', description: 'Person to change', required: true },
@@ -117,6 +117,25 @@ export const DYNASTY_COMMAND = {
           description: 'New role',
           required: true,
           choices: ROLE_CHOICES,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'role',
+      description: 'Set the Discord role used for this dynasty (commissioner only)',
+      options: [
+        {
+          type: 8,
+          name: 'role',
+          description: 'Discord role for this dynasty (empty shows the current role)',
+          required: false,
+        },
+        {
+          type: 5,
+          name: 'clear',
+          description: 'Remove the saved dynasty role',
+          required: false,
         },
       ],
     },
@@ -147,6 +166,165 @@ export const DYNASTY_COMMAND = {
           max_length: 400,
         },
       ],
+    },
+    {
+      type: 1,
+      name: 'rankings',
+      description: 'Publish up to 25 ranked teams, or show the current list',
+      options: [
+        {
+          type: 3,
+          name: 'teams',
+          description: 'Ranked team names in order, or clear (empty shows the current list)',
+          required: false,
+          max_length: 1200,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'ready',
+      description: 'Mark yourself ready or not ready for the next advance',
+      options: [
+        {
+          type: 3,
+          name: 'state',
+          description: 'Ready or not ready (empty shows who is ready)',
+          required: false,
+          choices: [
+            { name: 'Ready', value: 'ready' },
+            { name: 'Not ready', value: 'not-ready' },
+          ],
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'rules',
+      description: 'Set the quick rules shown on the panel (commissioner only)',
+      options: [
+        {
+          type: 3,
+          name: 'text',
+          description: 'Quick rules text, or clear (empty shows the current text)',
+          required: false,
+          max_length: 1000,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'timezone',
+      description: 'Set your timezone for the 9 PM advance reminder',
+      options: [
+        {
+          type: 3,
+          name: 'timezone',
+          description: 'IANA timezone, e.g. America/New_York or Europe/London',
+          required: false,
+          max_length: 64,
+        },
+      ],
+    },
+  ],
+};
+
+// /league — staff dynasty tools: audit log and backups. Handlers live in
+// src/lib/discord/commands/league.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER
+export const LEAGUE_COMMAND = {
+  name: 'league',
+  description: 'Staff league tools: audit log and dynasty backups',
+  options: [
+    {
+      type: 1,
+      name: 'audit-log',
+      description: 'Review recent recorded changes for this dynasty (staff only)',
+      options: [
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many changes to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'backup-create',
+      description: 'Create a timestamped backup of all dynasty data (staff only)',
+      options: [
+        {
+          type: 3,
+          name: 'label',
+          description: 'Short label for the backup (optional)',
+          required: false,
+          max_length: 80,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'backup-list',
+      description: 'List recent dynasty backups (staff only)',
+      options: [
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many backups to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+  ],
+};
+
+// /import-screenshot — read one screenshot and import a week of results or the
+// rankings. Handler lives in src/lib/discord/commands/import-screenshot.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 5 = BOOLEAN, 11 = ATTACHMENT
+export const IMPORT_SCREENSHOT_COMMAND = {
+  name: 'import-screenshot',
+  description: 'Read a screenshot and import rankings or a week of results',
+  options: [
+    {
+      type: 11,
+      name: 'picture',
+      description: 'Screenshot of the rankings screen or the week results',
+      required: false,
+    },
+    {
+      type: 3,
+      name: 'kind',
+      description: 'What the picture shows (default: week)',
+      required: false,
+      choices: [
+        { name: 'Week results', value: 'week' },
+        { name: 'Rankings', value: 'rankings' },
+      ],
+    },
+    {
+      type: 4,
+      name: 'week',
+      description: 'Week to record results for (week kind only; default: this week)',
+      required: false,
+      min_value: 0,
+      max_value: 30,
+    },
+    {
+      type: 5,
+      name: 'confirm',
+      description: 'Save what the preview showed — without it, nothing is saved',
+      required: false,
+    },
+    {
+      type: 3,
+      name: 'token',
+      description: "Token a preview gave you — saves exactly what it showed",
+      required: false,
     },
   ],
 };
@@ -1215,4 +1393,6 @@ export const RISE_DYNASTY_COMMANDS = [
   COACH_COMMAND,
   DEVELOPMENT_COMMAND,
   DISPUTE_COMMAND,
+  LEAGUE_COMMAND,
+  IMPORT_SCREENSHOT_COMMAND,
 ];

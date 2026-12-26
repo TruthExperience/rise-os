@@ -16,8 +16,10 @@ import {
   getDynasty,
   getLeague,
   listCoaches,
+  listReady,
   listTeams,
 } from "@/lib/dynasty/store";
+import { readRulesText, summarizeReadiness } from "@/lib/dynasty/team-tools";
 import {
   calendarWeekFor,
   isResolved,
@@ -134,6 +136,29 @@ registerCommand("commissioner-center", async (ctx) => {
   const evaluated = evaluatePacket(packet.documents, (ruleRows ?? []) as any);
   const published = evaluated.filter((doc) => doc.status === "done").length;
 
+  // Ready marks for the next advance: best effort, so a missing table or a
+  // read error never stops the rest of the dashboard.
+  let readyLine: string | null = null;
+  const readyResult = await listReady(
+    dynasty.id,
+    dynasty.season_number,
+    dynasty.week,
+    dynasty.phase
+  );
+  if (readyResult.ok && coaches.length > 0) {
+    const summary = summarizeReadiness(
+      coaches.map((coach) => coach.discord_id),
+      readyResult.value
+    );
+    const nameOf = (discordId: string) =>
+      coaches.find((coach) => coach.discord_id === discordId)?.display_name ??
+      `<@${discordId}>`;
+    readyLine = `${summary.ready.length} of ${plural(coaches.length, "coach", "coaches")} ready`;
+    if (summary.notReady.length > 0) {
+      readyLine += ` · not ready: ${summary.notReady.map(nameOf).join(", ")}`;
+    }
+  }
+
   const freeCoaches = coaches.filter((coach) => !coach.team_id);
   const coveredTeams = new Set(
     coaches.map((coach) => coach.team_id).filter((teamId): teamId is string => !!teamId)
@@ -191,6 +216,10 @@ registerCommand("commissioner-center", async (ctx) => {
     `**Advance timezone** — ${dynasty.timezone}`,
     ...(readBubbleTeams(dynasty.settings).length > 0
       ? [`**Bubble teams** — ${readBubbleTeams(dynasty.settings).join(", ")}`]
+      : []),
+    ...(readyLine ? [`**Ready for next advance** — ${readyLine}`] : []),
+    ...(readRulesText(dynasty.settings)
+      ? [`**Quick rules** — ${readRulesText(dynasty.settings).slice(0, 300)}`]
       : []),
     "",
     "**To do**",
