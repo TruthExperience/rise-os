@@ -301,6 +301,9 @@ import "./scout";
 import "./draft";
 // Side-effect import: registers the /coach list and /coach profile commands.
 import "./coach";
+// Side-effect import: registers /commissioner-center and /advance-audit.
+import "./commissioner-center";
+import "./advance-audit";
 // Side-effect import: registers the setup command.
 import "./setup";
 // Side-effect import: registers the results command.
