@@ -84,7 +84,7 @@ Two Discord applications sit behind the same interactions endpoint, and each reg
 | Bot | `?bot=` | Serves | Commands |
 | --- | --- | --- | --- |
 | PitBoss | `pitboss` (default) | Sim racing leagues | Racing set: setup, steward, appeal, division, cap, ddv, standings, … |
-| Rise Dynasty | `rise-dynasty` | College football, Madden and other team-sport leagues | `/game`, `/packet` |
+| Rise Dynasty | `rise-dynasty` | College football, Madden and other team-sport leagues | `/game`, `/packet`, `/dynasty`, `/teams`, `/season`, `/week`, `/advance`, `/motion`, `/scout`, `/draft`, `/coach` |
 
 The Rise Dynasty token is read from `RISE_DYNASTY_DISCORD_BOT_TOKEN`, `RISE_DYNASTY_BOT_TOKEN` or `DISCORD_BOT_TOKEN`. Its application id comes from `RISE_DYNASTY_DISCORD_APPLICATION_ID`, `RISE_DYNASTY_APP_ID` or `DISCORD_CLIENT_ID` — the last is the dynasty application's own client id under its Vercel name — and, when none is set, straight off the token via `GET /users/@me`. Credential resolution lives in `src/lib/discord/bots.ts`.
 
@@ -190,7 +190,7 @@ When the regular season ends, the post-season is built from the standings the re
 
 Seeding has a floor: every seed must have played **9 of 12** regular-season games (three quarters of the title's season, `BRACKET_SAMPLE_RATIO`) before the bracket builds itself, because two weeks of results leaves half a league undefeated and the tiebreak then settles the field on two games of point differential. `/advance` refuses and names the rule and the short seeds; `confirm:true` overrides it and says so on the round it built. A commissioner who knows the field from the game's own CFP screen can skip the standings entirely with `/season playoffs teams:…` in seed order (`teams:clear` to go back), and the bracket uses that order for every round. The field is scoped to the season it was named for, so last year's seeds cannot seed this year's bracket.
 
-These commands are registered on the Rise Dynasty bot only (`?bot=rise-dynasty`); PitBoss keeps the racing set.
+These commands are registered on the Rise Dynasty bot only (`?bot=rise-dynasty`); PitBoss keeps the racing set. SportsBoss commands (`/motion`, `/scout`, `/draft`, `/coach`) share the app's data modules — see `docs/SPORTSBOSS.md`.
 
 ## Workers
 

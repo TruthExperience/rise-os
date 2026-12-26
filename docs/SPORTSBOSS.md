@@ -29,7 +29,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset`, `/coach list|profile` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -84,7 +84,9 @@ defense scheme, notes).
 dynasty commissioner/admin) can edit any profile.
 - A governor can assign a coach to a team, move them, or release them
   (`POST /api/sportsboss/coaching` with `coach_id` and `team_id`; `team_id: null`
-  releases the team).
+  releases the team). In Discord this is `/coach assign coach:@user team:"Team"`
+  (`team:none` releases them), and `/coach profile coach:@user` edits another
+  coach's profile as a governor.
 - Profiles live in `rise_os.sportsboss_coach_profiles`, keyed by
   `(dynasty_id, discord_id)`.
 
@@ -98,7 +100,7 @@ A team-sport league runs a rookie or free-agent draft from `/sportsboss/draft`.
 every round (linear, not snake).
 - A pick can be recorded by a governor or the coach of the team on the clock.
   A governor can undo the last pick, reset the draft (clear all picks, reopen)
-  or delete the draft.
+  or delete the draft. In Discord: `/draft undo`, `/draft reset`, `/draft delete`.
 - The board shows every round and a picks-by-team summary.
 
 ## Scouting (CFB 27)
@@ -108,7 +110,8 @@ only for leagues in the `cfb` sport family and returns 400 for other sports.
 
 - Any signed-in member with league access can read the board.
 - A governor or an active coach of the league's dynasty can add, update and
-  remove prospects. A prospect added by a coach records that coach's team.
+  remove prospects, even before the coach holds a team. A prospect added by a
+  coach with a team records that team.
 - Fields: name, position, recruit class, stars (1–5), height, weight, hometown,
   state, recruiting status (`target`, `offered`, `committed`, `signed`,
   `dropped`), priority (1–5) and notes.
