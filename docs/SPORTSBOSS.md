@@ -272,7 +272,7 @@ an active coach to submit a score for approval.
   data: the dynasty row, its teams, every coach row and its ready rows, as JSON
   in `rise_os.dynasty_backups`. It changes nothing else.
 - `/league backup-list [limit:…]` — recent backups with time, short id, label,
-  counts and who made them. Restoring a backup from Discord is not built yet.
+  counts and who made them. Restore a backup with `/database-recovery restore`.
 
 League history and coach careers live in `rise_os.league_history` and
 `rise_os.league_coach_careers` (migration `20261226_05`). Both public panels
