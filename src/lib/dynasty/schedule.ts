@@ -406,6 +406,56 @@ export async function readGamesForWeeks(
 }
 
 /**
+ * Every fixture one franchise plays in the league, across all calendar weeks
+ * (regular season and post-season), ordered by week. Used by
+ * /weekly-ops team-season.
+ */
+export async function readTeamSchedule(
+  leagueId: string,
+  franchiseId: string
+): Promise<Result<ScheduleGame[]>> {
+  const { data, error } = await db()
+    .from("games")
+    .select("id, week, home_franchise_id, away_franchise_id, home_score, away_score, played_at")
+    .eq("league_id", leagueId)
+    .or(`home_franchise_id.eq.${franchiseId},away_franchise_id.eq.${franchiseId}`)
+    .order("week", { ascending: true })
+    .order("home_franchise_id", { ascending: true });
+
+  if (error) return failed("team schedule", error);
+  const rows = (data ?? []) as GameRow[];
+  if (rows.length === 0) return { ok: true, value: [] };
+
+  const ids = Array.from(
+    new Set(rows.flatMap((row) => [row.home_franchise_id, row.away_franchise_id]))
+  );
+  const { data: teams, error: teamError } = await db()
+    .from("franchises")
+    .select("id, name, abbreviation")
+    .in("id", ids);
+  if (teamError) return failed("franchise names", teamError);
+
+  const names = nameMap(
+    (teams ?? []) as { id: string; name: string | null; abbreviation: string | null }[]
+  );
+
+  return {
+    ok: true,
+    value: rows.map((row) => ({
+      id: row.id,
+      week: row.week,
+      homeTeamId: row.home_franchise_id,
+      awayTeamId: row.away_franchise_id,
+      homeName: names.get(row.home_franchise_id) ?? "Unknown team",
+      awayName: names.get(row.away_franchise_id) ?? "Unknown team",
+      homeScore: row.home_score,
+      awayScore: row.away_score,
+      playedAt: row.played_at,
+    })),
+  };
+}
+
+/**
  * What is on record right now for a set of fixtures, by id.
  *
  * A planned score is checked against this before it is written: a result
@@ -936,4 +986,93 @@ export async function recordScores(
   if (recomputeError) console.error("[dynasty] standings recompute failed:", recomputeError);
 
   return { ok: true, value: { updated: scores.length, recomputed: !recomputeError } };
+}
+
+/**
+ * Deletes one season's playoff fixtures across the given weeks, for an
+ * explicit bracket reset. Regular-season games carry no season_id, so they
+ * are never touched.
+ */
+export async function clearPlayoffGames(input: {
+  leagueId: string;
+  seasonId: string;
+  weeks: number[];
+}): Promise<Result<{ deleted: number }>> {
+  if (input.weeks.length === 0) return { ok: true, value: { deleted: 0 } };
+  const { data, error } = await db()
+    .from("games")
+    .delete()
+    .eq("league_id", input.leagueId)
+    .eq("season_id", input.seasonId)
+    .in("week", input.weeks)
+    .select("id");
+  if (error) return failed("playoff clear", error);
+  return { ok: true, value: { deleted: (data ?? []).length } };
+}
+
+/**
+ * One game in a calendar week between two franchises, in either home/away
+ * order. Used by `/league report` and `/league result` so a typed pair of team
+ * names lands on the real fixture instead of a second copy of it.
+ */
+export async function findWeekGame(input: {
+  leagueId: string;
+  week: number;
+  teamAId: string;
+  teamBId: string;
+}): Promise<Result<ScheduleGame | null>> {
+  const games = await readGamesForWeeks(input.leagueId, [input.week]);
+  if (!games.ok) return games;
+  const match = games.value.find(
+    (game) =>
+      (game.homeTeamId === input.teamAId && game.awayTeamId === input.teamBId) ||
+      (game.homeTeamId === input.teamBId && game.awayTeamId === input.teamAId)
+  );
+  return { ok: true, value: match ?? null };
+}
+
+/**
+ * Writes a final score onto one game, first result or correction, keeping the
+ * original `played_at` when the game was already played, and recomputes the
+ * franchise win/loss records.
+ */
+export async function setGameScore(input: {
+  leagueId: string;
+  gameId: string;
+  homeScore: number;
+  awayScore: number;
+}): Promise<Result<{ updated: number; recomputed: boolean }>> {
+  const { data: existing, error: readError } = await db()
+    .from("games")
+    .select("id, played_at")
+    .eq("id", input.gameId)
+    .eq("league_id", input.leagueId)
+    .maybeSingle();
+  if (readError) return failed("game read", readError);
+  if (!existing) {
+    return { ok: false, error: "That fixture is no longer on the calendar." };
+  }
+
+  const now = new Date().toISOString();
+  const { error } = await db()
+    .from("games")
+    .update({
+      home_score: input.homeScore,
+      away_score: input.awayScore,
+      played_at: (existing as { played_at: string | null }).played_at ?? now,
+      updated_at: now,
+    })
+    .eq("id", input.gameId)
+    .eq("league_id", input.leagueId);
+  if (error) {
+    console.error("[dynasty] final score write failed:", error);
+    return { ok: false, error: `Couldn't save the final score (${error.message}).` };
+  }
+
+  const { error: recomputeError } = await db().rpc("recompute_franchise_records", {
+    p_league_id: input.leagueId,
+  });
+  if (recomputeError) console.error("[dynasty] standings recompute failed:", recomputeError);
+
+  return { ok: true, value: { updated: 1, recomputed: !recomputeError } };
 }

@@ -59,14 +59,78 @@ import {
   summarizeReadiness,
 } from "../src/lib/dynasty/team-tools.ts";
 import {
+  auditPlayerHistory,
+  auditRoster,
+  auditSeasonSchedule,
   careerRecordLabel,
   cleanLeagueText,
   coachPanelText,
+  competitionPanelText,
+  formatReportNumber,
   historyPanelText,
+  isReadableClassYear,
+  minimumScheduleWeeks,
   normalizeHistoryKind,
   parseCount,
+  parseReportNumber,
+  qualifyPlayoffTeams,
   rankCoachLegacy,
+  rankingsPanelText,
+  roundRobinSchedule,
+  scoreReportText,
+  sortStandingRows,
 } from "../src/lib/dynasty/league-tools.ts";
+import {
+  POLL_NUMBER_EMOJI,
+  formatMatchupNumber,
+  parseMatchupNumber,
+  parsePollOptions,
+  pollMessageText,
+} from "../src/lib/dynasty/matchup-tools.ts";
+import {
+  ANNOUNCEMENT_EVENTS,
+  announcementSettingsWithChannel,
+  announcementSettingsWithEvent,
+  announcementSummaryLines,
+  isAnnouncementChannelId,
+  readAnnouncementSettings,
+} from "../src/lib/discord/announce-tools.ts";
+import { parseSeasonSchedule } from "../src/lib/dynasty/season-schedule.ts";
+import {
+  NOTIFICATION_RETENTION_DEFAULT_DAYS,
+  NOTIFICATION_RETENTION_MAX_DAYS,
+  notificationAlerts,
+  notificationCsv,
+  notificationRetentionCutoffIso,
+  notificationRetentionSettings,
+  notificationStats,
+  notificationTimeline,
+  readNotificationRetentionDays,
+} from "../src/lib/dynasty/notification-tools.ts";
+import { summarizeCoachDisputes } from "../src/lib/dynasty/reliability-tools.ts";
+import {
+  emojiMark,
+  findTeamClaimIssues,
+  matchTeamEmoji,
+  normalizeEmojiKey,
+  teamHistoryLabel,
+  teamScheduleText,
+  teamSelectionPanelText,
+  weekControlTarget,
+  weeklyOpsCard,
+} from "../src/lib/dynasty/team-admin-tools.ts";
+import {
+  communitySettingsWithChannel,
+  communityStatusLabel,
+  normalizeCommunityQueueStatus,
+  normalizeCommunityStatus,
+  readCommunityChannel,
+  validateCommunityDecision,
+} from "../src/lib/dynasty/community-tools.ts";
+import {
+  parseBackupSnapshot,
+  verifyDynastyData,
+} from "../src/lib/dynasty/recovery-tools.ts";
 
 test("motion input is cleaned and validated", () => {
   const ok = validateMotionInput({
@@ -765,4 +829,704 @@ test("league history and coach career helpers rank and format", () => {
   assert.match(coachPanel, /Off: Air Raid · Def: 4-3/);
   assert.match(coachPanel, /Career: 45-12 \(0\.789\) · 2 titles · Alabama · 2024-2027/);
   assert.match(coachPanel, /Notes: Run the ball/);
+});
+
+test("league score reports, panels and audits format and count", () => {
+  assert.equal(formatReportNumber(1), "R-001");
+  assert.equal(formatReportNumber(42), "R-042");
+  assert.equal(parseReportNumber("R-003"), 3);
+  assert.equal(parseReportNumber("r-12"), 12);
+  assert.equal(parseReportNumber("7"), 7);
+  assert.equal(parseReportNumber("R-0"), null);
+  assert.equal(parseReportNumber("abc"), null);
+
+  const report = scoreReportText("Rise Dynasty", {
+    report_number: 2,
+    week: 5,
+    home_team: "Alabama",
+    away_team: "Georgia",
+    home_score: 31,
+    away_score: 24,
+    status: "pending",
+    submitted_by_name: "Coach A",
+  });
+  assert.match(report, /R-002/);
+  assert.match(report, /Alabama 31–24 Georgia/);
+  assert.match(report, /Pending/);
+  assert.match(report, /Submitted by\*\* — Coach A/);
+
+  assert.deepEqual(
+    sortStandingRows([
+      { name: "Georgia", wins: 8, losses: 2 },
+      { name: "Alabama", wins: 10, losses: 1 },
+      { name: "Oregon", wins: 8, losses: 1 },
+    ]).map((row) => row.name),
+    ["Alabama", "Oregon", "Georgia"]
+  );
+
+  const top25 = rankingsPanelText({
+    dynastyName: "Rise Dynasty",
+    isCfb: true,
+    rows: [{ name: "Alabama", wins: 10, losses: 1 }, { name: "Oregon" }],
+    fromSavedList: true,
+  });
+  assert.match(top25, /official Top 25/);
+  assert.match(top25, /1\. \*\*Alabama\*\* — 10–1/);
+  assert.match(top25, /2\. \*\*Oregon\*\*/);
+  assert.match(top25, /\/dynasty rankings/);
+  const leagueRankings = rankingsPanelText({
+    dynastyName: "Madden League",
+    isCfb: false,
+    rows: [],
+    fromSavedList: false,
+  });
+  assert.match(leagueRankings, /official league rankings/);
+  assert.match(leagueRankings, /No rankings to publish yet/);
+
+  const panel = competitionPanelText({
+    dynastyName: "Rise Dynasty",
+    stateLabel: "Season 2 · Regular season · Week 5",
+    standings: [
+      { name: "Georgia", abbreviation: "UGA", wins: 8, losses: 2 },
+      { name: "Alabama", abbreviation: "ALA", wins: 10, losses: 1, championships: 2 },
+    ],
+    rankings: ["Alabama", "Georgia"],
+    bubble: ["Oregon"],
+    champion: { season: 1, team: "Ohio State", record: "14-1" },
+  });
+  assert.match(panel, /Reigning champion\*\* — Ohio State \(14-1\) · Season 1/);
+  assert.match(panel, /1\. Alabama \(ALA\) — 10–1 · 2 🏆/);
+  assert.match(panel, /On the bubble\*\* — Oregon/);
+  assert.ok(panel.indexOf("Alabama") < panel.indexOf("Georgia"));
+
+  assert.equal(isReadableClassYear("R-So."), true);
+  assert.equal(isReadableClassYear("Senior"), true);
+  assert.equal(isReadableClassYear("graduate"), true);
+  assert.equal(isReadableClassYear("2027"), false);
+  assert.equal(isReadableClassYear(""), false);
+
+  const roster = auditRoster([
+    { name: "John Smith", position: "QB", ovr: 80, dev_trait: "Star", class_year: "Junior", franchise_id: "t1" },
+    { name: "john smith", position: "QB", ovr: null, dev_trait: null, class_year: "2027", franchise_id: "t1" },
+    { name: "Alex Doe", position: null, ovr: 70, dev_trait: null, class_year: null, franchise_id: "t2" },
+  ]);
+  assert.equal(roster.total.total, 3);
+  assert.equal(roster.total.missingOvr, 1);
+  assert.equal(roster.total.missingPosition, 1);
+  assert.equal(roster.total.missingClassYear, 1);
+  assert.equal(roster.total.unknownClassYear, 1);
+  assert.equal(roster.total.missingDevTrait, 2);
+  assert.equal(roster.total.duplicateNames, 2);
+  assert.equal(roster.teams.length, 2);
+  assert.equal(roster.teams[0].franchiseId, "t1");
+
+  const history = auditPlayerHistory({
+    currentSeason: 3,
+    drafts: [
+      { id: "d1", season_number: 1, status: "complete" },
+      { id: "d2", season_number: 2, status: "open" },
+    ],
+    picks: [
+      { player_name: "A Player", position: "QB" },
+      { player_name: "B Player", position: null },
+    ],
+    history: [
+      { kind: "champion", season_number: 1, label: "", team: "Ohio State" },
+      { kind: "award", season_number: 1, label: "Heisman", team: "Alabama" },
+      { kind: "conference", season_number: 1, label: "SEC", team: "Georgia" },
+    ],
+    devAppliedBySeason: { "1": 12, "2": 0 },
+    developmentRows: 20,
+  });
+  assert.equal(history.drafts, 2);
+  assert.equal(history.openDrafts, 1);
+  assert.equal(history.draftPicks, 2);
+  assert.equal(history.picksMissingPosition, 1);
+  assert.equal(history.champions, 1);
+  assert.equal(history.awards, 1);
+  assert.deepEqual(history.awardsList, [{ season: 1, label: "Heisman", team: "Alabama" }]);
+  assert.deepEqual(history.seasonsMissingChampion, [2]);
+  assert.deepEqual(history.appliedBySeason, [{ season: 1, players: 12 }]);
+  assert.equal(history.developmentRows, 20);
+});
+
+test("round-robin schedule is balanced with no rematches", () => {
+  for (const count of [2, 4, 5, 8, 12]) {
+    const ids = Array.from({ length: count }, (_, i) => `t${i + 1}`);
+    const games = roundRobinSchedule(ids, { startWeek: 1 });
+    assert.equal(games.length, (count * (count - 1)) / 2);
+    const pairs = new Set();
+    for (const game of games) {
+      assert.notEqual(game.homeTeamId, game.awayTeamId);
+      const key = [game.homeTeamId, game.awayTeamId].sort().join(":");
+      assert.equal(pairs.has(key), false, `repeat pairing ${key}`);
+      pairs.add(key);
+    }
+    // Each team plays at most once a week.
+    const byWeek = new Map();
+    for (const game of games) {
+      const set = byWeek.get(game.week) ?? new Set();
+      assert.equal(set.has(game.homeTeamId), false);
+      assert.equal(set.has(game.awayTeamId), false);
+      set.add(game.homeTeamId);
+      set.add(game.awayTeamId);
+      byWeek.set(game.week, set);
+    }
+    assert.equal(byWeek.size, minimumScheduleWeeks(count));
+    // Home games are shared as evenly as the draw allows.
+    const home = new Map(ids.map((id) => [id, 0]));
+    for (const game of games) home.set(game.homeTeamId, home.get(game.homeTeamId) + 1);
+    const homes = [...home.values()];
+    assert.ok(Math.max(...homes) - Math.min(...homes) <= 1);
+  }
+
+  const spread = roundRobinSchedule(["a", "b", "c", "d"], { startWeek: 0, weeks: 5 });
+  assert.deepEqual([...new Set(spread.map((game) => game.week))], [0, 2, 4]);
+  assert.deepEqual(roundRobinSchedule(["a", "b", "c", "d"], { weeks: 2 }), []);
+  assert.deepEqual(roundRobinSchedule(["a"]), []);
+  assert.equal(minimumScheduleWeeks(6), 5);
+  assert.equal(minimumScheduleWeeks(5), 5);
+});
+
+test("season schedule audit finds gaps, double bookings and rematches", () => {
+  const games = [
+    { week: 1, homeTeamId: "a", awayTeamId: "b", homeName: "Alabama", awayName: "Georgia", homeScore: 31, awayScore: 24, playedAt: "2026-09-01" },
+    { week: 1, homeTeamId: "c", awayTeamId: "d", homeName: "Oregon", awayName: "Ohio State", homeScore: 14, awayScore: 14, playedAt: "2026-09-01" },
+    { week: 1, homeTeamId: "a", awayTeamId: "d", homeName: "Alabama", awayName: "Ohio State", homeScore: 0, awayScore: 0, playedAt: null },
+    { week: 3, homeTeamId: "b", awayTeamId: "a", homeName: "Georgia", awayName: "Alabama", homeScore: 0, awayScore: 0, playedAt: null },
+    { week: 2, homeTeamId: "a", awayTeamId: "x", homeName: "Alabama", awayName: "FCS East", homeScore: 0, awayScore: 0, playedAt: null },
+    { week: 2, homeTeamId: "x", awayTeamId: "b", homeName: "FCS East", awayName: "Georgia", homeScore: 0, awayScore: 0, playedAt: null },
+  ];
+  const audit = auditSeasonSchedule(games, { firstWeek: 1, lastWeek: 4 });
+  assert.equal(audit.total, 6);
+  assert.equal(audit.played, 2);
+  assert.equal(audit.unplayed, 4);
+  assert.equal(audit.ties, 1);
+  assert.deepEqual(audit.emptyWeeks, [4]);
+  assert.deepEqual(audit.weeks, [
+    { week: 1, total: 3, played: 2 },
+    { week: 2, total: 2, played: 0 },
+    { week: 3, total: 1, played: 0 },
+  ]);
+  assert.deepEqual(
+    audit.doubleBooked.map((row) => `${row.week}:${row.name}`),
+    ["1:Alabama", "1:Ohio State"]
+  );
+  assert.deepEqual(audit.rematches, [{ teams: "Alabama vs Georgia", count: 2 }]);
+  assert.equal(
+    audit.doubleBooked.some((row) => row.week === 2),
+    false
+  );
+});
+
+test("playoff qualification picks conference champions first, then at-large teams", () => {
+  const row = (franchiseId, name, wins, losses, pointsFor, pointsAgainst) => ({
+    franchiseId,
+    name,
+    wins,
+    losses,
+    ties: 0,
+    pointsFor,
+    pointsAgainst,
+    winPct: wins / (wins + losses),
+  });
+  const standings = [
+    row("a", "Alabama", 11, 1, 400, 200),
+    row("b", "Georgia", 10, 2, 380, 210),
+    row("c", "Ohio State", 10, 2, 390, 190),
+    row("d", "Oregon", 9, 3, 350, 240),
+    row("e", "Texas", 8, 4, 320, 260),
+    row("f", "Notre Dame", 8, 4, 300, 250),
+  ];
+  const conferences = [
+    { franchiseId: "a", conference: "SEC" },
+    { franchiseId: "b", conference: "SEC" },
+    { franchiseId: "c", conference: "Big Ten" },
+    { franchiseId: "d", conference: "Big Ten" },
+    { franchiseId: "e", conference: "SEC" },
+  ];
+
+  const four = qualifyPlayoffTeams({ standings, conferences, fieldSize: 4 });
+  assert.deepEqual(
+    four.map((team) => `${team.name}:${team.tag}${team.conference ? `:${team.conference}` : ""}`),
+    [
+      "Alabama:conference:SEC",
+      "Ohio State:conference:Big Ten",
+      "Georgia:at-large",
+      "Oregon:at-large",
+    ]
+  );
+
+  // Lower-ranked conference champion still qualifies ahead of a better at-large team.
+  const upset = qualifyPlayoffTeams({
+    standings: [
+      row("a", "Alabama", 11, 1, 400, 200),
+      row("b", "Georgia", 10, 2, 380, 210),
+      row("c", "Ohio State", 6, 6, 300, 300),
+    ],
+    conferences: [
+      { franchiseId: "a", conference: "SEC" },
+      { franchiseId: "b", conference: "SEC" },
+      { franchiseId: "c", conference: "Big Ten" },
+    ],
+    fieldSize: 2,
+  });
+  assert.deepEqual(
+    upset.map((team) => team.name),
+    ["Alabama", "Ohio State"]
+  );
+
+  // No conferences set: everyone is at-large, best records first.
+  const noConferences = qualifyPlayoffTeams({ standings, conferences: [], fieldSize: 3 });
+  assert.deepEqual(
+    noConferences.map((team) => `${team.name}:${team.tag}`),
+    ["Alabama:at-large", "Ohio State:at-large", "Georgia:at-large"]
+  );
+});
+
+test("matchup numbers format and parse", () => {
+  assert.equal(formatMatchupNumber(1), "M-001");
+  assert.equal(formatMatchupNumber(12), "M-012");
+  assert.equal(formatMatchupNumber(0), "M-001");
+  assert.equal(parseMatchupNumber("M-012"), 12);
+  assert.equal(parseMatchupNumber("m-7"), 7);
+  assert.equal(parseMatchupNumber(" 12 "), 12);
+  assert.equal(parseMatchupNumber("M-0"), null);
+  assert.equal(parseMatchupNumber("M-"), null);
+  assert.equal(parseMatchupNumber("abc"), null);
+});
+
+test("poll options split on commas and lines, dedupe and cap", () => {
+  const basic = parsePollOptions("Yes, No");
+  assert.deepEqual(basic, { ok: true, options: ["Yes", "No"] });
+  const mixed = parsePollOptions("Yes\nNo, yes,  Maybe ");
+  assert.deepEqual(mixed, { ok: true, options: ["Yes", "No", "Maybe"] });
+  assert.equal(parsePollOptions("Only one").ok, false);
+  assert.equal(parsePollOptions(" ,  , ").ok, false);
+  const eleven = Array.from({ length: 11 }, (_, i) => `Answer ${i + 1}`).join(", ");
+  assert.equal(parsePollOptions(eleven).ok, false);
+  const long = parsePollOptions(`${"a".repeat(101)}, No`);
+  assert.equal(long.ok, false);
+
+  assert.equal(POLL_NUMBER_EMOJI.length, 10);
+  const text = pollMessageText({
+    dynastyName: "Rise Dynasty",
+    question: "Which game first?",
+    options: ["Alabama", "Georgia"],
+  });
+  assert.match(text, /Poll — Rise Dynasty/);
+  assert.match(text, /Which game first\?/);
+  assert.match(text, /1\uFE0F\u20E3 Alabama/);
+  assert.match(text, /React with the number to vote\./);
+});
+
+test("announcement settings default on and toggle per event", () => {
+  assert.equal(ANNOUNCEMENT_EVENTS.length, 4);
+  assert.equal(isAnnouncementChannelId("123456789012345678"), true);
+  assert.equal(isAnnouncementChannelId("not-a-channel"), false);
+
+  const defaults = readAnnouncementSettings(null);
+  assert.equal(defaults.channelId, null);
+  assert.equal(defaults.events.results, true);
+  assert.equal(defaults.events.advance, true);
+
+  const withChannel = announcementSettingsWithChannel({ rules_text: "Keep it fair" }, "123456789012345678");
+  assert.equal(withChannel.rules_text, "Keep it fair");
+  assert.equal(readAnnouncementSettings(withChannel).channelId, "123456789012345678");
+
+  const muted = announcementSettingsWithEvent(withChannel, "matchups", false);
+  const current = readAnnouncementSettings(muted);
+  assert.equal(current.channelId, "123456789012345678");
+  assert.equal(current.events.matchups, false);
+  assert.equal(current.events.results, true);
+  assert.equal(
+    announcementSummaryLines(muted).find((line) => line.includes("Game-time requests")),
+    "• **Game-time requests** — off"
+  );
+
+  const badChannel = readAnnouncementSettings({ announcements: { channel_id: "bad" } });
+  assert.equal(badChannel.channelId, null);
+});
+
+test("season schedule parser reads week lines in vs, @ and comma forms", () => {
+  const text = [
+    "# season",
+    "Week 1: Alabama vs Georgia",
+    "Week 2: Georgia @ Ohio State",
+    "3 - Oregon at Michigan",
+    "4, LSU, Florida",
+    "",
+    "Not a game",
+    "Week 5: Duke vs Duke",
+    "Week 31: A vs B",
+    "Week 6: Alabama",
+  ].join("\n");
+  const { entries, problems } = parseSeasonSchedule(text);
+  assert.equal(entries.length, 4);
+  assert.deepEqual(entries[0], { line: 2, week: 1, home: "Alabama", away: "Georgia" });
+  assert.deepEqual(entries[1], { line: 3, week: 2, home: "Ohio State", away: "Georgia" });
+  assert.deepEqual(entries[2], { line: 4, week: 3, home: "Michigan", away: "Oregon" });
+  assert.deepEqual(entries[3], { line: 5, week: 4, home: "LSU", away: "Florida" });
+  assert.equal(problems.length, 4);
+  assert.deepEqual(
+    parseSeasonSchedule("").entries,
+    []
+  );
+});
+
+test("notification stats, alerts and CSV export summarize outcomes", () => {
+  const rows = [
+    { id: "1", created_at: "2026-12-27T10:00:00Z", kind: "channel", category: "results", status: "sent", target: "c1", error: null, summary: "A 1-0 B, final", related_kind: null, related_id: null },
+    { id: "2", created_at: "2026-12-27T11:00:00Z", kind: "channel", category: "results", status: "failed", target: "c1", error: "Discord returned 403.", summary: "C 2-0 D" },
+    { id: "3", created_at: "2026-12-27T12:00:00Z", kind: "dm", category: "matchups", status: "failed", target: "u1", error: "Discord returned 403." },
+    { id: "4", created_at: "2026-12-27T13:00:00Z", kind: "dm", category: "matchups", status: "failed", target: "u2", error: "They have direct messages closed." },
+  ];
+  const stats = notificationStats(rows);
+  assert.equal(stats.total, 4);
+  assert.equal(stats.sent, 1);
+  assert.equal(stats.failed, 3);
+  assert.equal(stats.skipped, 0);
+  assert.equal(stats.channel, 2);
+  assert.equal(stats.dm, 2);
+  assert.equal(stats.failureRate, 0.75);
+  assert.equal(stats.byCategory[0].category, "matchups");
+  assert.equal(stats.byCategory[0].failed, 2);
+  assert.equal(stats.byCategory[0].lastFailureAt, "2026-12-27T13:00:00Z");
+
+  const alerts = notificationAlerts(rows);
+  assert.equal(
+    alerts.some(
+      (a) => a.group === "category" && a.label.includes("Game-time requests") && a.failures === 2
+    ),
+    true
+  );
+  assert.equal(
+    alerts.some(
+      (a) => a.group === "error" && a.message.includes("Discord returned 403.") && a.failures === 2
+    ),
+    true
+  );
+  assert.deepEqual(notificationAlerts(rows, { minFailures: 3 }), []);
+
+  const lines = notificationCsv(rows).split("\n");
+  assert.equal(lines.length, 5);
+  assert.equal(lines[0], "id,created_at,kind,category,status,target,error,summary,related_kind,related_id");
+  assert.match(lines[1], /"A 1-0 B, final"/);
+  assert.equal(lines[4].startsWith("4,2026-12-27T13:00:00Z,dm,matchups,failed,u2,"), true);
+});
+
+test("coach dispute summary counts statuses, categories and last decision", () => {
+  const summary = summarizeCoachDisputes([
+    { status: "resolved", category: "game", decided_at: "2026-12-01T00:00:00Z" },
+    { status: "dismissed", category: "conduct", decided_at: "2026-12-10T00:00:00Z" },
+    { status: "open", category: "game", decided_at: null },
+    { status: "assigned", category: "rules" },
+  ]);
+  assert.equal(summary.total, 4);
+  assert.equal(summary.resolved, 1);
+  assert.equal(summary.dismissed, 1);
+  assert.equal(summary.open, 1);
+  assert.equal(summary.assigned, 1);
+  assert.equal(summary.decided, 2);
+  assert.deepEqual(summary.byCategory, { game: 2, conduct: 1, rules: 1 });
+  assert.equal(summary.lastDecidedAt, "2026-12-10T00:00:00Z");
+});
+
+test("notification retention reads the default, saves and clamps the length", () => {
+  assert.equal(readNotificationRetentionDays(null), NOTIFICATION_RETENTION_DEFAULT_DAYS);
+  assert.equal(readNotificationRetentionDays({}), 90);
+  assert.equal(readNotificationRetentionDays({ notification_retention_days: 30 }), 30);
+  assert.equal(readNotificationRetentionDays({ notification_retention_days: "14" }), 14);
+  assert.equal(readNotificationRetentionDays({ notification_retention_days: 0 }), 90);
+  assert.equal(readNotificationRetentionDays({ notification_retention_days: 9999 }), NOTIFICATION_RETENTION_MAX_DAYS);
+
+  const saved = notificationRetentionSettings({ announcements: { channel_id: "c1" } }, 14);
+  assert.equal(saved.notification_retention_days, 14);
+  assert.deepEqual(saved.announcements, { channel_id: "c1" });
+  assert.equal(notificationRetentionSettings({}, 5000).notification_retention_days, 365);
+
+  const now = new Date("2026-12-27T12:00:00Z");
+  assert.equal(notificationRetentionCutoffIso(7, now), "2026-12-20T12:00:00.000Z");
+});
+
+test("notification timeline groups failures into incidents with recovery", () => {
+  const rows = [
+    { kind: "channel", category: "results", status: "failed", error: "Discord returned 403.", created_at: "2026-12-27T10:00:00Z" },
+    { kind: "channel", category: "results", status: "sent", error: null, created_at: "2026-12-27T10:15:00Z" },
+    { kind: "dm", category: "advance", status: "failed", error: "Discord returned 403.", created_at: "2026-12-27T10:30:00Z" },
+    { kind: "channel", category: "results", status: "sent", error: null, created_at: "2026-12-27T11:00:00Z" },
+    { kind: "channel", category: "matchups", status: "failed", error: "Missing Permissions", created_at: "2026-12-27T08:45:00Z" },
+    { kind: "channel", category: "playoffs", status: "failed", error: "Discord returned 500.", created_at: "2026-12-27T08:00:00Z" },
+    { kind: "dm", category: "advance", status: "failed", error: "Discord returned 404.", created_at: "2026-12-27T12:00:00Z" },
+  ];
+  const timeline = notificationTimeline(rows, { gapMinutes: 60 });
+  assert.equal(timeline.incidents.length, 3);
+  assert.equal(timeline.failures, 5);
+  assert.equal(timeline.recovered, 2);
+  assert.equal(timeline.unrecovered, 1);
+
+  const first = timeline.incidents[0];
+  assert.equal(first.startedAt, "2026-12-27T08:00:00Z");
+  assert.equal(first.endedAt, "2026-12-27T08:45:00Z");
+  assert.equal(first.failures, 2);
+  assert.deepEqual(first.categories.sort(), ["matchups", "playoffs"]);
+  assert.equal(first.recovery.at, "2026-12-27T10:15:00Z");
+  assert.equal(first.recovery.delayMinutes, 90);
+
+  const second = timeline.incidents[1];
+  assert.equal(second.startedAt, "2026-12-27T10:00:00Z");
+  assert.equal(second.endedAt, "2026-12-27T10:30:00Z");
+  assert.equal(second.failures, 2);
+  assert.deepEqual(second.categories, ["results", "advance"]);
+  assert.equal(second.recovery.at, "2026-12-27T11:00:00Z");
+  assert.equal(second.recovery.category, "results");
+  assert.equal(second.recovery.delayMinutes, 30);
+
+  const third = timeline.incidents[2];
+  assert.equal(third.recovery, null);
+
+  assert.equal(notificationTimeline([]).incidents.length, 0);
+});
+
+test("team emoji sync matches server emojis by name, abbreviation and word", () => {
+  assert.equal(normalizeEmojiKey("Ohio State!"), "ohiostate");
+  const emojis = [
+    { id: "1", name: "oregon_ducks" },
+    { id: "2", name: "bama", animated: true },
+    { id: "3", name: "ohio" },
+  ];
+  assert.equal(matchTeamEmoji({ name: "Oregon Ducks", abbreviation: "ORE" }, emojis), "<:oregon_ducks:1>");
+  assert.equal(matchTeamEmoji({ name: "Alabama", abbreviation: "ALA" }, [{ id: "9", name: "ala" }]), "<:ala:9>");
+  assert.equal(matchTeamEmoji({ name: "Ohio State Buckeyes", abbreviation: "OSU" }, emojis), "<:ohio:3>");
+  assert.equal(matchTeamEmoji({ name: "Texas Longhorns", abbreviation: "TEX" }, emojis), null);
+  assert.equal(emojiMark({ id: "2", name: "bama", animated: true }), "<a:bama:2>");
+});
+
+test("team claim repair finds orphan, inactive and duplicate holders", () => {
+  const teams = [{ id: "t1", name: "Oregon" }, { id: "t2", name: "Alabama" }];
+  const coaches = [
+    { id: "c1", discord_id: "u1", display_name: "Ana", team_id: "t1", status: "active", joined_at: "2026-01-01T00:00:00Z" },
+    { id: "c2", discord_id: "u2", display_name: "Ben", team_id: "t1", status: "active", joined_at: "2026-01-02T00:00:00Z" },
+    { id: "c3", discord_id: "u3", display_name: "Cam", team_id: "t2", status: "left", joined_at: "2026-01-01T00:00:00Z" },
+    { id: "c4", discord_id: "u4", display_name: "Dee", team_id: "gone", status: "active", joined_at: "2026-01-03T00:00:00Z" },
+    { id: "c5", discord_id: "u5", display_name: null, team_id: "t2", status: "active", joined_at: "2026-01-04T00:00:00Z" },
+  ];
+  const issues = findTeamClaimIssues(teams, coaches);
+  assert.equal(issues.length, 3);
+  assert.equal(issues.some((i) => i.kind === "duplicate_holder" && i.coachId === "c2"), true);
+  assert.equal(issues.some((i) => i.kind === "inactive_holder" && i.coachId === "c3"), true);
+  assert.equal(issues.some((i) => i.kind === "missing_team" && i.coachId === "c4"), true);
+  assert.equal(issues.some((i) => i.coachId === "c1" || i.coachId === "c5"), false);
+  assert.equal(findTeamClaimIssues(teams, []).length, 0);
+});
+
+test("team history labels cover team audit actions only", () => {
+  assert.equal(teamHistoryLabel("teams.assign"), "Claim");
+  assert.equal(teamHistoryLabel("teams.repair"), "Repair");
+  assert.equal(teamHistoryLabel("teams.setup-panel"), "Team panel");
+  assert.equal(teamHistoryLabel("season.advance"), null);
+});
+
+test("team selection panel lists open teams before claimed teams", () => {
+  const text = teamSelectionPanelText({
+    dynastyName: "Rise Dynasty",
+    stateLabel: "Regular season · Week 3",
+    teams: [
+      { name: "Oregon", emoji: "🦆", coach: null },
+      { name: "Alabama", emoji: null, coach: "Ana" },
+      { name: "Georgia", emoji: "🐶", coach: null },
+    ],
+  });
+  assert.match(text, /2 open · 1 claimed/);
+  assert.equal(text.indexOf("**Open teams (2)**") < text.indexOf("**Claimed (1)**"), true);
+  assert.match(text, /🦆 \*\*Oregon\*\* · 🐶 \*\*Georgia\*\*/);
+  assert.match(text, /\*\*Alabama\*\* — Ana/);
+  assert.match(teamSelectionPanelText({ dynastyName: "X", stateLabel: "Setup", teams: [] }), /No teams yet/);
+});
+
+test("week control advances, sets and regresses within season bounds", () => {
+  const config = { firstWeek: 0, lastWeek: 14, playoffRounds: 4, regularWeeks: 15 };
+  const start = { season_number: 2, phase: "regular", week: 5 };
+  const advanced = weekControlTarget(start, config, { action: "advance" });
+  assert.equal(advanced.ok, true);
+  assert.equal(advanced.state.week, 6);
+
+  const regressed = weekControlTarget(start, config, { action: "regress" });
+  assert.equal(regressed.ok, true);
+  assert.equal(regressed.state.week, 4);
+  assert.equal(regressed.state.phase, "regular");
+
+  const regressTo = weekControlTarget(start, config, { action: "regress", week: 1 });
+  assert.equal(regressTo.ok, true);
+  assert.equal(regressTo.state.week, 1);
+
+  const set = weekControlTarget(start, config, { action: "set", week: 0, phase: "regular" });
+  assert.equal(set.ok, true);
+  assert.equal(set.state.week, 0);
+
+  const setPost = weekControlTarget(start, config, { action: "set", week: 2, phase: "postseason" });
+  assert.equal(setPost.ok, true);
+  assert.equal(setPost.state.phase, "postseason");
+  assert.equal(setPost.state.week, 2);
+
+  const badRegular = weekControlTarget(start, config, { action: "set", week: 99, phase: "regular" });
+  assert.equal(badRegular.ok, false);
+  const badZero = weekControlTarget(start, config, { action: "set", week: 3, phase: "preseason" });
+  assert.equal(badZero.ok, false);
+  const badRegress = weekControlTarget({ season_number: 2, phase: "regular", week: config.firstWeek }, config, { action: "regress" });
+  assert.equal(badRegress.ok, false);
+  const advanceOff = weekControlTarget({ season_number: 2, phase: "offseason", week: 0 }, config, { action: "advance" });
+  assert.equal(advanceOff.ok, false);
+});
+
+test("weekly ops card names both teams, week and optional note", () => {
+  const card = weeklyOpsCard({
+    dynastyName: "Rise Dynasty",
+    stateLabel: "Regular season · Week 4",
+    seasonNumber: 1,
+    week: 4,
+    home: "Oregon",
+    away: "Alabama",
+    homeEmoji: "🦆",
+    awayEmoji: null,
+    note: "Game of the Week",
+  });
+  assert.match(card, /Official matchup — Rise Dynasty/);
+  assert.match(card, /\*\*Alabama\*\* @ 🦆 \*\*Oregon\*\*/);
+  assert.match(card, /Season 1 · Week 4 · Regular season/);
+  assert.match(card, /Game of the Week/);
+  const plain = weeklyOpsCard({ dynastyName: "X", stateLabel: "Setup", seasonNumber: 1, week: 0, home: "A", away: "B" });
+  assert.equal(plain.includes("\n\n"), false);
+});
+
+test("weekly ops featured card and team season view", () => {
+  const gotw = weeklyOpsCard({
+    dynastyName: "Rise Dynasty",
+    stateLabel: "Regular season · Week 5",
+    seasonNumber: 1,
+    week: 5,
+    home: "Oregon",
+    away: "Alabama",
+    featured: true,
+  });
+  assert.match(gotw, /⭐ \*\*Game of the Week — Rise Dynasty\*\*/);
+  assert.equal(gotw.includes("Official matchup"), false);
+
+  const text = teamScheduleText({
+    dynastyName: "Rise Dynasty",
+    teamName: "🦆 Oregon",
+    games: [
+      { label: "Week 0", opponent: "Alabama", home: true, scoreLine: "28–21", result: "W" },
+      { label: "Week 1", opponent: "Georgia", home: false, scoreLine: "not played", result: null },
+      { label: "Week 2", opponent: "Ohio State", home: true, scoreLine: "17–17", result: "T" },
+    ],
+  });
+  assert.match(text, /\*\*Games\*\* — 3 · \*\*Record\*\* — 1–0–1/);
+  assert.match(text, /Week 0 · vs Alabama — 28–21 W/);
+  assert.match(text, /Week 1 · @ Georgia — not played/);
+  assert.match(text, /Week 2 · vs Ohio State — 17–17 T/);
+  assert.match(
+    teamScheduleText({ dynastyName: "X", teamName: "Y", games: [] }),
+    /No games on record/
+  );
+});
+
+test("community status, decision and channel helpers", () => {
+  assert.equal(normalizeCommunityStatus("approve"), "approved");
+  assert.equal(normalizeCommunityStatus("rejected"), "declined");
+  assert.equal(normalizeCommunityStatus("Reopen"), "pending");
+  assert.equal(normalizeCommunityStatus("maybe"), null);
+  assert.equal(communityStatusLabel("approved"), "Approved");
+  assert.equal(normalizeCommunityQueueStatus(undefined), "pending");
+  assert.equal(normalizeCommunityQueueStatus("all"), "all");
+
+  const okDecision = validateCommunityDecision({ action: "approved", note: "  good idea " });
+  assert.equal(okDecision.ok, true);
+  assert.equal(okDecision.status, "approved");
+  assert.equal(okDecision.note, "good idea");
+  const badDecision = validateCommunityDecision({ action: "archive" });
+  assert.equal(badDecision.ok, false);
+  const longNote = validateCommunityDecision({ action: "declined", note: "x".repeat(401) });
+  assert.equal(longNote.ok, false);
+
+  const settings = communitySettingsWithChannel({ other: 1 }, "123456789012345678");
+  assert.equal(readCommunityChannel(settings), "123456789012345678");
+  assert.equal(readCommunityChannel({ community: { channel_id: "abc" } }), null);
+  assert.equal(readCommunityChannel(null), null);
+});
+
+test("backup snapshot check accepts valid snapshots and rejects bad ones", () => {
+  const snapshot = {
+    version: 1,
+    taken_at: "2026-12-27T00:00:00Z",
+    dynasty: { id: "d1", name: "Rise Dynasty" },
+    teams: [{ id: "t1", name: "Oregon" }],
+    coaches: [{ id: "c1", discord_id: "u1", team_id: "t1", status: "active" }],
+    ready: [{ discord_id: "u1", season_number: 1, week: 2, phase: "regular", ready: true }],
+  };
+  const parsed = parseBackupSnapshot(snapshot, "d1");
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.value.teams.length, 1);
+  assert.equal(parsed.value.takenAt, "2026-12-27T00:00:00Z");
+
+  assert.equal(parseBackupSnapshot(null).ok, false);
+  assert.equal(parseBackupSnapshot({ ...snapshot, version: 2 }).ok, false);
+  assert.equal(parseBackupSnapshot(snapshot, "other").ok, false);
+  assert.equal(parseBackupSnapshot({ ...snapshot, teams: [] }).ok, false);
+  assert.equal(parseBackupSnapshot({ ...snapshot, ready: undefined }).ok, false);
+  assert.equal(
+    parseBackupSnapshot({
+      ...snapshot,
+      coaches: [{ id: "c1", discord_id: "u1", team_id: "gone", status: "active" }],
+    }).ok,
+    false
+  );
+});
+
+test("dynasty verification reports claim issues and harmless notes apart", () => {
+  const base = {
+    dynasty: { name: "Rise Dynasty", max_teams: 10, season_number: 2, week: 3, phase: "regular" },
+    teams: [{ id: "t1", name: "Oregon" }, { id: "t2", name: "Alabama" }],
+    coaches: [
+      { id: "c1", discord_id: "u1", display_name: "Ana", team_id: "t1", status: "active", role: "commissioner", joined_at: "2026-01-01T00:00:00Z" },
+      { id: "c2", discord_id: "u2", display_name: "Ben", team_id: "t1", status: "active", role: "coach", joined_at: "2026-01-02T00:00:00Z" },
+      { id: "c3", discord_id: "u3", display_name: "Cam", team_id: null, status: "active", role: "coach", joined_at: "2026-01-03T00:00:00Z" },
+    ],
+    ready: [
+      { season_number: 2, week: 3, phase: "regular", ready: true },
+      { season_number: 1, week: 9, phase: "regular", ready: true },
+    ],
+  };
+  const result = verifyDynastyData(base);
+  assert.equal(result.ok, false);
+  assert.equal(result.issues.length, 1);
+  assert.match(result.issues[0], /also holds Oregon/);
+  assert.equal(result.notes.some((n) => /hold no team/.test(n)), true);
+  assert.equal(result.notes.some((n) => /1 team is open/.test(n)), true);
+  assert.equal(result.notes.some((n) => /1 ready mark is from earlier/.test(n)), true);
+  assert.equal(result.stats.claimedTeams, 1);
+  assert.equal(result.stats.activeCommissioners, 1);
+
+  const clean = verifyDynastyData({ ...base, coaches: [base.coaches[0], base.coaches[2]], ready: [] });
+  assert.equal(clean.ok, true);
+  assert.equal(clean.issues.length, 0);
+
+  const noTeams = verifyDynastyData({ dynasty: base.dynasty, teams: [], coaches: [] });
+  assert.equal(noTeams.ok, false);
+  assert.equal(noTeams.issues.some((i) => /No teams are registered/.test(i)), true);
+  assert.equal(noTeams.notes.includes("No coaches have joined yet."), true);
+
+  const tooMany = verifyDynastyData({
+    dynasty: { ...base.dynasty, max_teams: 1 },
+    teams: base.teams,
+    coaches: [base.coaches[0]],
+  });
+  assert.equal(tooMany.issues.some((i) => /team limit is 1/.test(i)), true);
+
+  const noCommissioner = verifyDynastyData({
+    dynasty: base.dynasty,
+    teams: base.teams,
+    coaches: [{ ...base.coaches[2], role: "coach" }],
+  });
+  assert.equal(noCommissioner.issues.some((i) => /No active commissioner/.test(i)), true);
 });

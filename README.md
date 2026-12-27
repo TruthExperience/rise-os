@@ -152,11 +152,74 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/league coach-legacy [limit]` | staff | Ranks registered coaches using recorded careers |
 | `/league coach-panel` | staff | Posts or refreshes the public coach profile panel |
 | `/league history-panel` | staff | Posts or refreshes the public league history panel |
-| `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
+| `/league offseason-review [team] [limit]` | staff | Previews roster progression and signed recruits |
+| `/league offseason-advance [team]` | staff | Applies player progression in the off-season |
+| `/league panel` | staff | Posts or refreshes the public competition panel |
+| `/league player-history-audit [limit]` | staff | Checks drafts, awards, history records and applied growth |
+| `/league rankings [limit]` | staff | Posts or refreshes the official Top 25 (CFB) or league rankings |
+| `/league recruit-prospect team:… name:… position:… [stars] [status] [priority] [class] [hometown] [state] [height] [weight] [notes]` | staff | Adds or updates a CFB 27 recruiting prospect for a team |
+| `/league report home:… away:… home_score:… away_score:… [week] [notes]` | active coaches and staff | Submits a game score for manager approval |
+| `/league report report:R-001 [decision] [notes]` | staff | Approves or rejects a pending score report |
+| `/league result home:… away:… home_score:… away_score:… [week]` | staff | Records or corrects a final game score |
+| `/league roster-audit [team] [limit]` | staff | Checks roster and recruiting records for data gaps |
+| `/league roster-player name:… [team] [position] [class_year] [ovr] [jersey] [height] [weight] [hometown] [dev_trait]` | active coaches (own team) and staff | Adds or updates a roster player |
+| `/league schedule [team] [week]` | anyone | Shows the current season schedule and completion |
+| `/league schedule-add home:… away:… [week]` | staff | Adds a game to the current season schedule |
+| `/league schedule-generate [start_week] [weeks]` | staff | Builds a balanced no-rematch round-robin schedule |
+| `/league season-audit [limit]` | staff | Checks the season schedule and results for problems |
+| `/league season-status` | anyone | Reviews season phase, schedule completion and readiness |
+| `/league standings [limit]` | anyone | Calculates standings from recorded final scores |
+| `/league-admin conference-set team:… conference:…` | staff | Assigns a registered team to a conference |
+| `/league-admin playoff-bracket` | anyone | Shows the current season playoff bracket |
+| `/league-admin playoff-qualify [teams]` | staff | Picks the playoff field: conference champions, then at-large teams |
+| `/league-admin playoff-setup [reset]` | staff | Creates or resets the current season playoff bracket |
+| `/league-admin playoff-result home:… away:… home_score:… away_score:…` | staff | Records a playoff result; winner advances automatically |
+| `/league-admin season-close [force]` | staff | Checks the season, records the champion, opens the off-season |
+| `/league-admin season-start [weeks]` | staff | Starts the next season after the prior season closed |
+| `/matchup propose opponent:… time:… [note]` | active coaches | Proposes a game time to another coach; posts the request and DMs them |
+| `/matchup list [limit]` | anyone | Lists recent game-time requests, open ones first |
+| `/matchup respond request:… action:… [time] [note]` | the opponent or staff | Accepts, declines or counters a game-time request |
+| `/matchup cancel request:…` | the requester or staff | Cancels an open game-time request |
+| `/notifications channel [channel]` | staff | Sets the public announcement channel |
+| `/notifications event event:… enabled:…` | staff | Turns an announcement category on or off |
+| `/notifications test` | staff | Sends a test message to the configured announcement channel |
+| `/panels refresh` | staff | Refreshes every saved public panel for the league in one go |
+| `/poll create question:… options:…` | staff | Posts a public reaction poll in the Competition panel channel |
+| `/reliability profile [coach]` | anyone | Shows a coach's dispute history in this dynasty |
+| `/reset-dynasty confirm:… [note]` | staff | Backs up the dynasty, then restarts it at Off-Season week 0 |
+| `/season-schedule schedule:…` | staff | Imports a whole season schedule from one paste |
+| `/teamnotifications alerts [days]` | staff | Checks for repeated notification failures and counts |
+| `/teamnotifications export [days]` | staff | Exports recent notification history as a CSV attachment |
+| `/teamnotifications health [days]` | staff | Shows notification delivery outcomes and counts |
+| `/teamnotifications history [status] [limit]` | staff | Recent notification sends and failures, newest first |
+| `/teamnotifications retention [days]` | staff | Shows or sets how many days of notification history to keep (1–365) |
+| `/teamnotifications status` | staff | Checks the announcement channel, event switches and 7-day delivery |
+| `/teamnotifications summary [days]` | staff | Compact delivery summary for the last 7 days |
+| `/teamnotifications test` | staff | Posts a test embed in the configured announcement channel |
+| `/teamnotifications timeline [days]` | staff | Groups failures into incidents and shows recovery |
+| `/awards review [season] [limit]` | staff | Lists recorded season awards and flags records that need a look |
+| `/community setup [channel]` | staff | Sets the community requests channel for this dynasty |
+| `/community queue [status] [limit]` | staff | Lists community requests waiting for review |
+| `/community review request:… action:… [note]` | staff | Approves, declines or reopens one community request |
+| `/database-recovery verify` | staff | Checks dynasty data for problems and shows the latest backups |
+| `/database-recovery restore backup:… confirm:true` | staff | Restores dynasty data from a saved backup in one transaction; saves a safety copy first |
+| `/teams setup [names:…] [conference] [division] [channel]` | same managers | Adds teams by name (existing names are reported, never renamed or reset); with no names, posts the team selection panel in `channel` or the current channel |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
 | `/teams emoji` | same managers | Emoji shown beside a team in lists |
 | `/teams sync` | same managers | Pulls the team list from the league's Rise OS franchises |
+| `/teams emoji-sync [overwrite]` | same managers | Matches server custom emojis to team names; keeps existing emojis unless `overwrite:true` |
+| `/teams history [limit]` | same managers | Recent team claim, release, repair and panel events |
+| `/teams refresh` | same managers | Refreshes the existing team selection panel message |
+| `/teams repair [apply]` | same managers | Finds inconsistent team claims; previews unless `apply:true` |
+| `/teams diagnostics` | same managers | Inspects team claims, franchise matches and saved panel messages |
+| `/week-control action:… [week] [phase]` | staff | Commissioner override: advance one step, set a week/phase, or regress a week |
+| `/weekly-ops add home:… away:… [week] [note] [channel]` | staff | Publishes an official matchup card and saves it |
+| `/weekly-ops edit id:… [home] [away] [week] [note]` | staff | Edits a published matchup card in place (`note:-` clears the note) |
+| `/weekly-ops feature [id] [home] [away] [week] [channel]` | staff | Sets the Game of the Week card; one per week |
+| `/weekly-ops list [week]` | staff | Lists published weekly ops items |
+| `/weekly-ops remove id:…` | staff | Removes a weekly ops item and its card |
+| `/weekly-ops team-season team:…` | anyone | Shows every scheduled game and result for one team this season |
 | `/week show` | anyone | The current week's matchups and what's still unplayed |
 | `/week post` | same managers | Posts that card in the channel |
 | `/week scores [week:…] [picture:…] [token:…] [confirm:true]` | same managers | Records a week's results from a screenshot — the week being played by default, or any past week or bowl week (`week:16`); a result already recorded is reported, never replaced |
