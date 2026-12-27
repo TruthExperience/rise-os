@@ -1200,6 +1200,11 @@ export const TEAMS_COMMAND = {
         { type: 3, name: 'emoji', description: 'Emoji or custom emoji', required: true },
       ],
     },
+    {
+      type: 1,
+      name: 'diagnostics',
+      description: 'Inspect team claims and team panel references',
+    },
   ],
 };
 
@@ -2463,6 +2468,88 @@ export const TEAMNOTIFICATIONS_COMMAND = {
           type: 4,
           name: 'days',
           description: 'How many days back to check (default 30, max 90)',
+          required: false,
+          min_value: 1,
+          max_value: 90,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'history',
+      description: 'Browse recent notification events and failures',
+      options: [
+        {
+          type: 3,
+          name: 'status',
+          description: 'Filter by outcome (default: all)',
+          required: false,
+          choices: [
+            { name: 'All outcomes', value: 'all' },
+            { name: 'Sent', value: 'sent' },
+            { name: 'Failed', value: 'failed' },
+            { name: 'Skipped', value: 'skipped' },
+          ],
+        },
+        {
+          type: 4,
+          name: 'limit',
+          description: 'Records to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'retention',
+      description: 'View or configure how many notification events to keep',
+      options: [
+        {
+          type: 4,
+          name: 'days',
+          description: 'Days to keep (omit to view the current setting)',
+          required: false,
+          min_value: 1,
+          max_value: 365,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'status',
+      description: 'Check channel configuration, permissions, and delivery',
+    },
+    {
+      type: 1,
+      name: 'summary',
+      description: 'View a compact notification delivery summary',
+      options: [
+        {
+          type: 4,
+          name: 'days',
+          description: 'Days to summarize (default 7, max 90)',
+          required: false,
+          min_value: 1,
+          max_value: 90,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'test',
+      description: 'Send a test embed to the configured team channel',
+    },
+    {
+      type: 1,
+      name: 'timeline',
+      description: 'View the notification incident timeline and recovery',
+      options: [
+        {
+          type: 4,
+          name: 'days',
+          description: 'Days to review (default 7, max 90)',
           required: false,
           min_value: 1,
           max_value: 90,

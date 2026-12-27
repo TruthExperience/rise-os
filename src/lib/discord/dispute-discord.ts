@@ -83,6 +83,68 @@ export async function deleteDynastyMessage(channelId: string, messageId: string)
   return !!res && res.ok
 }
 
+/** Posts a message with one embed (no plain content). Used by the test embed. */
+export async function postDynastyEmbed(
+  channelId: string,
+  embed: Record<string, unknown>
+): Promise<{ ok: true; messageId: string } | { ok: false; error: string }> {
+  const res = await call(`/channels/${channelId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ embeds: [embed] }),
+  })
+  if (!res) return { ok: false, error: 'Could not reach Discord.' }
+  if (!res.ok) return { ok: false, error: `Discord returned ${res.status}.` }
+  const json = (await res.json().catch(() => null)) as { id?: unknown } | null
+  const messageId = typeof json?.id === 'string' ? json.id : null
+  if (!messageId) return { ok: false, error: 'Discord did not return the message id.' }
+  return { ok: true, messageId }
+}
+
+/** One channel the bot can see: name, type and server, or the Discord error. */
+export interface DynastyChannelInfo {
+  id: string
+  name: string | null
+  type: number
+  guild_id: string | null
+}
+
+export async function getDynastyChannel(
+  channelId: string
+): Promise<{ ok: true; channel: DynastyChannelInfo } | { ok: false; status: number; error: string }> {
+  const res = await call(`/channels/${channelId}`, { method: 'GET' })
+  if (!res) return { ok: false, status: 0, error: 'Could not reach Discord.' }
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status,
+      error:
+        res.status === 404
+          ? 'Channel not found.'
+          : res.status === 403
+            ? 'The bot cannot view this channel.'
+            : `Discord returned ${res.status}.`,
+    }
+  }
+  const json = (await res.json().catch(() => null)) as {
+    id?: unknown
+    name?: unknown
+    type?: unknown
+    guild_id?: unknown
+  } | null
+  if (!json || typeof json.id !== 'string') {
+    return { ok: false, status: 0, error: 'Discord did not return the channel.' }
+  }
+  return {
+    ok: true,
+    channel: {
+      id: json.id,
+      name: typeof json.name === 'string' ? json.name : null,
+      type: typeof json.type === 'number' ? json.type : -1,
+      guild_id: typeof json.guild_id === 'string' ? json.guild_id : null,
+    },
+  }
+}
+
 /** True when the message still exists in that channel. */
 export async function dynastyMessageExists(channelId: string, messageId: string): Promise<boolean> {
   const res = await call(`/channels/${channelId}/messages/${messageId}`, { method: 'GET' })
