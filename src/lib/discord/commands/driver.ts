@@ -103,9 +103,22 @@ function divisionConfigAliases(division: string): string[] {
 async function resolveFinancialConfig(
   supabase: ReturnType<typeof createAdminClient>,
   leagueId: string,
-  franchiseDivision: string | null
+  franchiseDivision: string | null,
+  tierHint?: string | null
 ): Promise<LeagueFinancialConfig | null> {
   if (franchiseDivision) {
+    // A signing's tier can name its own config division (W11: T2 shares the
+    // F1 cap group with T1). Prefer that exact config over the franchise's
+    // car-class alias, so a T2 deal is filed under T2 instead of T1. A tier
+    // with no config row (e.g. Reserve) falls through to the normal lookup.
+    const hint = String(tierHint ?? "").trim().toUpperCase();
+    if (hint && hint !== franchiseDivision.trim().toUpperCase()) {
+      try {
+        return await getLeagueCapConfig(supabase, leagueId, hint);
+      } catch (err) {
+        if (!(err instanceof LeagueNotConfiguredError)) throw err;
+      }
+    }
     const candidates = [
       franchiseDivision,
       ...divisionConfigAliases(franchiseDivision).filter((d) => d !== franchiseDivision.trim().toUpperCase()),
@@ -382,7 +395,7 @@ registerCommand("sign-driver", async (ctx) => {
   // refused deal leaves no half-signed roster row behind.
   let config: LeagueFinancialConfig | null;
   try {
-    config = await resolveFinancialConfig(supabase, leagueId, franchise.division);
+    config = await resolveFinancialConfig(supabase, leagueId, franchise.division, tierInput);
   } catch (err) {
     return {
       content: err instanceof Error ? err.message : "Couldn't load this league's financial config.",
