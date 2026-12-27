@@ -38,7 +38,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create`, `/reliability profile`, `/reset-dynasty`, `/season-schedule`, `/teamnotifications alerts|export|health` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create`, `/reliability profile`, `/reset-dynasty`, `/season-schedule`, `/teamnotifications alerts|export|health|history|retention|status|summary|test|timeline`, `/teams diagnostics` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -504,6 +504,41 @@ The notification log gains a row when the bot actually tries to send:
 announcements from the `/notifications` categories, `/notifications test`,
 `/matchup` request cards and direct messages, and dispute ruling direct
 messages from `/dispute decide`.
+
+### Team tools and notification operations (batch 12)
+
+- `/teamnotifications history [status] [limit]` — staff: the newest
+  notification rows, newest first, with category, kind, target, summary and
+  error. Optional `status` filter (`all`, `sent`, `failed`, `skipped`), and
+  `limit` (default 10, max 25; reads the newest 200 first).
+- `/teamnotifications retention [days]` — staff: view or set how many days of
+  notification history this dynasty keeps (default 90, range 1–365, stored in
+  `settings.notification_retention_days`). Without `days` it shows the keep
+  length, stored row count and how many rows are older than that. With `days`
+  it saves the setting, deletes this league's older rows at once and logs
+  `teamnotifications.retention`. It does not prune on a timer.
+- `/teamnotifications status` — staff: checks the configured announcement
+  channel with Discord (exists, text channel, same server), lists the event
+  switches, and shows the last 7 days of sends/failures. Discord does not
+  report the bot's channel permissions to the bot, so the reply states the
+  permissions needed and points to `/teamnotifications test`.
+- `/teamnotifications summary [days]` — staff: compact delivery summary
+  (default 7 days, max 90): sent, failed, skipped, failure rate, channel vs
+  DM split, most active category, last failure and repeated-failure count.
+- `/teamnotifications test` — staff: posts a real embed (title, description,
+  state, enabled categories, timestamp) to the announcement channel through
+  `postDynastyEmbed`, logs it as `notifications_test`, and reports the Discord
+  error when the post fails. It ignores the event switches.
+- `/teamnotifications timeline [days]` — staff: groups failed rows no more
+  than 60 minutes apart into incidents (default 7 days, max 90). Each incident
+  shows start/end, failure count, categories and first error, then the
+  recovery: the first successful send after the incident with the wait in
+  minutes, or "Open" when no successful send came after it.
+- `/teams diagnostics` — staff: read-only check of team claims (claimed and
+  unclaimed teams, active coaches with and without a team, coach rows that
+  point at a removed team), the match between dynasty team names/abbreviations
+  and `rise_os.franchises`, and every saved panel message (found, or missing
+  with a pointer to `/panels refresh`).
 
 ## App and Discord sync
 

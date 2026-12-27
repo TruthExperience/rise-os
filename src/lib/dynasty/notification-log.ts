@@ -85,3 +85,45 @@ export async function listNotificationLog(input: {
   }
   return { ok: true, value: (data ?? []) as NotificationLogRow[] };
 }
+
+/** Counts stored notification rows for a league, optionally before a cutoff. */
+export async function countNotificationLog(input: {
+  leagueId: string;
+  beforeIso?: string | null;
+}): Promise<Result<number>> {
+  let query = db()
+    .from("notification_log")
+    .select("id", { count: "exact", head: true })
+    .eq("league_id", input.leagueId);
+  if (input.beforeIso) query = query.lt("created_at", input.beforeIso);
+  const { count, error } = await query;
+  if (error) {
+    console.error("[notifications] count failed:", error);
+    return {
+      ok: false,
+      error: `Couldn't count the notification history (${error.message ?? "unknown database error"}).`,
+    };
+  }
+  return { ok: true, value: count ?? 0 };
+}
+
+/** Deletes this league's notification rows older than a cutoff, for retention. */
+export async function pruneNotificationLog(input: {
+  leagueId: string;
+  beforeIso: string;
+}): Promise<Result<{ deleted: number }>> {
+  const { data, error } = await db()
+    .from("notification_log")
+    .delete()
+    .eq("league_id", input.leagueId)
+    .lt("created_at", input.beforeIso)
+    .select("id");
+  if (error) {
+    console.error("[notifications] prune failed:", error);
+    return {
+      ok: false,
+      error: `Couldn't remove old notification records (${error.message ?? "unknown database error"}).`,
+    };
+  }
+  return { ok: true, value: { deleted: (data ?? []).length } };
+}

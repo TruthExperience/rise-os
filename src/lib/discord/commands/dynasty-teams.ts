@@ -7,6 +7,7 @@
 //   /teams assign    coach:@user team:"Alabama"
 //   /teams transfer  coach:@user team:"Oregon"
 //   /teams emoji     team:"Oregon" emoji:🦆
+//   /teams diagnostics  (team claims, franchise match, panel messages)
 //
 // "assign" puts a coach on a team (someone already there is released);
 // "transfer" is the same write but requires the coach to hold a team first, so
@@ -21,6 +22,7 @@ import {
   getCoach,
   getDynasty,
   listCoaches,
+  listLeaguePanels,
   listTeams,
   logDynastyChange,
   parseTeamNames,
@@ -30,6 +32,9 @@ import {
   syncTeamsFromFranchises,
 } from "@/lib/dynasty/store";
 import { isDynastyManager, type Dynasty } from "@/lib/dynasty/types";
+import { listFranchises } from "@/lib/dynasty/schedule";
+import { dynastyMessageExists } from "@/lib/discord/dispute-discord";
+import { PANEL_LABELS } from "@/lib/discord/dynasty-panels";
 
 const ADMINISTRATOR = BigInt(1) << BigInt(3);
 const DISCORD_MAX = 2000;
@@ -496,4 +501,137 @@ registerCommand("teams_sync", async (ctx) => {
   }
 
   return say(lines.join("\n"));
+});
+
+// ─── /teams diagnostics ─────────────────────────────────────────────────
+
+registerCommand("teams_diagnostics", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+  const leagueId = ctx.leagueId;
+
+  return {
+    defer: true,
+    ephemeral: true,
+    background: async () => {
+      const found = await getDynasty(leagueId);
+      if (!found.ok) return { content: found.error };
+      const dynasty = found.value;
+      if (!dynasty) return { content: NO_DYNASTY };
+
+      const denied = await managerError(ctx, dynasty);
+      if (denied) return { content: denied };
+
+      const [teamsResult, coachesResult, franchisesResult, panelsResult] = await Promise.all([
+        listTeams(dynasty.id),
+        listCoaches(dynasty.id),
+        listFranchises(dynasty.league_id),
+        listLeaguePanels(dynasty.league_id),
+      ]);
+      if (!teamsResult.ok) return { content: teamsResult.error };
+      if (!coachesResult.ok) return { content: coachesResult.error };
+      if (!franchisesResult.ok) return { content: franchisesResult.error };
+      if (!panelsResult.ok) return { content: panelsResult.error };
+
+      const teams = teamsResult.value;
+      const coaches = coachesResult.value;
+      const franchises = franchisesResult.value;
+      const panels = panelsResult.value;
+
+      // Team claims: which active coaches hold each team.
+      const holders = new Map<string, string[]>();
+      for (const coach of coaches) {
+        if (!coach.team_id) continue;
+        const list = holders.get(coach.team_id) ?? [];
+        list.push(coach.display_name?.trim() || `<@${coach.discord_id}>`);
+        holders.set(coach.team_id, list);
+      }
+      const teamIds = new Set(teams.map((team) => team.id));
+      const claimed = teams.filter((team) => holders.has(team.id));
+      const unclaimed = teams.filter((team) => !holders.has(team.id));
+      const withoutTeam = coaches.filter((coach) => !coach.team_id);
+      const dangling = coaches.filter((coach) => coach.team_id && !teamIds.has(coach.team_id));
+
+      const keyOf = (value: string | null | undefined) => (value ?? "").trim().toLowerCase();
+      const franchiseKeys = new Set<string>();
+      for (const franchise of franchises) {
+        if (keyOf(franchise.name)) franchiseKeys.add(keyOf(franchise.name));
+        if (keyOf(franchise.abbreviation)) franchiseKeys.add(keyOf(franchise.abbreviation));
+      }
+      const teamKeys = new Set<string>();
+      for (const team of teams) {
+        if (keyOf(team.name)) teamKeys.add(keyOf(team.name));
+        if (keyOf(team.abbreviation)) teamKeys.add(keyOf(team.abbreviation));
+      }
+      const teamsWithoutFranchise = teams.filter(
+        (team) =>
+          !franchiseKeys.has(keyOf(team.name)) &&
+          !(team.abbreviation && franchiseKeys.has(keyOf(team.abbreviation)))
+      );
+      const franchisesWithoutTeam = franchises.filter(
+        (franchise) =>
+          !teamKeys.has(keyOf(franchise.name)) &&
+          !(franchise.abbreviation && teamKeys.has(keyOf(franchise.abbreviation)))
+      );
+
+      const lines = [
+        `🩺 **${dynasty.name} — team diagnostics**`,
+        `**Teams** — ${teams.length} registered · ${claimed.length} claimed · ${unclaimed.length} unclaimed`,
+      ];
+      if (unclaimed.length > 0) {
+        lines.push(
+          `  Unclaimed: ${unclaimed.slice(0, 12).map((team) => team.name).join(", ")}${unclaimed.length > 12 ? ` …(+${unclaimed.length - 12})` : ""}`
+        );
+      }
+      lines.push(
+        `**Coaches** — ${coaches.length} active · ${coaches.length - withoutTeam.length} with a team · ${withoutTeam.length} without`
+      );
+      if (withoutTeam.length > 0) {
+        lines.push(
+          `  Without a team: ${withoutTeam.slice(0, 10).map((coach) => coach.display_name?.trim() || `<@${coach.discord_id}>`).join(", ")}${withoutTeam.length > 10 ? ` …(+${withoutTeam.length - 10})` : ""}`
+        );
+      }
+      if (dangling.length > 0) {
+        lines.push(
+          `  ⚠️ ${dangling.length} coach row${dangling.length === 1 ? "" : "s"} point at a team that is no longer registered.`
+        );
+      }
+
+      lines.push(`**Rise OS franchises** — ${franchises.length}`);
+      lines.push(
+        teamsWithoutFranchise.length === 0
+          ? "  • Every dynasty team matches a franchise."
+          : `  • ⚠️ Team names with no franchise match: ${teamsWithoutFranchise.slice(0, 10).map((team) => team.name).join(", ")}${teamsWithoutFranchise.length > 10 ? ` …(+${teamsWithoutFranchise.length - 10})` : ""}`
+      );
+      lines.push(
+        franchisesWithoutTeam.length === 0
+          ? "  • Every franchise has a dynasty team."
+          : `  • Franchises with no dynasty team: ${franchisesWithoutTeam.slice(0, 10).map((franchise) => franchise.name).join(", ")}${franchisesWithoutTeam.length > 10 ? ` …(+${franchisesWithoutTeam.length - 10})` : ""}`
+      );
+
+      lines.push(`**Panels** — ${panels.length} saved`);
+      if (panels.length === 0) {
+        lines.push(
+          "  No panels saved yet. Post one with `/league panel` or `/dispute panel`."
+        );
+      } else {
+        for (const panel of panels) {
+          const label = PANEL_LABELS[panel.panel_kind] ?? panel.panel_kind;
+          const exists = await dynastyMessageExists(panel.channel_id, panel.message_id);
+          lines.push(
+            `  • **${label}** — <#${panel.channel_id}> · ${exists ? "message found" : "⚠️ message missing — run `/panels refresh`"}`
+          );
+        }
+        lines.push(
+          "",
+          "Panels that show team names (Competition, Rankings, Coach profile) refresh with `/panels refresh` after team changes."
+        );
+      }
+
+      lines.push(
+        "",
+        "Read-only check. Fix names with `/teams sync` or `/teams setup`; assign coaches with `/teams assign`."
+      );
+      return { content: lines.join("\n").slice(0, DISCORD_MAX) };
+    },
+  };
 });
