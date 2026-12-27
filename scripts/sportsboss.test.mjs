@@ -108,6 +108,16 @@ import {
   readNotificationRetentionDays,
 } from "../src/lib/dynasty/notification-tools.ts";
 import { summarizeCoachDisputes } from "../src/lib/dynasty/reliability-tools.ts";
+import {
+  emojiMark,
+  findTeamClaimIssues,
+  matchTeamEmoji,
+  normalizeEmojiKey,
+  teamHistoryLabel,
+  teamSelectionPanelText,
+  weekControlTarget,
+  weeklyOpsCard,
+} from "../src/lib/dynasty/team-admin-tools.ts";
 
 test("motion input is cleaned and validated", () => {
   const ok = validateMotionInput({
@@ -1263,4 +1273,115 @@ test("notification timeline groups failures into incidents with recovery", () =>
   assert.equal(third.recovery, null);
 
   assert.equal(notificationTimeline([]).incidents.length, 0);
+});
+
+test("team emoji sync matches server emojis by name, abbreviation and word", () => {
+  assert.equal(normalizeEmojiKey("Ohio State!"), "ohiostate");
+  const emojis = [
+    { id: "1", name: "oregon_ducks" },
+    { id: "2", name: "bama", animated: true },
+    { id: "3", name: "ohio" },
+  ];
+  assert.equal(matchTeamEmoji({ name: "Oregon Ducks", abbreviation: "ORE" }, emojis), "<:oregon_ducks:1>");
+  assert.equal(matchTeamEmoji({ name: "Alabama", abbreviation: "ALA" }, [{ id: "9", name: "ala" }]), "<:ala:9>");
+  assert.equal(matchTeamEmoji({ name: "Ohio State Buckeyes", abbreviation: "OSU" }, emojis), "<:ohio:3>");
+  assert.equal(matchTeamEmoji({ name: "Texas Longhorns", abbreviation: "TEX" }, emojis), null);
+  assert.equal(emojiMark({ id: "2", name: "bama", animated: true }), "<a:bama:2>");
+});
+
+test("team claim repair finds orphan, inactive and duplicate holders", () => {
+  const teams = [{ id: "t1", name: "Oregon" }, { id: "t2", name: "Alabama" }];
+  const coaches = [
+    { id: "c1", discord_id: "u1", display_name: "Ana", team_id: "t1", status: "active", joined_at: "2026-01-01T00:00:00Z" },
+    { id: "c2", discord_id: "u2", display_name: "Ben", team_id: "t1", status: "active", joined_at: "2026-01-02T00:00:00Z" },
+    { id: "c3", discord_id: "u3", display_name: "Cam", team_id: "t2", status: "left", joined_at: "2026-01-01T00:00:00Z" },
+    { id: "c4", discord_id: "u4", display_name: "Dee", team_id: "gone", status: "active", joined_at: "2026-01-03T00:00:00Z" },
+    { id: "c5", discord_id: "u5", display_name: null, team_id: "t2", status: "active", joined_at: "2026-01-04T00:00:00Z" },
+  ];
+  const issues = findTeamClaimIssues(teams, coaches);
+  assert.equal(issues.length, 3);
+  assert.equal(issues.some((i) => i.kind === "duplicate_holder" && i.coachId === "c2"), true);
+  assert.equal(issues.some((i) => i.kind === "inactive_holder" && i.coachId === "c3"), true);
+  assert.equal(issues.some((i) => i.kind === "missing_team" && i.coachId === "c4"), true);
+  assert.equal(issues.some((i) => i.coachId === "c1" || i.coachId === "c5"), false);
+  assert.equal(findTeamClaimIssues(teams, []).length, 0);
+});
+
+test("team history labels cover team audit actions only", () => {
+  assert.equal(teamHistoryLabel("teams.assign"), "Claim");
+  assert.equal(teamHistoryLabel("teams.repair"), "Repair");
+  assert.equal(teamHistoryLabel("teams.setup-panel"), "Team panel");
+  assert.equal(teamHistoryLabel("season.advance"), null);
+});
+
+test("team selection panel lists open teams before claimed teams", () => {
+  const text = teamSelectionPanelText({
+    dynastyName: "Rise Dynasty",
+    stateLabel: "Regular season · Week 3",
+    teams: [
+      { name: "Oregon", emoji: "🦆", coach: null },
+      { name: "Alabama", emoji: null, coach: "Ana" },
+      { name: "Georgia", emoji: "🐶", coach: null },
+    ],
+  });
+  assert.match(text, /2 open · 1 claimed/);
+  assert.equal(text.indexOf("**Open teams (2)**") < text.indexOf("**Claimed (1)**"), true);
+  assert.match(text, /🦆 \*\*Oregon\*\* · 🐶 \*\*Georgia\*\*/);
+  assert.match(text, /\*\*Alabama\*\* — Ana/);
+  assert.match(teamSelectionPanelText({ dynastyName: "X", stateLabel: "Setup", teams: [] }), /No teams yet/);
+});
+
+test("week control advances, sets and regresses within season bounds", () => {
+  const config = { firstWeek: 0, lastWeek: 14, playoffRounds: 4, regularWeeks: 15 };
+  const start = { season_number: 2, phase: "regular", week: 5 };
+  const advanced = weekControlTarget(start, config, { action: "advance" });
+  assert.equal(advanced.ok, true);
+  assert.equal(advanced.state.week, 6);
+
+  const regressed = weekControlTarget(start, config, { action: "regress" });
+  assert.equal(regressed.ok, true);
+  assert.equal(regressed.state.week, 4);
+  assert.equal(regressed.state.phase, "regular");
+
+  const regressTo = weekControlTarget(start, config, { action: "regress", week: 1 });
+  assert.equal(regressTo.ok, true);
+  assert.equal(regressTo.state.week, 1);
+
+  const set = weekControlTarget(start, config, { action: "set", week: 0, phase: "regular" });
+  assert.equal(set.ok, true);
+  assert.equal(set.state.week, 0);
+
+  const setPost = weekControlTarget(start, config, { action: "set", week: 2, phase: "postseason" });
+  assert.equal(setPost.ok, true);
+  assert.equal(setPost.state.phase, "postseason");
+  assert.equal(setPost.state.week, 2);
+
+  const badRegular = weekControlTarget(start, config, { action: "set", week: 99, phase: "regular" });
+  assert.equal(badRegular.ok, false);
+  const badZero = weekControlTarget(start, config, { action: "set", week: 3, phase: "preseason" });
+  assert.equal(badZero.ok, false);
+  const badRegress = weekControlTarget({ season_number: 2, phase: "regular", week: config.firstWeek }, config, { action: "regress" });
+  assert.equal(badRegress.ok, false);
+  const advanceOff = weekControlTarget({ season_number: 2, phase: "offseason", week: 0 }, config, { action: "advance" });
+  assert.equal(advanceOff.ok, false);
+});
+
+test("weekly ops card names both teams, week and optional note", () => {
+  const card = weeklyOpsCard({
+    dynastyName: "Rise Dynasty",
+    stateLabel: "Regular season · Week 4",
+    seasonNumber: 1,
+    week: 4,
+    home: "Oregon",
+    away: "Alabama",
+    homeEmoji: "🦆",
+    awayEmoji: null,
+    note: "Game of the Week",
+  });
+  assert.match(card, /Official matchup — Rise Dynasty/);
+  assert.match(card, /\*\*Alabama\*\* @ 🦆 \*\*Oregon\*\*/);
+  assert.match(card, /Season 1 · Week 4 · Regular season/);
+  assert.match(card, /Game of the Week/);
+  const plain = weeklyOpsCard({ dynastyName: "X", stateLabel: "Setup", seasonNumber: 1, week: 0, home: "A", away: "B" });
+  assert.equal(plain.includes("\n\n"), false);
 });

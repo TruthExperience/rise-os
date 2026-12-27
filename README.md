@@ -197,12 +197,20 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/teamnotifications summary [days]` | staff | Compact delivery summary for the last 7 days |
 | `/teamnotifications test` | staff | Posts a test embed in the configured announcement channel |
 | `/teamnotifications timeline [days]` | staff | Groups failures into incidents and shows recovery |
-| `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
+| `/teams setup [names:…] [conference] [division] [channel]` | same managers | Adds teams by name (existing names are reported, never renamed or reset); with no names, posts the team selection panel in `channel` or the current channel |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
 | `/teams emoji` | same managers | Emoji shown beside a team in lists |
 | `/teams sync` | same managers | Pulls the team list from the league's Rise OS franchises |
+| `/teams emoji-sync [overwrite]` | same managers | Matches server custom emojis to team names; keeps existing emojis unless `overwrite:true` |
+| `/teams history [limit]` | same managers | Recent team claim, release, repair and panel events |
+| `/teams refresh` | same managers | Refreshes the existing team selection panel message |
+| `/teams repair [apply]` | same managers | Finds inconsistent team claims; previews unless `apply:true` |
 | `/teams diagnostics` | same managers | Inspects team claims, franchise matches and saved panel messages |
+| `/week-control action:… [week] [phase]` | staff | Commissioner override: advance one step, set a week/phase, or regress a week |
+| `/weekly-ops add home:… away:… [week] [note] [channel]` | staff | Publishes an official matchup card and saves it |
+| `/weekly-ops list [week]` | staff | Lists published weekly ops items |
+| `/weekly-ops remove id:…` | staff | Removes a weekly ops item and its card |
 | `/week show` | anyone | The current week's matchups and what's still unplayed |
 | `/week post` | same managers | Posts that card in the channel |
 | `/week scores [week:…] [picture:…] [token:…] [confirm:true]` | same managers | Records a week's results from a screenshot — the week being played by default, or any past week or bowl week (`week:16`); a result already recorded is reported, never replaced |

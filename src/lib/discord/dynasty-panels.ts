@@ -15,6 +15,7 @@ import {
   listCoaches,
   listFranchiseRecords,
   listLeagueHistory,
+  listTeams,
   saveLeaguePanel,
   type FranchiseRecordRow,
   type LeaguePanelRow,
@@ -31,6 +32,10 @@ import {
 import { readRankings } from "@/lib/dynasty/team-tools";
 import { sportFamilyOf } from "@/lib/games/titles";
 import { disputePanelText } from "@/lib/sportsboss/disputes";
+import {
+  teamSelectionPanelText,
+  type TeamSelectionEntry,
+} from "@/lib/dynasty/team-admin-tools";
 import { getLeagueDisputes } from "@/lib/sportsboss/dispute-data";
 import type { GovernanceActor } from "@/lib/sportsboss/data";
 import {
@@ -46,7 +51,41 @@ export const PANEL_LABELS: Record<string, string> = {
   league_history: "League history",
   league_rankings: "Rankings",
   dispute_support: "Dispute support",
+  team_selection: "Team selection",
 };
+
+export async function buildTeamSelectionPanelContent(
+  dynasty: Dynasty
+): Promise<Result<string>> {
+  const [teamsResult, coachesResult] = await Promise.all([
+    listTeams(dynasty.id),
+    listCoaches(dynasty.id),
+  ]);
+  if (!teamsResult.ok) return { ok: false, error: teamsResult.error };
+  if (!coachesResult.ok) return { ok: false, error: coachesResult.error };
+
+  const coachByTeam = new Map<string, string>();
+  for (const coach of coachesResult.value) {
+    if (!coach.team_id || coach.status !== "active") continue;
+    coachByTeam.set(
+      coach.team_id,
+      coach.display_name?.trim() || `<@${coach.discord_id}>`
+    );
+  }
+  const entries: TeamSelectionEntry[] = teamsResult.value.map((team) => ({
+    name: team.name,
+    emoji: team.emoji,
+    coach: coachByTeam.get(team.id) ?? null,
+  }));
+  return {
+    ok: true,
+    value: teamSelectionPanelText({
+      dynastyName: dynasty.name,
+      stateLabel: dynastyStateLabel(dynasty),
+      teams: entries,
+    }),
+  };
+}
 
 export async function buildCompetitionPanelContent(
   dynasty: Dynasty
@@ -213,6 +252,8 @@ export async function buildPanelContent(
       return buildRankingsPanelContent(dynasty);
     case "dispute_support":
       return buildDisputeSupportPanelContent(dynasty.league_id, actor);
+    case "team_selection":
+      return buildTeamSelectionPanelContent(dynasty);
     default:
       return { ok: true, value: null };
   }

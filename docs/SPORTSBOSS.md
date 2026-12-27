@@ -38,7 +38,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create`, `/reliability profile`, `/reset-dynasty`, `/season-schedule`, `/teamnotifications alerts|export|health|history|retention|status|summary|test|timeline`, `/teams diagnostics` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create`, `/reliability profile`, `/reset-dynasty`, `/season-schedule`, `/teamnotifications alerts|export|health|history|retention|status|summary|test|timeline`, `/teams diagnostics|emoji-sync|history|refresh|repair`, `/week-control`, `/weekly-ops add|list|remove` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -504,6 +504,35 @@ The notification log gains a row when the bot actually tries to send:
 announcements from the `/notifications` categories, `/notifications test`,
 `/matchup` request cards and direct messages, and dispute ruling direct
 messages from `/dispute decide`.
+
+### Team panel, repair, week control and weekly ops (batch 13)
+
+- `/teams setup [names] [channel]` — without `names`, posts (or refreshes) the
+  saved `team_selection` panel: open teams first, then claimed teams with the
+  coach. Panel is saved in `sportsboss_discord_panels` and also refreshed by
+  `/panels refresh`. Moving to another channel deletes the old panel message.
+- `/teams refresh` — staff: edits the saved team selection panel in place;
+  reposts in the same channel when Discord says the message is gone (404).
+- `/teams repair [apply]` — staff: finds inconsistent claims (a holder of a
+  team that is no longer registered, an inactive coach still holding a team,
+  and a second active holder of one team). Preview by default; `apply:true`
+  clears those `team_id` links and logs `teams.repair`.
+- `/teams emoji-sync [overwrite]` — staff: reads the server's custom emojis
+  (`GET /guilds/{id}/emojis`) and matches each team by full name, then
+  abbreviation, then mascot word, then first word. Existing team emojis are
+  kept unless `overwrite:true`. Unmatched teams are listed.
+- `/teams history [limit]` — staff: filters `dynasty_audit_log` to `teams.*`
+  rows (claims, transfers with releases, repairs, emoji and panel changes).
+- `/week-control action:advance|set|regress [week] [phase]` — staff override
+  for the dynasty clock. `advance` takes one state-machine step with no
+  schedule or bracket check; `set` moves to a week in the chosen (or current)
+  phase within season bounds; `regress` moves back inside the same phase.
+  Logs `season.week-control`.
+- `/weekly-ops add home away [week] [note] [channel]` — staff: posts an
+  official matchup card to the channel option, the announcement channel, or
+  the current channel, saves the row in `rise_os.weekly_ops` (migration
+  `20261228_01_weekly_ops.sql`) and logs `weekly-ops.add`. `/weekly-ops list`
+  shows saved items; `/weekly-ops remove id` deletes the card and the row.
 
 ### Team tools and notification operations (batch 12)
 
