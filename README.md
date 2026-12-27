@@ -197,6 +197,12 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/teamnotifications summary [days]` | staff | Compact delivery summary for the last 7 days |
 | `/teamnotifications test` | staff | Posts a test embed in the configured announcement channel |
 | `/teamnotifications timeline [days]` | staff | Groups failures into incidents and shows recovery |
+| `/awards review [season] [limit]` | staff | Lists recorded season awards and flags records that need a look |
+| `/community setup [channel]` | staff | Sets the community requests channel for this dynasty |
+| `/community queue [status] [limit]` | staff | Lists community requests waiting for review |
+| `/community review request:… action:… [note]` | staff | Approves, declines or reopens one community request |
+| `/database-recovery verify` | staff | Checks dynasty data for problems and shows the latest backups |
+| `/database-recovery restore backup:… confirm:true` | staff | Restores dynasty data from a saved backup; saves a safety copy first |
 | `/teams setup [names:…] [conference] [division] [channel]` | same managers | Adds teams by name (existing names are reported, never renamed or reset); with no names, posts the team selection panel in `channel` or the current channel |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
