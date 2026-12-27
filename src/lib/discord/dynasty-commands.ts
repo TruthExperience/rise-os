@@ -2663,7 +2663,7 @@ export const WEEKLY_OPS_COMMAND = {
     {
       type: 1,
       name: 'add',
-      description: 'Publish an official matchup card to the league channel',
+      description: 'Publish an official matchup',
       options: [
         { type: 3, name: 'home', description: 'Home team name or abbreviation', required: true },
         { type: 3, name: 'away', description: 'Away team name or abbreviation', required: true },
@@ -2692,8 +2692,77 @@ export const WEEKLY_OPS_COMMAND = {
     },
     {
       type: 1,
+      name: 'edit',
+      description: 'Edit an official matchup',
+      options: [
+        {
+          type: 3,
+          name: 'id',
+          description: 'Item id from /weekly-ops add or list',
+          required: true,
+        },
+        { type: 3, name: 'home', description: 'New home team (optional)', required: false },
+        { type: 3, name: 'away', description: 'New away team (optional)', required: false },
+        {
+          type: 4,
+          name: 'week',
+          description: 'New week number (optional)',
+          required: false,
+          min_value: 0,
+          max_value: 60,
+        },
+        {
+          type: 3,
+          name: 'note',
+          description: 'New note; use - to clear it (optional)',
+          required: false,
+          max_length: 200,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'feature',
+      description: 'Set Game of the Week',
+      options: [
+        {
+          type: 3,
+          name: 'id',
+          description: 'Published item to feature (optional)',
+          required: false,
+        },
+        {
+          type: 3,
+          name: 'home',
+          description: 'Home team (when no id is given)',
+          required: false,
+        },
+        {
+          type: 3,
+          name: 'away',
+          description: 'Away team (when no id is given)',
+          required: false,
+        },
+        {
+          type: 4,
+          name: 'week',
+          description: 'Week for the matchup (default: current week)',
+          required: false,
+          min_value: 0,
+          max_value: 60,
+        },
+        {
+          type: 7,
+          name: 'channel',
+          description: 'Channel to post in when publishing a new card',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
       name: 'list',
-      description: 'List published weekly ops items',
+      description: 'View official weekly matchups',
       options: [
         {
           type: 4,
@@ -2708,12 +2777,25 @@ export const WEEKLY_OPS_COMMAND = {
     {
       type: 1,
       name: 'remove',
-      description: 'Remove a published weekly ops item and its card',
+      description: 'Remove official matchup',
       options: [
         {
           type: 3,
           name: 'id',
           description: 'Item id from /weekly-ops add or list',
+          required: true,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'team-season',
+      description: 'View every scheduled game for one team this season',
+      options: [
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation',
           required: true,
         },
       ],

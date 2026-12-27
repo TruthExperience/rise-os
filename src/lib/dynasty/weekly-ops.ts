@@ -21,8 +21,11 @@ export interface WeeklyOpsRow {
   team_two: string | null;
   channel_id: string | null;
   message_id: string | null;
+  note: string | null;
+  featured: boolean;
   created_by_discord_id: string | null;
   created_at: string;
+  updated_at: string;
 }
 
 function db() {
@@ -41,6 +44,8 @@ export async function addWeeklyOpsItem(input: {
   teamTwo?: string | null;
   channelId?: string | null;
   messageId?: string | null;
+  note?: string | null;
+  featured?: boolean;
   createdByDiscordId?: string | null;
 }): Promise<Result<WeeklyOpsRow>> {
   const { data, error } = await db()
@@ -57,6 +62,8 @@ export async function addWeeklyOpsItem(input: {
       team_two: input.teamTwo ?? null,
       channel_id: input.channelId ?? null,
       message_id: input.messageId ?? null,
+      note: input.note ?? null,
+      featured: input.featured === true,
       created_by_discord_id: input.createdByDiscordId ?? null,
     })
     .select("*")
@@ -116,4 +123,71 @@ export async function deleteWeeklyOpsItem(input: {
   }
   const rows = (data ?? []) as WeeklyOpsRow[];
   return { ok: true, value: rows[0] ?? null };
+}
+
+/** Edits one saved item, scoped to the dynasty. */
+export async function updateWeeklyOpsItem(input: {
+  dynastyId: string;
+  id: string;
+  title?: string;
+  body?: string;
+  week?: number;
+  note?: string | null;
+  teamOne?: string | null;
+  teamTwo?: string | null;
+  channelId?: string | null;
+  messageId?: string | null;
+  featured?: boolean;
+}): Promise<Result<WeeklyOpsRow>> {
+  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (input.title !== undefined) patch.title = input.title.slice(0, 200);
+  if (input.body !== undefined) patch.body = input.body;
+  if (input.week !== undefined) patch.week = input.week;
+  if (input.note !== undefined) patch.note = input.note;
+  if (input.teamOne !== undefined) patch.team_one = input.teamOne;
+  if (input.teamTwo !== undefined) patch.team_two = input.teamTwo;
+  if (input.channelId !== undefined) patch.channel_id = input.channelId;
+  if (input.messageId !== undefined) patch.message_id = input.messageId;
+  if (input.featured !== undefined) patch.featured = input.featured;
+
+  const { data, error } = await db()
+    .from("weekly_ops")
+    .update(patch)
+    .eq("dynasty_id", input.dynastyId)
+    .eq("id", input.id)
+    .select("*")
+    .single();
+  if (error || !data) {
+    console.error("[weekly-ops] update failed:", error);
+    return {
+      ok: false,
+      error: `Couldn't update that item (${error?.message ?? "unknown database error"}).`,
+    };
+  }
+  return { ok: true, value: data as WeeklyOpsRow };
+}
+
+/** Turns off the featured flag on other items for one season and week. */
+export async function clearWeekFeatured(input: {
+  dynastyId: string;
+  seasonNumber: number;
+  week: number;
+  exceptId?: string;
+}): Promise<Result<WeeklyOpsRow[]>> {
+  const listed = await listWeeklyOpsItems({ dynastyId: input.dynastyId, week: input.week, limit: 50 });
+  if (!listed.ok) return listed;
+  const cleared: WeeklyOpsRow[] = [];
+  for (const row of listed.value) {
+    if (!row.featured || row.id === input.exceptId || row.season_number !== input.seasonNumber) {
+      continue;
+    }
+    const updated = await updateWeeklyOpsItem({
+      dynastyId: input.dynastyId,
+      id: row.id,
+      featured: false,
+    });
+    if (!updated.ok) return updated;
+    cleared.push(updated.value);
+  }
+  return { ok: true, value: cleared };
 }

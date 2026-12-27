@@ -209,8 +209,11 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/teams diagnostics` | same managers | Inspects team claims, franchise matches and saved panel messages |
 | `/week-control action:… [week] [phase]` | staff | Commissioner override: advance one step, set a week/phase, or regress a week |
 | `/weekly-ops add home:… away:… [week] [note] [channel]` | staff | Publishes an official matchup card and saves it |
+| `/weekly-ops edit id:… [home] [away] [week] [note]` | staff | Edits a published matchup card in place (`note:-` clears the note) |
+| `/weekly-ops feature [id] [home] [away] [week] [channel]` | staff | Sets the Game of the Week card; one per week |
 | `/weekly-ops list [week]` | staff | Lists published weekly ops items |
 | `/weekly-ops remove id:…` | staff | Removes a weekly ops item and its card |
+| `/weekly-ops team-season team:…` | anyone | Shows every scheduled game and result for one team this season |
 | `/week show` | anyone | The current week's matchups and what's still unplayed |
 | `/week post` | same managers | Posts that card in the channel |
 | `/week scores [week:…] [picture:…] [token:…] [confirm:true]` | same managers | Records a week's results from a screenshot — the week being played by default, or any past week or bowl week (`week:16`); a result already recorded is reported, never replaced |
