@@ -232,3 +232,140 @@ export function notificationCsv(rows: NotificationLogLike[], maxRows = 1000): st
   }
   return lines.join("\n");
 }
+
+// ─── Retention ──────────────────────────────────────────────────────────
+
+export const NOTIFICATION_RETENTION_DEFAULT_DAYS = 90;
+export const NOTIFICATION_RETENTION_MAX_DAYS = 365;
+
+/** Days of notification history to keep for a dynasty (1–365, default 90). */
+export function readNotificationRetentionDays(
+  settings: Record<string, unknown> | null | undefined
+): number {
+  const raw = settings?.notification_retention_days;
+  const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : NaN;
+  if (!Number.isInteger(value) || value < 1) return NOTIFICATION_RETENTION_DEFAULT_DAYS;
+  return Math.min(value, NOTIFICATION_RETENTION_MAX_DAYS);
+}
+
+/** Dynasty settings with the notification retention length saved. */
+export function notificationRetentionSettings(
+  settings: Record<string, unknown> | null | undefined,
+  days: number
+): Record<string, unknown> {
+  const safe = Math.max(1, Math.min(Math.trunc(days), NOTIFICATION_RETENTION_MAX_DAYS));
+  return { ...(settings ?? {}), notification_retention_days: safe };
+}
+
+/** ISO cutoff: rows created before this are older than `days` days. */
+export function notificationRetentionCutoffIso(days: number, now: Date = new Date()): string {
+  const safe = Math.max(1, Math.trunc(days));
+  return new Date(now.getTime() - safe * 86400000).toISOString();
+}
+
+// ─── Incident timeline ──────────────────────────────────────────────────
+
+export interface NotificationIncident {
+  startedAt: string;
+  endedAt: string;
+  failures: number;
+  categories: string[];
+  errors: string[];
+  recovery: {
+    at: string;
+    category: string;
+    kind: string;
+    delayMinutes: number;
+  } | null;
+}
+
+export interface NotificationTimeline {
+  incidents: NotificationIncident[];
+  failures: number;
+  recovered: number;
+  unrecovered: number;
+}
+
+/**
+ * Groups failed notifications into incidents: consecutive failures no more than
+ * `gapMinutes` apart (default 60) belong to one incident. For each incident the
+ * recovery is the first successful send at or after the last failure, with the
+ * wait in minutes. Rows may arrive in any order.
+ */
+export function notificationTimeline(
+  rows: NotificationLogLike[],
+  options?: { gapMinutes?: number }
+): NotificationTimeline {
+  const gapMs = Math.max(1, options?.gapMinutes ?? 60) * 60000;
+  const sorted = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const incidents: NotificationIncident[] = [];
+
+  type Working = {
+    startedAt: string;
+    endedAt: string;
+    failures: number;
+    categories: Set<string>;
+    errors: Set<string>;
+  };
+  let current: Working | null = null;
+  const flush = () => {
+    if (!current) return;
+    incidents.push({
+      startedAt: current.startedAt,
+      endedAt: current.endedAt,
+      failures: current.failures,
+      categories: [...current.categories],
+      errors: [...current.errors],
+      recovery: null,
+    });
+    current = null;
+  };
+
+  for (const row of sorted) {
+    if (row.status !== "failed") continue;
+    const at = Date.parse(row.created_at);
+    if (!Number.isFinite(at)) continue;
+    const error = (row.error ?? "Unknown Discord error").replace(/\s+/g, " ").trim().slice(0, 160);
+    if (current && at - Date.parse(current.endedAt) <= gapMs) {
+      current.endedAt = row.created_at;
+      current.failures += 1;
+      current.categories.add(row.category);
+      current.errors.add(error);
+    } else {
+      flush();
+      current = {
+        startedAt: row.created_at,
+        endedAt: row.created_at,
+        failures: 1,
+        categories: new Set([row.category]),
+        errors: new Set([error]),
+      };
+    }
+  }
+  flush();
+
+  for (const incident of incidents) {
+    const ended = Date.parse(incident.endedAt);
+    const recovered = sorted.find(
+      (row) => row.status === "sent" && Date.parse(row.created_at) >= ended
+    );
+    if (recovered) {
+      incident.recovery = {
+        at: recovered.created_at,
+        category: recovered.category,
+        kind: recovered.kind,
+        delayMinutes: Math.max(
+          0,
+          Math.round((Date.parse(recovered.created_at) - ended) / 60000)
+        ),
+      };
+    }
+  }
+
+  return {
+    incidents,
+    failures: incidents.reduce((sum, incident) => sum + incident.failures, 0),
+    recovered: incidents.filter((incident) => incident.recovery !== null).length,
+    unrecovered: incidents.filter((incident) => incident.recovery === null).length,
+  };
+}

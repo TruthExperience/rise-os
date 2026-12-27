@@ -191,11 +191,18 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/teamnotifications alerts [days]` | staff | Checks for repeated notification failures and counts |
 | `/teamnotifications export [days]` | staff | Exports recent notification history as a CSV attachment |
 | `/teamnotifications health [days]` | staff | Shows notification delivery outcomes and counts |
+| `/teamnotifications history [status] [limit]` | staff | Recent notification sends and failures, newest first |
+| `/teamnotifications retention [days]` | staff | Shows or sets how many days of notification history to keep (1–365) |
+| `/teamnotifications status` | staff | Checks the announcement channel, event switches and 7-day delivery |
+| `/teamnotifications summary [days]` | staff | Compact delivery summary for the last 7 days |
+| `/teamnotifications test` | staff | Posts a test embed in the configured announcement channel |
+| `/teamnotifications timeline [days]` | staff | Groups failures into incidents and shows recovery |
 | `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
 | `/teams emoji` | same managers | Emoji shown beside a team in lists |
 | `/teams sync` | same managers | Pulls the team list from the league's Rise OS franchises |
+| `/teams diagnostics` | same managers | Inspects team claims, franchise matches and saved panel messages |
 | `/week show` | anyone | The current week's matchups and what's still unplayed |
 | `/week post` | same managers | Posts that card in the channel |
 | `/week scores [week:…] [picture:…] [token:…] [confirm:true]` | same managers | Records a week's results from a screenshot — the week being played by default, or any past week or bowl week (`week:16`); a result already recorded is reported, never replaced |

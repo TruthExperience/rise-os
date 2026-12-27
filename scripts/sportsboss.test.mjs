@@ -97,9 +97,15 @@ import {
 } from "../src/lib/discord/announce-tools.ts";
 import { parseSeasonSchedule } from "../src/lib/dynasty/season-schedule.ts";
 import {
+  NOTIFICATION_RETENTION_DEFAULT_DAYS,
+  NOTIFICATION_RETENTION_MAX_DAYS,
   notificationAlerts,
   notificationCsv,
+  notificationRetentionCutoffIso,
+  notificationRetentionSettings,
   notificationStats,
+  notificationTimeline,
+  readNotificationRetentionDays,
 } from "../src/lib/dynasty/notification-tools.ts";
 import { summarizeCoachDisputes } from "../src/lib/dynasty/reliability-tools.ts";
 
@@ -1201,4 +1207,60 @@ test("coach dispute summary counts statuses, categories and last decision", () =
   assert.equal(summary.decided, 2);
   assert.deepEqual(summary.byCategory, { game: 2, conduct: 1, rules: 1 });
   assert.equal(summary.lastDecidedAt, "2026-12-10T00:00:00Z");
+});
+
+test("notification retention reads the default, saves and clamps the length", () => {
+  assert.equal(readNotificationRetentionDays(null), NOTIFICATION_RETENTION_DEFAULT_DAYS);
+  assert.equal(readNotificationRetentionDays({}), 90);
+  assert.equal(readNotificationRetentionDays({ notification_retention_days: 30 }), 30);
+  assert.equal(readNotificationRetentionDays({ notification_retention_days: "14" }), 14);
+  assert.equal(readNotificationRetentionDays({ notification_retention_days: 0 }), 90);
+  assert.equal(readNotificationRetentionDays({ notification_retention_days: 9999 }), NOTIFICATION_RETENTION_MAX_DAYS);
+
+  const saved = notificationRetentionSettings({ announcements: { channel_id: "c1" } }, 14);
+  assert.equal(saved.notification_retention_days, 14);
+  assert.deepEqual(saved.announcements, { channel_id: "c1" });
+  assert.equal(notificationRetentionSettings({}, 5000).notification_retention_days, 365);
+
+  const now = new Date("2026-12-27T12:00:00Z");
+  assert.equal(notificationRetentionCutoffIso(7, now), "2026-12-20T12:00:00.000Z");
+});
+
+test("notification timeline groups failures into incidents with recovery", () => {
+  const rows = [
+    { kind: "channel", category: "results", status: "failed", error: "Discord returned 403.", created_at: "2026-12-27T10:00:00Z" },
+    { kind: "channel", category: "results", status: "sent", error: null, created_at: "2026-12-27T10:15:00Z" },
+    { kind: "dm", category: "advance", status: "failed", error: "Discord returned 403.", created_at: "2026-12-27T10:30:00Z" },
+    { kind: "channel", category: "results", status: "sent", error: null, created_at: "2026-12-27T11:00:00Z" },
+    { kind: "channel", category: "matchups", status: "failed", error: "Missing Permissions", created_at: "2026-12-27T08:45:00Z" },
+    { kind: "channel", category: "playoffs", status: "failed", error: "Discord returned 500.", created_at: "2026-12-27T08:00:00Z" },
+    { kind: "dm", category: "advance", status: "failed", error: "Discord returned 404.", created_at: "2026-12-27T12:00:00Z" },
+  ];
+  const timeline = notificationTimeline(rows, { gapMinutes: 60 });
+  assert.equal(timeline.incidents.length, 3);
+  assert.equal(timeline.failures, 5);
+  assert.equal(timeline.recovered, 2);
+  assert.equal(timeline.unrecovered, 1);
+
+  const first = timeline.incidents[0];
+  assert.equal(first.startedAt, "2026-12-27T08:00:00Z");
+  assert.equal(first.endedAt, "2026-12-27T08:45:00Z");
+  assert.equal(first.failures, 2);
+  assert.deepEqual(first.categories.sort(), ["matchups", "playoffs"]);
+  assert.equal(first.recovery.at, "2026-12-27T10:15:00Z");
+  assert.equal(first.recovery.delayMinutes, 90);
+
+  const second = timeline.incidents[1];
+  assert.equal(second.startedAt, "2026-12-27T10:00:00Z");
+  assert.equal(second.endedAt, "2026-12-27T10:30:00Z");
+  assert.equal(second.failures, 2);
+  assert.deepEqual(second.categories, ["results", "advance"]);
+  assert.equal(second.recovery.at, "2026-12-27T11:00:00Z");
+  assert.equal(second.recovery.category, "results");
+  assert.equal(second.recovery.delayMinutes, 30);
+
+  const third = timeline.incidents[2];
+  assert.equal(third.recovery, null);
+
+  assert.equal(notificationTimeline([]).incidents.length, 0);
 });
