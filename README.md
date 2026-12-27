@@ -202,7 +202,7 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/community queue [status] [limit]` | staff | Lists community requests waiting for review |
 | `/community review request:… action:… [note]` | staff | Approves, declines or reopens one community request |
 | `/database-recovery verify` | staff | Checks dynasty data for problems and shows the latest backups |
-| `/database-recovery restore backup:… confirm:true` | staff | Restores dynasty data from a saved backup; saves a safety copy first |
+| `/database-recovery restore backup:… confirm:true` | staff | Restores dynasty data from a saved backup in one transaction; saves a safety copy first |
 | `/teams setup [names:…] [conference] [division] [channel]` | same managers | Adds teams by name (existing names are reported, never renamed or reset); with no names, posts the team selection panel in `channel` or the current channel |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |

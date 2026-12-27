@@ -1282,6 +1282,11 @@ export async function listReadyRows(
  * Restores one dynasty from a saved backup. A safety copy of the current state
  * is always saved first, so a restore can itself be undone.
  *
+ * All changes run in one database transaction through the
+ * rise_os.restore_dynasty_backup function (migration
+ * 20261228_04_restore_dynasty_transaction.sql). If any step fails, the whole
+ * restore rolls back, so the dynasty is never left half-restored.
+ *
  * Teams and coaches are upserted by id, and rows that are not in the snapshot
  * are removed, so existing ids survive (other tables that point at a team keep
  * their link). Ready marks are replaced wholesale. The dynasty row keeps its
@@ -1316,107 +1321,28 @@ export async function restoreDynastyBackup(input: {
   const safetyId = safety.value.id;
   const safetyNote = `The safety copy of the old state is \`${safetyId.slice(0, 8)}\`.`;
 
-  const snapDynasty = snapshot.dynasty;
-  const patch: Record<string, unknown> = {};
-  for (const key of [
-    "name",
-    "game_title",
-    "season_number",
-    "week",
-    "phase",
-    "timezone",
-    "max_teams",
-    "settings",
-  ]) {
-    if (snapDynasty[key] !== undefined) patch[key] = snapDynasty[key];
-  }
-  if (Object.keys(patch).length > 0) {
-    const { error } = await db().from("dynasties").update(patch).eq("id", dynasty.id);
-    if (error) {
-      return {
-        ok: false,
-        error: `Couldn't restore the dynasty row: ${error.message}. Nothing else was changed. ${safetyNote}`,
-      };
-    }
-  }
-
-  const teamRows: Record<string, unknown>[] = snapshot.teams.map((row) => ({
-    ...row,
-    dynasty_id: dynasty.id,
-  }));
-  const coachRows: Record<string, unknown>[] = snapshot.coaches.map((row) => ({
-    ...row,
-    dynasty_id: dynasty.id,
-  }));
-  const readyRows: Record<string, unknown>[] = snapshot.ready.map((row) => ({
-    ...row,
-    dynasty_id: dynasty.id,
-    league_id: dynasty.league_id,
-  }));
-  const teamIds = teamRows.map((row) => String(row.id));
-  const coachIds = coachRows.map((row) => String(row.id));
-
-  // Remove coaches and teams that are not in the snapshot before writing the
-  // snapshot back, so old names cannot collide with restored ones.
-  const coachDelete = await deleteRowsNotIn("dynasty_coaches", dynasty.id, coachIds);
-  if (coachDelete) {
+  const { error: restoreError } = await db().rpc("restore_dynasty_backup", {
+    p_dynasty_id: dynasty.id,
+    p_snapshot: backup.snapshot,
+  });
+  if (restoreError) {
+    console.error("[dynasty] restore failed:", restoreError);
     return {
       ok: false,
-      error: `Couldn't clear the extra coaches: ${coachDelete}. ${safetyNote}`,
-    };
-  }
-  const teamDelete = await deleteRowsNotIn("dynasty_teams", dynasty.id, teamIds);
-  if (teamDelete) {
-    return {
-      ok: false,
-      error: `Couldn't clear the extra teams: ${teamDelete}. ${safetyNote}`,
+      error: `Couldn't restore the backup (${restoreError.message}). The restore runs as one transaction, so nothing was changed. ${safetyNote}`,
     };
   }
 
-  if (teamRows.length > 0) {
-    const { error } = await db()
-      .from("dynasty_teams")
-      .upsert(teamRows, { onConflict: "id" });
-    if (error) {
-      return { ok: false, error: `Couldn't restore the teams: ${error.message}. ${safetyNote}` };
-    }
-  }
-  if (coachRows.length > 0) {
-    const { error } = await db()
-      .from("dynasty_coaches")
-      .upsert(coachRows, { onConflict: "id" });
-    if (error) {
-      return { ok: false, error: `Couldn't restore the coaches: ${error.message}. ${safetyNote}` };
-    }
-  }
-
-  const readyClear = await db().from("dynasty_ready").delete().eq("dynasty_id", dynasty.id);
-  if (readyClear.error) {
-    return {
-      ok: false,
-      error: `Couldn't clear the ready marks: ${readyClear.error.message}. ${safetyNote}`,
-    };
-  }
-  if (readyRows.length > 0) {
-    const { error } = await db().from("dynasty_ready").insert(readyRows);
-    if (error) {
-      return {
-        ok: false,
-        error: `Couldn't restore the ready marks: ${error.message}. ${safetyNote}`,
-      };
-    }
-  }
-
-  const restoredDynasty = patch as Partial<Dynasty>;
+  const restoredDynasty = snapshot.dynasty as Partial<Dynasty>;
   return {
     ok: true,
     value: {
       backupId: backup.id,
       backupCreatedAt: backup.created_at,
       safetyBackupId: safetyId,
-      teams: teamRows.length,
-      coaches: coachRows.length,
-      ready: readyRows.length,
+      teams: snapshot.teams.length,
+      coaches: snapshot.coaches.length,
+      ready: snapshot.ready.length,
       state: {
         season_number: restoredDynasty.season_number ?? dynasty.season_number,
         week: restoredDynasty.week ?? dynasty.week,
@@ -1424,24 +1350,6 @@ export async function restoreDynastyBackup(input: {
       },
     },
   };
-}
-
-/** Deletes rows in one table that are not in `ids`; returns an error text or null. */
-async function deleteRowsNotIn(
-  table: "dynasty_teams" | "dynasty_coaches" | "dynasty_ready",
-  dynastyId: string,
-  ids: string[]
-): Promise<string | null> {
-  let query = db().from(table).delete().eq("dynasty_id", dynastyId);
-  if (ids.length > 0) {
-    query = query.not("id", "in", `(${ids.join(",")})`);
-  }
-  const { error } = await query;
-  if (error) {
-    console.error(`[dynasty] restore clear ${table} failed:`, error);
-    return error.message ?? "unknown database error";
-  }
-  return null;
 }
 
 // ─── League history ──────────────────────────────────────────────────────
