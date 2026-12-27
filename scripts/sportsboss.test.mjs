@@ -61,6 +61,7 @@ import {
 import {
   auditPlayerHistory,
   auditRoster,
+  auditSeasonSchedule,
   careerRecordLabel,
   cleanLeagueText,
   coachPanelText,
@@ -68,11 +69,13 @@ import {
   formatReportNumber,
   historyPanelText,
   isReadableClassYear,
+  minimumScheduleWeeks,
   normalizeHistoryKind,
   parseCount,
   parseReportNumber,
   rankCoachLegacy,
   rankingsPanelText,
+  roundRobinSchedule,
   scoreReportText,
   sortStandingRows,
 } from "../src/lib/dynasty/league-tools.ts";
@@ -893,4 +896,73 @@ test("league score reports, panels and audits format and count", () => {
   assert.deepEqual(history.seasonsMissingChampion, [2]);
   assert.deepEqual(history.appliedBySeason, [{ season: 1, players: 12 }]);
   assert.equal(history.developmentRows, 20);
+});
+
+test("round-robin schedule is balanced with no rematches", () => {
+  for (const count of [2, 4, 5, 8, 12]) {
+    const ids = Array.from({ length: count }, (_, i) => `t${i + 1}`);
+    const games = roundRobinSchedule(ids, { startWeek: 1 });
+    assert.equal(games.length, (count * (count - 1)) / 2);
+    const pairs = new Set();
+    for (const game of games) {
+      assert.notEqual(game.homeTeamId, game.awayTeamId);
+      const key = [game.homeTeamId, game.awayTeamId].sort().join(":");
+      assert.equal(pairs.has(key), false, `repeat pairing ${key}`);
+      pairs.add(key);
+    }
+    // Each team plays at most once a week.
+    const byWeek = new Map();
+    for (const game of games) {
+      const set = byWeek.get(game.week) ?? new Set();
+      assert.equal(set.has(game.homeTeamId), false);
+      assert.equal(set.has(game.awayTeamId), false);
+      set.add(game.homeTeamId);
+      set.add(game.awayTeamId);
+      byWeek.set(game.week, set);
+    }
+    assert.equal(byWeek.size, minimumScheduleWeeks(count));
+    // Home games are shared as evenly as the draw allows.
+    const home = new Map(ids.map((id) => [id, 0]));
+    for (const game of games) home.set(game.homeTeamId, home.get(game.homeTeamId) + 1);
+    const homes = [...home.values()];
+    assert.ok(Math.max(...homes) - Math.min(...homes) <= 1);
+  }
+
+  const spread = roundRobinSchedule(["a", "b", "c", "d"], { startWeek: 0, weeks: 5 });
+  assert.deepEqual([...new Set(spread.map((game) => game.week))], [0, 2, 4]);
+  assert.deepEqual(roundRobinSchedule(["a", "b", "c", "d"], { weeks: 2 }), []);
+  assert.deepEqual(roundRobinSchedule(["a"]), []);
+  assert.equal(minimumScheduleWeeks(6), 5);
+  assert.equal(minimumScheduleWeeks(5), 5);
+});
+
+test("season schedule audit finds gaps, double bookings and rematches", () => {
+  const games = [
+    { week: 1, homeTeamId: "a", awayTeamId: "b", homeName: "Alabama", awayName: "Georgia", homeScore: 31, awayScore: 24, playedAt: "2026-09-01" },
+    { week: 1, homeTeamId: "c", awayTeamId: "d", homeName: "Oregon", awayName: "Ohio State", homeScore: 14, awayScore: 14, playedAt: "2026-09-01" },
+    { week: 1, homeTeamId: "a", awayTeamId: "d", homeName: "Alabama", awayName: "Ohio State", homeScore: 0, awayScore: 0, playedAt: null },
+    { week: 3, homeTeamId: "b", awayTeamId: "a", homeName: "Georgia", awayName: "Alabama", homeScore: 0, awayScore: 0, playedAt: null },
+    { week: 2, homeTeamId: "a", awayTeamId: "x", homeName: "Alabama", awayName: "FCS East", homeScore: 0, awayScore: 0, playedAt: null },
+    { week: 2, homeTeamId: "x", awayTeamId: "b", homeName: "FCS East", awayName: "Georgia", homeScore: 0, awayScore: 0, playedAt: null },
+  ];
+  const audit = auditSeasonSchedule(games, { firstWeek: 1, lastWeek: 4 });
+  assert.equal(audit.total, 6);
+  assert.equal(audit.played, 2);
+  assert.equal(audit.unplayed, 4);
+  assert.equal(audit.ties, 1);
+  assert.deepEqual(audit.emptyWeeks, [4]);
+  assert.deepEqual(audit.weeks, [
+    { week: 1, total: 3, played: 2 },
+    { week: 2, total: 2, played: 0 },
+    { week: 3, total: 1, played: 0 },
+  ]);
+  assert.deepEqual(
+    audit.doubleBooked.map((row) => `${row.week}:${row.name}`),
+    ["1:Alabama", "1:Ohio State"]
+  );
+  assert.deepEqual(audit.rematches, [{ teams: "Alabama vs Georgia", count: 2 }]);
+  assert.equal(
+    audit.doubleBooked.some((row) => row.week === 2),
+    false
+  );
 });

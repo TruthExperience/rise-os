@@ -229,13 +229,13 @@ export const DYNASTY_COMMAND = {
   ],
 };
 
-// /league — staff dynasty tools: audit log, backups, league history, coach
-// careers, scores, audits, offseason progression and public panels. Handlers
-// live in src/lib/discord/commands/league.ts.
+// /league — league tools: schedule, scores, standings, roster players, audit
+// log, backups, league history, coach careers, audits, offseason progression
+// and public panels. Handlers live in src/lib/discord/commands/league.ts.
 // Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 6 = USER
 export const LEAGUE_COMMAND = {
   name: 'league',
-  description: 'Staff league tools: audit log, backups, history, scores and panels',
+  description: 'League tools: schedule, scores, standings, roster, history and panels',
   options: [
     {
       type: 1,
@@ -755,6 +755,213 @@ export const LEAGUE_COMMAND = {
           max_value: 25,
         },
       ],
+    },
+    {
+      type: 1,
+      name: 'roster-player',
+      description: 'Add/update players on your team; commissioners can edit any team',
+      options: [
+        { type: 3, name: 'name', description: 'Player name', required: true, max_length: 60 },
+        {
+          type: 3,
+          name: 'team',
+          description: 'Team name or abbreviation (default: your team)',
+          required: false,
+          max_length: 60,
+        },
+        { type: 3, name: 'position', description: 'Position, e.g. QB', required: false, max_length: 8 },
+        {
+          type: 3,
+          name: 'class_year',
+          description: 'Class year, e.g. Freshman, R-So',
+          required: false,
+          max_length: 16,
+        },
+        {
+          type: 4,
+          name: 'ovr',
+          description: 'Overall 40-99',
+          required: false,
+          min_value: 40,
+          max_value: 99,
+        },
+        {
+          type: 4,
+          name: 'jersey',
+          description: 'Jersey number 0-99',
+          required: false,
+          min_value: 0,
+          max_value: 99,
+        },
+        { type: 3, name: 'height', description: 'Height, e.g. 6\'2"', required: false, max_length: 12 },
+        {
+          type: 4,
+          name: 'weight',
+          description: 'Weight in pounds (100-500)',
+          required: false,
+          min_value: 100,
+          max_value: 500,
+        },
+        { type: 3, name: 'hometown', description: 'Hometown', required: false, max_length: 60 },
+        {
+          type: 3,
+          name: 'dev_trait',
+          description: 'Development trait (optional)',
+          required: false,
+          choices: [
+            { name: 'Elite', value: 'elite' },
+            { name: 'Star', value: 'star' },
+            { name: 'Impact', value: 'impact' },
+            { name: 'Normal', value: 'normal' },
+            { name: 'X-Factor', value: 'x-factor' },
+          ],
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'schedule',
+      description: 'View the current season schedule and completion',
+      options: [
+        {
+          type: 3,
+          name: 'team',
+          description: "Only this team's games",
+          required: false,
+          max_length: 60,
+        },
+        {
+          type: 4,
+          name: 'week',
+          description: 'Show one week in detail (0-60)',
+          required: false,
+          min_value: 0,
+          max_value: 60,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'schedule-add',
+      description: 'Add a game to the current season schedule',
+      options: [
+        {
+          type: 3,
+          name: 'home',
+          description: 'Home team name or abbreviation',
+          required: true,
+          max_length: 60,
+        },
+        {
+          type: 3,
+          name: 'away',
+          description: 'Away team name or abbreviation',
+          required: true,
+          max_length: 60,
+        },
+        {
+          type: 4,
+          name: 'week',
+          description: 'Week (default: current week)',
+          required: false,
+          min_value: 0,
+          max_value: 30,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'schedule-generate',
+      description: 'Generate a balanced no-rematch round-robin schedule',
+      options: [
+        {
+          type: 4,
+          name: 'start_week',
+          description: 'First week (default: Week 0 or 1)',
+          required: false,
+          min_value: 0,
+          max_value: 30,
+        },
+        {
+          type: 4,
+          name: 'weeks',
+          description: 'Weeks to spread the rounds across (default: the minimum)',
+          required: false,
+          min_value: 1,
+          max_value: 30,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'season-audit',
+      description: 'Check the current season schedule and results for problems',
+      options: [
+        {
+          type: 4,
+          name: 'limit',
+          description: 'Rows to show per list (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'season-status',
+      description: 'Review season phase, schedule completion, and readiness',
+    },
+    {
+      type: 1,
+      name: 'standings',
+      description: 'Calculate standings from recorded final scores',
+      options: [
+        {
+          type: 4,
+          name: 'limit',
+          description: 'Teams to show (default 25, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+  ],
+};
+
+// /league-admin — league administration: team conferences and the current
+// playoff bracket. Handlers live in src/lib/discord/commands/league.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING
+export const LEAGUE_ADMIN_COMMAND = {
+  name: 'league-admin',
+  description: 'League administration: conferences and the playoff bracket',
+  options: [
+    {
+      type: 1,
+      name: 'conference-set',
+      description: 'Assign a registered team to a conference',
+      options: [
+        {
+          type: 3,
+          name: 'team',
+          description: 'Registered team name or abbreviation',
+          required: true,
+          max_length: 60,
+        },
+        {
+          type: 3,
+          name: 'conference',
+          description: 'Conference name, or "clear" to remove it',
+          required: true,
+          max_length: 60,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'playoff-bracket',
+      description: 'View the current season playoff bracket',
     },
   ],
 };
@@ -1870,5 +2077,6 @@ export const RISE_DYNASTY_COMMANDS = [
   DEVELOPMENT_COMMAND,
   DISPUTE_COMMAND,
   LEAGUE_COMMAND,
+  LEAGUE_ADMIN_COMMAND,
   IMPORT_SCREENSHOT_COMMAND,
 ];

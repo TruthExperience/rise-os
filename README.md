@@ -162,6 +162,15 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/league report report:R-001 [decision] [notes]` | staff | Approves or rejects a pending score report |
 | `/league result home:… away:… home_score:… away_score:… [week]` | staff | Records or corrects a final game score |
 | `/league roster-audit [team] [limit]` | staff | Checks roster and recruiting records for data gaps |
+| `/league roster-player name:… [team] [position] [class_year] [ovr] [jersey] [height] [weight] [hometown] [dev_trait]` | active coaches (own team) and staff | Adds or updates a roster player |
+| `/league schedule [team] [week]` | anyone | Shows the current season schedule and completion |
+| `/league schedule-add home:… away:… [week]` | staff | Adds a game to the current season schedule |
+| `/league schedule-generate [start_week] [weeks]` | staff | Builds a balanced no-rematch round-robin schedule |
+| `/league season-audit [limit]` | staff | Checks the season schedule and results for problems |
+| `/league season-status` | anyone | Reviews season phase, schedule completion and readiness |
+| `/league standings [limit]` | anyone | Calculates standings from recorded final scores |
+| `/league-admin conference-set team:… conference:…` | staff | Assigns a registered team to a conference |
+| `/league-admin playoff-bracket` | anyone | Shows the current season playoff bracket |
 | `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
