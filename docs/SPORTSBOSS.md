@@ -580,7 +580,10 @@ should do.
   ready marks from one `rise_os.dynasty_backups` snapshot. It always saves a
   safety copy of the current state first; the reply gives that id so the
   restore can be undone. Existing team and coach ids are kept, so links from
-  other tables survive; rows not in the snapshot are removed. Needs
+  other tables survive; rows not in the snapshot are removed. All changes run
+  in one database transaction (`rise_os.restore_dynasty_backup`, migration
+  `20261228_04_restore_dynasty_transaction.sql`), so a failure at any step
+  rolls the whole restore back and nothing is left half-restored. Needs
   `confirm:true`; logs `database-recovery.restore`.
 
 ### Team tools and notification operations (batch 12)
