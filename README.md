@@ -176,6 +176,15 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/league-admin playoff-result home:… away:… home_score:… away_score:…` | staff | Records a playoff result; winner advances automatically |
 | `/league-admin season-close [force]` | staff | Checks the season, records the champion, opens the off-season |
 | `/league-admin season-start [weeks]` | staff | Starts the next season after the prior season closed |
+| `/matchup propose opponent:… time:… [note]` | active coaches | Proposes a game time to another coach; posts the request and DMs them |
+| `/matchup list [limit]` | anyone | Lists recent game-time requests, open ones first |
+| `/matchup respond request:… action:… [time] [note]` | the opponent or staff | Accepts, declines or counters a game-time request |
+| `/matchup cancel request:…` | the requester or staff | Cancels an open game-time request |
+| `/notifications channel [channel]` | staff | Sets the public announcement channel |
+| `/notifications event event:… enabled:…` | staff | Turns an announcement category on or off |
+| `/notifications test` | staff | Sends a test message to the configured announcement channel |
+| `/panels refresh` | staff | Refreshes every saved public panel for the league in one go |
+| `/poll create question:… options:…` | staff | Posts a public reaction poll in the Competition panel channel |
 | `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |

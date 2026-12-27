@@ -89,6 +89,21 @@ export async function dynastyMessageExists(channelId: string, messageId: string)
   return !!res && res.ok
 }
 
+/** Adds one of the bot's own reactions to a message (used for poll voting). */
+export async function addDynastyReaction(
+  channelId: string,
+  messageId: string,
+  emoji: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const res = await call(
+    `/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(emoji)}/@me`,
+    { method: 'PUT' }
+  )
+  if (!res) return { ok: false, error: 'Could not reach Discord.' }
+  if (!res.ok) return { ok: false, error: `Discord returned ${res.status}.` }
+  return { ok: true }
+}
+
 export async function sendDynastyDm(
   userId: string,
   content: string

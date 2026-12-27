@@ -310,6 +310,14 @@ import "./commissioner-center";
 import "./advance-audit";
 // Side-effect import: registers the league_* commands (audit log, backups).
 import "./league";
+// Side-effect import: registers the matchup_* commands (game-time requests).
+import "./matchup";
+// Side-effect import: registers the notifications_* commands (announcements).
+import "./notifications";
+// Side-effect import: registers /panels refresh.
+import "./panels";
+// Side-effect import: registers /poll create.
+import "./poll";
 // Side-effect import: registers /import-screenshot.
 import "./import-screenshot";
 // Side-effect import: registers the setup command.

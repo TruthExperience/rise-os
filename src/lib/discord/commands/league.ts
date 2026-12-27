@@ -158,6 +158,13 @@ import {
   editDynastyMessage,
   postDynastyMessage,
 } from "@/lib/discord/dispute-discord";
+import { announceDynastyEvent } from "@/lib/discord/dynasty-announce";
+import {
+  buildCoachPanelContent,
+  buildCompetitionPanelContent,
+  buildHistoryPanelContent,
+  buildRankingsPanelContent,
+} from "@/lib/discord/dynasty-panels";
 
 const DISCORD_MAX = 2000;
 const DEFAULT_LIMIT = 10;
@@ -687,30 +694,10 @@ registerCommand("league_coach-panel", async (ctx) => {
       if (!dynasty) return { content: NO_DYNASTY };
       if (!(await canManageDynasty(ctx, dynasty))) return { content: STAFF_ONLY };
 
-      const [coachesResult, careersResult, profilesResult] = await Promise.all([
-        listCoaches(dynasty.id),
-        listCoachCareers(dynasty.id),
-        listCoachProfiles(dynasty.id),
-      ]);
-      if (!coachesResult.ok) return { content: coachesResult.error };
-      if (!careersResult.ok) return { content: careersResult.error };
-      if (!profilesResult.ok) return { content: profilesResult.error };
+      const built = await buildCoachPanelContent(dynasty);
+      if (!built.ok) return { content: built.error };
 
-      const profiles = new Map(profilesResult.value.map((row) => [row.discord_id, row]));
-      const entries = coachesResult.value.map((coach) => ({
-        discordId: coach.discord_id,
-        name: coach.display_name?.trim() || "Unnamed coach",
-        roleLabel: roleLabel(coach.role),
-        team: coach.team?.name ?? null,
-        profile: profiles.get(coach.discord_id) ?? null,
-      }));
-      const content = coachPanelText({
-        dynastyName: dynasty.name,
-        coaches: entries,
-        careers: careersResult.value,
-      });
-
-      const result = await publishPanel(ctx, dynasty, "coach_profiles", content, "Coach profile");
+      const result = await publishPanel(ctx, dynasty, "coach_profiles", built.value, "Coach profile");
       if (result.startsWith("✅")) {
         await logDynastyChange({
           dynastyId: dynasty.id,
@@ -742,15 +729,10 @@ registerCommand("league_history-panel", async (ctx) => {
       if (!dynasty) return { content: NO_DYNASTY };
       if (!(await canManageDynasty(ctx, dynasty))) return { content: STAFF_ONLY };
 
-      const recordsResult = await listLeagueHistory(dynasty.id);
-      if (!recordsResult.ok) return { content: recordsResult.error };
+      const built = await buildHistoryPanelContent(dynasty);
+      if (!built.ok) return { content: built.error };
 
-      const content = historyPanelText({
-        dynastyName: dynasty.name,
-        records: recordsResult.value,
-      });
-
-      const result = await publishPanel(ctx, dynasty, "league_history", content, "League history");
+      const result = await publishPanel(ctx, dynasty, "league_history", built.value, "League history");
       if (result.startsWith("✅")) {
         await logDynastyChange({
           dynastyId: dynasty.id,
@@ -1125,6 +1107,12 @@ registerCommand("league_result", async (ctx) => {
     actorName: actorName(ctx),
   });
 
+  await announceDynastyEvent(
+    dynasty,
+    "results",
+    `🏈 **${dynasty.name}** — Week ${week.value}\n${game.homeName} ${homeScore}–${awayScore} ${game.awayName}`
+  );
+
   return say(
     [
       `✅ **Final score ${label}** — Week ${week.value}`,
@@ -1352,30 +1340,10 @@ registerCommand("league_panel", async (ctx) => {
       if (!dynasty) return { content: NO_DYNASTY };
       if (!(await canManageDynasty(ctx, dynasty))) return { content: STAFF_ONLY };
 
-      const [recordsResult, historyResult] = await Promise.all([
-        listFranchiseRecords(dynasty.league_id),
-        listLeagueHistory(dynasty.id),
-      ]);
-      if (!recordsResult.ok) return { content: recordsResult.error };
-      if (!historyResult.ok) return { content: historyResult.error };
+      const built = await buildCompetitionPanelContent(dynasty);
+      if (!built.ok) return { content: built.error };
 
-      const championRow = historyResult.value.find((row) => row.kind === "champion");
-      const content = competitionPanelText({
-        dynastyName: dynasty.name,
-        stateLabel: dynastyStateLabel(dynasty),
-        standings: recordsResult.value,
-        rankings: readRankings(dynasty.settings),
-        bubble: readBubbleTeams(dynasty.settings),
-        champion: championRow
-          ? {
-              season: championRow.season_number,
-              team: championRow.team,
-              record: championRow.record,
-            }
-          : null,
-      });
-
-      const result = await publishPanel(ctx, dynasty, "competition", content, "Competition");
+      const result = await publishPanel(ctx, dynasty, "competition", built.value, "Competition");
       if (result.startsWith("✅")) {
         await logDynastyChange({
           dynastyId: dynasty.id,
@@ -1407,53 +1375,16 @@ registerCommand("league_rankings", async (ctx) => {
       if (!dynasty) return { content: NO_DYNASTY };
       if (!(await canManageDynasty(ctx, dynasty))) return { content: STAFF_ONLY };
 
-      const requested = intOption(ctx, "limit");
-      const limit =
-        requested !== null && requested >= 1 ? Math.min(requested, MAX_LIMIT) : MAX_LIMIT;
+      const built = await buildRankingsPanelContent(dynasty);
+      if (!built.ok) return { content: built.error };
 
-      const [leagueResult, recordsResult] = await Promise.all([
-        getLeague(dynasty.league_id),
-        listFranchiseRecords(dynasty.league_id),
-      ]);
-      if (!leagueResult.ok) return { content: leagueResult.error };
-      if (!recordsResult.ok) return { content: recordsResult.error };
-
-      const isCfb =
-        leagueResult.value !== null && sportFamilyOf(leagueResult.value.sport) === "cfb";
-      const saved = readRankings(dynasty.settings);
-      const records = recordsResult.value;
-      const byKey = new Map<string, FranchiseRecordRow>();
-      for (const row of records) {
-        byKey.set(row.name.trim().toLowerCase(), row);
-        if (row.abbreviation) byKey.set(row.abbreviation.trim().toLowerCase(), row);
-      }
-
-      let rows: RankingsRow[];
-      if (saved.length > 0) {
-        rows = saved.slice(0, limit).map((name) => {
-          const match = byKey.get(name.trim().toLowerCase());
-          return { name, wins: match?.wins ?? undefined, losses: match?.losses ?? undefined };
-        });
-      } else {
-        rows = sortStandingRows(records)
-          .slice(0, limit)
-          .map((row) => ({ name: row.name, wins: row.wins, losses: row.losses }));
-      }
-
-      const content = rankingsPanelText({
-        dynastyName: dynasty.name,
-        isCfb,
-        rows,
-        fromSavedList: saved.length > 0,
-      });
-
-      const result = await publishPanel(ctx, dynasty, "league_rankings", content, "Rankings");
+      const result = await publishPanel(ctx, dynasty, "league_rankings", built.value, "Rankings");
       if (result.startsWith("✅")) {
         await logDynastyChange({
           dynastyId: dynasty.id,
           leagueId: dynasty.league_id,
           action: "league.rankings",
-          summary: `Posted or refreshed the rankings panel (${rows.length} teams)${saved.length > 0 ? " from /dynasty rankings" : " from team records"}`,
+          summary: "Posted or refreshed the rankings panel",
           actorDiscordId: ctx.discordUserId,
           actorName: actorName(ctx),
         });
@@ -3234,6 +3165,12 @@ registerCommand("league-admin_playoff-result", async (ctx) => {
         actorName: actorName(ctx),
       });
 
+      await announceDynastyEvent(
+        dynasty,
+        "playoffs",
+        `🏆 **${dynasty.name}** — ${label}\n${game.homeName} ${homeScore}–${awayScore} ${game.awayName} · **${winnerName}** advances`
+      );
+
       const lines = [
         `✅ **Playoff result ${wasPlayed ? "corrected" : "recorded"}** — ${label}`,
         `**Game** — ${game.homeName} ${homeScore}–${awayScore} ${game.awayName} · **${winnerName}** advances`,
@@ -3546,6 +3483,14 @@ registerCommand("league-admin_season-close", async (ctx) => {
         actorDiscordId: ctx.discordUserId,
         actorName: actorName(ctx),
       });
+
+      if (champion) {
+        await announceDynastyEvent(
+          dynasty,
+          "playoffs",
+          `🏁 **${dynasty.name}** — Season ${dynasty.season_number} is closed.\n🏆 **Champion** — ${champion.name}${record ? ` (${record})` : ""}`
+        );
+      }
 
       const lines = [
         `🏁 **Season ${dynasty.season_number} closed** — ${dynasty.name}`,
