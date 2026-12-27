@@ -18,6 +18,8 @@ export type GuideFinancialConfig = {
   contract_ceiling_pct: number | string | null;
   performance_bonus_cap_pct: number | string | null;
   dnf_parts_pct: number | string | null;
+  ddv_starting: number | string | null;
+  cap_group: string | null;
 };
 
 export type GuideConfigResult =
@@ -34,7 +36,7 @@ export async function resolveGuideFinancialConfig(
     .schema("pitboss")
     .from("league_financial_config")
     .select(
-      "division, starting_wallet, soft_cap, hard_apron, contract_floor_pct, contract_ceiling_pct, performance_bonus_cap_pct, dnf_parts_pct"
+      "division, starting_wallet, soft_cap, hard_apron, contract_floor_pct, contract_ceiling_pct, performance_bonus_cap_pct, dnf_parts_pct, ddv_starting, cap_group"
     )
     .eq("league_id", leagueId)
     .order("division", { ascending: true });
