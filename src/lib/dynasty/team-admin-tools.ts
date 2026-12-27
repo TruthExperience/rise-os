@@ -412,15 +412,59 @@ export function weeklyOpsCard(input: {
   homeEmoji?: string | null;
   awayEmoji?: string | null;
   note?: string | null;
+  featured?: boolean;
 }): string {
   const mark = (name: string, emoji?: string | null) =>
     `${emoji ? `${emoji} ` : ""}**${name}**`;
   const lines = [
-    `🏈 **Official matchup — ${input.dynastyName}**`,
+    input.featured
+      ? `⭐ **Game of the Week — ${input.dynastyName}**`
+      : `🏈 **Official matchup — ${input.dynastyName}**`,
     `${mark(input.away, input.awayEmoji)} @ ${mark(input.home, input.homeEmoji)}`,
     `Season ${input.seasonNumber} · Week ${input.week} · ${input.stateLabel}`,
   ];
   const note = input.note?.trim();
   if (note) lines.push("", note);
   return lines.join("\n");
+}
+
+// ─── Team season view ───────────────────────────────────────────────────
+
+export interface TeamScheduleEntry {
+  label: string;
+  opponent: string;
+  home: boolean;
+  scoreLine: string;
+  result: "W" | "L" | "T" | null;
+}
+
+/** The read-only schedule list for /weekly-ops team-season. */
+export function teamScheduleText(input: {
+  dynastyName: string;
+  teamName: string;
+  games: TeamScheduleEntry[];
+}): string {
+  const wins = input.games.filter((game) => game.result === "W").length;
+  const losses = input.games.filter((game) => game.result === "L").length;
+  const ties = input.games.filter((game) => game.result === "T").length;
+  const lines = [
+    `📅 **${input.dynastyName} — ${input.teamName} schedule**`,
+    `**Games** — ${input.games.length} · **Record** — ${wins}–${losses}${ties > 0 ? `–${ties}` : ""}`,
+  ];
+  if (input.games.length === 0) {
+    lines.push(
+      "",
+      "No games on record for this team yet. Add fixtures in the app or with `/season-schedule`.",
+      "Run `/teams sync` if this team's name does not match its Rise OS franchise."
+    );
+    return lines.join("\n");
+  }
+  lines.push("");
+  for (const game of input.games) {
+    const side = game.home ? "vs" : "@";
+    const outcome = game.result ? ` — ${game.scoreLine} ${game.result}` : ` — ${game.scoreLine}`;
+    lines.push(`• ${game.label} · ${side} ${game.opponent}${outcome}`);
+  }
+  const text = lines.join("\n");
+  return text.length > 2000 ? `${text.slice(0, 1999)}…` : text;
 }

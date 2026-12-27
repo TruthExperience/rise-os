@@ -38,7 +38,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create`, `/reliability profile`, `/reset-dynasty`, `/season-schedule`, `/teamnotifications alerts|export|health|history|retention|status|summary|test|timeline`, `/teams diagnostics|emoji-sync|history|refresh|repair`, `/week-control`, `/weekly-ops add|list|remove` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create`, `/reliability profile`, `/reset-dynasty`, `/season-schedule`, `/teamnotifications alerts|export|health|history|retention|status|summary|test|timeline`, `/teams diagnostics|emoji-sync|history|refresh|repair`, `/week-control`, `/weekly-ops add|edit|feature|list|remove|team-season` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -533,6 +533,21 @@ messages from `/dispute decide`.
   the current channel, saves the row in `rise_os.weekly_ops` (migration
   `20261228_01_weekly_ops.sql`) and logs `weekly-ops.add`. `/weekly-ops list`
   shows saved items; `/weekly-ops remove id` deletes the card and the row.
+- `/weekly-ops edit id [home] [away] [week] [note]` — staff: changes any
+  given field, rebuilds the card from the saved row and edits the message in
+  place; reposts in the saved channel when Discord says the message is gone.
+  `note:-` clears the note. Logs `weekly-ops.edit`.
+- `/weekly-ops feature [id] [home] [away] [week] [channel]` — staff: marks one
+  published item as the Game of the Week (card heading becomes "⭐ Game of the
+  Week"). Without `id`, it finds the published item for that pairing and week,
+  or publishes a new GOTW card. Earlier featured items for the same season and
+  week lose the banner and their messages are edited back. Logs
+  `weekly-ops.feature`.
+- `/weekly-ops team-season team` — anyone: resolves the team to its Rise OS
+  franchise and lists every fixture for that franchise ordered by week, with
+  opponent, home/away, score and W/L/T, plus the overall record. Read-only.
+  `note`, `featured` and `updated_at` are added by migration
+  `20261228_02_weekly_ops_edit_feature.sql`.
 
 ### Team tools and notification operations (batch 12)
 
