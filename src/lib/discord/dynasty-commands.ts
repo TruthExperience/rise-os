@@ -2152,6 +2152,209 @@ const DISPUTE_COMMAND = {
   ],
 };
 
+// /matchup — game-time requests between coaches. Handlers live in
+// src/lib/discord/commands/matchup.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 6 = USER
+export const MATCHUP_COMMAND = {
+  name: 'matchup',
+  description: 'Game-time requests between coaches',
+  options: [
+    {
+      type: 1,
+      name: 'propose',
+      description: 'Propose a game time to an opponent',
+      options: [
+        {
+          type: 6,
+          name: 'opponent',
+          description: 'Coach to send the request to',
+          required: true,
+        },
+        {
+          type: 3,
+          name: 'time',
+          description: 'Proposed game time, e.g. Friday 8 PM ET',
+          required: true,
+          max_length: 120,
+        },
+        {
+          type: 3,
+          name: 'note',
+          description: 'Short note for the opponent',
+          required: false,
+          max_length: 200,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'list',
+      description: 'List recent scheduling requests',
+      options: [
+        {
+          type: 4,
+          name: 'limit',
+          description: 'How many to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'respond',
+      description: 'Accept, decline, or counter a request',
+      options: [
+        {
+          type: 3,
+          name: 'request',
+          description: 'Request number, e.g. M-001',
+          required: true,
+          max_length: 20,
+        },
+        {
+          type: 3,
+          name: 'action',
+          description: 'Accept, decline or counter',
+          required: true,
+          choices: [
+            { name: 'Accept', value: 'accept' },
+            { name: 'Decline', value: 'decline' },
+            { name: 'Counter with a new time', value: 'counter' },
+          ],
+        },
+        {
+          type: 3,
+          name: 'time',
+          description: 'New time when you counter',
+          required: false,
+          max_length: 120,
+        },
+        {
+          type: 3,
+          name: 'note',
+          description: 'Short note for the other coach',
+          required: false,
+          max_length: 200,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'cancel',
+      description: 'Cancel an open request',
+      options: [
+        {
+          type: 3,
+          name: 'request',
+          description: 'Request number, e.g. M-001',
+          required: true,
+          max_length: 20,
+        },
+      ],
+    },
+  ],
+};
+
+// /notifications — public announcement channel and categories. Handlers live in
+// src/lib/discord/commands/notifications.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 5 = BOOLEAN, 7 = CHANNEL
+export const NOTIFICATIONS_COMMAND = {
+  name: 'notifications',
+  description: 'Public announcements: channel, categories and a test message',
+  options: [
+    {
+      type: 1,
+      name: 'channel',
+      description: 'Staff: set the public announcement channel',
+      options: [
+        {
+          type: 7,
+          name: 'channel',
+          description: 'Channel for announcements (default: this channel)',
+          required: false,
+          channel_types: [0, 5],
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'event',
+      description: 'Staff: enable or disable an announcement category',
+      options: [
+        {
+          type: 3,
+          name: 'event',
+          description: 'Announcement category',
+          required: true,
+          choices: [
+            { name: 'Final scores', value: 'results' },
+            { name: 'Week and season advances', value: 'advance' },
+            { name: 'Playoff and season endings', value: 'playoffs' },
+            { name: 'Game-time requests', value: 'matchups' },
+          ],
+        },
+        {
+          type: 5,
+          name: 'enabled',
+          description: 'Turn this category on or off',
+          required: true,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'test',
+      description: 'Staff: send a test message to the configured channel',
+    },
+  ],
+};
+
+// /panels — refresh the saved public panels. Handlers live in
+// src/lib/discord/commands/panels.ts.
+export const PANELS_COMMAND = {
+  name: 'panels',
+  description: 'Refresh saved public panels for a dynasty',
+  options: [
+    {
+      type: 1,
+      name: 'refresh',
+      description: 'Refresh every existing panel for a dynasty in one go',
+    },
+  ],
+};
+
+// /poll — public polls in the Competition panel channel. Handlers live in
+// src/lib/discord/commands/poll.ts.
+export const POLL_COMMAND = {
+  name: 'poll',
+  description: 'Polls posted in the Competition panel channel',
+  options: [
+    {
+      type: 1,
+      name: 'create',
+      description: 'Publish a public poll in the existing Competition panel',
+      options: [
+        {
+          type: 3,
+          name: 'question',
+          description: 'Poll question (max 200 characters)',
+          required: true,
+          max_length: 200,
+        },
+        {
+          type: 3,
+          name: 'options',
+          description: 'Answers separated by commas (2-10)',
+          required: true,
+          max_length: 1200,
+        },
+      ],
+    },
+  ],
+};
+
 export const RISE_DYNASTY_COMMANDS = [
   GAME_COMMAND,
   PACKET_COMMAND,
@@ -2171,5 +2374,9 @@ export const RISE_DYNASTY_COMMANDS = [
   DISPUTE_COMMAND,
   LEAGUE_COMMAND,
   LEAGUE_ADMIN_COMMAND,
+  MATCHUP_COMMAND,
+  NOTIFICATIONS_COMMAND,
+  PANELS_COMMAND,
+  POLL_COMMAND,
   IMPORT_SCREENSHOT_COMMAND,
 ];

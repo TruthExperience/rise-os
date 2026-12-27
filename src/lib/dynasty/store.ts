@@ -1403,6 +1403,18 @@ export async function getLeaguePanel(
   return { ok: true, value: (data as LeaguePanelRow | null) ?? null };
 }
 
+/** Every saved Discord panel for one league, ordered by kind. */
+export async function listLeaguePanels(leagueId: string): Promise<Result<LeaguePanelRow[]>> {
+  const { data, error } = await db()
+    .from("sportsboss_discord_panels")
+    .select("league_id, panel_kind, channel_id, message_id")
+    .eq("league_id", leagueId)
+    .order("panel_kind");
+
+  if (error) return readFailed("panel list", error);
+  return { ok: true, value: (data ?? []) as LeaguePanelRow[] };
+}
+
 /** Saves where one league panel lives, so a refresh edits the same message. */
 export async function saveLeaguePanel(input: {
   leagueId: string;

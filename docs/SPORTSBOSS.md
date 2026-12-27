@@ -38,7 +38,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -428,6 +428,43 @@ Playoff and season administration (batch 9):
   the off-season: preseason, week 0, season number + 1. `weeks` sets the
   regular-season length (1–40) for this season. Clears the old playoff field
   and reports the calendar the game title uses.
+
+Scheduling, announcements, panels and polls (batch 10):
+
+- `/matchup propose opponent:@user time:… [note:…]` — an active coach with a
+  team sends a game-time request to another active coach. The request gets a
+  per-dynasty number (M-001, M-002, …), is posted as a public card in the
+  channel, and is sent to the opponent as a direct message (best effort).
+  Rows live in `rise_os.matchup_requests` (migration 20261227_01).
+- `/matchup list [limit:…]` — anyone: recent requests for the dynasty, open
+  and countered ones first, with teams, coaches, time and any note or counter.
+- `/matchup respond request:… action:accept|decline|counter [time:…] [note:…]`
+  — the coach who received the request (or staff) answers it. `counter` needs
+  a new time and leaves the request open for the other coach. The answer is
+  posted in the channel and sent by direct message (best effort).
+- `/matchup cancel request:…` — the coach who sent an open request (or staff)
+  cancels it.
+- `/notifications channel [channel:…]` — staff set the public announcement
+  channel (default: the current channel). Saved on the dynasty in
+  `settings.announcements.channel_id`; the bot needs Send Messages there.
+- `/notifications event event:… enabled:true|false` — staff turn one
+  announcement category on or off. Categories: final scores (`results`), week
+  and season advances (`advance`), playoff and season endings (`playoffs`),
+  and game-time requests (`matchups`). All start on once a channel is set.
+  A category posts only when its command succeeds: `/league result` (final
+  scores), `/advance`, `/league-admin playoff-result` and `season-close`, and
+  `/matchup propose` and `respond`.
+- `/notifications test` — staff send a test message to the configured channel.
+  It reports a Discord error so missing channel permissions are easy to find.
+- `/panels refresh` — staff refresh every saved public panel for the league in
+  one go: Competition, Coach profile, League history, Rankings and Dispute
+  support (all saved in `rise_os.sportsboss_discord_panels`). Each message is
+  edited in place; a deleted message is posted again in the same channel and
+  the new message id is saved. Unknown panel kinds are skipped and reported.
+- `/poll create question:… options:…` — staff post a public poll in the channel
+  where the Competition panel is saved (`/league panel` posts it). Answers are
+  separated by commas or new lines, 2–10 answers, and each gets a number
+  reaction so members vote by reacting. The question is 2–200 characters.
 
 ## App and Discord sync
 

@@ -80,6 +80,21 @@ import {
   scoreReportText,
   sortStandingRows,
 } from "../src/lib/dynasty/league-tools.ts";
+import {
+  POLL_NUMBER_EMOJI,
+  formatMatchupNumber,
+  parseMatchupNumber,
+  parsePollOptions,
+  pollMessageText,
+} from "../src/lib/dynasty/matchup-tools.ts";
+import {
+  ANNOUNCEMENT_EVENTS,
+  announcementSettingsWithChannel,
+  announcementSettingsWithEvent,
+  announcementSummaryLines,
+  isAnnouncementChannelId,
+  readAnnouncementSettings,
+} from "../src/lib/discord/announce-tools.ts";
 
 test("motion input is cleaned and validated", () => {
   const ok = validateMotionInput({
@@ -1031,4 +1046,68 @@ test("playoff qualification picks conference champions first, then at-large team
     noConferences.map((team) => `${team.name}:${team.tag}`),
     ["Alabama:at-large", "Ohio State:at-large", "Georgia:at-large"]
   );
+});
+
+test("matchup numbers format and parse", () => {
+  assert.equal(formatMatchupNumber(1), "M-001");
+  assert.equal(formatMatchupNumber(12), "M-012");
+  assert.equal(formatMatchupNumber(0), "M-001");
+  assert.equal(parseMatchupNumber("M-012"), 12);
+  assert.equal(parseMatchupNumber("m-7"), 7);
+  assert.equal(parseMatchupNumber(" 12 "), 12);
+  assert.equal(parseMatchupNumber("M-0"), null);
+  assert.equal(parseMatchupNumber("M-"), null);
+  assert.equal(parseMatchupNumber("abc"), null);
+});
+
+test("poll options split on commas and lines, dedupe and cap", () => {
+  const basic = parsePollOptions("Yes, No");
+  assert.deepEqual(basic, { ok: true, options: ["Yes", "No"] });
+  const mixed = parsePollOptions("Yes\nNo, yes,  Maybe ");
+  assert.deepEqual(mixed, { ok: true, options: ["Yes", "No", "Maybe"] });
+  assert.equal(parsePollOptions("Only one").ok, false);
+  assert.equal(parsePollOptions(" ,  , ").ok, false);
+  const eleven = Array.from({ length: 11 }, (_, i) => `Answer ${i + 1}`).join(", ");
+  assert.equal(parsePollOptions(eleven).ok, false);
+  const long = parsePollOptions(`${"a".repeat(101)}, No`);
+  assert.equal(long.ok, false);
+
+  assert.equal(POLL_NUMBER_EMOJI.length, 10);
+  const text = pollMessageText({
+    dynastyName: "Rise Dynasty",
+    question: "Which game first?",
+    options: ["Alabama", "Georgia"],
+  });
+  assert.match(text, /Poll — Rise Dynasty/);
+  assert.match(text, /Which game first\?/);
+  assert.match(text, /1\uFE0F\u20E3 Alabama/);
+  assert.match(text, /React with the number to vote\./);
+});
+
+test("announcement settings default on and toggle per event", () => {
+  assert.equal(ANNOUNCEMENT_EVENTS.length, 4);
+  assert.equal(isAnnouncementChannelId("123456789012345678"), true);
+  assert.equal(isAnnouncementChannelId("not-a-channel"), false);
+
+  const defaults = readAnnouncementSettings(null);
+  assert.equal(defaults.channelId, null);
+  assert.equal(defaults.events.results, true);
+  assert.equal(defaults.events.advance, true);
+
+  const withChannel = announcementSettingsWithChannel({ rules_text: "Keep it fair" }, "123456789012345678");
+  assert.equal(withChannel.rules_text, "Keep it fair");
+  assert.equal(readAnnouncementSettings(withChannel).channelId, "123456789012345678");
+
+  const muted = announcementSettingsWithEvent(withChannel, "matchups", false);
+  const current = readAnnouncementSettings(muted);
+  assert.equal(current.channelId, "123456789012345678");
+  assert.equal(current.events.matchups, false);
+  assert.equal(current.events.results, true);
+  assert.equal(
+    announcementSummaryLines(muted).find((line) => line.includes("Game-time requests")),
+    "• **Game-time requests** — off"
+  );
+
+  const badChannel = readAnnouncementSettings({ announcements: { channel_id: "bad" } });
+  assert.equal(badChannel.channelId, null);
 });
