@@ -26,6 +26,7 @@ import {
   parseTeamNames,
 } from "@/lib/dynasty/store";
 import { readDiscordRoleId } from "@/lib/dynasty/team-tools";
+import { announceDynastyEvent } from "@/lib/discord/dynasty-announce";
 import { recordAdvance } from "@/lib/dynasty/advances";
 import {
   MAX_ADVANCE_STEPS,
@@ -1412,5 +1413,6 @@ registerCommand("advance", async (ctx) => {
 
   const roleId = readDiscordRoleId(applied.value.settings);
   const content = lines.join("\n");
+  await announceDynastyEvent(applied.value, "advance", content);
   return announce(roleId ? `<@&${roleId}>\n${content}` : content);
 });
