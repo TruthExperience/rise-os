@@ -21,6 +21,15 @@
 //                             or report:R-001 [decision:approve|reject] (staff)
 //   /league result            home:… away:… home_score:… away_score:… [week:…]
 //   /league roster-audit      [team:…] [limit:N]   check roster and recruiting data
+//   /league roster-player     name:… [team:…] [position:…] [class_year:…] [ovr:…] …
+//   /league schedule          [team:…] [week:N]     current season schedule and completion
+//   /league schedule-add      home:… away:… [week:N]
+//   /league schedule-generate [start_week:N] [weeks:N]  no-rematch round-robin
+//   /league season-audit      [limit:N]            check schedule and results
+//   /league season-status                          phase, completion and readiness
+//   /league standings         [limit:N]            standings from recorded final scores
+//   /league-admin conference-set team:… conference:…
+//   /league-admin playoff-bracket                  current season playoff bracket
 //
 // Staff means dynasty commissioners and admins, league owners, co-owners and
 // commissioners, and Discord server admins (canManageDynasty). Commands answer
@@ -45,13 +54,16 @@ import {
   listDynastyBackups,
   listFranchiseRecords,
   listLeagueHistory,
+  listReady,
   listScoreReports,
+  listTeams,
   logDynastyChange,
   resolveTeam,
   reviewScoreReport,
   saveCoachCareer,
   saveLeagueHistoryRecord,
   saveLeaguePanel,
+  setTeamConference,
   type FranchiseRecordRow,
 } from "@/lib/dynasty/store";
 import {
@@ -63,6 +75,7 @@ import {
   REPORT_SCORE_MAX,
   auditPlayerHistory,
   auditRoster,
+  auditSeasonSchedule,
   careerRecordLabel,
   cleanLeagueText,
   coachPanelText,
@@ -70,11 +83,13 @@ import {
   formatReportNumber,
   historyKindLabel,
   historyPanelText,
+  minimumScheduleWeeks,
   normalizeHistoryKind,
   parseCount,
   parseReportNumber,
   rankCoachLegacy,
   rankingsPanelText,
+  roundRobinSchedule,
   scoreReportStatusLabel,
   scoreReportText,
   sortStandingRows,
@@ -82,22 +97,44 @@ import {
 } from "@/lib/dynasty/league-tools";
 import {
   dynastyStateLabel,
+  dynastyStateOf,
+  playoffFieldOf,
   readBubbleTeams,
   roleLabel,
   type Dynasty,
 } from "@/lib/dynasty/types";
-import { readRankings } from "@/lib/dynasty/team-tools";
+import { readRankings, summarizeReadiness } from "@/lib/dynasty/team-tools";
 import {
+  addWeekFixtures,
+  bowlCalendarWeeks,
+  bracketRound,
+  calendarWeekFor,
+  findSeasonId,
   findWeekGame,
   isResolved,
+  labelForWeek,
   listFranchises,
+  listWeekLabels,
+  playoffCalendarWeeks,
+  readGamesForWeeks,
+  readStandings,
+  seedTeams,
   setGameScore,
+  winnerOf,
   type FranchiseRef,
+  type RoundResult,
+  type ScheduleGame,
+  type WeekLabel,
 } from "@/lib/dynasty/schedule";
-import { sportFamilyOf } from "@/lib/games/titles";
+import { nextAdvanceLabel, seasonConfig } from "@/lib/dynasty/season";
+import { sportFamilyOf, sportLabel } from "@/lib/games/titles";
 import { canManageDynasty } from "./dynasty-access";
 import { sportsBossActorFor } from "./sportsboss-actor";
-import { applyDevelopment, getLeagueDevelopment } from "@/lib/sportsboss/development-data";
+import {
+  applyDevelopment,
+  getLeagueDevelopment,
+  saveRosterPlayer,
+} from "@/lib/sportsboss/development-data";
 import { getLeagueScouting, saveRecruitProspect } from "@/lib/sportsboss/scouting-data";
 import { PROSPECT_STATUS_LABELS } from "@/lib/sportsboss/scouting";
 import { loadPlayerHistoryAudit, loadRosterAudit } from "@/lib/sportsboss/league-audit-data";
@@ -1725,4 +1762,899 @@ registerCommand("league_player-history-audit", async (ctx) => {
       return { content: lines.join("\n").slice(0, DISCORD_MAX) };
     },
   };
+});
+
+// ─── Batch 8: roster players, schedule, standings and league-admin ───────
+
+const ADMIN_STAFF_ONLY =
+  "Staff only: dynasty commissioners, admins and league owners can use `/league-admin`.";
+
+interface SeasonScheduleData {
+  config: ReturnType<typeof seasonConfig>;
+  labels: WeekLabel[];
+  games: ScheduleGame[];
+}
+
+/** Every fixture for the dynasty's current season: regular weeks, then the
+ *  post-season weeks (playoff rounds and bowls) scoped to this season. */
+async function loadSeasonSchedule(
+  dynasty: Dynasty
+): Promise<{ ok: true; value: SeasonScheduleData } | { ok: false; error: string }> {
+  const config = seasonConfig(dynasty);
+  const labelsResult = await listWeekLabels();
+  if (!labelsResult.ok) return { ok: false, error: labelsResult.error };
+  const labels = labelsResult.value;
+
+  const regularWeeks: number[] = [];
+  for (let week = 0; week <= config.lastWeek; week += 1) regularWeeks.push(week);
+  const postWeeks = Array.from(
+    new Set([...playoffCalendarWeeks(labels, config), ...bowlCalendarWeeks(labels, config)])
+  ).sort((a, b) => a - b);
+
+  const regularResult = await readGamesForWeeks(dynasty.league_id, regularWeeks);
+  if (!regularResult.ok) return { ok: false, error: regularResult.error };
+  let games = [...regularResult.value];
+
+  if (postWeeks.length > 0) {
+    const seasonId = await findSeasonId(dynasty.league_id, dynasty.season_number);
+    if (!seasonId.ok) return { ok: false, error: seasonId.error };
+    if (seasonId.value) {
+      const postResult = await readGamesForWeeks(dynasty.league_id, postWeeks, seasonId.value);
+      if (!postResult.ok) return { ok: false, error: postResult.error };
+      games = [...games, ...postResult.value];
+    }
+  }
+
+  games.sort((a, b) => a.week - b.week || a.homeName.localeCompare(b.homeName));
+  return { ok: true, value: { config, labels, games } };
+}
+
+function devTraitLabel(value: string | null): string | null {
+  if (!value) return null;
+  if (value === "x-factor") return "X-Factor";
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+// ─── /league roster-player ──────────────────────────────────────────────
+
+registerCommand("league_roster-player", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  const name = stringOption(ctx, "name");
+  if (name.length < 2) return say("Give the player's name, e.g. `name:John Smith`.");
+
+  const actor = await sportsBossActorFor(ctx);
+  const saved = await saveRosterPlayer(dynasty.league_id, actor, {
+    name,
+    team: stringOption(ctx, "team") || undefined,
+    position: stringOption(ctx, "position") || undefined,
+    class_year: stringOption(ctx, "class_year") || undefined,
+    ovr: hasOption(ctx, "ovr") ? ctx.options.ovr : undefined,
+    jersey: hasOption(ctx, "jersey") ? ctx.options.jersey : undefined,
+    height: stringOption(ctx, "height") || undefined,
+    weight: hasOption(ctx, "weight") ? ctx.options.weight : undefined,
+    hometown: stringOption(ctx, "hometown") || undefined,
+    dev_trait: stringOption(ctx, "dev_trait") || undefined,
+  });
+  if (!saved.ok) return say(saved.error);
+
+  const { player, team, created } = saved.value;
+  await logDynastyChange({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    action: "league.roster-player",
+    summary: `${created ? "Added" : "Updated"} roster player ${player.name}${player.position ? ` (${player.position})` : ""} on ${team.name}`,
+    actorDiscordId: ctx.discordUserId,
+    actorName: actorName(ctx),
+  });
+
+  const lines = [
+    `🏈 **Player ${created ? "added" : "updated"}** — ${player.name}${player.position ? ` (${player.position})` : ""}`,
+    `**Team** — ${team.name}${team.abbreviation ? ` (${team.abbreviation})` : ""}`,
+  ];
+  if (player.ovr != null) lines.push(`**Overall** — ${player.ovr}`);
+  if (player.class_year) lines.push(`**Class** — ${player.class_year}`);
+  if (player.jersey_number != null) lines.push(`**Jersey** — #${player.jersey_number}`);
+  const vitals = [player.height, player.weight ? `${player.weight} lb` : ""]
+    .filter(Boolean)
+    .join(", ");
+  if (vitals) lines.push(`**Vitals** — ${vitals}`);
+  if (player.hometown) lines.push(`**Hometown** — ${player.hometown}`);
+  const trait = devTraitLabel(player.dev_trait);
+  if (trait) lines.push(`**Dev trait** — ${trait}`);
+  lines.push(
+    "",
+    "The roster, `/teams info` and `/development set` read this player now. Run the same command again with the same name to update them."
+  );
+  return say(lines.join("\n"));
+});
+
+// ─── /league schedule ───────────────────────────────────────────────────
+
+registerCommand("league_schedule", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  const loaded = await loadSeasonSchedule(dynasty);
+  if (!loaded.ok) return say(loaded.error);
+  const { labels, games } = loaded.value;
+
+  let team: FranchiseRef | null = null;
+  const teamQuery = stringOption(ctx, "team");
+  if (teamQuery) {
+    const resolved = await resolveFranchise(dynasty.league_id, teamQuery);
+    if (!resolved.ok) return say(resolved.error);
+    team = resolved.value;
+  }
+
+  const filtered = team
+    ? games.filter((game) => game.homeTeamId === team!.id || game.awayTeamId === team!.id)
+    : games;
+
+  const weekWanted = hasOption(ctx, "week") ? intOption(ctx, "week") : null;
+  if (hasOption(ctx, "week") && (weekWanted === null || weekWanted < 0 || weekWanted > 60)) {
+    return say("Give a week number from 0 to 60.");
+  }
+
+  const lines = [
+    `🗓️ **${dynasty.name} — Season ${dynasty.season_number} schedule** · ${dynastyStateLabel(dynasty)}`,
+  ];
+
+  if (weekWanted !== null) {
+    const weekGames = filtered.filter((game) => game.week === weekWanted);
+    const label = labelForWeek(labels, weekWanted);
+    lines.push(`**${label}** — ${weekGames.length} game${weekGames.length === 1 ? "" : "s"}`);
+    if (weekGames.length === 0) {
+      lines.push(
+        team
+          ? `${team.name} has no game on the calendar for ${label}.`
+          : `No games on the calendar for ${label}.`
+      );
+    } else {
+      for (const game of weekGames) {
+        lines.push(
+          isResolved(game)
+            ? `• ${game.homeName} ${game.homeScore}–${game.awayScore} ${game.awayName}`
+            : `• ${game.homeName} vs ${game.awayName} — not played`
+        );
+      }
+    }
+    return say(lines.join("\n"));
+  }
+
+  if (games.length === 0) {
+    lines.push(
+      "",
+      "No fixtures on the calendar for this season yet.",
+      "Staff can add one with `/league schedule-add`, or build a round-robin with `/league schedule-generate`."
+    );
+    return say(lines.join("\n"));
+  }
+
+  if (team) {
+    let wins = 0;
+    let losses = 0;
+    let ties = 0;
+    for (const game of filtered) {
+      if (!isResolved(game)) continue;
+      const home = game.homeTeamId === team.id;
+      const own = home ? game.homeScore : game.awayScore;
+      const other = home ? game.awayScore : game.homeScore;
+      if (own > other) wins += 1;
+      else if (own < other) losses += 1;
+      else ties += 1;
+    }
+    const record = `${wins}–${losses}${ties > 0 ? `–${ties}` : ""}`;
+    lines.push(
+      `**${team.name}** — ${record} in ${wins + losses + ties} played · ${filtered.length} game${filtered.length === 1 ? "" : "s"} on the calendar`
+    );
+    if (filtered.length === 0) lines.push("", "No games on the calendar for this team yet.");
+    for (const game of filtered) {
+      const label = labelForWeek(labels, game.week);
+      const home = game.homeTeamId === team.id;
+      const opponent = home ? game.awayName : game.homeName;
+      if (!isResolved(game)) {
+        lines.push(`• ${label}: ${home ? "vs" : "@"} ${opponent} — not played`);
+        continue;
+      }
+      const own = home ? game.homeScore : game.awayScore;
+      const other = home ? game.awayScore : game.homeScore;
+      const result = own > other ? "W" : own < other ? "L" : "T";
+      lines.push(`• ${label}: ${home ? "vs" : "@"} ${opponent} — ${own}–${other} ${result}`);
+    }
+    return say(lines.join("\n"));
+  }
+
+  const played = games.filter(isResolved).length;
+  const left = games.length - played;
+  const pct = Math.round((played / games.length) * 100);
+  lines.push(
+    `**Completion** — ${played} of ${games.length} games played (${pct}%)${left > 0 ? ` · ${left} left` : " · complete"}`
+  );
+  lines.push("", "**By week**");
+  const weeks = Array.from(new Set(games.map((game) => game.week))).sort((a, b) => a - b);
+  for (const week of weeks) {
+    const weekGames = games.filter((game) => game.week === week);
+    const done = weekGames.filter(isResolved).length;
+    lines.push(
+      `${labelForWeek(labels, week)} — ${done}/${weekGames.length} played${done === weekGames.length ? " ✅" : ""}`
+    );
+  }
+  lines.push("", "Use `week:…` for one week's games, or `team:…` for one team's schedule.");
+  return say(lines.join("\n"));
+});
+
+// ─── /league schedule-add ───────────────────────────────────────────────
+
+registerCommand("league_schedule-add", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  if (!(await canManageDynasty(ctx, dynasty))) return say(STAFF_ONLY);
+
+  const rawHome = stringOption(ctx, "home");
+  const rawAway = stringOption(ctx, "away");
+  if (!rawHome || !rawAway) return say("Give both teams, e.g. `home:Alabama away:Georgia`.");
+  const home = await resolveFranchise(dynasty.league_id, rawHome);
+  if (!home.ok) return say(home.error);
+  const away = await resolveFranchise(dynasty.league_id, rawAway);
+  if (!away.ok) return say(away.error);
+  if (home.value.id === away.value.id) return say("Give two different teams.");
+
+  const week = weekForCommand(ctx, dynasty);
+  if (!week.ok) return say(week.error);
+
+  const written = await addWeekFixtures({
+    leagueId: dynasty.league_id,
+    week: week.value,
+    games: [{ homeTeamId: home.value.id, awayTeamId: away.value.id }],
+  });
+  if (!written.ok) return say(written.error);
+  const result = written.value;
+
+  if (result.inserted === 0) {
+    if (result.existing > 0) {
+      return say(
+        `That game is already on the Week ${week.value} schedule: ${home.value.name} vs ${away.value.name}.`
+      );
+    }
+    return say(
+      `Couldn't add ${home.value.name} vs ${away.value.name} to Week ${week.value}: one of these teams already has a game that week. Each team plays once a week — check \`/league schedule week:${week.value}\`.`
+    );
+  }
+
+  await logDynastyChange({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    action: "league.schedule-add",
+    summary: `Added Week ${week.value} game ${home.value.name} vs ${away.value.name}`,
+    actorDiscordId: ctx.discordUserId,
+    actorName: actorName(ctx),
+  });
+
+  return say(
+    [
+      `✅ **Game added** — Week ${week.value}`,
+      `**Matchup** — ${home.value.name} vs ${away.value.name}`,
+      "",
+      "The game is on the calendar and shows in `/league schedule`.",
+    ].join("\n")
+  );
+});
+
+// ─── /league schedule-generate ──────────────────────────────────────────
+
+registerCommand("league_schedule-generate", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+  const leagueId = ctx.leagueId;
+
+  return {
+    defer: true,
+    ephemeral: true,
+    background: async () => {
+      const found = await getDynasty(leagueId);
+      if (!found.ok) return { content: found.error };
+      const dynasty = found.value;
+      if (!dynasty) return { content: NO_DYNASTY };
+      if (!(await canManageDynasty(ctx, dynasty))) return { content: STAFF_ONLY };
+
+      if (dynasty.phase === "postseason" || dynasty.phase === "offseason") {
+        return {
+          content: `The regular season for Season ${dynasty.season_number} is over (${dynastyStateLabel(dynasty)}). Start the next season with \`/season start\` first.`,
+        };
+      }
+
+      const franchises = await listFranchises(dynasty.league_id);
+      if (!franchises.ok) return { content: franchises.error };
+      const teams = franchises.value;
+      if (teams.length < 2) {
+        return {
+          content:
+            "This league needs at least two teams in Rise OS before it can make a schedule.",
+        };
+      }
+
+      const config = seasonConfig(dynasty);
+      const needed = minimumScheduleWeeks(teams.length);
+      const startWeek = hasOption(ctx, "start_week")
+        ? intOption(ctx, "start_week")
+        : config.firstWeek;
+      if (startWeek === null || startWeek < 0 || startWeek > 30) {
+        return { content: "Start week must be a whole number from 0 to 30." };
+      }
+      const weeksWanted = hasOption(ctx, "weeks") ? intOption(ctx, "weeks") : needed;
+      if (weeksWanted === null || weeksWanted < 1 || weeksWanted > 30) {
+        return { content: "Weeks must be a whole number from 1 to 30." };
+      }
+      if (startWeek < config.firstWeek) {
+        return {
+          content: `Week ${startWeek} is before the regular season, which starts at Week ${config.firstWeek}.`,
+        };
+      }
+      if (weeksWanted < needed) {
+        return {
+          content: `A no-rematch round-robin for ${teams.length} teams needs at least ${needed} weeks (${teams.length % 2 === 0 ? "every team plays each round" : "one team has a bye each round"}). You gave ${weeksWanted}.`,
+        };
+      }
+      const lastWeek = startWeek + weeksWanted - 1;
+      if (lastWeek > config.lastWeek) {
+        return {
+          content: `Weeks ${startWeek}–${lastWeek} run past the regular season, which ends at Week ${config.lastWeek}. Start at Week ${Math.max(config.firstWeek, config.lastWeek - weeksWanted + 1)} or later, or ask for fewer weeks (${needed} is the minimum for ${teams.length} teams).`,
+        };
+      }
+
+      const games = roundRobinSchedule(teams.map((team) => team.id), {
+        startWeek,
+        weeks: weeksWanted,
+      });
+      if (games.length === 0) {
+        return { content: "Couldn't build a round-robin for this team list." };
+      }
+
+      const byWeek = new Map<number, { homeTeamId: string; awayTeamId: string }[]>();
+      for (const game of games) {
+        const list = byWeek.get(game.week) ?? [];
+        list.push({ homeTeamId: game.homeTeamId, awayTeamId: game.awayTeamId });
+        byWeek.set(game.week, list);
+      }
+
+      let inserted = 0;
+      let existing = 0;
+      let skipped = 0;
+      const weekLines: string[] = [];
+      for (const week of [...byWeek.keys()].sort((a, b) => a - b)) {
+        const written = await addWeekFixtures({
+          leagueId: dynasty.league_id,
+          week,
+          games: byWeek.get(week) ?? [],
+        });
+        if (!written.ok) {
+          return {
+            content: `${written.error} (Week ${week})\n\nSome earlier weeks may already be on the calendar. Running the command again skips pairings that are already there.`,
+          };
+        }
+        inserted += written.value.inserted;
+        existing += written.value.existing;
+        skipped += written.value.skipped.length;
+        weekLines.push(
+          `Week ${week}: ${written.value.inserted} added${written.value.existing ? `, ${written.value.existing} already there` : ""}${written.value.skipped.length ? `, ${written.value.skipped.length} skipped` : ""}`
+        );
+      }
+
+      await logDynastyChange({
+        dynastyId: dynasty.id,
+        leagueId: dynasty.league_id,
+        action: "league.schedule-generate",
+        summary: `Generated a round-robin schedule for ${teams.length} teams, Week ${startWeek}–${lastWeek}: ${inserted} games added${existing > 0 ? `, ${existing} already there` : ""}${skipped > 0 ? `, ${skipped} skipped` : ""}`,
+        actorDiscordId: ctx.discordUserId,
+        actorName: actorName(ctx),
+      });
+
+      const lines = [
+        `🗓️ **Round-robin schedule generated** — ${teams.length} teams · ${weeksWanted} weeks (Week ${startWeek}–${lastWeek})`,
+        `**Games added** — ${inserted}${existing > 0 ? ` · ${existing} already on the calendar` : ""}${skipped > 0 ? ` · ${skipped} skipped` : ""}`,
+        "**No rematches** — every pair meets once.",
+      ];
+      if (inserted === 0 && existing === 0 && skipped > 0) {
+        lines.push(
+          "",
+          "No game was added: teams already have games in these weeks. Clear those weeks or pick another `start_week`."
+        );
+      } else {
+        lines.push("", weekLines.slice(0, 25).join("\n"));
+        if (weekLines.length > 25) lines.push(`…and ${weekLines.length - 25} more weeks.`);
+        if (skipped > 0) {
+          lines.push(
+            "",
+            `${skipped} pairing${skipped === 1 ? "" : "s"} were skipped because a team already plays that week. Check them with \`/league season-audit\`.`
+          );
+        }
+      }
+      return { content: lines.join("\n").slice(0, DISCORD_MAX) };
+    },
+  };
+});
+
+// ─── /league season-audit ───────────────────────────────────────────────
+
+registerCommand("league_season-audit", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  if (!(await canManageDynasty(ctx, dynasty))) return say(STAFF_ONLY);
+
+  const limit = limitOption(ctx);
+  const loaded = await loadSeasonSchedule(dynasty);
+  if (!loaded.ok) return say(loaded.error);
+  const { config, games } = loaded.value;
+
+  const lines = [
+    `🔍 **${dynasty.name} — Season ${dynasty.season_number} schedule audit** · ${dynastyStateLabel(dynasty)}`,
+  ];
+  if (games.length === 0) {
+    lines.push(
+      "",
+      "No fixtures on the calendar for this season yet.",
+      "Staff can add one with `/league schedule-add` or generate a round-robin with `/league schedule-generate`."
+    );
+    return say(lines.join("\n"));
+  }
+
+  const audit = auditSeasonSchedule(games, {
+    firstWeek: config.firstWeek,
+    lastWeek: config.lastWeek,
+  });
+  lines.push(
+    `**Games** — ${audit.total} on the calendar · ${audit.played} played · ${audit.unplayed} without a final score`
+  );
+
+  const openWeeks = audit.weeks.filter((week) => week.played < week.total);
+  if (openWeeks.length > 0) {
+    lines.push("", "**Weeks with games not played yet**");
+    for (const week of openWeeks.slice(0, limit)) {
+      lines.push(`• Week ${week.week} — ${week.total - week.played} of ${week.total} not played`);
+    }
+    if (openWeeks.length > limit) lines.push(`…and ${openWeeks.length - limit} more weeks.`);
+  }
+  if (audit.emptyWeeks.length > 0) {
+    lines.push(
+      "",
+      `**Weeks with no games** — ${audit.emptyWeeks.slice(0, 15).map((week) => `Week ${week}`).join(", ")}${audit.emptyWeeks.length > 15 ? `, … (${audit.emptyWeeks.length} weeks)` : ""}`
+    );
+  }
+  if (audit.doubleBooked.length > 0) {
+    lines.push("", `**Teams with two games in one week** — ${audit.doubleBooked.length}`);
+    for (const row of audit.doubleBooked.slice(0, limit)) {
+      lines.push(`• Week ${row.week} — ${row.name} (${row.count} games)`);
+    }
+    if (audit.doubleBooked.length > limit) {
+      lines.push(`…and ${audit.doubleBooked.length - limit} more.`);
+    }
+  }
+  if (audit.rematches.length > 0) {
+    lines.push("", `**Repeated pairings** — ${audit.rematches.length}`);
+    for (const row of audit.rematches.slice(0, limit)) {
+      lines.push(`• ${row.teams} — ${row.count} games`);
+    }
+    if (audit.rematches.length > limit) {
+      lines.push(`…and ${audit.rematches.length - limit} more.`);
+    }
+  }
+  if (audit.ties > 0) {
+    lines.push("", `**Ties** — ${audit.ties} game${audit.ties === 1 ? "" : "s"} ended level.`);
+  }
+
+  const problems = audit.doubleBooked.length + audit.rematches.length + (audit.ties > 0 ? 1 : 0);
+  if (problems === 0 && audit.emptyWeeks.length === 0) {
+    lines.push("", "✅ No schedule problems found.");
+  } else {
+    lines.push(
+      "",
+      "Record missing scores with `/league result` (staff) or `/league report` (coaches). Fix schedule gaps in the app, or add games with `/league schedule-add`."
+    );
+  }
+  return say(lines.join("\n"));
+});
+
+// ─── /league season-status ──────────────────────────────────────────────
+
+registerCommand("league_season-status", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  const config = seasonConfig(dynasty);
+  const loaded = await loadSeasonSchedule(dynasty);
+  if (!loaded.ok) return say(loaded.error);
+  const { labels, games } = loaded.value;
+
+  const [teamsResult, coachesResult, readyResult] = await Promise.all([
+    listTeams(dynasty.id),
+    listCoaches(dynasty.id),
+    listReady(dynasty.id, dynasty.season_number, dynasty.week, dynasty.phase),
+  ]);
+  if (!teamsResult.ok) return say(teamsResult.error);
+  if (!coachesResult.ok) return say(coachesResult.error);
+
+  const teams = teamsResult.value;
+  const coaches = coachesResult.value;
+
+  const lines = [
+    `📊 **${dynasty.name} — season status**`,
+    `**State** — ${dynastyStateLabel(dynasty)}`,
+    `**Game** — ${dynasty.game_title ? sportLabel(dynasty.game_title) : "not set on the league"}`,
+    `**Regular season** — ${config.regularWeeks} weeks, Week ${config.firstWeek}–${config.lastWeek}${dynasty.phase === "regular" ? ` · week ${dynasty.week} of ${config.lastWeek}${dynasty.week < config.lastWeek ? ` (${config.lastWeek - dynasty.week} to go)` : " (final week)"}` : ""}`,
+    config.playoffRounds > 0
+      ? `**Playoffs** — ${config.playoffRounds} rounds · ${config.championship}`
+      : `**Playoffs** — none · ${config.championship}`,
+  ];
+
+  if (games.length === 0) {
+    lines.push("**Schedule** — no games on the calendar yet");
+  } else {
+    const played = games.filter(isResolved).length;
+    const left = games.length - played;
+    const pct = Math.round((played / games.length) * 100);
+    lines.push(
+      `**Schedule** — ${played} of ${games.length} games played (${pct}%)${left > 0 ? ` · ${left} left` : " · complete"}`
+    );
+  }
+
+  const point = calendarWeekFor(dynastyStateOf(dynasty), config, labels);
+  if (point) {
+    const weekGames = games.filter((game) => game.week === point.week);
+    const done = weekGames.filter(isResolved).length;
+    lines.push(
+      `**This week** — ${point.label}: ${weekGames.length === 0 ? "no games on the calendar" : `${done} of ${weekGames.length} games played`}`
+    );
+  }
+
+  if (coaches.length === 0) {
+    lines.push("**Ready** — no coaches registered yet");
+  } else if (!readyResult.ok) {
+    lines.push(`**Ready** — could not read ready marks: ${readyResult.error}`);
+  } else {
+    const summary = summarizeReadiness(
+      coaches.map((coach) => coach.discord_id),
+      readyResult.value.map((row) => ({ discord_id: row.discord_id, ready: row.ready }))
+    );
+    const names = summary.notReady.map(
+      (id) => coaches.find((coach) => coach.discord_id === id)?.display_name?.trim() || `<@${id}>`
+    );
+    lines.push(
+      `**Ready** — ${summary.ready.length} of ${coaches.length} coach${coaches.length === 1 ? "" : "es"} ready` +
+        (names.length > 0 ? ` · not ready: ${names.slice(0, 5).join(", ")}${names.length > 5 ? ", …" : ""}` : "") +
+        (summary.unmarked.length > 0 ? ` · ${summary.unmarked.length} no answer` : "")
+    );
+  }
+
+  const field = playoffFieldOf(dynasty);
+  if (field) {
+    lines.push(
+      `**Playoff field** — set by hand: ${field.length} teams, ${field
+        .slice(0, 3)
+        .map((entry) => entry.name)
+        .join(", ")}${field.length > 3 ? ", …" : ""}`
+    );
+  }
+
+  lines.push(
+    `**Teams** — ${teams.length} · **Coaches** — ${coaches.length}`,
+    `**Next \`/advance\`** — ${nextAdvanceLabel(dynasty, config)}`
+  );
+  return say(lines.join("\n"));
+});
+
+// ─── /league standings ──────────────────────────────────────────────────
+
+registerCommand("league_standings", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  const config = seasonConfig(dynasty);
+  const requested = intOption(ctx, "limit");
+  const limit =
+    requested !== null && requested >= 1 ? Math.min(requested, MAX_LIMIT) : MAX_LIMIT;
+
+  const [recordsResult, franchisesResult] = await Promise.all([
+    readStandings(dynasty.league_id, config.lastWeek),
+    listFranchises(dynasty.league_id),
+  ]);
+  if (!recordsResult.ok) return say(recordsResult.error);
+  if (!franchisesResult.ok) return say(franchisesResult.error);
+
+  const records = recordsResult.value;
+  const lines = [`🏆 **${dynasty.name} — standings** · Season ${dynasty.season_number}`];
+
+  if (records.length === 0) {
+    lines.push(
+      "",
+      "No final scores recorded yet. Standings calculate from the scores on the calendar, so record games with `/league result` or `/league report`."
+    );
+    return say(lines.join("\n"));
+  }
+
+  const byId = new Map(records.map((record) => [record.franchiseId, record]));
+  const rows = franchisesResult.value.map((franchise) => {
+    const record = byId.get(franchise.id);
+    const games = record?.games ?? 0;
+    const wins = record?.wins ?? 0;
+    const ties = record?.ties ?? 0;
+    return {
+      name: franchise.name,
+      abbreviation: franchise.abbreviation,
+      games,
+      wins,
+      losses: record?.losses ?? 0,
+      ties,
+      pointsFor: record?.pointsFor ?? 0,
+      pointsAgainst: record?.pointsAgainst ?? 0,
+      winPct: games > 0 ? (wins + ties / 2) / games : 0,
+      ranked: games > 0,
+    };
+  });
+  rows.sort(
+    (a, b) =>
+      b.winPct - a.winPct ||
+      b.pointsFor - b.pointsAgainst - (a.pointsFor - a.pointsAgainst) ||
+      b.pointsFor - a.pointsFor ||
+      a.name.localeCompare(b.name)
+  );
+
+  const playedGames = records.reduce((sum, record) => sum + record.games, 0) / 2;
+  lines.push(
+    `**Source** — ${playedGames} recorded final score${playedGames === 1 ? "" : "s"}, regular season Week ${config.firstWeek}–${config.lastWeek}`,
+    ""
+  );
+
+  const shown = rows.slice(0, limit);
+  shown.forEach((row, index) => {
+    if (!row.ranked) {
+      lines.push(
+        `${index + 1}. **${row.name}**${row.abbreviation ? ` (${row.abbreviation})` : ""} — no games yet`
+      );
+      return;
+    }
+    const record = `${row.wins}–${row.losses}${row.ties > 0 ? `–${row.ties}` : ""}`;
+    const pct = row.winPct.toFixed(3).replace(/^0/, "");
+    const diff = row.pointsFor - row.pointsAgainst;
+    lines.push(
+      `${index + 1}. **${row.name}**${row.abbreviation ? ` (${row.abbreviation})` : ""} — ${record} (${pct}) · PF ${row.pointsFor} · PA ${row.pointsAgainst} · Diff ${diff >= 0 ? "+" : ""}${diff}`
+    );
+  });
+  if (rows.length > shown.length) lines.push(`…and ${rows.length - shown.length} more teams.`);
+  lines.push(
+    "",
+    "Calculated from recorded final scores. Use `/league result` (staff) to correct a score."
+  );
+  return say(lines.join("\n"));
+});
+
+// ─── /league-admin conference-set ───────────────────────────────────────
+
+registerCommand("league-admin_conference-set", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  if (!(await canManageDynasty(ctx, dynasty))) return say(ADMIN_STAFF_ONLY);
+
+  const rawTeam = stringOption(ctx, "team");
+  const rawConference = stringOption(ctx, "conference");
+  if (!rawTeam) return say("Give the team, e.g. `team:Alabama`.");
+  if (!rawConference) {
+    return say("Give the conference, e.g. `conference:SEC`, or `clear` to remove it.");
+  }
+
+  const resolved = await resolveTeam(dynasty.id, rawTeam);
+  if (!resolved.ok) return say(resolved.error);
+
+  const cleared = /^(clear|none|remove)$/i.test(rawConference);
+  const conference = cleared ? null : cleanLeagueText(rawConference, 60);
+  if (!cleared && !conference) return say("Give a conference name of up to 60 characters.");
+
+  const before = resolved.value.conference ?? null;
+  if (before === conference) {
+    return say(
+      `**${resolved.value.name}** is already ${conference ? `in ${conference}` : "not in a conference"}.`
+    );
+  }
+
+  const saved = await setTeamConference({
+    dynastyId: dynasty.id,
+    teamId: resolved.value.id,
+    conference,
+  });
+  if (!saved.ok) return say(saved.error);
+
+  await logDynastyChange({
+    dynastyId: dynasty.id,
+    leagueId: dynasty.league_id,
+    action: "league-admin.conference-set",
+    summary: `${resolved.value.name}: conference ${before ? `"${before}"` : "none"} → ${conference ? `"${conference}"` : "none"}`,
+    actorDiscordId: ctx.discordUserId,
+    actorName: actorName(ctx),
+  });
+
+  return say(
+    [
+      `✅ **Conference set** — ${resolved.value.name}`,
+      `**Was** — ${before ?? "no conference"}`,
+      `**Now** — ${conference ?? "no conference"}`,
+      "",
+      "The team list, `/teams list` and the coaching pages read it from here.",
+    ].join("\n")
+  );
+});
+
+// ─── /league-admin playoff-bracket ──────────────────────────────────────
+
+registerCommand("league-admin_playoff-bracket", async (ctx) => {
+  if (!ctx.leagueId) return say("Run this inside the league's Discord server.");
+
+  const found = await getDynasty(ctx.leagueId);
+  if (!found.ok) return say(found.error);
+  const dynasty = found.value;
+  if (!dynasty) return say(NO_DYNASTY);
+
+  const config = seasonConfig(dynasty);
+  if (config.playoffRounds <= 0) {
+    return say(
+      `**${dynasty.name}** has no playoff bracket — ${config.championship} is decided by the champion record (see \`/league champion\`).`
+    );
+  }
+
+  const labelsResult = await listWeekLabels();
+  if (!labelsResult.ok) return say(labelsResult.error);
+  const labels = labelsResult.value;
+  const weeks = playoffCalendarWeeks(labels, config);
+
+  const manual = playoffFieldOf(dynasty);
+  let seeds: { id: string; name: string }[] = [];
+  let source = "";
+  if (manual) {
+    const capped = config.playoffTeams > 0 ? manual.slice(0, config.playoffTeams) : manual;
+    seeds = capped.map((entry) => ({ id: entry.id, name: entry.name }));
+    source = `the ${seeds.length}-team field set with \`/season playoffs\``;
+  } else {
+    const standings = await readStandings(dynasty.league_id, config.lastWeek);
+    if (!standings.ok) return say(standings.error);
+    const fieldSize = config.playoffTeams > 0 ? config.playoffTeams : 2 ** config.playoffRounds;
+    seeds = seedTeams(standings.value, fieldSize).map((seed) => ({
+      id: seed.franchiseId,
+      name: seed.name,
+    }));
+    source = "the standings from recorded final scores";
+  }
+
+  const lines = [
+    `🏆 **${dynasty.name} — Season ${dynasty.season_number} playoff bracket**`,
+    `**State** — ${dynastyStateLabel(dynasty)}`,
+  ];
+  if (seeds.length < 2) {
+    lines.push(
+      "",
+      "No playoff field yet. Play regular-season games so the standings exist, or name the field with `/season playoffs teams:…`."
+    );
+    return say(lines.join("\n"));
+  }
+  lines.push(
+    `**Field** — ${seeds.length} seeds, from ${source}`,
+    `**Bracket** — ${config.playoffRounds} rounds · ${config.championship}`
+  );
+
+  const seasonId = await findSeasonId(dynasty.league_id, dynasty.season_number);
+  if (!seasonId.ok) return say(seasonId.error);
+  let games: ScheduleGame[] = [];
+  if (seasonId.value && weeks.length > 0) {
+    const post = await readGamesForWeeks(dynasty.league_id, weeks, seasonId.value);
+    if (!post.ok) return say(post.error);
+    games = post.value;
+  }
+
+  const roundOfWeek = new Map(weeks.map((week, index) => [week, index + 1]));
+  const results = new Map<number, RoundResult[]>();
+  for (const game of games) {
+    const round = roundOfWeek.get(game.week);
+    if (!round) continue;
+    const winner = winnerOf(game);
+    const list = results.get(round) ?? [];
+    list.push({
+      homeId: game.homeTeamId,
+      awayId: game.awayTeamId,
+      winnerId:
+        winner === "home"
+          ? game.homeTeamId
+          : winner === "away"
+            ? game.awayTeamId
+            : null,
+    });
+    results.set(round, list);
+  }
+
+  let champion: string | null = null;
+  for (let round = 1; round <= config.playoffRounds; round += 1) {
+    const week = weeks[round - 1] ?? config.lastWeek + round;
+    const bracket = bracketRound({
+      seeds,
+      rounds: config.playoffRounds,
+      round,
+      results,
+    });
+    const roundLines: string[] = [];
+    for (const match of bracket.matchups) {
+      if (!match.home && !match.away) continue;
+      if (match.home && !match.away) {
+        roundLines.push(`• ${match.home.name} — bye`);
+        continue;
+      }
+      if (!match.home && match.away) {
+        roundLines.push(`• ${match.away.name} — bye`);
+        continue;
+      }
+      const home = match.home!;
+      const away = match.away!;
+      const game = games.find(
+        (row) =>
+          row.week === week &&
+          ((row.homeTeamId === home.id && row.awayTeamId === away.id) ||
+            (row.homeTeamId === away.id && row.awayTeamId === home.id))
+      );
+      if (!game) {
+        roundLines.push(`• ${home.name} vs ${away.name} — not scheduled yet`);
+        continue;
+      }
+      if (!isResolved(game)) {
+        roundLines.push(`• ${game.homeName} vs ${game.awayName} — not played`);
+        continue;
+      }
+      const winner = winnerOf(game);
+      const winnerName =
+        winner === "home" ? game.homeName : winner === "away" ? game.awayName : null;
+      roundLines.push(
+        `• ${game.homeName} ${game.homeScore}–${game.awayScore} ${game.awayName}${winnerName ? ` — ${winnerName} advances` : " — level"}`
+      );
+      if (winnerName && round === config.playoffRounds) champion = winnerName;
+    }
+    if (roundLines.length > 0) {
+      lines.push("", `**${labelForWeek(labels, week)}**`, ...roundLines);
+    }
+  }
+
+  if (champion) {
+    lines.push("", `🏆 **Champion** — ${champion}`);
+  } else if (games.length === 0) {
+    lines.push(
+      "",
+      "The bracket is written to the calendar when the postseason opens (from the final regular-season week with `/advance`). Run this command again after that to see results."
+    );
+  }
+  return say(lines.join("\n"));
 });

@@ -38,7 +38,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -356,6 +356,45 @@ Score reports live in `rise_os.sportsboss_score_reports` (migration
   history: drafts and picks (picks without a position), history records
   (champions, seasons without a champion, awards such as the Heisman) and
   applied player development by season. Read-only.
+
+Schedule, roster and administration tools (batch 8):
+
+- `/league roster-player name:… [team:…] [position:…] [class_year:…]
+  [ovr:…] [jersey:…] [height:…] [weight:…] [hometown:…] [dev_trait:…]` — an
+  active coach adds or updates a player on their own team; staff may edit any
+  team. A player with the same name on the team is updated; otherwise a new
+  active row is added to `rise_os.players`. Class year accepts Freshman/
+  Sophomore/Junior/Senior/Graduate (and R-… spellings) and is saved in the
+  clean form the development rules read. Overall 40–99, jersey 0–99, weight
+  100–500 lb, dev trait Elite/Star/Impact/Normal/X-Factor.
+- `/league schedule [team:…] [week:…]` — anyone: the current season's
+  fixtures and completion. Shows played/total per week; `team` shows one
+  team's games with its record; `week` shows that week's matchups and scores.
+- `/league schedule-add home:… away:… [week:…]` — staff add one game to a
+  week (default: the current week). Refuses a pairing already on the calendar
+  and a team that already plays that week.
+- `/league schedule-generate [start_week:…] [weeks:…]` — staff build a
+  balanced no-rematch round-robin from the league's Rise OS teams. Every pair
+  meets once, each team plays once a week, home games are shared evenly, and
+  the weeks fit inside the regular season (CFB: Week 0–14). Runs only before
+  the post-season; existing pairings are skipped.
+- `/league season-audit [limit:…]` — staff check the season's schedule and
+  results: weeks with unplayed games, weeks with no games, teams with two
+  games in one week, repeated pairings and ties. FCS placeholder opponents
+  are ignored for the twice-a-week and rematch checks. Read-only.
+- `/league season-status` — anyone: season phase and week, schedule
+  completion (whole season and this week), coach ready count, hand-set
+  playoff field and what `/advance` does next.
+- `/league standings [limit:…]` — anyone: standings calculated from recorded
+  final scores (win percentage, points for/against, difference), regular
+  season only. Read-only; correct a score with `/league result`.
+- `/league-admin conference-set team:… conference:…` — staff assign a
+  registered dynasty team to a conference (`clear` removes it). Writes
+  `rise_os.dynasty_teams.conference`.
+- `/league-admin playoff-bracket` — anyone: the current season's playoff
+  bracket. Seeds come from the hand-set field (`/season playoffs`) or the
+  standings, and each round shows its scheduled games, scores, winners, byes
+  and the champion when the final is decided.
 
 ## App and Discord sync
 

@@ -855,6 +855,26 @@ export async function setTeamEmoji(
   return { ok: true, value: data as DynastyTeam };
 }
 
+/** Sets or clears the conference shown for one registered dynasty team. */
+export async function setTeamConference(input: {
+  dynastyId: string;
+  teamId: string;
+  conference: string | null;
+}): Promise<Result<DynastyTeam>> {
+  const { data, error } = await db()
+    .from("dynasty_teams")
+    .update({ conference: input.conference, updated_at: new Date().toISOString() })
+    .eq("dynasty_id", input.dynastyId)
+    .eq("id", input.teamId)
+    .select("*")
+    .single();
+  if (error || !data) {
+    console.error("[dynasty] team conference failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't save that conference." };
+  }
+  return { ok: true, value: data as DynastyTeam };
+}
+
 /**
  * Puts a coach on a team. Anyone else currently holding that team is released
  * first (they stay a coach, just without a team) — the partial unique index

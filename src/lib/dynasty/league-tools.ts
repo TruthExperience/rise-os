@@ -642,3 +642,186 @@ export function auditPlayerHistory(input: HistoryAuditInput): HistoryAuditSummar
     appliedBySeason,
   };
 }
+
+// ─── Batch 8: schedule generation and audit helpers ──────────────────────
+
+export interface RoundRobinGame {
+  week: number;
+  homeTeamId: string;
+  awayTeamId: string;
+}
+
+/** Weeks a single round-robin needs so no team plays twice in one week. */
+export function minimumScheduleWeeks(teamCount: number): number {
+  if (teamCount < 2) return 0;
+  return teamCount % 2 === 0 ? teamCount - 1 : teamCount;
+}
+
+/**
+ * A balanced no-rematch round-robin: every pair meets once, each team plays at
+ * most once a week, and home games are shared as evenly as the draw allows.
+ * `weeks` spreads the rounds across more weeks; fewer weeks than
+ * minimumScheduleWeeks returns [].
+ */
+export function roundRobinSchedule(
+  teamIds: string[],
+  options: { startWeek?: number; weeks?: number } = {}
+): RoundRobinGame[] {
+  const ids = teamIds.filter((id) => typeof id === "string" && id.length > 0);
+  const unique = Array.from(new Set(ids));
+  const count = unique.length;
+  const rounds = minimumScheduleWeeks(count);
+  if (rounds === 0) return [];
+
+  const startWeek = Number.isInteger(options.startWeek) ? (options.startWeek as number) : 0;
+  const weeks = options.weeks === undefined ? rounds : options.weeks;
+  if (!Number.isInteger(weeks) || weeks < rounds) return [];
+
+  const circle: (string | null)[] = [...unique];
+  if (count % 2 === 1) circle.push(null);
+  const size = circle.length;
+  const homeCount = new Map<string, number>(unique.map((id) => [id, 0]));
+  const games: RoundRobinGame[] = [];
+  let arrangement = [...circle];
+
+  for (let round = 0; round < rounds; round += 1) {
+    const week =
+      startWeek +
+      (rounds === 1 ? 0 : Math.round((round * (weeks - 1)) / (rounds - 1)));
+    for (let pair = 0; pair < size / 2; pair += 1) {
+      const a = arrangement[pair];
+      const b = arrangement[size - 1 - pair];
+      if (!a || !b || a === b) continue;
+      const homeA = homeCount.get(a) ?? 0;
+      const homeB = homeCount.get(b) ?? 0;
+      const aHome =
+        homeA < homeB ? true : homeB < homeA ? false : (round + pair) % 2 === 0;
+      const home = aHome ? a : b;
+      const away = aHome ? b : a;
+      homeCount.set(home, (homeCount.get(home) ?? 0) + 1);
+      games.push({ week, homeTeamId: home, awayTeamId: away });
+    }
+    // Keep the first team fixed and rotate the rest one place clockwise.
+    const last = arrangement.pop() ?? null;
+    arrangement.splice(1, 0, last);
+  }
+
+  return games;
+}
+
+export interface AuditScheduleGame {
+  week: number;
+  homeTeamId: string;
+  awayTeamId: string;
+  homeName: string;
+  awayName: string;
+  homeScore: number;
+  awayScore: number;
+  playedAt: string | null;
+}
+
+export interface ScheduleAudit {
+  total: number;
+  played: number;
+  unplayed: number;
+  weeks: { week: number; total: number; played: number }[];
+  emptyWeeks: number[];
+  doubleBooked: { week: number; name: string; count: number }[];
+  rematches: { teams: string; count: number }[];
+  ties: number;
+}
+
+const PLACEHOLDER_NAME = /^fcs(\s|$)/i;
+
+/**
+ * Checks a season's fixtures for structural problems: weeks with no games,
+ * teams with two games in one week, repeated pairings and level scores.
+ * FCS placeholder opponents are ignored for the twice-a-week and rematch
+ * checks, because the game itself schedules them more than once.
+ */
+export function auditSeasonSchedule(
+  games: AuditScheduleGame[],
+  options: { firstWeek: number; lastWeek: number }
+): ScheduleAudit {
+  const playedOf = (game: AuditScheduleGame) =>
+    game.playedAt !== null || game.homeScore > 0 || game.awayScore > 0;
+
+  const weekTotals = new Map<number, { total: number; played: number }>();
+  const appearances = new Map<number, Map<string, { name: string; count: number }>>();
+  const pairings = new Map<string, { teams: string; count: number }>();
+  let played = 0;
+  let ties = 0;
+  let unplayed = 0;
+
+  for (const game of games) {
+    const isPlayed = playedOf(game);
+    if (isPlayed) played += 1;
+    else unplayed += 1;
+
+    const week = weekTotals.get(game.week) ?? { total: 0, played: 0 };
+    week.total += 1;
+    if (isPlayed) week.played += 1;
+    weekTotals.set(game.week, week);
+
+    if (isPlayed && game.homeScore === game.awayScore) ties += 1;
+
+    const placeholder =
+      PLACEHOLDER_NAME.test(game.homeName.trim()) || PLACEHOLDER_NAME.test(game.awayName.trim());
+    if (placeholder) continue;
+
+    const booked = appearances.get(game.week) ?? new Map<string, { name: string; count: number }>();
+    for (const [id, name] of [
+      [game.homeTeamId, game.homeName],
+      [game.awayTeamId, game.awayName],
+    ] as [string, string][]) {
+      const current = booked.get(id) ?? { name, count: 0 };
+      current.count += 1;
+      booked.set(id, current);
+    }
+    appearances.set(game.week, booked);
+
+    const [firstId, secondId, firstName, secondName] =
+      game.homeTeamId.localeCompare(game.awayTeamId) <= 0
+        ? [game.homeTeamId, game.awayTeamId, game.homeName, game.awayName]
+        : [game.awayTeamId, game.homeTeamId, game.awayName, game.homeName];
+    const key = `${firstId}:${secondId}`;
+    const pair = pairings.get(key) ?? {
+      teams: [firstName, secondName].sort((a, b) => a.localeCompare(b)).join(" vs "),
+      count: 0,
+    };
+    pair.count += 1;
+    pairings.set(key, pair);
+  }
+
+  const weeks = Array.from(weekTotals.entries())
+    .map(([week, row]) => ({ week, ...row }))
+    .sort((a, b) => a.week - b.week);
+
+  const emptyWeeks: number[] = [];
+  for (let week = options.firstWeek; week <= options.lastWeek; week += 1) {
+    if (!weekTotals.has(week)) emptyWeeks.push(week);
+  }
+
+  const doubleBooked: { week: number; name: string; count: number }[] = [];
+  for (const [week, booked] of appearances) {
+    for (const entry of booked.values()) {
+      if (entry.count > 1) doubleBooked.push({ week, name: entry.name, count: entry.count });
+    }
+  }
+  doubleBooked.sort((a, b) => a.week - b.week || a.name.localeCompare(b.name));
+
+  const rematches = Array.from(pairings.values())
+    .filter((pair) => pair.count > 1)
+    .sort((a, b) => b.count - a.count || a.teams.localeCompare(b.teams));
+
+  return {
+    total: games.length,
+    played,
+    unplayed,
+    weeks,
+    emptyWeeks,
+    doubleBooked,
+    rematches,
+    ties,
+  };
+}
