@@ -328,6 +328,10 @@ import "./season-schedule";
 import "./teamnotifications";
 // Side-effect import: registers /import-screenshot.
 import "./import-screenshot";
+// Side-effect import: registers /week-control.
+import "./week-control";
+// Side-effect import: registers the weekly-ops_* commands.
+import "./weekly-ops";
 // Side-effect import: registers the setup command.
 import "./setup";
 // Side-effect import: registers the results command.

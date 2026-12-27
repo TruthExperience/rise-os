@@ -1114,13 +1114,13 @@ export const TEAMS_COMMAND = {
     {
       type: 1,
       name: 'setup',
-      description: 'Add teams by name (commissioner only)',
+      description: 'Add teams by name, or create the team selection panel',
       options: [
         {
           type: 3,
           name: 'names',
           description: 'Comma-separated names, e.g. Alabama, Georgia, Oregon',
-          required: true,
+          required: false,
         },
         {
           type: 3,
@@ -1132,6 +1132,12 @@ export const TEAMS_COMMAND = {
           type: 3,
           name: 'division',
           description: 'Division to put them in (optional)',
+          required: false,
+        },
+        {
+          type: 7,
+          name: 'channel',
+          description: 'Channel for the team selection panel (default: this channel)',
           required: false,
         },
       ],
@@ -1198,6 +1204,52 @@ export const TEAMS_COMMAND = {
       options: [
         { type: 3, name: 'team', description: 'Team name or abbreviation', required: true },
         { type: 3, name: 'emoji', description: 'Emoji or custom emoji', required: true },
+      ],
+    },
+    {
+      type: 1,
+      name: 'emoji-sync',
+      description: 'Match team emojis by name from this server',
+      options: [
+        {
+          type: 5,
+          name: 'overwrite',
+          description: 'Replace emojis already set (default: keep them)',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'history',
+      description: 'View recent team claim, release, and repair events',
+      options: [
+        {
+          type: 4,
+          name: 'limit',
+          description: 'Events to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'refresh',
+      description: 'Refresh the existing team selection panel',
+    },
+    {
+      type: 1,
+      name: 'repair',
+      description: 'Preview or repair inconsistent team claims',
+      options: [
+        {
+          type: 5,
+          name: 'apply',
+          description: 'Save the fixes (default: preview only)',
+          required: false,
+        },
       ],
     },
     {
@@ -2559,6 +2611,116 @@ export const TEAMNOTIFICATIONS_COMMAND = {
   ],
 };
 
+// /week-control — commissioner override for the dynasty clock.
+// Handler lives in src/lib/discord/commands/week-control.ts.
+// Option types: 3 = STRING, 4 = INTEGER
+export const WEEK_CONTROL_COMMAND = {
+  name: 'week-control',
+  description: "Commissioner: set, advance, or regress a dynasty's week",
+  options: [
+    {
+      type: 3,
+      name: 'action',
+      description: 'What to do with the dynasty week',
+      required: true,
+      choices: [
+        { name: 'Advance one step', value: 'advance' },
+        { name: 'Set a week', value: 'set' },
+        { name: 'Regress a week', value: 'regress' },
+      ],
+    },
+    {
+      type: 4,
+      name: 'week',
+      description: 'Week to move to (needed for set; target for regress)',
+      required: false,
+      min_value: 0,
+      max_value: 60,
+    },
+    {
+      type: 3,
+      name: 'phase',
+      description: 'Phase to set (optional; default: current phase)',
+      required: false,
+      choices: [
+        { name: 'Setup', value: 'setup' },
+        { name: 'Preseason', value: 'preseason' },
+        { name: 'Regular season', value: 'regular' },
+        { name: 'Playoffs', value: 'postseason' },
+        { name: 'Off-season', value: 'offseason' },
+      ],
+    },
+  ],
+};
+
+// /weekly-ops — official weekly matchup posts.
+// Handlers live in src/lib/discord/commands/weekly-ops.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 7 = CHANNEL
+export const WEEKLY_OPS_COMMAND = {
+  name: 'weekly-ops',
+  description: 'Publish and manage official weekly matchup posts',
+  options: [
+    {
+      type: 1,
+      name: 'add',
+      description: 'Publish an official matchup card to the league channel',
+      options: [
+        { type: 3, name: 'home', description: 'Home team name or abbreviation', required: true },
+        { type: 3, name: 'away', description: 'Away team name or abbreviation', required: true },
+        {
+          type: 4,
+          name: 'week',
+          description: 'Week number (default: the current dynasty week)',
+          required: false,
+          min_value: 0,
+          max_value: 60,
+        },
+        {
+          type: 3,
+          name: 'note',
+          description: 'Short note under the matchup (optional)',
+          required: false,
+          max_length: 200,
+        },
+        {
+          type: 7,
+          name: 'channel',
+          description: 'Channel to post in (default: announcement channel)',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'list',
+      description: 'List published weekly ops items',
+      options: [
+        {
+          type: 4,
+          name: 'week',
+          description: 'Only show items for this week',
+          required: false,
+          min_value: 0,
+          max_value: 60,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'remove',
+      description: 'Remove a published weekly ops item and its card',
+      options: [
+        {
+          type: 3,
+          name: 'id',
+          description: 'Item id from /weekly-ops add or list',
+          required: true,
+        },
+      ],
+    },
+  ],
+};
+
 export const RISE_DYNASTY_COMMANDS = [
   GAME_COMMAND,
   PACKET_COMMAND,
@@ -2587,4 +2749,6 @@ export const RISE_DYNASTY_COMMANDS = [
   SEASON_SCHEDULE_COMMAND,
   TEAMNOTIFICATIONS_COMMAND,
   IMPORT_SCREENSHOT_COMMAND,
+  WEEK_CONTROL_COMMAND,
+  WEEKLY_OPS_COMMAND,
 ];

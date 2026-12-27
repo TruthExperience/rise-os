@@ -145,6 +145,37 @@ export async function getDynastyChannel(
   }
 }
 
+/** The server's custom emojis, for /teams emoji-sync. */
+export async function listDynastyGuildEmojis(guildId: string): Promise<
+  | { ok: true; emojis: { id: string; name: string; animated: boolean }[] }
+  | { ok: false; status: number; error: string }
+> {
+  const res = await call(`/guilds/${guildId}/emojis`, { method: 'GET' })
+  if (!res) return { ok: false, status: 0, error: 'Could not reach Discord.' }
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status,
+      error:
+        res.status === 403
+          ? 'The bot cannot read this server\'s emojis.'
+          : `Discord returned ${res.status}.`,
+    }
+  }
+  const json = (await res.json().catch(() => null)) as unknown
+  if (!Array.isArray(json)) {
+    return { ok: false, status: 0, error: 'Discord did not return the emoji list.' }
+  }
+  const emojis = (json as { id?: unknown; name?: unknown; animated?: unknown }[])
+    .filter((item) => typeof item?.id === 'string' && typeof item?.name === 'string')
+    .map((item) => ({
+      id: item.id as string,
+      name: item.name as string,
+      animated: item.animated === true,
+    }))
+  return { ok: true, emojis }
+}
+
 /** True when the message still exists in that channel. */
 export async function dynastyMessageExists(channelId: string, messageId: string): Promise<boolean> {
   const res = await call(`/channels/${channelId}/messages/${messageId}`, { method: 'GET' })
