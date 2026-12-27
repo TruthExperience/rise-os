@@ -939,6 +939,28 @@ export async function recordScores(
 }
 
 /**
+ * Deletes one season's playoff fixtures across the given weeks, for an
+ * explicit bracket reset. Regular-season games carry no season_id, so they
+ * are never touched.
+ */
+export async function clearPlayoffGames(input: {
+  leagueId: string;
+  seasonId: string;
+  weeks: number[];
+}): Promise<Result<{ deleted: number }>> {
+  if (input.weeks.length === 0) return { ok: true, value: { deleted: 0 } };
+  const { data, error } = await db()
+    .from("games")
+    .delete()
+    .eq("league_id", input.leagueId)
+    .eq("season_id", input.seasonId)
+    .in("week", input.weeks)
+    .select("id");
+  if (error) return failed("playoff clear", error);
+  return { ok: true, value: { deleted: (data ?? []).length } };
+}
+
+/**
  * One game in a calendar week between two franchises, in either home/away
  * order. Used by `/league report` and `/league result` so a typed pair of team
  * names lands on the real fixture instead of a second copy of it.

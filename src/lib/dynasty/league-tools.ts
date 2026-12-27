@@ -825,3 +825,82 @@ export function auditSeasonSchedule(
     ties,
   };
 }
+
+// ─── Batch 9: playoff qualification ─────────────────────────────────────
+
+export interface QualifyStandingRow {
+  franchiseId: string;
+  name: string;
+  wins: number;
+  losses: number;
+  ties: number;
+  pointsFor: number;
+  pointsAgainst: number;
+  winPct: number;
+}
+
+export interface QualifyTeam {
+  id: string;
+  name: string;
+  wins: number;
+  losses: number;
+  ties: number;
+  winPct: number;
+  tag: "conference" | "at-large";
+  conference: string | null;
+}
+
+/**
+ * Picks the playoff field: each conference's best team by record first, then
+ * the best remaining teams by record, up to fieldSize. A team with no
+ * conference — or a league with no conferences set — simply qualifies as
+ * at-large. Ties break on point difference, points scored, then name.
+ */
+export function qualifyPlayoffTeams(input: {
+  standings: QualifyStandingRow[];
+  conferences: { franchiseId: string; conference: string | null }[];
+  fieldSize: number;
+}): QualifyTeam[] {
+  const rank = (a: QualifyStandingRow, b: QualifyStandingRow) =>
+    b.winPct - a.winPct ||
+    b.pointsFor - b.pointsAgainst - (a.pointsFor - a.pointsAgainst) ||
+    b.pointsFor - a.pointsFor ||
+    a.name.localeCompare(b.name);
+  const ranked = [...input.standings].sort(rank);
+
+  const conferenceOf = new Map<string, string>();
+  for (const entry of input.conferences) {
+    const name = (entry.conference ?? "").replace(/\s+/g, " ").trim();
+    if (entry.franchiseId && name) conferenceOf.set(entry.franchiseId, name);
+  }
+
+  const bestByConference = new Map<string, QualifyStandingRow>();
+  for (const row of ranked) {
+    const conference = conferenceOf.get(row.franchiseId);
+    if (!conference) continue;
+    const key = conference.toLowerCase();
+    if (!bestByConference.has(key)) bestByConference.set(key, row);
+  }
+  const champions = [...bestByConference.values()].sort(rank);
+
+  const size = Math.max(0, Math.trunc(input.fieldSize));
+  const picked: QualifyTeam[] = [];
+  const seen = new Set<string>();
+  const add = (row: QualifyStandingRow, tag: QualifyTeam["tag"]) => {
+    if (picked.length >= size || seen.has(row.franchiseId)) return;
+    seen.add(row.franchiseId);
+    picked.push({
+      id: row.franchiseId,
+      name: row.name,
+      wins: row.wins,
+      losses: row.losses,
+      ties: row.ties,
+      winPct: row.winPct,
+      tag,
+      conference: tag === "conference" ? conferenceOf.get(row.franchiseId) ?? null : null,
+    });
+  };
+  for (const row of champions) add(row, "conference");
+  for (const row of ranked) add(row, "at-large");
+  return picked;
+}

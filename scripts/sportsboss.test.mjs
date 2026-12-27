@@ -73,6 +73,7 @@ import {
   normalizeHistoryKind,
   parseCount,
   parseReportNumber,
+  qualifyPlayoffTeams,
   rankCoachLegacy,
   rankingsPanelText,
   roundRobinSchedule,
@@ -964,5 +965,70 @@ test("season schedule audit finds gaps, double bookings and rematches", () => {
   assert.equal(
     audit.doubleBooked.some((row) => row.week === 2),
     false
+  );
+});
+
+test("playoff qualification picks conference champions first, then at-large teams", () => {
+  const row = (franchiseId, name, wins, losses, pointsFor, pointsAgainst) => ({
+    franchiseId,
+    name,
+    wins,
+    losses,
+    ties: 0,
+    pointsFor,
+    pointsAgainst,
+    winPct: wins / (wins + losses),
+  });
+  const standings = [
+    row("a", "Alabama", 11, 1, 400, 200),
+    row("b", "Georgia", 10, 2, 380, 210),
+    row("c", "Ohio State", 10, 2, 390, 190),
+    row("d", "Oregon", 9, 3, 350, 240),
+    row("e", "Texas", 8, 4, 320, 260),
+    row("f", "Notre Dame", 8, 4, 300, 250),
+  ];
+  const conferences = [
+    { franchiseId: "a", conference: "SEC" },
+    { franchiseId: "b", conference: "SEC" },
+    { franchiseId: "c", conference: "Big Ten" },
+    { franchiseId: "d", conference: "Big Ten" },
+    { franchiseId: "e", conference: "SEC" },
+  ];
+
+  const four = qualifyPlayoffTeams({ standings, conferences, fieldSize: 4 });
+  assert.deepEqual(
+    four.map((team) => `${team.name}:${team.tag}${team.conference ? `:${team.conference}` : ""}`),
+    [
+      "Alabama:conference:SEC",
+      "Ohio State:conference:Big Ten",
+      "Georgia:at-large",
+      "Oregon:at-large",
+    ]
+  );
+
+  // Lower-ranked conference champion still qualifies ahead of a better at-large team.
+  const upset = qualifyPlayoffTeams({
+    standings: [
+      row("a", "Alabama", 11, 1, 400, 200),
+      row("b", "Georgia", 10, 2, 380, 210),
+      row("c", "Ohio State", 6, 6, 300, 300),
+    ],
+    conferences: [
+      { franchiseId: "a", conference: "SEC" },
+      { franchiseId: "b", conference: "SEC" },
+      { franchiseId: "c", conference: "Big Ten" },
+    ],
+    fieldSize: 2,
+  });
+  assert.deepEqual(
+    upset.map((team) => team.name),
+    ["Alabama", "Ohio State"]
+  );
+
+  // No conferences set: everyone is at-large, best records first.
+  const noConferences = qualifyPlayoffTeams({ standings, conferences: [], fieldSize: 3 });
+  assert.deepEqual(
+    noConferences.map((team) => `${team.name}:${team.tag}`),
+    ["Alabama:at-large", "Ohio State:at-large", "Georgia:at-large"]
   );
 });
