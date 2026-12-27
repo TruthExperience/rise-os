@@ -38,7 +38,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -395,6 +395,39 @@ Schedule, roster and administration tools (batch 8):
   bracket. Seeds come from the hand-set field (`/season playoffs`) or the
   standings, and each round shows its scheduled games, scores, winners, byes
   and the champion when the final is decided.
+
+Playoff and season administration (batch 9):
+
+- `/league-admin playoff-qualify [teams:…]` — staff set the playoff field for
+  the current season. With no option, each conference's best team by record
+  qualifies first (conferences come from `rise_os.dynasty_teams.conference`),
+  then the best remaining teams by record fill the field size from the game
+  title (CFB: 12). Records are read from final scores; ties break on point
+  difference, points scored, then name. `teams` names the seeds by hand in
+  order. Saves `settings.playoff_field` for this season.
+- `/league-admin playoff-setup [reset:true]` — staff create or reset the
+  current season bracket. Seeds come from the playoff field, or the standings
+  when no field is set. In the post-season it writes round 1 (first-round
+  byes are reported), refuses when a bracket already exists unless
+  `reset:true`, and `reset:true` deletes this season's playoff games and
+  reopens round 1 at week 1. Before the post-season it saves the field the
+  bracket will use.
+- `/league-admin playoff-result home:… away:… home_score:… away_score:…` —
+  staff record a playoff result (post-season only, no ties). The result is
+  written to the real fixture, the round's other games are checked, and when
+  the round is complete the next round is written to the calendar and the
+  season state moves to that round. The final round names the champion but
+  leaves closing to `season-close`. A final game cannot be changed once a
+  later round is on the calendar; use `playoff-setup reset:true` first.
+- `/league-admin season-close [force:true]` — staff close a finished season.
+  Refuses while games have no final score unless `force:true`. With a playoff
+  title the final winner is champion (runner-up recorded); without playoffs
+  the best record is champion. Saves the champion record in league history
+  when none exists for that season, then moves the dynasty to the off-season.
+- `/league-admin season-start [weeks:…]` — staff open the next season from
+  the off-season: preseason, week 0, season number + 1. `weeks` sets the
+  regular-season length (1–40) for this season. Clears the old playoff field
+  and reports the calendar the game title uses.
 
 ## App and Discord sync
 

@@ -171,6 +171,11 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/league standings [limit]` | anyone | Calculates standings from recorded final scores |
 | `/league-admin conference-set team:… conference:…` | staff | Assigns a registered team to a conference |
 | `/league-admin playoff-bracket` | anyone | Shows the current season playoff bracket |
+| `/league-admin playoff-qualify [teams]` | staff | Picks the playoff field: conference champions, then at-large teams |
+| `/league-admin playoff-setup [reset]` | staff | Creates or resets the current season playoff bracket |
+| `/league-admin playoff-result home:… away:… home_score:… away_score:…` | staff | Records a playoff result; winner advances automatically |
+| `/league-admin season-close [force]` | staff | Checks the season, records the champion, opens the off-season |
+| `/league-admin season-start [weeks]` | staff | Starts the next season after the prior season closed |
 | `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |
