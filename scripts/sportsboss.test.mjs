@@ -119,6 +119,18 @@ import {
   weekControlTarget,
   weeklyOpsCard,
 } from "../src/lib/dynasty/team-admin-tools.ts";
+import {
+  communitySettingsWithChannel,
+  communityStatusLabel,
+  normalizeCommunityQueueStatus,
+  normalizeCommunityStatus,
+  readCommunityChannel,
+  validateCommunityDecision,
+} from "../src/lib/dynasty/community-tools.ts";
+import {
+  parseBackupSnapshot,
+  verifyDynastyData,
+} from "../src/lib/dynasty/recovery-tools.ts";
 
 test("motion input is cleaned and validated", () => {
   const ok = validateMotionInput({
@@ -1417,4 +1429,104 @@ test("weekly ops featured card and team season view", () => {
     teamScheduleText({ dynastyName: "X", teamName: "Y", games: [] }),
     /No games on record/
   );
+});
+
+test("community status, decision and channel helpers", () => {
+  assert.equal(normalizeCommunityStatus("approve"), "approved");
+  assert.equal(normalizeCommunityStatus("rejected"), "declined");
+  assert.equal(normalizeCommunityStatus("Reopen"), "pending");
+  assert.equal(normalizeCommunityStatus("maybe"), null);
+  assert.equal(communityStatusLabel("approved"), "Approved");
+  assert.equal(normalizeCommunityQueueStatus(undefined), "pending");
+  assert.equal(normalizeCommunityQueueStatus("all"), "all");
+
+  const okDecision = validateCommunityDecision({ action: "approved", note: "  good idea " });
+  assert.equal(okDecision.ok, true);
+  assert.equal(okDecision.status, "approved");
+  assert.equal(okDecision.note, "good idea");
+  const badDecision = validateCommunityDecision({ action: "archive" });
+  assert.equal(badDecision.ok, false);
+  const longNote = validateCommunityDecision({ action: "declined", note: "x".repeat(401) });
+  assert.equal(longNote.ok, false);
+
+  const settings = communitySettingsWithChannel({ other: 1 }, "123456789012345678");
+  assert.equal(readCommunityChannel(settings), "123456789012345678");
+  assert.equal(readCommunityChannel({ community: { channel_id: "abc" } }), null);
+  assert.equal(readCommunityChannel(null), null);
+});
+
+test("backup snapshot check accepts valid snapshots and rejects bad ones", () => {
+  const snapshot = {
+    version: 1,
+    taken_at: "2026-12-27T00:00:00Z",
+    dynasty: { id: "d1", name: "Rise Dynasty" },
+    teams: [{ id: "t1", name: "Oregon" }],
+    coaches: [{ id: "c1", discord_id: "u1", team_id: "t1", status: "active" }],
+    ready: [{ discord_id: "u1", season_number: 1, week: 2, phase: "regular", ready: true }],
+  };
+  const parsed = parseBackupSnapshot(snapshot, "d1");
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.value.teams.length, 1);
+  assert.equal(parsed.value.takenAt, "2026-12-27T00:00:00Z");
+
+  assert.equal(parseBackupSnapshot(null).ok, false);
+  assert.equal(parseBackupSnapshot({ ...snapshot, version: 2 }).ok, false);
+  assert.equal(parseBackupSnapshot(snapshot, "other").ok, false);
+  assert.equal(parseBackupSnapshot({ ...snapshot, teams: [] }).ok, false);
+  assert.equal(parseBackupSnapshot({ ...snapshot, ready: undefined }).ok, false);
+  assert.equal(
+    parseBackupSnapshot({
+      ...snapshot,
+      coaches: [{ id: "c1", discord_id: "u1", team_id: "gone", status: "active" }],
+    }).ok,
+    false
+  );
+});
+
+test("dynasty verification reports claim issues and harmless notes apart", () => {
+  const base = {
+    dynasty: { name: "Rise Dynasty", max_teams: 10, season_number: 2, week: 3, phase: "regular" },
+    teams: [{ id: "t1", name: "Oregon" }, { id: "t2", name: "Alabama" }],
+    coaches: [
+      { id: "c1", discord_id: "u1", display_name: "Ana", team_id: "t1", status: "active", role: "commissioner", joined_at: "2026-01-01T00:00:00Z" },
+      { id: "c2", discord_id: "u2", display_name: "Ben", team_id: "t1", status: "active", role: "coach", joined_at: "2026-01-02T00:00:00Z" },
+      { id: "c3", discord_id: "u3", display_name: "Cam", team_id: null, status: "active", role: "coach", joined_at: "2026-01-03T00:00:00Z" },
+    ],
+    ready: [
+      { season_number: 2, week: 3, phase: "regular", ready: true },
+      { season_number: 1, week: 9, phase: "regular", ready: true },
+    ],
+  };
+  const result = verifyDynastyData(base);
+  assert.equal(result.ok, false);
+  assert.equal(result.issues.length, 1);
+  assert.match(result.issues[0], /also holds Oregon/);
+  assert.equal(result.notes.some((n) => /hold no team/.test(n)), true);
+  assert.equal(result.notes.some((n) => /1 team is open/.test(n)), true);
+  assert.equal(result.notes.some((n) => /1 ready mark is from earlier/.test(n)), true);
+  assert.equal(result.stats.claimedTeams, 1);
+  assert.equal(result.stats.activeCommissioners, 1);
+
+  const clean = verifyDynastyData({ ...base, coaches: [base.coaches[0], base.coaches[2]], ready: [] });
+  assert.equal(clean.ok, true);
+  assert.equal(clean.issues.length, 0);
+
+  const noTeams = verifyDynastyData({ dynasty: base.dynasty, teams: [], coaches: [] });
+  assert.equal(noTeams.ok, false);
+  assert.equal(noTeams.issues.some((i) => /No teams are registered/.test(i)), true);
+  assert.equal(noTeams.notes.includes("No coaches have joined yet."), true);
+
+  const tooMany = verifyDynastyData({
+    dynasty: { ...base.dynasty, max_teams: 1 },
+    teams: base.teams,
+    coaches: [base.coaches[0]],
+  });
+  assert.equal(tooMany.issues.some((i) => /team limit is 1/.test(i)), true);
+
+  const noCommissioner = verifyDynastyData({
+    dynasty: base.dynasty,
+    teams: base.teams,
+    coaches: [{ ...base.coaches[2], role: "coach" }],
+  });
+  assert.equal(noCommissioner.issues.some((i) => /No active commissioner/.test(i)), true);
 });
