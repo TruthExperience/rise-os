@@ -406,6 +406,56 @@ export async function readGamesForWeeks(
 }
 
 /**
+ * Every fixture one franchise plays in the league, across all calendar weeks
+ * (regular season and post-season), ordered by week. Used by
+ * /weekly-ops team-season.
+ */
+export async function readTeamSchedule(
+  leagueId: string,
+  franchiseId: string
+): Promise<Result<ScheduleGame[]>> {
+  const { data, error } = await db()
+    .from("games")
+    .select("id, week, home_franchise_id, away_franchise_id, home_score, away_score, played_at")
+    .eq("league_id", leagueId)
+    .or(`home_franchise_id.eq.${franchiseId},away_franchise_id.eq.${franchiseId}`)
+    .order("week", { ascending: true })
+    .order("home_franchise_id", { ascending: true });
+
+  if (error) return failed("team schedule", error);
+  const rows = (data ?? []) as GameRow[];
+  if (rows.length === 0) return { ok: true, value: [] };
+
+  const ids = Array.from(
+    new Set(rows.flatMap((row) => [row.home_franchise_id, row.away_franchise_id]))
+  );
+  const { data: teams, error: teamError } = await db()
+    .from("franchises")
+    .select("id, name, abbreviation")
+    .in("id", ids);
+  if (teamError) return failed("franchise names", teamError);
+
+  const names = nameMap(
+    (teams ?? []) as { id: string; name: string | null; abbreviation: string | null }[]
+  );
+
+  return {
+    ok: true,
+    value: rows.map((row) => ({
+      id: row.id,
+      week: row.week,
+      homeTeamId: row.home_franchise_id,
+      awayTeamId: row.away_franchise_id,
+      homeName: names.get(row.home_franchise_id) ?? "Unknown team",
+      awayName: names.get(row.away_franchise_id) ?? "Unknown team",
+      homeScore: row.home_score,
+      awayScore: row.away_score,
+      playedAt: row.played_at,
+    })),
+  };
+}
+
+/**
  * What is on record right now for a set of fixtures, by id.
  *
  * A planned score is checked against this before it is written: a result

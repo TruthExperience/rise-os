@@ -114,6 +114,7 @@ import {
   matchTeamEmoji,
   normalizeEmojiKey,
   teamHistoryLabel,
+  teamScheduleText,
   teamSelectionPanelText,
   weekControlTarget,
   weeklyOpsCard,
@@ -1384,4 +1385,36 @@ test("weekly ops card names both teams, week and optional note", () => {
   assert.match(card, /Game of the Week/);
   const plain = weeklyOpsCard({ dynastyName: "X", stateLabel: "Setup", seasonNumber: 1, week: 0, home: "A", away: "B" });
   assert.equal(plain.includes("\n\n"), false);
+});
+
+test("weekly ops featured card and team season view", () => {
+  const gotw = weeklyOpsCard({
+    dynastyName: "Rise Dynasty",
+    stateLabel: "Regular season · Week 5",
+    seasonNumber: 1,
+    week: 5,
+    home: "Oregon",
+    away: "Alabama",
+    featured: true,
+  });
+  assert.match(gotw, /⭐ \*\*Game of the Week — Rise Dynasty\*\*/);
+  assert.equal(gotw.includes("Official matchup"), false);
+
+  const text = teamScheduleText({
+    dynastyName: "Rise Dynasty",
+    teamName: "🦆 Oregon",
+    games: [
+      { label: "Week 0", opponent: "Alabama", home: true, scoreLine: "28–21", result: "W" },
+      { label: "Week 1", opponent: "Georgia", home: false, scoreLine: "not played", result: null },
+      { label: "Week 2", opponent: "Ohio State", home: true, scoreLine: "17–17", result: "T" },
+    ],
+  });
+  assert.match(text, /\*\*Games\*\* — 3 · \*\*Record\*\* — 1–0–1/);
+  assert.match(text, /Week 0 · vs Alabama — 28–21 W/);
+  assert.match(text, /Week 1 · @ Georgia — not played/);
+  assert.match(text, /Week 2 · vs Ohio State — 17–17 T/);
+  assert.match(
+    teamScheduleText({ dynastyName: "X", teamName: "Y", games: [] }),
+    /No games on record/
+  );
 });
