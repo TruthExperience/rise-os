@@ -930,9 +930,10 @@ export const LEAGUE_COMMAND = {
   ],
 };
 
-// /league-admin — league administration: team conferences and the current
-// playoff bracket. Handlers live in src/lib/discord/commands/league.ts.
-// Option types: 1 = SUB_COMMAND, 3 = STRING
+// /league-admin — league administration: team conferences, the playoff
+// bracket and field, playoff results, and season close/start. Handlers live in
+// src/lib/discord/commands/league.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 5 = BOOLEAN
 export const LEAGUE_ADMIN_COMMAND = {
   name: 'league-admin',
   description: 'League administration: conferences and the playoff bracket',
@@ -962,6 +963,98 @@ export const LEAGUE_ADMIN_COMMAND = {
       type: 1,
       name: 'playoff-bracket',
       description: 'View the current season playoff bracket',
+    },
+    {
+      type: 1,
+      name: 'playoff-qualify',
+      description: 'Select the playoff teams from conference champions and standings',
+      options: [
+        {
+          type: 3,
+          name: 'teams',
+          description: 'Team names in seed order, comma-separated (optional)',
+          required: false,
+          max_length: 1200,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'playoff-setup',
+      description: 'Create or reset the current season playoff bracket',
+      options: [
+        {
+          type: 5,
+          name: 'reset',
+          description: "Reset to round 1 and clear this season's playoff games",
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'playoff-result',
+      description: 'Record a playoff result; the winner advances automatically',
+      options: [
+        {
+          type: 3,
+          name: 'home',
+          description: 'Home team name or abbreviation',
+          required: true,
+          max_length: 60,
+        },
+        {
+          type: 3,
+          name: 'away',
+          description: 'Away team name or abbreviation',
+          required: true,
+          max_length: 60,
+        },
+        {
+          type: 4,
+          name: 'home_score',
+          description: 'Home final score',
+          required: true,
+          min_value: 0,
+          max_value: 500,
+        },
+        {
+          type: 4,
+          name: 'away_score',
+          description: 'Away final score',
+          required: true,
+          min_value: 0,
+          max_value: 500,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'season-close',
+      description: 'Close a completed season after all games and data are checked',
+      options: [
+        {
+          type: 5,
+          name: 'force',
+          description: 'Close even if some games have no final score',
+          required: false,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'season-start',
+      description: 'Start the next season after the prior season has closed',
+      options: [
+        {
+          type: 4,
+          name: 'weeks',
+          description: "Regular-season length in weeks (default: the game title's own)",
+          required: false,
+          min_value: 1,
+          max_value: 40,
+        },
+      ],
     },
   ],
 };
