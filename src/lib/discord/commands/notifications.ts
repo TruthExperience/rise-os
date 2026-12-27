@@ -15,6 +15,7 @@ import { applyDynastyState, getDynasty, logDynastyChange } from "@/lib/dynasty/s
 import { dynastyStateLabel, dynastyStateOf } from "@/lib/dynasty/types";
 import { canManageDynasty } from "./dynasty-access";
 import { postDynastyMessage } from "@/lib/discord/dispute-discord";
+import { logNotification } from "@/lib/dynasty/notification-log";
 import {
   ANNOUNCEMENT_EVENTS,
   announcementEventLabel,
@@ -176,6 +177,17 @@ registerCommand("notifications_test", async (ctx) => {
   ].join("\n");
 
   const posted = await postDynastyMessage(current.channelId, text);
+  await logNotification({
+    leagueId: dynasty.league_id,
+    dynastyId: dynasty.id,
+    kind: "channel",
+    category: "notifications_test",
+    target: current.channelId,
+    status: posted.ok ? "sent" : "failed",
+    error: posted.ok ? null : posted.error,
+    summary: `Test announcement for ${dynasty.name}`,
+    createdByDiscordId: ctx.discordUserId,
+  });
   if (!posted.ok) {
     return say(
       `Could not post in <#${current.channelId}>: ${posted.error} Check that the bot can view the channel and send messages.`

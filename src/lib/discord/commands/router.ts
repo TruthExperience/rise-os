@@ -318,6 +318,14 @@ import "./notifications";
 import "./panels";
 // Side-effect import: registers /poll create.
 import "./poll";
+// Side-effect import: registers /reliability profile.
+import "./reliability";
+// Side-effect import: registers /reset-dynasty.
+import "./reset-dynasty";
+// Side-effect import: registers /season-schedule.
+import "./season-schedule";
+// Side-effect import: registers the teamnotifications_* commands.
+import "./teamnotifications";
 // Side-effect import: registers /import-screenshot.
 import "./import-screenshot";
 // Side-effect import: registers the setup command.
