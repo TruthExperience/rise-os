@@ -185,6 +185,12 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/notifications test` | staff | Sends a test message to the configured announcement channel |
 | `/panels refresh` | staff | Refreshes every saved public panel for the league in one go |
 | `/poll create question:… options:…` | staff | Posts a public reaction poll in the Competition panel channel |
+| `/reliability profile [coach]` | anyone | Shows a coach's dispute history in this dynasty |
+| `/reset-dynasty confirm:… [note]` | staff | Backs up the dynasty, then restarts it at Off-Season week 0 |
+| `/season-schedule schedule:…` | staff | Imports a whole season schedule from one paste |
+| `/teamnotifications alerts [days]` | staff | Checks for repeated notification failures and counts |
+| `/teamnotifications export [days]` | staff | Exports recent notification history as a CSV attachment |
+| `/teamnotifications health [days]` | staff | Shows notification delivery outcomes and counts |
 | `/teams setup names:… [conference] [division]` | same managers | Adds teams; existing names are reported, never renamed or reset |
 | `/teams list` | anyone | Every team and the coach holding it |
 | `/teams assign` / `transfer` | same managers | First team, or moving between teams |

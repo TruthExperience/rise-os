@@ -95,6 +95,13 @@ import {
   isAnnouncementChannelId,
   readAnnouncementSettings,
 } from "../src/lib/discord/announce-tools.ts";
+import { parseSeasonSchedule } from "../src/lib/dynasty/season-schedule.ts";
+import {
+  notificationAlerts,
+  notificationCsv,
+  notificationStats,
+} from "../src/lib/dynasty/notification-tools.ts";
+import { summarizeCoachDisputes } from "../src/lib/dynasty/reliability-tools.ts";
 
 test("motion input is cleaned and validated", () => {
   const ok = validateMotionInput({
@@ -1110,4 +1117,88 @@ test("announcement settings default on and toggle per event", () => {
 
   const badChannel = readAnnouncementSettings({ announcements: { channel_id: "bad" } });
   assert.equal(badChannel.channelId, null);
+});
+
+test("season schedule parser reads week lines in vs, @ and comma forms", () => {
+  const text = [
+    "# season",
+    "Week 1: Alabama vs Georgia",
+    "Week 2: Georgia @ Ohio State",
+    "3 - Oregon at Michigan",
+    "4, LSU, Florida",
+    "",
+    "Not a game",
+    "Week 5: Duke vs Duke",
+    "Week 31: A vs B",
+    "Week 6: Alabama",
+  ].join("\n");
+  const { entries, problems } = parseSeasonSchedule(text);
+  assert.equal(entries.length, 4);
+  assert.deepEqual(entries[0], { line: 2, week: 1, home: "Alabama", away: "Georgia" });
+  assert.deepEqual(entries[1], { line: 3, week: 2, home: "Ohio State", away: "Georgia" });
+  assert.deepEqual(entries[2], { line: 4, week: 3, home: "Michigan", away: "Oregon" });
+  assert.deepEqual(entries[3], { line: 5, week: 4, home: "LSU", away: "Florida" });
+  assert.equal(problems.length, 4);
+  assert.deepEqual(
+    parseSeasonSchedule("").entries,
+    []
+  );
+});
+
+test("notification stats, alerts and CSV export summarize outcomes", () => {
+  const rows = [
+    { id: "1", created_at: "2026-12-27T10:00:00Z", kind: "channel", category: "results", status: "sent", target: "c1", error: null, summary: "A 1-0 B, final", related_kind: null, related_id: null },
+    { id: "2", created_at: "2026-12-27T11:00:00Z", kind: "channel", category: "results", status: "failed", target: "c1", error: "Discord returned 403.", summary: "C 2-0 D" },
+    { id: "3", created_at: "2026-12-27T12:00:00Z", kind: "dm", category: "matchups", status: "failed", target: "u1", error: "Discord returned 403." },
+    { id: "4", created_at: "2026-12-27T13:00:00Z", kind: "dm", category: "matchups", status: "failed", target: "u2", error: "They have direct messages closed." },
+  ];
+  const stats = notificationStats(rows);
+  assert.equal(stats.total, 4);
+  assert.equal(stats.sent, 1);
+  assert.equal(stats.failed, 3);
+  assert.equal(stats.skipped, 0);
+  assert.equal(stats.channel, 2);
+  assert.equal(stats.dm, 2);
+  assert.equal(stats.failureRate, 0.75);
+  assert.equal(stats.byCategory[0].category, "matchups");
+  assert.equal(stats.byCategory[0].failed, 2);
+  assert.equal(stats.byCategory[0].lastFailureAt, "2026-12-27T13:00:00Z");
+
+  const alerts = notificationAlerts(rows);
+  assert.equal(
+    alerts.some(
+      (a) => a.group === "category" && a.label.includes("Game-time requests") && a.failures === 2
+    ),
+    true
+  );
+  assert.equal(
+    alerts.some(
+      (a) => a.group === "error" && a.message.includes("Discord returned 403.") && a.failures === 2
+    ),
+    true
+  );
+  assert.deepEqual(notificationAlerts(rows, { minFailures: 3 }), []);
+
+  const lines = notificationCsv(rows).split("\n");
+  assert.equal(lines.length, 5);
+  assert.equal(lines[0], "id,created_at,kind,category,status,target,error,summary,related_kind,related_id");
+  assert.match(lines[1], /"A 1-0 B, final"/);
+  assert.equal(lines[4].startsWith("4,2026-12-27T13:00:00Z,dm,matchups,failed,u2,"), true);
+});
+
+test("coach dispute summary counts statuses, categories and last decision", () => {
+  const summary = summarizeCoachDisputes([
+    { status: "resolved", category: "game", decided_at: "2026-12-01T00:00:00Z" },
+    { status: "dismissed", category: "conduct", decided_at: "2026-12-10T00:00:00Z" },
+    { status: "open", category: "game", decided_at: null },
+    { status: "assigned", category: "rules" },
+  ]);
+  assert.equal(summary.total, 4);
+  assert.equal(summary.resolved, 1);
+  assert.equal(summary.dismissed, 1);
+  assert.equal(summary.open, 1);
+  assert.equal(summary.assigned, 1);
+  assert.equal(summary.decided, 2);
+  assert.deepEqual(summary.byCategory, { game: 2, conduct: 1, rules: 1 });
+  assert.equal(summary.lastDecidedAt, "2026-12-10T00:00:00Z");
 });
