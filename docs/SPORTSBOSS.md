@@ -38,7 +38,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create`, `/reliability profile`, `/reset-dynasty`, `/season-schedule`, `/teamnotifications alerts|export|health` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -465,6 +465,45 @@ Scheduling, announcements, panels and polls (batch 10):
   where the Competition panel is saved (`/league panel` posts it). Answers are
   separated by commas or new lines, 2–10 answers, and each gets a number
   reaction so members vote by reacting. The question is 2–200 characters.
+
+Team tools, reliability and notifications (batch 11):
+
+- `/reliability profile [coach:@user]` — anyone: one coach's dispute history
+  in the league (default: you). Shows team and role, disputes filed, counts by
+  status (open, assigned, resolved, dismissed), decided count with the last
+  decision date, counts by category and the newest 8 cases with their
+  decision text. Reads `rise_os.sportsboss_disputes`; a decision is free text,
+  so the profile does not score who was right.
+- `/reset-dynasty confirm:true [note:…]` — staff: saves a backup in
+  `rise_os.dynasty_backups` (label `pre-reset`) and moves the dynasty to
+  Off-Season, week 0. The season number, teams, coaches, games, results and
+  history stay; `settings.playoff_field` is cleared. Without `confirm:true`
+  it only explains what would happen. Logs `dynasty.reset`.
+- `/season-schedule schedule:…` — staff: imports a whole season schedule from
+  one paste, one game per line with the week first: `Week 1: Alabama vs
+  Georgia` (first team home), `Week 2: Georgia @ Ohio State` (or `at`; the
+  team before it is away), or `4, LSU, Florida` (`home, away`). Games go
+  through `addWeekFixtures`, the same writer as `/league schedule-add`: a
+  pairing already on the calendar is counted as existing, a team already
+  playing that week is skipped, and unknown team names or bad lines are
+  listed. Logs `league.season-schedule`.
+- `/teamnotifications health [days:…]` — staff: delivery outcomes and counts
+  from `rise_os.notification_log` (migration 20261227_02): attempted, sent,
+  failed, skipped, failure rate, channel post and direct message counts,
+  per-category counts and the last failure time. Default 30 days, max 90.
+- `/teamnotifications alerts [days:…]` — staff: repeated failures in the
+  window (default 14 days, max 90): any category with 2 or more failed sends
+  and any identical Discord error seen 2 or more times, worst first, with
+  common causes (missing channel permissions, closed DMs).
+- `/teamnotifications export [days:…]` — staff: recent notification history
+  (default 30 days, max 90, up to 1000 rows) as a CSV attachment. Columns:
+  id, created_at, kind, category, status, target, error, summary,
+  related_kind, related_id.
+
+The notification log gains a row when the bot actually tries to send:
+announcements from the `/notifications` categories, `/notifications test`,
+`/matchup` request cards and direct messages, and dispute ruling direct
+messages from `/dispute decide`.
 
 ## App and Discord sync
 

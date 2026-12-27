@@ -2355,6 +2355,123 @@ export const POLL_COMMAND = {
   ],
 };
 
+// /reliability — one coach's dispute history in this dynasty. Handlers live in
+// src/lib/discord/commands/reliability.ts.
+// Option types: 1 = SUB_COMMAND, 6 = USER
+export const RELIABILITY_COMMAND = {
+  name: 'reliability',
+  description: 'Coach dispute history and reliability in this dynasty',
+  options: [
+    {
+      type: 1,
+      name: 'profile',
+      description: 'Show a coach dispute history in this dynasty',
+      options: [
+        {
+          type: 6,
+          name: 'coach',
+          description: 'Coach to look up (default: you)',
+          required: false,
+        },
+      ],
+    },
+  ],
+};
+
+// /reset-dynasty — back up and restart the dynasty at Off-Season, week 0.
+// Handler lives in src/lib/discord/commands/reset-dynasty.ts.
+// Option types: 3 = STRING, 5 = BOOLEAN
+export const RESET_DYNASTY_COMMAND = {
+  name: 'reset-dynasty',
+  description: 'Back up and restart one dynasty at Off-Season week 0',
+  options: [
+    {
+      type: 5,
+      name: 'confirm',
+      description: 'Confirm the reset (a backup is saved first)',
+      required: true,
+    },
+    {
+      type: 3,
+      name: 'note',
+      description: 'Short note saved on the backup',
+      required: false,
+      max_length: 80,
+    },
+  ],
+};
+
+// /season-schedule — import the whole season schedule from one paste.
+// Handler lives in src/lib/discord/commands/season-schedule.ts.
+export const SEASON_SCHEDULE_COMMAND = {
+  name: 'season-schedule',
+  description: 'Import the entire season schedule once',
+  options: [
+    {
+      type: 3,
+      name: 'schedule',
+      description: 'Games with weeks, e.g. Week 1: Alabama vs Georgia',
+      required: true,
+      max_length: 6000,
+    },
+  ],
+};
+
+// /teamnotifications — notification delivery history, health and alerts.
+// Handlers live in src/lib/discord/commands/teamnotifications.ts.
+// Option types: 1 = SUB_COMMAND, 4 = INTEGER
+export const TEAMNOTIFICATIONS_COMMAND = {
+  name: 'teamnotifications',
+  description: 'Notification delivery history, health and alerts',
+  options: [
+    {
+      type: 1,
+      name: 'alerts',
+      description: 'Check for repeated notification failures and counts',
+      options: [
+        {
+          type: 4,
+          name: 'days',
+          description: 'How many days back to check (default 14, max 90)',
+          required: false,
+          min_value: 1,
+          max_value: 90,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'export',
+      description: 'Export recent notification history as a CSV attachment',
+      options: [
+        {
+          type: 4,
+          name: 'days',
+          description: 'How many days back to export (default 30, max 90)',
+          required: false,
+          min_value: 1,
+          max_value: 90,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'health',
+      description: 'View notification delivery outcomes and counts',
+      options: [
+        {
+          type: 4,
+          name: 'days',
+          description: 'How many days back to check (default 30, max 90)',
+          required: false,
+          min_value: 1,
+          max_value: 90,
+        },
+      ],
+    },
+  ],
+};
+
 export const RISE_DYNASTY_COMMANDS = [
   GAME_COMMAND,
   PACKET_COMMAND,
@@ -2378,5 +2495,9 @@ export const RISE_DYNASTY_COMMANDS = [
   NOTIFICATIONS_COMMAND,
   PANELS_COMMAND,
   POLL_COMMAND,
+  RELIABILITY_COMMAND,
+  RESET_DYNASTY_COMMAND,
+  SEASON_SCHEDULE_COMMAND,
+  TEAMNOTIFICATIONS_COMMAND,
   IMPORT_SCREENSHOT_COMMAND,
 ];

@@ -14,6 +14,7 @@ import { getDynasty, listCoaches, logDynastyChange } from "@/lib/dynasty/store";
 import { canManageDynasty } from "./dynasty-access";
 import { announceDynastyEvent } from "@/lib/discord/dynasty-announce";
 import { postDynastyMessage, sendDynastyDm } from "@/lib/discord/dispute-discord";
+import { logNotification } from "@/lib/dynasty/notification-log";
 import {
   createMatchupRequest,
   getMatchupRequest,
@@ -160,12 +161,38 @@ registerCommand("matchup_propose", async (ctx) => {
         cardNote = posted.ok
           ? `Posted in <#${ctx.channelId}>.`
           : `Could not post the request in <#${ctx.channelId}>: ${posted.error}`;
+        await logNotification({
+          leagueId: dynasty.league_id,
+          dynastyId: dynasty.id,
+          kind: "channel",
+          category: "matchups",
+          target: ctx.channelId,
+          status: posted.ok ? "sent" : "failed",
+          error: posted.ok ? null : posted.error,
+          summary: `Game request ${number} card`,
+          relatedKind: "matchup",
+          relatedId: number,
+          createdByDiscordId: ctx.discordUserId,
+        });
       }
 
       const dm = await sendDynastyDm(
         opponentId,
         `📅 **${dynasty.name}** — ${row.proposer_team ?? "A team"} wants to play at **${time}**. Request ${number}. Answer in the server with \`/matchup respond request:${number} action:accept|decline|counter\`.`
       );
+      await logNotification({
+        leagueId: dynasty.league_id,
+        dynastyId: dynasty.id,
+        kind: "dm",
+        category: "matchups",
+        target: opponentId,
+        status: dm.ok ? "sent" : "failed",
+        error: dm.ok ? null : dm.error,
+        summary: `Game request ${number} to ${row.opponent_team ?? "opponent"}`,
+        relatedKind: "matchup",
+        relatedId: number,
+        createdByDiscordId: ctx.discordUserId,
+      });
 
       await announceDynastyEvent(dynasty, "matchups", card);
 
@@ -392,10 +419,36 @@ registerCommand("matchup_respond", async (ctx) => {
         cardNote = posted.ok
           ? `Posted in <#${ctx.channelId}>.`
           : `Could not post the answer in <#${ctx.channelId}>: ${posted.error}`;
+        await logNotification({
+          leagueId: dynasty.league_id,
+          dynastyId: dynasty.id,
+          kind: "channel",
+          category: "matchups",
+          target: ctx.channelId,
+          status: posted.ok ? "sent" : "failed",
+          error: posted.ok ? null : posted.error,
+          summary: `Game request ${number} answer (${statusLabel(nextStatus).toLowerCase()})`,
+          relatedKind: "matchup",
+          relatedId: number,
+          createdByDiscordId: ctx.discordUserId,
+        });
       }
 
       const otherId = isOpponent ? row.proposer_discord_id : row.opponent_discord_id;
       const dm = await sendDynastyDm(otherId, card);
+      await logNotification({
+        leagueId: dynasty.league_id,
+        dynastyId: dynasty.id,
+        kind: "dm",
+        category: "matchups",
+        target: otherId,
+        status: dm.ok ? "sent" : "failed",
+        error: dm.ok ? null : dm.error,
+        summary: `Game request ${number} ${statusLabel(nextStatus).toLowerCase()} DM`,
+        relatedKind: "matchup",
+        relatedId: number,
+        createdByDiscordId: ctx.discordUserId,
+      });
       await announceDynastyEvent(dynasty, "matchups", card);
 
       await logDynastyChange({
