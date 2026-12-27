@@ -875,6 +875,19 @@ export async function setTeamConference(input: {
   return { ok: true, value: data as DynastyTeam };
 }
 
+/** Clears one coach row's team link (used by /teams repair). */
+export async function clearCoachTeam(coachId: string): Promise<Result<null>> {
+  const { error } = await db()
+    .from("dynasty_coaches")
+    .update({ team_id: null })
+    .eq("id", coachId);
+  if (error) {
+    console.error("[dynasty] clear coach team failed:", error);
+    return { ok: false, error: error.message };
+  }
+  return { ok: true, value: null };
+}
+
 /**
  * Puts a coach on a team. Anyone else currently holding that team is released
  * first (they stay a coach, just without a team) — the partial unique index
