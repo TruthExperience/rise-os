@@ -7,6 +7,9 @@ import {
   LeagueNotConfiguredError,
   type LeagueFinancialConfig,
 } from "@/lib/pitboss/financial-engine";
+import { formatLeagueMoney } from "@/lib/currency";
+import { buildSignGuide } from "../sign-guide";
+import { resolveGuideFinancialConfig } from "../financial-guide-config";
 
 // Same editor gate roster_assign/roster_remove use. Duplicated here rather
 // than imported because roster.ts doesn't export it — worth centralizing
@@ -844,4 +847,46 @@ registerCommand("release-driver", async (ctx) => {
     content: `Released <@${targetDiscordId}> from season ${activeRoster.season}${reason ? ` (${reason})` : ""}.${mismatchNote}`,
     ephemeral: false,
   };
+});
+
+// The pinnable signing explainer behind /sign-guide: how a Team Principal
+// signs a driver through the bot, using this division's own floor, ceiling
+// and cap figures. Posted in the channel (not ephemeral) so an admin can pin
+// it, like /ddv guide and /cap guide. Open to everyone in the league: it is
+// nobody's private figures.
+registerCommand("sign-guide", async (ctx) => {
+  const leagueId = ctx.leagueId;
+  if (!leagueId) {
+    return { content: "This command must be used in a league channel.", ephemeral: true };
+  }
+
+  const leagueSlug = ctx.leagueSlug;
+  if (!leagueSlug) {
+    return { content: "This command must be used in a league channel.", ephemeral: true };
+  }
+
+  const supabase = createAdminClient();
+  const resolved = await resolveGuideFinancialConfig(
+    supabase,
+    leagueId,
+    ctx.channelId,
+    typeof ctx.options.division === "string" ? ctx.options.division : undefined
+  );
+  if ("error" in resolved) {
+    return { content: resolved.error, ephemeral: true };
+  }
+
+  const config = resolved.config;
+  const content = buildSignGuide({
+    money: (n) => formatLeagueMoney(n, leagueSlug, { withLabel: false }),
+    division: String(config.division ?? "—"),
+    ddvStarting: Number(config.ddv_starting ?? 0),
+    floorPct: Number(config.contract_floor_pct ?? 1),
+    ceilingPct: Number(config.contract_ceiling_pct ?? 1.1),
+    softCap: Number(config.soft_cap ?? 0),
+    apron: Number(config.hard_apron ?? 0),
+    capGroup: config.cap_group ? String(config.cap_group) : null,
+  });
+
+  return { content, ephemeral: false };
 });
