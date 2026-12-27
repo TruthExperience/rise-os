@@ -2803,6 +2803,155 @@ export const WEEKLY_OPS_COMMAND = {
   ],
 };
 
+// /awards — staff review of recorded season awards. Handler lives in
+// src/lib/discord/commands/awards.ts.
+// Option types: 1 = SUB_COMMAND, 4 = INTEGER
+export const AWARDS_COMMAND = {
+  name: 'awards',
+  description: 'Staff: review recorded season awards',
+  options: [
+    {
+      type: 1,
+      name: 'review',
+      description: 'Review the award records for a season',
+      options: [
+        {
+          type: 4,
+          name: 'season',
+          description: 'Season number (default: current season)',
+          required: false,
+          min_value: 1,
+          max_value: 100,
+        },
+        {
+          type: 4,
+          name: 'limit',
+          description: 'Awards to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+  ],
+};
+
+// /community — community requests: channel setup, pending queue and review.
+// Handlers live in src/lib/discord/commands/community.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 4 = INTEGER, 5 = BOOLEAN, 7 = CHANNEL
+export const COMMUNITY_COMMAND = {
+  name: 'community',
+  description: 'Community requests: channel setup, pending queue and review',
+  options: [
+    {
+      type: 1,
+      name: 'setup',
+      description: 'Staff: set the community requests channel',
+      options: [
+        {
+          type: 7,
+          name: 'channel',
+          description: 'Channel for community requests (default: this channel)',
+          required: false,
+          channel_types: [0, 5],
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'queue',
+      description: 'Staff: view community requests waiting for review',
+      options: [
+        {
+          type: 3,
+          name: 'status',
+          description: 'Filter by status (default: pending)',
+          required: false,
+          choices: [
+            { name: 'Pending', value: 'pending' },
+            { name: 'Approved', value: 'approved' },
+            { name: 'Declined', value: 'declined' },
+            { name: 'All', value: 'all' },
+          ],
+        },
+        {
+          type: 4,
+          name: 'limit',
+          description: 'Requests to show (default 10, max 25)',
+          required: false,
+          min_value: 1,
+          max_value: 25,
+        },
+      ],
+    },
+    {
+      type: 1,
+      name: 'review',
+      description: 'Staff: approve, decline or reopen one community request',
+      options: [
+        {
+          type: 3,
+          name: 'request',
+          description: 'Request id from /community queue',
+          required: true,
+        },
+        {
+          type: 3,
+          name: 'action',
+          description: 'What to do with the request',
+          required: true,
+          choices: [
+            { name: 'Approve', value: 'approved' },
+            { name: 'Decline', value: 'declined' },
+            { name: 'Reopen', value: 'pending' },
+          ],
+        },
+        {
+          type: 3,
+          name: 'note',
+          description: 'Short note saved with the review (optional)',
+          required: false,
+          max_length: 400,
+        },
+      ],
+    },
+  ],
+};
+
+// /database-recovery — staff data checks and restore from a saved backup.
+// Handlers live in src/lib/discord/commands/database-recovery.ts.
+// Option types: 1 = SUB_COMMAND, 3 = STRING, 5 = BOOLEAN
+export const DATABASE_RECOVERY_COMMAND = {
+  name: 'database-recovery',
+  description: 'Staff: verify dynasty data or restore it from a backup',
+  options: [
+    {
+      type: 1,
+      name: 'verify',
+      description: 'Check dynasty data for problems',
+    },
+    {
+      type: 1,
+      name: 'restore',
+      description: 'Restore dynasty data from a saved backup (staff only)',
+      options: [
+        {
+          type: 3,
+          name: 'backup',
+          description: 'Backup id from /league backup-list',
+          required: true,
+        },
+        {
+          type: 5,
+          name: 'confirm',
+          description: 'Save a safety copy first, then restore this backup',
+          required: true,
+        },
+      ],
+    },
+  ],
+};
+
 export const RISE_DYNASTY_COMMANDS = [
   GAME_COMMAND,
   PACKET_COMMAND,
@@ -2833,4 +2982,7 @@ export const RISE_DYNASTY_COMMANDS = [
   IMPORT_SCREENSHOT_COMMAND,
   WEEK_CONTROL_COMMAND,
   WEEKLY_OPS_COMMAND,
+  AWARDS_COMMAND,
+  COMMUNITY_COMMAND,
+  DATABASE_RECOVERY_COMMAND,
 ];

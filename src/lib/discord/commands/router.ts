@@ -332,6 +332,12 @@ import "./import-screenshot";
 import "./week-control";
 // Side-effect import: registers the weekly-ops_* commands.
 import "./weekly-ops";
+// Side-effect import: registers /awards review.
+import "./awards";
+// Side-effect import: registers the community_* commands.
+import "./community";
+// Side-effect import: registers the database-recovery_* commands.
+import "./database-recovery";
 // Side-effect import: registers the setup command.
 import "./setup";
 // Side-effect import: registers the results command.

@@ -22,6 +22,7 @@ changes the Bylaws document asks for.
 | Migration (dispute evidence, rulings, panel) | `supabase/migrations/20261226_03_sportsboss_dispute_discord.sql` |
 | Migration (dynasty tools: coach timezones, ready marks, audit log, backups) | `supabase/migrations/20261226_04_sportsboss_dynasty_tools.sql` |
 | Migration (league history records, coach careers) | `supabase/migrations/20261226_05_sportsboss_league_history.sql` |
+| Migration (community requests) | `supabase/migrations/20261228_03_community_items.sql` |
 | Migration (score reports) | `supabase/migrations/20261226_06_sportsboss_score_reports.sql` |
 | Pure rules (validation, tally, quorum, thresholds) | `src/lib/sportsboss/governance.ts` |
 | Pure rules (draft order, picks) | `src/lib/sportsboss/draft.ts` |
@@ -38,7 +39,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create`, `/reliability profile`, `/reset-dynasty`, `/season-schedule`, `/teamnotifications alerts|export|health|history|retention|status|summary|test|timeline`, `/teams diagnostics|emoji-sync|history|refresh|repair`, `/week-control`, `/weekly-ops add|edit|feature|list|remove|team-season` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create`, `/reliability profile`, `/reset-dynasty`, `/season-schedule`, `/teamnotifications alerts|export|health|history|retention|status|summary|test|timeline`, `/teams diagnostics|emoji-sync|history|refresh|repair`, `/week-control`, `/weekly-ops add|edit|feature|list|remove|team-season`, `/awards review`, `/community setup|queue|review`, `/database-recovery verify|restore` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -548,6 +549,39 @@ messages from `/dispute decide`.
   opponent, home/away, score and W/L/T, plus the overall record. Read-only.
   `note`, `featured` and `updated_at` are added by migration
   `20261228_02_weekly_ops_edit_feature.sql`.
+
+### Batch 1 extras (awards, community, database recovery)
+
+These three commands were listed in batch 1 without descriptions. They are
+first builds from their names; ask the commissioner to confirm what each one
+should do.
+
+- `/awards review [season] [limit]` — staff: lists `league_history` rows of
+  kind `award` for the season (default: current season, max 25). Flags an award
+  with no name, or a team that is not in the current team list. Read-only.
+- `/community setup [channel]` — staff: saves the community requests channel
+  in `settings.community.channel_id` (default: the current channel). Logs
+  `community.setup`.
+- `/community queue [status] [limit]` — staff: lists `rise_os.community_items`
+  (migration `20261228_03_community_items.sql`) filtered by `pending`
+  (default), `approved`, `declined` or `all`, newest first, with a short body
+  excerpt.
+- `/community review request action [note]` — staff: sets one request to
+  `approved`, `declined` or back to `pending` (reopen), saves an optional note
+  (max 400 characters), the reviewer and the time, and logs `community.review`.
+  No submit command exists yet; rows are added by later app or Discord flows.
+- `/database-recovery verify` — staff: checks the dynasty, teams, coaches and
+  ready marks for problems (no teams, more teams than the team limit, duplicate
+  team names, no active commissioner, inconsistent team claims) and lists
+  harmless notes (open teams, coaches without a team, stale ready marks). Also
+  shows the latest backups.
+- `/database-recovery restore backup confirm` — staff: restores the dynasty
+  row (name, game title, settings, season, week, phase), teams, coaches and
+  ready marks from one `rise_os.dynasty_backups` snapshot. It always saves a
+  safety copy of the current state first; the reply gives that id so the
+  restore can be undone. Existing team and coach ids are kept, so links from
+  other tables survive; rows not in the snapshot are removed. Needs
+  `confirm:true`; logs `database-recovery.restore`.
 
 ### Team tools and notification operations (batch 12)
 

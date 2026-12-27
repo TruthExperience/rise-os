@@ -17,10 +17,12 @@ import {
   type CoachWithTeam,
   type Dynasty,
   type DynastyCoach,
+  type DynastyPhase,
   type DynastyRole,
   type DynastyState,
   type DynastyTeam,
 } from "./types";
+import { parseBackupSnapshot } from "./recovery-tools";
 
 function db() {
   return (createAdminClient() as any).schema("rise_os");
@@ -1206,6 +1208,240 @@ export async function listDynastyBackups(
 
   if (error) return readFailed("backup list read", error);
   return { ok: true, value: (data ?? []) as DynastyBackupMeta[] };
+}
+
+export interface DynastyBackupDetail extends DynastyBackupMeta {
+  snapshot: unknown;
+}
+
+/** One backup with its full snapshot, found by id or unique id prefix. */
+export async function findDynastyBackup(
+  dynastyId: string,
+  idQuery: string
+): Promise<Result<DynastyBackupDetail>> {
+  const query = idQuery.trim().toLowerCase();
+  if (!query) {
+    return { ok: false, error: "Give a backup id from `/league backup-list`." };
+  }
+  const { data, error } = await db()
+    .from("dynasty_backups")
+    .select("*")
+    .eq("dynasty_id", dynastyId)
+    .order("created_at", { ascending: false })
+    .limit(200);
+
+  if (error) return readFailed("backup read", error);
+  const rows = (data ?? []) as DynastyBackupDetail[];
+  const matches = rows.filter((row) => row.id.toLowerCase().startsWith(query));
+  if (matches.length === 0) {
+    return {
+      ok: false,
+      error: `No backup in this dynasty matches \`${idQuery}\`. \`/league backup-list\` shows recent ids.`,
+    };
+  }
+  if (matches.length > 1) {
+    return {
+      ok: false,
+      error: `\`${idQuery}\` matches ${matches.length} backups. Give more of the id.`,
+    };
+  }
+  return { ok: true, value: matches[0] };
+}
+
+export interface RestoreReport {
+  backupId: string;
+  backupCreatedAt: string;
+  safetyBackupId: string;
+  teams: number;
+  coaches: number;
+  ready: number;
+  state: DynastyState;
+}
+
+export interface DynastyReadySummaryRow {
+  season_number: number;
+  week: number;
+  phase: string;
+  ready: boolean;
+}
+
+/** Every ready mark for one dynasty (used by /database-recovery verify). */
+export async function listReadyRows(
+  dynastyId: string
+): Promise<Result<DynastyReadySummaryRow[]>> {
+  const { data, error } = await db()
+    .from("dynasty_ready")
+    .select("season_number, week, phase, ready")
+    .eq("dynasty_id", dynastyId);
+
+  if (error) return readFailed("ready list", error);
+  return { ok: true, value: (data ?? []) as DynastyReadySummaryRow[] };
+}
+
+/**
+ * Restores one dynasty from a saved backup. A safety copy of the current state
+ * is always saved first, so a restore can itself be undone.
+ *
+ * Teams and coaches are upserted by id, and rows that are not in the snapshot
+ * are removed, so existing ids survive (other tables that point at a team keep
+ * their link). Ready marks are replaced wholesale. The dynasty row keeps its
+ * id and league; its name, game title, settings and season state come from the
+ * snapshot.
+ */
+export async function restoreDynastyBackup(input: {
+  dynasty: Dynasty;
+  backup: DynastyBackupDetail;
+  actorDiscordId?: string | null;
+  actorName?: string | null;
+}): Promise<Result<RestoreReport>> {
+  const { dynasty, backup } = input;
+  const parsed = parseBackupSnapshot(backup.snapshot, dynasty.id);
+  if (!parsed.ok) {
+    return { ok: false, error: `This backup cannot be restored: ${parsed.error}` };
+  }
+  const snapshot = parsed.value;
+
+  const safety = await createDynastyBackup({
+    dynasty,
+    actorDiscordId: input.actorDiscordId,
+    actorName: input.actorName,
+    label: "Pre-restore safety copy",
+  });
+  if (!safety.ok) {
+    return {
+      ok: false,
+      error: `Couldn't save a safety copy first, so nothing was changed. ${safety.error}`,
+    };
+  }
+  const safetyId = safety.value.id;
+  const safetyNote = `The safety copy of the old state is \`${safetyId.slice(0, 8)}\`.`;
+
+  const snapDynasty = snapshot.dynasty;
+  const patch: Record<string, unknown> = {};
+  for (const key of [
+    "name",
+    "game_title",
+    "season_number",
+    "week",
+    "phase",
+    "timezone",
+    "max_teams",
+    "settings",
+  ]) {
+    if (snapDynasty[key] !== undefined) patch[key] = snapDynasty[key];
+  }
+  if (Object.keys(patch).length > 0) {
+    const { error } = await db().from("dynasties").update(patch).eq("id", dynasty.id);
+    if (error) {
+      return {
+        ok: false,
+        error: `Couldn't restore the dynasty row: ${error.message}. Nothing else was changed. ${safetyNote}`,
+      };
+    }
+  }
+
+  const teamRows: Record<string, unknown>[] = snapshot.teams.map((row) => ({
+    ...row,
+    dynasty_id: dynasty.id,
+  }));
+  const coachRows: Record<string, unknown>[] = snapshot.coaches.map((row) => ({
+    ...row,
+    dynasty_id: dynasty.id,
+  }));
+  const readyRows: Record<string, unknown>[] = snapshot.ready.map((row) => ({
+    ...row,
+    dynasty_id: dynasty.id,
+    league_id: dynasty.league_id,
+  }));
+  const teamIds = teamRows.map((row) => String(row.id));
+  const coachIds = coachRows.map((row) => String(row.id));
+
+  // Remove coaches and teams that are not in the snapshot before writing the
+  // snapshot back, so old names cannot collide with restored ones.
+  const coachDelete = await deleteRowsNotIn("dynasty_coaches", dynasty.id, coachIds);
+  if (coachDelete) {
+    return {
+      ok: false,
+      error: `Couldn't clear the extra coaches: ${coachDelete}. ${safetyNote}`,
+    };
+  }
+  const teamDelete = await deleteRowsNotIn("dynasty_teams", dynasty.id, teamIds);
+  if (teamDelete) {
+    return {
+      ok: false,
+      error: `Couldn't clear the extra teams: ${teamDelete}. ${safetyNote}`,
+    };
+  }
+
+  if (teamRows.length > 0) {
+    const { error } = await db()
+      .from("dynasty_teams")
+      .upsert(teamRows, { onConflict: "id" });
+    if (error) {
+      return { ok: false, error: `Couldn't restore the teams: ${error.message}. ${safetyNote}` };
+    }
+  }
+  if (coachRows.length > 0) {
+    const { error } = await db()
+      .from("dynasty_coaches")
+      .upsert(coachRows, { onConflict: "id" });
+    if (error) {
+      return { ok: false, error: `Couldn't restore the coaches: ${error.message}. ${safetyNote}` };
+    }
+  }
+
+  const readyClear = await db().from("dynasty_ready").delete().eq("dynasty_id", dynasty.id);
+  if (readyClear.error) {
+    return {
+      ok: false,
+      error: `Couldn't clear the ready marks: ${readyClear.error.message}. ${safetyNote}`,
+    };
+  }
+  if (readyRows.length > 0) {
+    const { error } = await db().from("dynasty_ready").insert(readyRows);
+    if (error) {
+      return {
+        ok: false,
+        error: `Couldn't restore the ready marks: ${error.message}. ${safetyNote}`,
+      };
+    }
+  }
+
+  const restoredDynasty = patch as Partial<Dynasty>;
+  return {
+    ok: true,
+    value: {
+      backupId: backup.id,
+      backupCreatedAt: backup.created_at,
+      safetyBackupId: safetyId,
+      teams: teamRows.length,
+      coaches: coachRows.length,
+      ready: readyRows.length,
+      state: {
+        season_number: restoredDynasty.season_number ?? dynasty.season_number,
+        week: restoredDynasty.week ?? dynasty.week,
+        phase: (restoredDynasty.phase ?? dynasty.phase) as DynastyPhase,
+      },
+    },
+  };
+}
+
+/** Deletes rows in one table that are not in `ids`; returns an error text or null. */
+async function deleteRowsNotIn(
+  table: "dynasty_teams" | "dynasty_coaches" | "dynasty_ready",
+  dynastyId: string,
+  ids: string[]
+): Promise<string | null> {
+  let query = db().from(table).delete().eq("dynasty_id", dynastyId);
+  if (ids.length > 0) {
+    query = query.not("id", "in", `(${ids.join(",")})`);
+  }
+  const { error } = await query;
+  if (error) {
+    console.error(`[dynasty] restore clear ${table} failed:`, error);
+    return error.message ?? "unknown database error";
+  }
+  return null;
 }
 
 // ─── League history ──────────────────────────────────────────────────────
