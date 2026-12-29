@@ -115,7 +115,9 @@ function divisionsMatching(identities: DivisionIdentity[], context: string): Div
   const numbers = numbersIn(tokens)
   return identities.filter((div) => {
     if (div.words.length === 0 && !div.number) return false
-    const wordHit = div.words.some((w) => tokens.includes(w) || (w.length >= 3 && compact.includes(w)))
+    const wordHit = div.words.some(
+      (w) => tokens.includes(w) || (w.length >= 3 && (tokens.some((t) => t.startsWith(w)) || compact.includes(w)))
+    )
     if (div.words.length > 0 && !wordHit) return false
     if (div.number && numbers.size > 0 && !numbers.has(div.number)) return false
     return true
@@ -139,6 +141,14 @@ const DIVISION_CHANNEL_FIELDS = {
   transcript: { column: 'discord_transcript_channel_id', label: 'archives' },
   verdict: { column: 'discord_verdict_channel_id', label: 'verdicts' },
 } as const
+
+const DIVISION_CHANNEL_COLUMNS = [
+  'discord_category_id',
+  'discord_checkin_channel_id',
+  'discord_incident_channel_id',
+  'discord_transcript_channel_id',
+  'discord_verdict_channel_id',
+] as const
 
 export interface DivisionChannelFill {
   id: string
@@ -221,21 +231,124 @@ export function planDivisionChannelFills(
   return [...fills.values()]
 }
 
-function botHeaders() {
-  return { Authorization: `Bot ${process.env.PITBOSS_DISCORD_BOT_TOKEN}` }
+// Name patterns for the league's own (not per-division) channels.
+const LEAGUE_NAME_PATTERNS = {
+  ticketCategory: /ticket|support|steward|incident|fia/i,
+  incident: /incident|report/i,
+  transcript: /transcript|archive/i,
+  appeals: /appeal/i,
+  signup: /sign[-\s]?ups?|registration|register/i,
+} as const
+const NOT_INCIDENT = /transcript|archive|appeal|verdict|ruling|check[\s_-]?in/i
+const NOT_TRANSCRIPT = /appeal|verdict|ruling|check[\s_-]?in/i
+
+export interface LeagueChannelPlan {
+  /** Fields to write on rise_os.leagues. */
+  patch: Record<string, string>
+  /** Channel to write on pitboss.leagues.signup_channel_id. */
+  signupChannelId: string | null
+  labels: string[]
+}
+
+// Works out which league-level channel fields the server fills: ticket
+// category, reports, transcripts (transcript or archive), appeals and the
+// driver sign-up channel. A saved value is replaced only when its channel no
+// longer exists in the server. Channels owned by a division are ignored.
+// Pure: reads nothing, writes nothing.
+export function planLeagueChannelFills(
+  league: Record<string, any>,
+  channels: NonNullable<GuildSnapshot['channels']> | undefined,
+  opts: { divisionOwned?: Set<string>; signupChannelId?: string | null } = {}
+): LeagueChannelPlan {
+  const plan: LeagueChannelPlan = { patch: {}, signupChannelId: null, labels: [] }
+  const list = channels ?? []
+  if (list.length === 0) return plan
+  const owned = opts.divisionOwned ?? new Set<string>()
+  const exists = new Set(list.map((c) => c.id))
+  const isOwned = (c: NonNullable<GuildSnapshot['channels']>[number]) =>
+    owned.has(c.id) || !!(c.parent_id && owned.has(c.parent_id))
+  const position = (c: { position?: number }) => c.position ?? 0
+  const categories = list.filter((c) => c.type === 4 && !isOwned(c)).sort((a, b) => position(a) - position(b))
+  const text = list.filter((c) => c.type === 0 && !isOwned(c)).sort((a, b) => position(a) - position(b))
+
+  // A saved ID that still exists stays. Only an empty field or a channel that
+  // was deleted from the server is filled again.
+  const kept = (field: string) => {
+    const v = league[field]
+    return typeof v === 'string' && exists.has(v) ? v : null
+  }
+  const fill = (field: string, label: string, value: string | null | undefined) => {
+    if (!value || kept(field)) return
+    plan.patch[field] = value
+    plan.labels.push(label)
+  }
+
+  const incident = text.find((c) => LEAGUE_NAME_PATTERNS.incident.test(c.name) && !NOT_INCIDENT.test(c.name))
+  const transcript = text.find((c) => LEAGUE_NAME_PATTERNS.transcript.test(c.name) && !NOT_TRANSCRIPT.test(c.name))
+  const appeals = text.find((c) => LEAGUE_NAME_PATTERNS.appeals.test(c.name))
+  const signup = text.find((c) => LEAGUE_NAME_PATTERNS.signup.test(c.name))
+  const ticketCategory =
+    categories.find((c) => LEAGUE_NAME_PATTERNS.ticketCategory.test(c.name)) ??
+    (incident?.parent_id ? categories.find((c) => c.id === incident.parent_id) : undefined)
+
+  fill('discord_incident_channel_id', 'reports', incident?.id)
+  fill('discord_transcript_channel_id', 'transcripts', transcript?.id)
+  fill('discord_appeals_channel_id', 'appeals', appeals?.id)
+  fill('discord_ticket_category_id', 'ticket category', ticketCategory?.id)
+
+  const keptSignup = opts.signupChannelId && exists.has(opts.signupChannelId) ? opts.signupChannelId : null
+  if (!keptSignup && signup) {
+    plan.signupChannelId = signup.id
+    plan.labels.push('sign-up')
+  }
+  return plan
+}
+
+function botToken(): string | null {
+  return process.env.PITBOSS_DISCORD_BOT_TOKEN ?? process.env.DISCORD_BOT_TOKEN ?? null
+}
+
+function botHeaders(token: string) {
+  return { Authorization: `Bot ${token}` }
+}
+
+/** Reads the server's channels (categories + text). Null when the lookup fails. */
+export async function fetchGuildChannels(
+  guildId: string
+): Promise<NonNullable<GuildSnapshot['channels']> | null> {
+  const token = botToken()
+  if (!token) return null
+  try {
+    const res = await fetch(`${DISCORD_API}/guilds/${guildId}/channels`, {
+      headers: botHeaders(token),
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!res.ok) return null
+    return (await res.json()) as NonNullable<GuildSnapshot['channels']>
+  } catch {
+    return null
+  }
 }
 
 async function fetchSnapshot(guildId: string): Promise<GuildSnapshot | { error: string }> {
-  const [rolesRes, chanRes] = await Promise.all([
-    fetch(`${DISCORD_API}/guilds/${guildId}/roles`, { headers: botHeaders() }),
-    fetch(`${DISCORD_API}/guilds/${guildId}/channels`, { headers: botHeaders() }),
-  ])
-  if (!rolesRes.ok || !chanRes.ok) {
-    return {
-      error: `Discord returned HTTP ${!rolesRes.ok ? rolesRes.status : chanRes.status}. Make sure the PitBoss bot is in the server.`,
-    }
+  const token = botToken()
+  if (!token) {
+    return { error: 'The Discord bot token is not set on the server. Add PITBOSS_DISCORD_BOT_TOKEN in Vercel.' }
   }
-  return { id: guildId, roles: await rolesRes.json(), channels: await chanRes.json() }
+  try {
+    const [rolesRes, chanRes] = await Promise.all([
+      fetch(`${DISCORD_API}/guilds/${guildId}/roles`, { headers: botHeaders(token), signal: AbortSignal.timeout(10000) }),
+      fetch(`${DISCORD_API}/guilds/${guildId}/channels`, { headers: botHeaders(token), signal: AbortSignal.timeout(10000) }),
+    ])
+    if (!rolesRes.ok || !chanRes.ok) {
+      return {
+        error: `Discord returned HTTP ${!rolesRes.ok ? rolesRes.status : chanRes.status}. Make sure the PitBoss bot is in the server.`,
+      }
+    }
+    return { id: guildId, roles: await rolesRes.json(), channels: await chanRes.json() }
+  } catch {
+    return { error: 'Discord lookup timed out. Try Auto-detect again.' }
+  }
 }
 
 export async function autoProvisionGuild(opts: {
@@ -347,47 +460,20 @@ export async function autoProvisionGuild(opts: {
     }
   }
 
-  // ── 4. Fill empty channel / role settings ────────────────────────────
-  const text = channels.filter((c) => c.type === 0)
-  const pick = (list: typeof channels, re: RegExp) => list.find((c) => re.test(c.name))?.id ?? null
-  const stewardRole =
-    roles.find((r) => /steward/i.test(r.name) && !/(head|chief|lead)\s*steward/i.test(r.name)) ??
-    roles.find((r) => /steward/i.test(r.name))
-
-  const detected: Record<string, string | null> = {
-    discord_ticket_category_id: pick(channels.filter((c) => c.type === 4), /ticket|support|steward|incident/i),
-    discord_steward_role_id: stewardRole?.id ?? null,
-    discord_incident_channel_id: pick(text, /incident|report/i),
-    discord_transcript_channel_id: pick(text, /transcript/i),
-    discord_appeals_channel_id: pick(text, /appeal/i),
-  }
-  const patch: Record<string, string> = {}
-  for (const [field, value] of Object.entries(detected)) {
-    if (value && !league[field]) patch[field] = value
-  }
-  if (Object.keys(patch).length > 0) {
-    const { error } = await rise()
-      .from('leagues')
-      .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq('id', league.id)
-    if (error) {
-      console.error('[autoProvision] channel update failed:', error)
-      Object.keys(patch).forEach((k) => delete patch[k])
-    }
-  }
-
-  // ── 4b. Fill empty division channels / categories ────────────────────
+  // ── 4. Fill division channels / categories, then league channels ─────
   // Divisions live in rise_os.league_divisions and can hold their own
   // category, check-in, report tickets, archive and verdicts channels.
   // Only empty fields are filled, so values from /division link stay.
   const divisionChannelsSet: string[] = []
+  const divisionOwned = new Set<string>()
   {
     const { data: divisionRows } = await rise()
       .from('league_divisions')
-      .select(
-        'id, division_code, division_name, discord_category_id, discord_checkin_channel_id, discord_incident_channel_id, discord_transcript_channel_id, discord_verdict_channel_id'
-      )
+      .select('id, division_code, division_name, discord_category_id, discord_checkin_channel_id, discord_incident_channel_id, discord_transcript_channel_id, discord_verdict_channel_id')
       .eq('league_id', league.id)
+    for (const d of (divisionRows ?? []) as Record<string, any>[]) {
+      for (const col of DIVISION_CHANNEL_COLUMNS) if (d[col]) divisionOwned.add(d[col])
+    }
     const fills = planDivisionChannelFills((divisionRows ?? []) as any[], channels)
     for (const fill of fills) {
       const { error } = await rise().from('league_divisions').update(fill.patch).eq('id', fill.id)
@@ -395,9 +481,55 @@ export async function autoProvisionGuild(opts: {
         console.error('[autoProvision] division channel update failed:', error)
         continue
       }
+      for (const value of Object.values(fill.patch)) divisionOwned.add(value)
       for (const label of fill.labels) {
         divisionChannelsSet.push(`${fill.divisionCode}: ${label}`)
       }
+    }
+  }
+
+  // League-wide channels (ticket category, reports, transcripts, appeals,
+  // sign-up) and steward role. Saved channels that still exist are kept.
+  const channelsSet: string[] = []
+  {
+    const { data: pbLeague } = await pb()
+      .from('leagues')
+      .select('signup_channel_id')
+      .eq('id', league.id)
+      .maybeSingle()
+    const plan = planLeagueChannelFills(league, channels, {
+      divisionOwned,
+      signupChannelId: (pbLeague as any)?.signup_channel_id ?? null,
+    })
+
+    const stewardRole =
+      roles.find((r) => /steward/i.test(r.name) && !/(head|chief|lead)\s*steward/i.test(r.name)) ??
+      roles.find((r) => /steward/i.test(r.name))
+    if (stewardRole && !league.discord_steward_role_id) {
+      plan.patch.discord_steward_role_id = stewardRole.id
+      plan.labels.push('steward role')
+    }
+
+    const labels = [...plan.labels]
+    if (Object.keys(plan.patch).length > 0) {
+      const { error } = await rise()
+        .from('leagues')
+        .update({ ...plan.patch, updated_at: new Date().toISOString() })
+        .eq('id', league.id)
+      if (error) {
+        console.error('[autoProvision] channel update failed:', error)
+        labels.length = 0
+      }
+    }
+    channelsSet.push(...labels)
+
+    if (plan.signupChannelId) {
+      const { error } = await pb()
+        .from('leagues')
+        .update({ signup_channel_id: plan.signupChannelId })
+        .eq('id', league.id)
+      if (error) console.error('[autoProvision] signup channel update failed:', error)
+      else channelsSet.push('sign-up')
     }
   }
 
@@ -418,7 +550,7 @@ export async function autoProvisionGuild(opts: {
     leagueName: league.name,
     linked,
     mappedRoles,
-    channelsSet: Object.keys(patch),
+    channelsSet,
     divisionChannelsSet,
     members,
   }

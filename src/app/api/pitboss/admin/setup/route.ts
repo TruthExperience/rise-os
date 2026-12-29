@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthedDriver, createAdminClient } from '@/lib/supabase/server'
 import { isPitbossLeagueAdmin } from '@/lib/pitboss/leagueAdminAccess'
 import { buildGovernancePacket, evaluatePacket } from '@/lib/games/governance'
+import { fetchGuildChannels } from '@/lib/pitboss/autoProvisionGuild'
 
 export const dynamic = 'force-dynamic'
 
@@ -147,6 +148,37 @@ export async function GET(req: NextRequest) {
 
   const rulebooks = ruleBookRows.error ? 0 : (ruleBookRows.data ?? []).length
 
+  // Per-division channel settings, with Discord channel names when the bot
+  // token can read the server. Lets the setup page show every saved channel.
+  const { data: divisionRows } = await db
+    .schema('rise_os')
+    .from('league_divisions')
+    .select(
+      'division_code, division_name, tier_order, discord_category_id, discord_checkin_channel_id, discord_incident_channel_id, discord_transcript_channel_id, discord_verdict_channel_id'
+    )
+    .eq('league_id', leagueId!)
+    .order('tier_order', { ascending: true })
+  const channelNames: Record<string, string> = {}
+  if (league.discord_server_id) {
+    const guildChannels = await fetchGuildChannels(league.discord_server_id)
+    for (const c of guildChannels ?? []) channelNames[c.id] = c.name
+  }
+  const channelRef = (id: string | null | undefined) => ({ id: id ?? null, name: id ? channelNames[id] ?? null : null })
+  const divisionList = ((divisionRows ?? []) as Record<string, any>[]).map((d) => ({
+    code: String(d.division_code ?? ''),
+    name: (d.division_name as string | null) ?? null,
+    channels: {
+      category: channelRef(d.discord_category_id),
+      checkin: channelRef(d.discord_checkin_channel_id),
+      incident: channelRef(d.discord_incident_channel_id),
+      transcript: channelRef(d.discord_transcript_channel_id),
+      verdict: channelRef(d.discord_verdict_channel_id),
+    },
+  }))
+  const divisionFieldCount = (d: (typeof divisionList)[number]) =>
+    Object.values(d.channels).filter((c) => !!c.id).length
+  const divisionDone = divisionList.filter((d) => divisionFieldCount(d) === 5).length
+
   const channelFields = DISCORD_FIELDS.filter((f) => f !== 'discord_server_id')
   const channelsSet = channelFields.filter((f) => !!(league as any)[f]).length
 
@@ -268,6 +300,26 @@ export async function GET(req: NextRequest) {
       detail: `${channelsSet} of ${channelFields.length} configured`,
       required: true,
       fields: [...channelFields],
+    },
+    {
+      id: 'division_channels',
+      group: 'Discord',
+      label: 'Division channels',
+      description:
+        'Each division\'s category, check-in, reports, archives and verdicts channels. Auto-detect or /division link fills them.',
+      status:
+        divisionList.length === 0
+          ? 'done'
+          : divisionDone === divisionList.length
+          ? 'done'
+          : divisionList.some((d) => divisionFieldCount(d) > 0)
+          ? 'partial'
+          : 'todo',
+      detail:
+        divisionList.length === 0
+          ? 'No divisions set up'
+          : divisionList.map((d) => `${d.code}: ${divisionFieldCount(d)}/5`).join(' · '),
+      required: false,
     },
     {
       id: 'guardian',
@@ -404,6 +456,7 @@ export async function GET(req: NextRequest) {
       discord_appeals_channel_id: league.discord_appeals_channel_id,
     },
     checks,
+    divisions: divisionList,
     progress: {
       requiredTotal: required.length,
       requiredDone: required.filter((c) => c.status === 'done').length,
