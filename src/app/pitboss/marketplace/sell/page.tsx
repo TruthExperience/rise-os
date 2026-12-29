@@ -259,8 +259,10 @@ export default function SellSetupPage() {
               </p>
               {feeCents !== null && parsedPriceCents !== null && (
                 <p className="text-gray-500 text-xs mt-1">
-                  Rise OS keeps {feePercent}% ({formatMarketplacePrice(feeCents)}). You receive{' '}
-                  {formatMarketplacePrice(parsedPriceCents - feeCents)} per sale.
+                  Rise OS keeps {feePercent}% ({formatMarketplacePrice(feeCents)}). Before
+                  Stripe&apos;s payment fee, you receive{' '}
+                  {formatMarketplacePrice(parsedPriceCents - feeCents)} per sale. Stripe takes its
+                  payment fee from your share. Refunds and losses come out of your Stripe balance.
                 </p>
               )}
             </div>

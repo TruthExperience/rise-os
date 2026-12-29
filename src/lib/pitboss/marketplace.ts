@@ -59,6 +59,15 @@ export function formatMarketplacePrice(cents: number): string {
   }).format(cents / 100)
 }
 
+// Country for new Stripe seller accounts. Set MARKETPLACE_SELLER_COUNTRY to a
+// two-letter ISO country code. A missing or invalid value falls back to GB.
+export const DEFAULT_SELLER_COUNTRY = 'GB'
+
+export function getSellerCountry(): string {
+  const raw = (process.env.MARKETPLACE_SELLER_COUNTRY || '').trim().toUpperCase()
+  return /^[A-Z]{2}$/.test(raw) ? raw : DEFAULT_SELLER_COUNTRY
+}
+
 export function getAppUrl(): string {
   const explicit = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/$/, '')
   if (explicit) return explicit

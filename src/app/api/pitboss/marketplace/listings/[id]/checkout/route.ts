@@ -12,9 +12,10 @@ import { stripePost } from '@/lib/pitboss/marketplace-stripe'
 export const dynamic = 'force-dynamic'
 
 // POST /api/pitboss/marketplace/listings/[id]/checkout
-// Starts a Stripe Checkout Session for the listing. The payment goes to the
-// seller's connected Stripe account (destination charge). Returns the hosted
-// checkout URL for the browser to open.
+// Starts a Stripe Checkout Session for the listing. The payment is a direct
+// charge on the seller's connected Stripe account, so the seller is the
+// merchant of record and covers Stripe's payment fee and losses. Rise OS keeps
+// only its application fee. Returns the hosted checkout URL for the browser.
 export async function POST(_req: NextRequest, { params }: { params: { id: string } }) {
   const driver = await getAuthedDriver()
   if (!driver) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -72,33 +73,37 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
     buyer_driver_id: driver.id,
     seller_driver_id: listing.seller_driver_id as string,
   }
-  // Destination charge: the platform fee stays on the Rise OS Stripe account
-  // and the rest transfers to the seller.
+  // Direct charge on the seller's account: the buyer pays the seller, Stripe
+  // takes its payment fee from the seller, and Rise OS takes an application
+  // fee. No transfer_data means Rise OS does not take on seller losses.
   const feeCents = platformFeeCents(listing.price_cents, getPlatformFeePercent())
 
   let session: { id: string; url: string | null }
   try {
-    session = await stripePost<{ id: string; url: string | null }>('checkout/sessions', {
-      mode: 'payment',
-      success_url: `${appUrl}/pitboss/marketplace/${listing.id}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${appUrl}/pitboss/marketplace/${listing.id}?checkout=cancelled`,
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: listing.currency || 'gbp',
-            unit_amount: listing.price_cents,
-            product_data: { name: listing.title },
+    session = await stripePost<{ id: string; url: string | null }>(
+      'checkout/sessions',
+      {
+        mode: 'payment',
+        success_url: `${appUrl}/pitboss/marketplace/${listing.id}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${appUrl}/pitboss/marketplace/${listing.id}?checkout=cancelled`,
+        line_items: [
+          {
+            quantity: 1,
+            price_data: {
+              currency: listing.currency || 'gbp',
+              unit_amount: listing.price_cents,
+              product_data: { name: listing.title },
+            },
           },
-        },
-      ],
-      metadata,
-      payment_intent_data: {
+        ],
         metadata,
-        transfer_data: { destination: seller.stripe_account_id },
-        ...(feeCents > 0 ? { application_fee_amount: feeCents } : {}),
+        payment_intent_data: {
+          metadata,
+          ...(feeCents > 0 ? { application_fee_amount: feeCents } : {}),
+        },
       },
-    })
+      { stripeAccount: seller.stripe_account_id }
+    )
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to start checkout' },
