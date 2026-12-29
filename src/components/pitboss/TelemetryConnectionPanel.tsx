@@ -120,6 +120,9 @@ export default function TelemetryConnectionPanel({ host, stewardLeagues }: Props
 
   const own = assignments?.[0] ?? null;
 
+  // Never show the port section before the telemetry VM exists.
+  if (!host) return null;
+
   const needle = query.trim().toLowerCase();
   const matched = (members ?? []).filter((m) =>
     needle ? (m.driverName ?? "").toLowerCase().includes(needle) : true
@@ -136,16 +139,9 @@ export default function TelemetryConnectionPanel({ host, stewardLeagues }: Props
       </div>
 
       <div className="space-y-2 px-4 py-4">
-        {!host && (
-          <p className="font-mono text-xs text-[#C9A227]">
-            The telemetry VM address isn&apos;t configured yet (TELEMETRY_UDP_HOST).
-          </p>
-        )}
-        {host && (
-          <div className="font-mono text-sm text-[#E7EAEE]">
-            UDP IP <span className="text-[#5B6572]">→</span> {host}
-          </div>
-        )}
+        <div className="font-mono text-sm text-[#E7EAEE]">
+          UDP IP <span className="text-[#5B6572]">→</span> {host}
+        </div>
         <div className="font-mono text-sm text-[#E7EAEE]">
           UDP Port <span className="text-[#5B6572]">→</span>{" "}
           {assignments === null ? (
