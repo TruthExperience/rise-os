@@ -1056,11 +1056,6 @@ export function applyComparisonBias(params: {
 // from submissionWeight is layered on top so a fast-but-low-confidence lap
 // still doesn't dominate.
 //
-// Gated behind a minimum sample count — below that, telemetry is too thin
-// to trust over the general weighted average, and this layer is a no-op.
-// First-pass thresholds, same caveat as the trait/session coefficients
-// above — expect to tune once this has real data behind it.
-
 // Counted in distinct setups, not laps or submissions. Every telemetry upload
 // is its own setup_submissions row (setups/telemetry-ingest inserts one per
 // lap), so counting per submission meant twenty laps on one setup handed this
@@ -1068,13 +1063,11 @@ export function applyComparisonBias(params: {
 // A setup is identified by its values and enters once, carrying its fastest
 // valid lap.
 //
-// Three, not five: once laps collapse into setups, a track / car class /
-// conditions / session bucket usually holds only a handful of them — drivers
-// in a league often run the same setup — and a five-setup floor left this
-// layer a no-op almost everywhere. At three the fastest setup carries 3x the
-// slowest's weight, enough spread to mean something, and the 20% delta cap
-// below bounds what one bad day can do.
-const MIN_TELEMETRY_SETUPS_FOR_PERFORMANCE_BIAS = 3;
+// One setup is enough to rank: a bucket with a single uploaded setup still
+// pulls its weight from that setup's fastest lap, and the 20% delta cap
+// below bounds what one setup can do. The gate only skips a bucket with no
+// usable setup at all.
+const MIN_TELEMETRY_SETUPS_FOR_PERFORMANCE_BIAS = 1;
 const MAX_TELEMETRY_PERFORMANCE_DELTA_FRACTION = 0.20;
 
 export interface TelemetryPerformanceSample extends SetupSubmissionInput {

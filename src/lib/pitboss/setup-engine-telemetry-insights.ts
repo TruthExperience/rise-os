@@ -124,7 +124,7 @@ export function deriveTelemetryInsights(params: {
   if (tried !== null && tried > 0) {
     insights.push(
       tried === 1
-        ? "All of those laps ran one setup, so the lap times cannot compare setups."
+        ? "Only one setup was uploaded for these laps, so there are no other setups to compare it with."
         : `${tried} different setups were tried across those laps.`
     );
   }
