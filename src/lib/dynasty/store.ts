@@ -65,6 +65,91 @@ export async function getLeague(leagueId: string): Promise<Result<LeagueRow | nu
   return { ok: true, value: (data as LeagueRow | null) ?? null };
 }
 
+export interface LeagueConnectionRow {
+  id: string;
+  name: string;
+  slug: string;
+  sport: string | null;
+  discord_server_id: string | null;
+}
+
+/** The league fields shown by /dynasty connection. */
+export async function getLeagueConnection(
+  leagueId: string
+): Promise<Result<LeagueConnectionRow | null>> {
+  const { data, error } = await db()
+    .from("leagues")
+    .select("id, name, slug, sport, discord_server_id")
+    .eq("id", leagueId)
+    .maybeSingle();
+  if (error) return readFailed("league connection read", error);
+  return { ok: true, value: (data as LeagueConnectionRow | null) ?? null };
+}
+
+/** Leagues matching an exact slug or part of the name, for /dynasty connection link. */
+export async function findLeaguesByNameOrSlug(
+  query: string
+): Promise<Result<LeagueConnectionRow[]>> {
+  const q = query.trim().toLowerCase();
+  if (!q) return { ok: true, value: [] };
+
+  const { data: exact, error: exactError } = await db()
+    .from("leagues")
+    .select("id, name, slug, sport, discord_server_id")
+    .eq("slug", q)
+    .maybeSingle();
+  if (exactError) return readFailed("league lookup", exactError);
+  if (exact) return { ok: true, value: [exact as LeagueConnectionRow] };
+
+  const { data, error } = await db()
+    .from("leagues")
+    .select("id, name, slug, sport, discord_server_id")
+    .ilike("name", `%${q}%`)
+    .order("name", { ascending: true })
+    .limit(20);
+  if (error) return readFailed("league lookup", error);
+  return { ok: true, value: (data ?? []) as LeagueConnectionRow[] };
+}
+
+/**
+ * Links a league to a Discord server, or clears the link with null. Refuses to
+ * take a server that is already linked to a different league, because the
+ * resolver expects one league per server.
+ */
+export async function setLeagueDiscordServer(
+  leagueId: string,
+  guildId: string | null
+): Promise<Result<LeagueConnectionRow>> {
+  if (guildId) {
+    const { data: taken, error: takenError } = await db()
+      .from("leagues")
+      .select("id, name")
+      .eq("discord_server_id", guildId)
+      .neq("id", leagueId)
+      .limit(1);
+    if (takenError) return readFailed("league link check", takenError);
+    const other = (taken ?? [])[0] as { name: string } | undefined;
+    if (other) {
+      return {
+        ok: false,
+        error: `This Discord server is already linked to **${other.name}**. Unlink it there first.`,
+      };
+    }
+  }
+
+  const { data, error } = await db()
+    .from("leagues")
+    .update({ discord_server_id: guildId, updated_at: new Date().toISOString() })
+    .eq("id", leagueId)
+    .select("id, name, slug, sport, discord_server_id")
+    .single();
+  if (error || !data) {
+    console.error("[dynasty] league link write failed:", error);
+    return { ok: false, error: error?.message ?? "Couldn't save the Discord server link." };
+  }
+  return { ok: true, value: data as LeagueConnectionRow };
+}
+
 export async function getDynasty(leagueId: string): Promise<Result<Dynasty | null>> {
   const { data, error } = await db()
     .from("dynasties")

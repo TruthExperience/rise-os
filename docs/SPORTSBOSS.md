@@ -39,7 +39,7 @@ changes the Bylaws document asks for.
 | Signed-in actor helper | `src/lib/sportsboss/actor.ts` |
 | APIs | `GET /api/sportsboss/leagues`, `/api/sportsboss/motions`, `/api/sportsboss/coaching`, `/api/sportsboss/coaching/profile`, `/api/sportsboss/draft`, `/api/sportsboss/draft/<id>`, `/api/sportsboss/draft/<id>/pick`, `/api/sportsboss/draft/<id>/reset`, `/api/sportsboss/scouting`, `/api/sportsboss/scouting/<id>`, `/api/sportsboss/discord` |
 | App pages | `/sportsboss` (dashboard tile **SportsBoss**), `/sportsboss/calendar`, `/sportsboss/franchise`, `/sportsboss/draft`, `/sportsboss/scouting` (CFB 27 only), `/sportsboss/coaching`, `/sportsboss/discord` |
-| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create`, `/reliability profile`, `/reset-dynasty`, `/season-schedule`, `/teamnotifications alerts|export|health|history|retention|status|summary|test|timeline`, `/teams diagnostics|emoji-sync|history|refresh|repair`, `/week-control`, `/weekly-ops add|edit|feature|list|remove|team-season`, `/awards review`, `/community setup|queue|review`, `/database-recovery verify|restore` |
+| Discord commands (Rise Dynasty bot) | `/motion list|open|vote|close`, `/scout list|add|update|remove`, `/draft list|board|create|pick|undo|reset|delete`, `/coach list|profile|assign`, `/teams info`, `/standings`, `/commissioner-center`, `/advance-audit`, `/development set|review|apply`, `/dispute open|submit|list|cases|assign|decide|history|panel|reconcile|retry-notifications`, `/dynasty advance-timezone`, `/dynasty bubble`, `/dynasty rankings|ready|coach-role|role|rules|timezone`, `/dynasty champion|coach-add|coach-remove|connection|gotw`, `/import-screenshot`, `/league audit-log|backup-create|backup-list|champion|history-record|coach-career|coach-legacy|coach-panel|history-panel|offseason-review|offseason-advance|panel|player-history-audit|rankings|recruit-prospect|report|result|roster-audit|roster-player|schedule|schedule-add|schedule-generate|season-audit|season-status|standings`, `/league-admin conference-set|playoff-bracket|playoff-qualify|playoff-result|playoff-setup|season-close|season-start`, `/matchup propose|list|respond|cancel`, `/notifications channel|event|test`, `/panels refresh`, `/poll create`, `/reliability profile`, `/reset-dynasty`, `/season-schedule`, `/teamnotifications alerts|export|health|history|retention|status|summary|test|timeline`, `/teams diagnostics|emoji-sync|history|refresh|repair`, `/week-control`, `/weekly-ops add|edit|feature|list|remove|team-season`, `/awards review`, `/community setup|queue|review`, `/database-recovery verify|restore` |
 | Tests | `scripts/sportsboss.test.mjs` (`npm run test:sportsboss`) |
 
 ## How a motion works
@@ -249,6 +249,38 @@ Cases live in `rise_os.sportsboss_disputes`, numbered per league (`D-001`,
   timezone and the next 9 PM your time, with the same moment in the league
   timezone. The bot does not send an automatic 9 PM message yet; the saved
   timezone is the input for that reminder.
+- `/dynasty champion [team:…] [season:N] [runner_up:…] [record:…] [notes:…]` —
+  without `team`, shows the reigning champion (the highest recorded season) and
+  up to five other champions; with `season` it shows that season's champion.
+  With `team`, staff record or replace the season champion (default: the current
+  season) with an optional runner-up, record and notes. It writes the same
+  `rise_os.league_history` champion row as `/league champion`.
+- `/dynasty coach-add name:… [role:…] [team:…]` — staff add a coach by typed
+  name for a person who is not in Discord yet, with an optional role
+  (commissioner, admin or coach; default coach) and team. The row uses a
+  `typed:<lowercase name>` placeholder in `discord_id`, because `discord_id` is
+  required and unique per dynasty. If the team is already held, that holder is
+  released (the same rule as `/teams assign`). When the person joins Discord,
+  remove the typed row and have them run `/dynasty join`.
+- `/dynasty coach-remove name:…` — staff remove an active coach by typed name
+  (case-insensitive; a unique partial name also works). Their team is freed and
+  their coach row is kept as `removed`, so history stays. The last commissioner
+  cannot be removed.
+- `/dynasty connection [action:show|link|unlink] [league:…] [confirm:true]` —
+  without an action, shows the link between this Discord server and Rise OS:
+  league name, slug, sport, dynasty state, Rise OS league page path, saved
+  panels, and the last recorded dynasty change. `action:link league:<name or
+  slug>` links this server by setting `rise_os.leagues.discord_server_id` (a
+  server admin, or an owner/co-owner/commissioner of that league, only; works
+  from an unlinked server). `action:unlink confirm:true` clears the link. A
+  server cannot be linked to two leagues at once.
+- `/dynasty gotw [home:… away:…] [week:N] [channel:…]` — without teams, shows
+  this week's Game of the Week and its card channel. With `home` and `away`,
+  staff pick or publish the Game of the Week for that week (default: the current
+  dynasty week): it posts or updates the card (announcement channel, `channel`,
+  or the current channel when publishing a new card), saves it to
+  `rise_os.weekly_ops` with `featured: true`, and removes the featured banner
+  from earlier cards for that week. Uses the same card as `/weekly-ops feature`.
 - `/import-screenshot picture:file [kind:week|rankings] [week:N] [token:…] [confirm:true]`
   — managers only. `kind:week` (the default) runs the `/week scores` flow on
   the picture. `kind:rankings` reads the ranked teams in order, matches them to
@@ -633,8 +665,8 @@ other way round. `GET /api/sportsboss/discord` reports this as
 Discord commands are registered on the Rise Dynasty bot only
 (`?bot=rise-dynasty`). Definitions are in `src/lib/discord/dynasty-commands.ts`;
 handlers are in `src/lib/discord/commands/motion.ts`, `scout.ts`, `draft.ts`,
-`coach.ts`, `development.ts`, `dispute.ts`, `dynasty.ts`, `league.ts` and
-`import-screenshot.ts`. After a new command is added, run
+`coach.ts`, `development.ts`, `dispute.ts`, `dynasty.ts`, `dynasty-batch4.ts`,
+`league.ts` and `import-screenshot.ts`. After a new command is added, run
 `/api/discord/register-commands?bot=rise-dynasty` once to publish it to Discord.
 
 ## Environment
