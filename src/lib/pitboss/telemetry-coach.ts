@@ -32,7 +32,7 @@
  *      against pitboss.tracks.turns for this circuit and appends a caveat to
  *      the summary if detection looks substantially incomplete.
  *   6. Frame-density gate — a lap whose telemetry capture is too sparse
- *      (see MIN_FRAMES_PER_SECOND below) can't support any of the above
+ *      (see MAX_SECONDS_PER_FRAME below) can't support any of the above
  *      trustworthily. Detected up front and short-circuits to an explicit
  *      "too sparse to analyze" report.
  *
@@ -1455,14 +1455,15 @@ async function generateCoachingNarrative(input: NarrativeInput): Promise<Coachin
 // =======================================================================
 
 // A lap whose telemetry capture is too sparse can't support corner
-// detection, braking/throttle analysis, or lap comparison trustworthily —
-// see the Aug 2026 investigation: a 350-frame, 101.44s lap (3.45 frames/
-// sec) against a healthy ~16.5 frames/sec baseline produced a straight
-// line through what should have been an entire braking-apex-exit
-// sequence, and only detected 4 of a track's ~16 corners. Gated up front
-// so a lap like this returns an explicit "too sparse to analyze" report
-// instead of silently running the full pipeline over fabricated zones.
-const MIN_FRAMES_PER_SECOND = 8;
+// detection, braking/throttle analysis, or lap comparison trustworthily.
+// The question is how far apart the frames are, not how many arrive per
+// second: live UDP capture runs at 60 Hz, deduped exports and live loggers
+// commonly sample at 2-10 Hz. At 240 km/h a frame gap of 0.6s is 40 m of
+// track. A lap that leaves a gap longer than that (on average) is missing
+// data. The earlier 8 frames/sec floor rejected good 5-8 Hz captures (Dec
+// 29: a 629-frame, 90.9s race lap = 6.9 frames/sec, gaps stayed under ~30 m
+// and speeds changed smoothly around 200 km/h) as "dropped UDP packets".
+const MAX_SECONDS_PER_FRAME = 0.6;
 
 function buildSparseDataReport(
   lapNum: number,
@@ -1472,7 +1473,7 @@ function buildSparseDataReport(
   speedUnit: SpeedUnit,
   source?: TelemetrySession['source']
 ): CoachingReport {
-  const density = lapTimeSeconds > 0 ? frameCount / lapTimeSeconds : 0;
+  const secondsPerFrame = frameCount > 0 && lapTimeSeconds > 0 ? lapTimeSeconds / frameCount : 0;
   return {
     lapNum,
     referenceLapNum,
@@ -1485,7 +1486,7 @@ function buildSparseDataReport(
         ? source === 'live_udp'
           ? `Lap ${lapNum}: this live UDP lap has no recorded frame samples, so corner and frame-based analysis is unavailable. The lap data reader still shows timing, sectors, tyre compound, top speed and fuel remaining from the live lap.`
           : `Lap ${lapNum}: this lap has no recorded telemetry frames, so corner and frame-based analysis is unavailable. It was probably added by CSV import or a lap-only upload. The lap data reader still shows timing, sectors and tyre compound.`
-        : `Lap ${lapNum}: telemetry capture for this lap is too sparse to analyze reliably (${frameCount} frames over ${lapTimeSeconds.toFixed(1)}s, ~${density.toFixed(1)} frames/sec — below the ${MIN_FRAMES_PER_SECOND}/sec floor needed to trust corner detection and lap comparison). This is likely dropped UDP packets during capture, not a real driving event. No corner, straight, or comparison analysis was run for this lap.`,
+        : `Lap ${lapNum}: telemetry capture for this lap is too sparse to analyze reliably (${frameCount} frames over ${lapTimeSeconds.toFixed(1)}s, one frame every ${secondsPerFrame.toFixed(1)}s — the data covers the lap too thinly to trust corner detection and lap comparison). This is likely dropped UDP packets during capture, not a real driving event. No corner, straight, or comparison analysis was run for this lap.`,
     suggestions: [],
     narrativeSource: 'deterministic',
     speedUnit,
@@ -1508,14 +1509,14 @@ export async function buildCoachingReport(
   const referenceLap = requestedReference && requestedReference.frames.length > 0 ? requestedReference : undefined;
   const effectiveReferenceLapNum = referenceLap?.lapNum ?? null;
 
-  // Frame-density gate — see MIN_FRAMES_PER_SECOND comment above. Checked
+  // Frame-density gate — see MAX_SECONDS_PER_FRAME comment above. Checked
   // before any detection/comparison/LLM work runs, on the primary lap
   // being analyzed (not the reference lap — a sparse reference lap still
   // degrades comparison quality but doesn't invalidate this lap's own
   // corner/straight/issue analysis the way sparse data on THIS lap does).
   if (
     lap.frames.length === 0 ||
-    (lap.lapTime > 0 && lap.frames.length / lap.lapTime < MIN_FRAMES_PER_SECOND)
+    (lap.lapTime > 0 && lap.lapTime / lap.frames.length > MAX_SECONDS_PER_FRAME)
   ) {
     return buildSparseDataReport(
       lapNum,
