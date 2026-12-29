@@ -6,7 +6,7 @@ import {
   getPlatformFeePercent,
   isStripeConfigured,
 } from '@/lib/pitboss/marketplace'
-import { stripeGet, stripePost } from '@/lib/pitboss/marketplace-stripe'
+import { stripeGet, stripeGetV2, stripePostV2 } from '@/lib/pitboss/marketplace-stripe'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,6 +15,47 @@ type StripeAccount = {
   charges_enabled?: boolean
   payouts_enabled?: boolean
   details_submitted?: boolean
+}
+
+type StripeV2Account = {
+  id: string
+  configuration?: {
+    recipient?: {
+      capabilities?: {
+        stripe_balance?: {
+          stripe_transfers?: { status?: string }
+        }
+      }
+    }
+  }
+}
+
+// Accounts v2 recipient accounts can take transfers when the
+// stripe_balance.stripe_transfers capability is active.
+async function refreshPayoutStatus(accountId: string) {
+  try {
+    const account = await stripeGetV2<StripeV2Account>(
+      `v2/core/accounts/${encodeURIComponent(accountId)}?include=configuration.recipient`
+    )
+    const status =
+      account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status
+    if (status) {
+      const active = status === 'active'
+      return {
+        charges_enabled: active,
+        payouts_enabled: active,
+        details_submitted: active,
+      }
+    }
+  } catch (err) {
+    console.error('marketplace connect: v2 account refresh failed', err)
+  }
+  const legacy = await stripeGet<StripeAccount>(`accounts/${accountId}`)
+  return {
+    charges_enabled: Boolean(legacy.charges_enabled),
+    payouts_enabled: Boolean(legacy.payouts_enabled),
+    details_submitted: Boolean(legacy.details_submitted),
+  }
 }
 
 // GET /api/pitboss/marketplace/connect — the signed-in driver's payout status.
@@ -45,12 +86,7 @@ export async function GET() {
 
   if (seller && configured) {
     try {
-      const account = await stripeGet<StripeAccount>(`accounts/${seller.stripe_account_id}`)
-      const next = {
-        charges_enabled: Boolean(account.charges_enabled),
-        payouts_enabled: Boolean(account.payouts_enabled),
-        details_submitted: Boolean(account.details_submitted),
-      }
+      const next = await refreshPayoutStatus(seller.stripe_account_id)
       if (
         next.charges_enabled !== seller.charges_enabled ||
         next.payouts_enabled !== seller.payouts_enabled ||
@@ -100,11 +136,24 @@ export async function POST() {
 
   if (!accountId) {
     try {
-      const account = await stripePost<{ id: string }>('accounts', {
-        type: 'express',
-        capabilities: { transfers: { requested: true } },
+      // Accounts v2: Express dashboard, platform pays fees and handles losses
+      // (recommended for destination charges), seller receives transfers.
+      const account = await stripePostV2<{ id: string }>('v2/core/accounts', {
+        dashboard: 'express',
+        defaults: {
+          responsibilities: {
+            fees_collector: 'application',
+            losses_collector: 'application',
+          },
+        },
+        configuration: {
+          recipient: {
+            capabilities: {
+              stripe_balance: { stripe_transfers: { requested: true } },
+            },
+          },
+        },
         metadata: { driver_id: driver.id, product: 'rise_os_setup_marketplace' },
-        business_profile: { product_description: 'Sim racing car setups sold on Rise OS' },
       })
       accountId = account.id
     } catch (err) {
@@ -128,11 +177,15 @@ export async function POST() {
 
   try {
     const appUrl = getAppUrl()
-    const link = await stripePost<{ url: string }>('account_links', {
+    const link = await stripePostV2<{ url: string }>('v2/core/account_links', {
       account: accountId,
-      refresh_url: `${appUrl}/pitboss/marketplace?payouts=refresh`,
-      return_url: `${appUrl}/pitboss/marketplace?payouts=done`,
-      type: 'account_onboarding',
+      use_case: {
+        type: 'account_onboarding',
+        account_onboarding: {
+          refresh_url: `${appUrl}/pitboss/marketplace?payouts=refresh`,
+          return_url: `${appUrl}/pitboss/marketplace?payouts=done`,
+        },
+      },
     })
     return NextResponse.json({ url: link.url })
   } catch (err) {
