@@ -255,6 +255,54 @@ function buildDeltaZone(
   return { startDist, endDist, seconds };
 }
 
+/**
+ * Computes the biggest gain and loss zones from a lap-comparison delta
+ * curve. Exported so the coach cache can check a stored report's zones
+ * against the current builder (see coaching-history.ts) and rebuild rows
+ * written before the zone rules changed.
+ */
+export function computeComparisonZones(
+  deltaCurve: ReadonlyArray<DeltaPoint>
+): Pick<LapComparison, 'biggestGainZone' | 'biggestLossZone'> {
+  // Zone search runs over the reliable grid points only (finite delta) — a
+  // null point is interpolated across a dropped frame and belongs to no
+  // zone. The start line (dist 0, delta 0 by definition) is added when the
+  // first grid point is null, so the walk back always has a real earlier
+  // point to anchor to.
+  const reliable: Array<{ dist: number; delta: number }> = [];
+  if (deltaCurve.length === 0 || deltaCurve[0].deltaSeconds === null) {
+    reliable.push({ dist: 0, delta: 0 });
+  }
+  for (const p of deltaCurve) {
+    if (p.deltaSeconds !== null) reliable.push({ dist: p.dist, delta: p.deltaSeconds });
+  }
+
+  let minIdx = 0;
+  let maxIdx = 0;
+  for (let i = 1; i < reliable.length; i++) {
+    if (reliable[i].delta < reliable[minIdx].delta) minIdx = i;
+    if (reliable[i].delta > reliable[maxIdx].delta) maxIdx = i;
+  }
+
+  const gainZone = reliable.length > 1 && reliable[minIdx].delta < -0.05
+    ? buildDeltaZone(reliable, minIdx, 'gain')
+    : null;
+  const lossZone = reliable.length > 1 && reliable[maxIdx].delta > 0.05
+    ? buildDeltaZone(reliable, maxIdx, 'loss')
+    : null;
+
+  return {
+    biggestGainZone:
+      gainZone && gainZone.seconds > 0.05
+        ? { startDist: gainZone.startDist, endDist: gainZone.endDist, gainedSeconds: gainZone.seconds }
+        : null,
+    biggestLossZone:
+      lossZone && lossZone.seconds > 0.05
+        ? { startDist: lossZone.startDist, endDist: lossZone.endDist, lostSeconds: lossZone.seconds }
+        : null,
+  };
+}
+
 export function compareLaps(lapA: TelemetryLap, lapB: TelemetryLap, stepMeters = 2): LapComparison {
   // getTelemetrySession() can legitimately produce a lap with zero frames
   // (payload?.telemetry ?? [] in lib/telemetry.ts). Without this guard,
@@ -291,42 +339,7 @@ export function compareLaps(lapA: TelemetryLap, lapB: TelemetryLap, stepMeters =
   });
 
   const totalDeltaSeconds = lapB.lapTime - lapA.lapTime;
-
-  // Zone search runs over the reliable grid points only (finite delta) — a
-  // null point is interpolated across a dropped frame and belongs to no
-  // zone. The start line (dist 0, delta 0 by definition) is added when the
-  // first grid point is null, so the walk back always has a real earlier
-  // point to anchor to.
-  const reliable: Array<{ dist: number; delta: number }> = [];
-  if (deltaCurve.length === 0 || deltaCurve[0].deltaSeconds === null) {
-    reliable.push({ dist: 0, delta: 0 });
-  }
-  for (const p of deltaCurve) {
-    if (p.deltaSeconds !== null) reliable.push({ dist: p.dist, delta: p.deltaSeconds });
-  }
-
-  let minIdx = 0;
-  let maxIdx = 0;
-  for (let i = 1; i < reliable.length; i++) {
-    if (reliable[i].delta < reliable[minIdx].delta) minIdx = i;
-    if (reliable[i].delta > reliable[maxIdx].delta) maxIdx = i;
-  }
-
-  const gainZone = reliable.length > 1 && reliable[minIdx].delta < -0.05
-    ? buildDeltaZone(reliable, minIdx, 'gain')
-    : null;
-  const lossZone = reliable.length > 1 && reliable[maxIdx].delta > 0.05
-    ? buildDeltaZone(reliable, maxIdx, 'loss')
-    : null;
-
-  const biggestGainZone: LapComparison['biggestGainZone'] =
-    gainZone && gainZone.seconds > 0.05
-      ? { startDist: gainZone.startDist, endDist: gainZone.endDist, gainedSeconds: gainZone.seconds }
-      : null;
-  const biggestLossZone: LapComparison['biggestLossZone'] =
-    lossZone && lossZone.seconds > 0.05
-      ? { startDist: lossZone.startDist, endDist: lossZone.endDist, lostSeconds: lossZone.seconds }
-      : null;
+  const { biggestGainZone, biggestLossZone } = computeComparisonZones(deltaCurve);
 
   return {
     lapA: lapA.lapNum,
