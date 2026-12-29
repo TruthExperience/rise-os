@@ -23,6 +23,7 @@
 import { createAdminClient } from '@/lib/supabase/server';
 import type { CoachingReport } from './telemetry-coach-types';
 import type { IssueKind } from './telemetry-coach-types';
+import { computeComparisonZones } from './telemetry-coach';
 
 const ISSUE_KINDS: IssueKind[] = ['lockup', 'snap_correction', 'off_track_suspected', 'engine_over_rev'];
 
@@ -149,21 +150,54 @@ export async function getCachedCoachingReport(
   if ((data.reference_lap_num ?? null) !== (referenceLapNum ?? null)) return null;
 
   const report = { ...(data.full_report as CoachingReport), id: data.id as string };
-  // Rows cached before buildDeltaZone() guaranteed a real span can hold a
-  // zone that starts and ends at the same point (no distance to show).
-  // Rebuild those once rather than serving the broken zone again; the
-  // fresh report overwrites the row.
-  if (hasDegenerateZone(report)) return null;
+  // Rows cached before the zone builder was fixed can hold a zone that
+  // starts and ends at the same point, or one measured with the old
+  // start-line formula. Recompute the zones from the stored delta curve and
+  // rebuild the report once when they differ; the fresh report overwrites
+  // the row.
+  if (hasStaleZones(report)) return null;
 
   return report;
 }
 
-/** True when a cached comparison zone has no distance between its ends. */
-function hasDegenerateZone(report: Pick<CoachingReport, 'comparison'>): boolean {
+function zoneForm(z: { startDist: number; endDist: number } | null, seconds: number | null) {
+  return z == null || seconds == null ? null : { startDist: z.startDist, endDist: z.endDist, seconds };
+}
+
+/** True when the cached gain or loss zone does not match the current builder. */
+function hasStaleZones(report: Pick<CoachingReport, 'comparison'>): boolean {
   const cmp = report.comparison;
   if (!cmp) return false;
-  const zones = [cmp.biggestGainZone, cmp.biggestLossZone];
-  return zones.some((zone) => zone != null && zone.endDist <= zone.startDist);
+  const fresh = computeComparisonZones(cmp.deltaCurve ?? []);
+  const same = (
+    cached: { startDist: number; endDist: number } | null,
+    cachedSeconds: number | null,
+    rebuilt: { startDist: number; endDist: number } | null,
+    rebuiltSeconds: number | null
+  ) => {
+    const a = zoneForm(cached, cachedSeconds);
+    const b = zoneForm(rebuilt, rebuiltSeconds);
+    if (a == null || b == null) return a == null && b == null;
+    return (
+      a.startDist === b.startDist &&
+      a.endDist === b.endDist &&
+      Math.abs(a.seconds - b.seconds) < 1e-6
+    );
+  };
+  return (
+    !same(
+      cmp.biggestGainZone,
+      cmp.biggestGainZone?.gainedSeconds ?? null,
+      fresh.biggestGainZone,
+      fresh.biggestGainZone?.gainedSeconds ?? null
+    ) ||
+    !same(
+      cmp.biggestLossZone,
+      cmp.biggestLossZone?.lostSeconds ?? null,
+      fresh.biggestLossZone,
+      fresh.biggestLossZone?.lostSeconds ?? null
+    )
+  );
 }
 
 /** True for the short-circuit report buildSparseDataReport() produces. */
