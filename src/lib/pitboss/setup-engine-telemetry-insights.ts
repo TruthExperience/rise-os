@@ -114,8 +114,15 @@ export function deriveTelemetryInsights(params: {
   paramRanges: ParamRange[];
   overrides: TrackOverride[];
   driving?: CornerDrivingSummary | null;
+  /**
+   * Number of distinct telemetry setups the engine ranked for this bucket.
+   * When it is above the summary's own count (the driver's recent laps ran
+   * one setup, but the pool has several), the "only one setup" line is wrong
+   * and is left out — the ranking line explains the setups instead.
+   */
+  rankedSetupCount?: number;
 }): TelemetryInsightResult {
-  const { context, paramRanges, overrides, driving } = params;
+  const { context, paramRanges, overrides, driving, rankedSetupCount } = params;
   const insights: string[] = [];
   const adjustments: DeltaAdjustment[] = [];
   const cornerMoves: { param_key: string; delta: number; reason: string }[] = [];
@@ -206,11 +213,17 @@ export function deriveTelemetryInsights(params: {
 
   const tried = finiteNumber(context.distinct_setups_tried);
   if (tried !== null && tried > 0) {
-    insights.push(
-      tried === 1
-        ? "Only one setup was uploaded for these laps, so there are no other setups to compare it with."
-        : `${tried} different setups were tried across those laps.`
-    );
+    if (tried === 1) {
+      // Only say there is one setup when the generator did not rank several
+      // from the wider pool; otherwise the two lines contradict each other.
+      if (!rankedSetupCount || rankedSetupCount <= 1) {
+        insights.push(
+          "Only one setup was uploaded for these laps, so there are no other setups to compare it with."
+        );
+      }
+    } else {
+      insights.push(`${tried} different setups were tried across those laps.`);
+    }
   }
 
   const trackTemp = finiteNumber(context.conditions?.avg_track_temp_c);

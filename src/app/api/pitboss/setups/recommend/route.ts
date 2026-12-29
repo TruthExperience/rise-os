@@ -341,6 +341,7 @@ export async function POST(req: NextRequest) {
     paramRanges,
     overrides,
     driving: cornerDriving,
+    rankedSetupCount: engineResult.ranked_setups?.length ?? 0,
   });
   const preInsightSetup = { ...engineResult.generated_setup };
   // Corner-driven moves (understeer / oversteer in the driver's own analysed
