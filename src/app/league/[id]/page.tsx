@@ -306,12 +306,17 @@ export default function LeagueDetailPage() {
           sub: "Racing calendar & rounds",
           href: `/season?league_id=${id}`,
         },
-        {
-          icon: "📊",
-          label: "Telemetry",
-          sub: "UDP port assignment",
-          href: "/pitboss/telemetry/ports",
-        },
+        // Telemetry is for owners, commissioners and stewards only.
+        ...(canSeeStewards
+          ? [
+              {
+                icon: "📊",
+                label: "Telemetry",
+                sub: "UDP port assignment",
+                href: "/pitboss/telemetry/ports",
+              },
+            ]
+          : []),
         {
           icon: "🪪",
           label: "Drivers",
