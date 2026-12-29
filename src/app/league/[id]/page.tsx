@@ -306,24 +306,17 @@ export default function LeagueDetailPage() {
           sub: "Racing calendar & rounds",
           href: `/season?league_id=${id}`,
         },
-        {
-          icon: "📊",
-          label: "Telemetry",
-          sub: "Live telemetry & uploads",
-          href: "/pitboss/telemetry",
-        },
-        {
-          icon: "🔧",
-          label: "Setup Generator",
-          sub: "Setups tuned by feedback",
-          href: "/pitboss/setups",
-        },
-        {
-          icon: "🏎️",
-          label: "FM Setups",
-          sub: "F1 Manager setup solver",
-          href: "/pitboss/fm-setups",
-        },
+        // Telemetry port assignment stays hidden until the telemetry VM is made.
+        ...(league.telemetry_ready
+          ? [
+              {
+                icon: "📊",
+                label: "Telemetry",
+                sub: "UDP port assignment",
+                href: "/pitboss/telemetry",
+              },
+            ]
+          : []),
         {
           icon: "🪪",
           label: "Drivers",
