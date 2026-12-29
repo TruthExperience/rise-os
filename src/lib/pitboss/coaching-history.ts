@@ -96,7 +96,11 @@ export async function persistCoachingReport(params: PersistCoachingReportParams)
         car_class_id: params.carClassId,
         session_uid: params.sessionUid,
         lap_num: params.lapNum,
-        reference_lap_num: params.referenceLapNum,
+        // Store the reference the report actually used, and the session it
+        // belongs to (the report's own session UID when the reference lap is
+        // from this session, another session UID for a track comparison lap).
+        reference_lap_num: params.report.referenceLapNum ?? null,
+        reference_session_uid: params.report.referenceSessionUid ?? null,
         lap_time_seconds: params.lapTimeSeconds,
         lap_valid: params.lapValid,
         issues_summary: summarizeIssues(params.report),
@@ -126,13 +130,14 @@ export async function persistCoachingReport(params: PersistCoachingReportParams)
 export async function getCachedCoachingReport(
   sessionUid: string,
   lapNum: number,
-  referenceLapNum: number | null
+  referenceLapNum: number | null,
+  referenceSessionUid: string | null = null
 ): Promise<CoachingReport | null> {
   const supabase = createAdminClient();
   const { data, error } = await supabase
     .schema('pitboss')
     .from('coaching_reports')
-    .select('id, reference_lap_num, full_report')
+    .select('id, reference_lap_num, reference_session_uid, full_report')
     .eq('session_uid', sessionUid)
     .eq('lap_num', lapNum)
     // Skip cached sparse-data rows (no corners, no straights, no comparison)
@@ -148,6 +153,14 @@ export async function getCachedCoachingReport(
   }
   if (!data) return null;
   if ((data.reference_lap_num ?? null) !== (referenceLapNum ?? null)) return null;
+  // Same check for which session the reference lap came from: NULL on old
+  // rows means the same session, as does an explicit referenceSessionUid
+  // that is absent for an in-session reference lap.
+  const storedRefSessionUid =
+    data.reference_lap_num == null ? null : ((data.reference_session_uid as string | null) ?? sessionUid);
+  const expectedRefSessionUid =
+    referenceLapNum == null ? null : (referenceSessionUid ?? sessionUid);
+  if (storedRefSessionUid !== expectedRefSessionUid) return null;
 
   const report = { ...(data.full_report as CoachingReport), id: data.id as string };
   // Rows cached before the zone builder was fixed can hold a zone that

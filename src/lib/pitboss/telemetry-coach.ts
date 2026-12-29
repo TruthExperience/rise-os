@@ -1516,6 +1516,7 @@ const MAX_SECONDS_PER_FRAME = 0.6;
 function buildSparseDataReport(
   lapNum: number,
   referenceLapNum: number | null,
+  referenceSessionUid: string | null,
   frameCount: number,
   lapTimeSeconds: number,
   speedUnit: SpeedUnit,
@@ -1525,6 +1526,7 @@ function buildSparseDataReport(
   return {
     lapNum,
     referenceLapNum,
+    referenceSessionUid,
     comparison: null,
     corners: [],
     straights: [],
@@ -1541,10 +1543,16 @@ function buildSparseDataReport(
   };
 }
 
+/** A reference lap that may come from another session at the same track. */
+export interface ReferenceLapSource {
+  sessionUid: string;
+  lap: TelemetryLap;
+}
+
 export async function buildCoachingReport(
   session: TelemetrySession,
   lapNum: number,
-  referenceLapNum?: number,
+  reference?: number | ReferenceLapSource | null,
   speedUnit: SpeedUnit = 'kph'
 ): Promise<CoachingReport> {
   const lap = session.laps.find((l) => l.lapNum === lapNum);
@@ -1552,10 +1560,19 @@ export async function buildCoachingReport(
 
   // A reference lap with no frames cannot be compared — compareLaps would
   // throw and fail the whole report. Treat it as no reference instead.
-  const requestedReference =
-    referenceLapNum != null ? session.laps.find((l) => l.lapNum === referenceLapNum) : undefined;
+  // A number is a lap in this session; a ReferenceLapSource can point at a
+  // lap in another session at the same track.
+  let requestedReference: TelemetryLap | undefined;
+  let referenceSourceUid: string | null = null;
+  if (typeof reference === 'number') {
+    requestedReference = session.laps.find((l) => l.lapNum === reference);
+  } else if (reference) {
+    requestedReference = reference.lap;
+    referenceSourceUid = reference.sessionUid;
+  }
   const referenceLap = requestedReference && requestedReference.frames.length > 0 ? requestedReference : undefined;
   const effectiveReferenceLapNum = referenceLap?.lapNum ?? null;
+  const effectiveReferenceSessionUid = referenceLap ? referenceSourceUid ?? session.sessionUid : null;
 
   // Frame-density gate — see MAX_SECONDS_PER_FRAME comment above. Checked
   // before any detection/comparison/LLM work runs, on the primary lap
@@ -1569,6 +1586,7 @@ export async function buildCoachingReport(
     return buildSparseDataReport(
       lapNum,
       effectiveReferenceLapNum,
+      effectiveReferenceSessionUid,
       lap.frames.length,
       lap.lapTime,
       speedUnit,
@@ -1700,6 +1718,7 @@ export async function buildCoachingReport(
   return {
     lapNum,
     referenceLapNum: effectiveReferenceLapNum,
+    referenceSessionUid: effectiveReferenceSessionUid,
     comparison,
     corners: corners_,
     straights: straights_,

@@ -146,6 +146,13 @@ export interface CoachingReport {
   id?: string;
   lapNum: number;
   referenceLapNum: number | null;
+  /**
+   * Session the reference lap belongs to. Set when the comparison lap comes
+   * from another session at the same track; null/undefined means the
+   * reference lap is in the same session as the analysed lap (or there is
+   * no reference lap). Older cached reports do not have this field.
+   */
+  referenceSessionUid?: string | null;
   comparison: LapComparison | null;
   corners: CornerCoaching[];
   straights: StraightCoaching[];
