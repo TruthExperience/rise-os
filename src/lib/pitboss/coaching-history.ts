@@ -78,6 +78,12 @@ export interface PersistCoachingReportParams {
  * persistence failure block the actual report from reaching the caller.
  */
 export async function persistCoachingReport(params: PersistCoachingReportParams): Promise<string | null> {
+  // A sparse-data report is a "no analysis" placeholder, not an analysis.
+  // Never cache it: a cached placeholder makes every later view reject the
+  // row and rebuild on the spot, and re-saving it each time would only
+  // rewrite the same useless row.
+  if (isSparseDataReport(params.report)) return null;
+
   const supabase = createAdminClient();
   const { data, error } = await supabase
     .schema('pitboss')
@@ -128,6 +134,11 @@ export async function getCachedCoachingReport(
     .select('id, reference_lap_num, full_report')
     .eq('session_uid', sessionUid)
     .eq('lap_num', lapNum)
+    // Skip cached sparse-data rows (no corners, no straights, no comparison)
+    // inside the query, so their full_report JSON is never fetched and an
+    // old "too sparse" placeholder costs nothing on each view. Rows written
+    // before sparse reports stopped being cached are caught here too.
+    .or('full_report->>corners.neq.[],full_report->>straights.neq.[],full_report->>comparison.neq.null')
     .maybeSingle();
 
   if (error) {
@@ -137,14 +148,7 @@ export async function getCachedCoachingReport(
   if (!data) return null;
   if ((data.reference_lap_num ?? null) !== (referenceLapNum ?? null)) return null;
 
-  // A sparse-data report is a cached "no analysis" result, not an analysis.
-  // Returning it would hide the lap behind an old data-quality gate even
-  // after the gate is fixed or the capture is re-uploaded with more frames.
-  // Treat it as a miss so the report is rebuilt.
-  const report = { ...(data.full_report as CoachingReport), id: data.id as string };
-  if (isSparseDataReport(report)) return null;
-
-  return report;
+  return { ...(data.full_report as CoachingReport), id: data.id as string };
 }
 
 /** True for the short-circuit report buildSparseDataReport() produces. */

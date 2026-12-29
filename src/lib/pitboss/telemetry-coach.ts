@@ -198,6 +198,63 @@ function speedTraceToCumulativeTime(speeds: number[], stepMeters: number): numbe
 // 1. Lap comparison
 // =======================================================================
 
+// Minimum track distance a gain or loss zone must cover. A zone with
+// startDist === endDist has no stretch for the driver to work on. That
+// happened when the delta extreme sat right next to a null (dropped-frame)
+// grid point: the walk-back stopped at the null and the zone collapsed to
+// one point (lap 11 vs lap 10 showed "0.08s @ 472–472m"). Zones are built
+// over reliable points only and always span at least this much track.
+const MIN_ZONE_SPAN_METERS = 10;
+
+interface DeltaZone {
+  startDist: number;
+  endDist: number;
+  seconds: number;
+}
+
+/**
+ * Builds one gain or loss zone ending at the delta extreme at peakIdx.
+ * Walks back while delta keeps moving in the zone's favour (falling for a
+ * gain, rising for a loss), then keeps walking back until the zone spans
+ * MIN_ZONE_SPAN_METERS. The seconds value is the delta change across the
+ * zone itself — not the delta at the peak relative to the start line,
+ * which would count time from earlier in the lap that the zone does not
+ * cover.
+ */
+function buildDeltaZone(
+  reliable: ReadonlyArray<{ dist: number; delta: number }>,
+  peakIdx: number,
+  kind: 'gain' | 'loss'
+): DeltaZone | null {
+  let start = peakIdx;
+  if (kind === 'gain') {
+    while (start > 0 && reliable[start - 1].delta >= reliable[start].delta) start--;
+    while (start > 0 && reliable[peakIdx].dist - reliable[start].dist < MIN_ZONE_SPAN_METERS) start--;
+  } else {
+    while (start > 0 && reliable[start - 1].delta <= reliable[start].delta) start--;
+    while (start > 0 && reliable[peakIdx].dist - reliable[start].dist < MIN_ZONE_SPAN_METERS) start--;
+  }
+  const startDist = reliable[start].dist;
+  const endDist = reliable[peakIdx].dist;
+  if (start >= peakIdx || endDist <= startDist) return null;
+
+  let seconds: number;
+  if (kind === 'gain') {
+    let highest = reliable[start].delta;
+    for (let i = start + 1; i <= peakIdx; i++) {
+      if (reliable[i].delta > highest) highest = reliable[i].delta;
+    }
+    seconds = highest - reliable[peakIdx].delta;
+  } else {
+    let lowest = reliable[start].delta;
+    for (let i = start + 1; i <= peakIdx; i++) {
+      if (reliable[i].delta < lowest) lowest = reliable[i].delta;
+    }
+    seconds = reliable[peakIdx].delta - lowest;
+  }
+  return { startDist, endDist, seconds };
+}
+
 export function compareLaps(lapA: TelemetryLap, lapB: TelemetryLap, stepMeters = 2): LapComparison {
   // getTelemetrySession() can legitimately produce a lap with zero frames
   // (payload?.telemetry ?? [] in lib/telemetry.ts). Without this guard,
@@ -235,63 +292,41 @@ export function compareLaps(lapA: TelemetryLap, lapB: TelemetryLap, stepMeters =
 
   const totalDeltaSeconds = lapB.lapTime - lapA.lapTime;
 
-  let biggestGainZone: LapComparison['biggestGainZone'] = null;
-  let biggestLossZone: LapComparison['biggestLossZone'] = null;
-  let minDelta = 0;
-  let maxDelta = 0;
+  // Zone search runs over the reliable grid points only (finite delta) — a
+  // null point is interpolated across a dropped frame and belongs to no
+  // zone. The start line (dist 0, delta 0 by definition) is added when the
+  // first grid point is null, so the walk back always has a real earlier
+  // point to anchor to.
+  const reliable: Array<{ dist: number; delta: number }> = [];
+  if (deltaCurve.length === 0 || deltaCurve[0].deltaSeconds === null) {
+    reliable.push({ dist: 0, delta: 0 });
+  }
+  for (const p of deltaCurve) {
+    if (p.deltaSeconds !== null) reliable.push({ dist: p.dist, delta: p.deltaSeconds });
+  }
+
   let minIdx = 0;
   let maxIdx = 0;
-
-  for (let i = 0; i < deltaCurve.length; i++) {
-    const delta = deltaCurve[i].deltaSeconds;
-    if (delta === null) continue;
-    if (delta < minDelta) {
-      minDelta = delta;
-      minIdx = i;
-    }
-    if (delta > maxDelta) {
-      maxDelta = delta;
-      maxIdx = i;
-    }
+  for (let i = 1; i < reliable.length; i++) {
+    if (reliable[i].delta < reliable[minIdx].delta) minIdx = i;
+    if (reliable[i].delta > reliable[maxIdx].delta) maxIdx = i;
   }
 
-  if (minDelta < -0.05) {
-    // lapB gained time relative to lapA up to this point — find where the
-    // gaining streak started by walking backward while delta keeps
-    // improving. Stops at the first null boundary too, since we can't
-    // compare across an unreliable point.
-    let start = minIdx;
-    while (
-      start > 0 &&
-      deltaCurve[start - 1].deltaSeconds !== null &&
-      deltaCurve[start].deltaSeconds !== null &&
-      (deltaCurve[start - 1].deltaSeconds as number) >= (deltaCurve[start].deltaSeconds as number)
-    ) {
-      start--;
-    }
-    biggestGainZone = {
-      startDist: deltaCurve[start].dist,
-      endDist: deltaCurve[minIdx].dist,
-      gainedSeconds: Math.abs(minDelta),
-    };
-  }
+  const gainZone = reliable.length > 1 && reliable[minIdx].delta < -0.05
+    ? buildDeltaZone(reliable, minIdx, 'gain')
+    : null;
+  const lossZone = reliable.length > 1 && reliable[maxIdx].delta > 0.05
+    ? buildDeltaZone(reliable, maxIdx, 'loss')
+    : null;
 
-  if (maxDelta > 0.05) {
-    let start = maxIdx;
-    while (
-      start > 0 &&
-      deltaCurve[start - 1].deltaSeconds !== null &&
-      deltaCurve[start].deltaSeconds !== null &&
-      (deltaCurve[start - 1].deltaSeconds as number) <= (deltaCurve[start].deltaSeconds as number)
-    ) {
-      start--;
-    }
-    biggestLossZone = {
-      startDist: deltaCurve[start].dist,
-      endDist: deltaCurve[maxIdx].dist,
-      lostSeconds: maxDelta,
-    };
-  }
+  const biggestGainZone: LapComparison['biggestGainZone'] =
+    gainZone && gainZone.seconds > 0.05
+      ? { startDist: gainZone.startDist, endDist: gainZone.endDist, gainedSeconds: gainZone.seconds }
+      : null;
+  const biggestLossZone: LapComparison['biggestLossZone'] =
+    lossZone && lossZone.seconds > 0.05
+      ? { startDist: lossZone.startDist, endDist: lossZone.endDist, lostSeconds: lossZone.seconds }
+      : null;
 
   return {
     lapA: lapA.lapNum,
