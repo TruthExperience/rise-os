@@ -30,6 +30,7 @@ import {
   type TrackOverride,
 } from "./setup-engine";
 import { setupParamLabel } from "./setup-labels";
+import type { CornerDrivingSummary } from "./setup-engine-telemetry";
 
 export interface TelemetrySummaryInput {
   available?: boolean;
@@ -47,7 +48,22 @@ export interface TelemetrySummaryInput {
 export interface TelemetryInsightResult {
   insights: string[];
   adjustments: DeltaAdjustment[];
+  /**
+   * One-line balance read from the driver's analysed corners. Null when there
+   * is no corner data for this driver at this track.
+   */
+  balanceDiagnosis: string | null;
+  /**
+   * Setup changes the corner data points at, in slider steps. The route turns
+   * these into test-plan steps (from -> to) so the driver knows what to try
+   * on the next run.
+   */
+  cornerMoves: { param_key: string; delta: number; reason: string }[];
 }
+
+// How many slider steps the corner signal is worth at full strength. Small on
+// purpose: this is a test plan, not a replacement for the blend.
+const MAX_CORNER_MOVE_STEPS = 4;
 
 // A left / right temperature gap below this is normal noise (and track
 // direction); 20 °C is where the pressure move reaches its full size.
@@ -97,13 +113,81 @@ export function deriveTelemetryInsights(params: {
   context: TelemetrySummaryInput | null | undefined;
   paramRanges: ParamRange[];
   overrides: TrackOverride[];
+  driving?: CornerDrivingSummary | null;
 }): TelemetryInsightResult {
-  const { context, paramRanges, overrides } = params;
+  const { context, paramRanges, overrides, driving } = params;
   const insights: string[] = [];
   const adjustments: DeltaAdjustment[] = [];
+  const cornerMoves: { param_key: string; delta: number; reason: string }[] = [];
+  let balanceDiagnosis: string | null = null;
+
+  // Corner + compound signals come from the driver's own analysed laps, so
+  // they apply even when the summary has no tyre arrays yet.
+  const rangeByKeyForDriving = new Map(paramRanges.map((r) => [r.param_key, r]));
+  const overrideByKeyForDriving = new Map(overrides.map((o) => [o.param_key, o]));
+  const stepFor = (key: string): number | null => {
+    const range = rangeByKeyForDriving.get(key);
+    if (!range) return null;
+    const { min, max } = resolveBounds(range, overrideByKeyForDriving.get(key));
+    return range.step > 0 ? range.step : null;
+  };
+  const pushCornerMove = (key: string, sign: number, strength: number, reason: string) => {
+    const step = stepFor(key);
+    if (!step) return;
+    const steps = Math.round(MAX_CORNER_MOVE_STEPS * clamp(strength, 0, 1));
+    if (steps < 1) return;
+    cornerMoves.push({ param_key: key, delta: sign * steps * step, reason });
+  };
+
+  if (driving && driving.corners.length > 0) {
+    const slowest = [...driving.corners].sort((a, b) => a.avg_min_speed - b.avg_min_speed).slice(0, 3);
+    if (slowest.length > 0) {
+      insights.push(
+        `Slowest corners in your analysed laps: ${slowest
+          .map((c) => `T${c.corner_id + 1} (${c.avg_min_speed.toFixed(0)} km/h average minimum)`)
+          .join(", ")}.`
+      );
+    }
+    if (driving.balance === "understeer") {
+      balanceDiagnosis =
+        `Your telemetry points to understeer: ${driving.understeer_corners} corners had no trail braking and a brake point that moves around. ` +
+        `The setup moves a little front grip forward to help the car turn in.`;
+    } else if (driving.balance === "oversteer") {
+      balanceDiagnosis =
+        `Your telemetry points to oversteer: ${driving.oversteer_corners} corners needed heavy trail braking with a brake point that moves around. ` +
+        `The setup adds a little rear stability.`;
+    } else if (driving.balance === "neutral") {
+      balanceDiagnosis = `Your telemetry looks balanced across ${driving.corners.length} corners.`;
+    }
+    if (driving.balance === "understeer") {
+      pushCornerMove("front_wing_aero", 1, 0.5, "Understeer in your telemetry: more front wing helps the car turn in");
+      pushCornerMove("front_arb", -1, 0.4, "Understeer in your telemetry: a softer front bar gives the front more grip at turn-in");
+      pushCornerMove("diff_adjustment_on_throttle", -1, 0.3, "Understeer in your telemetry: less locking on throttle helps rotation on exit");
+    } else if (driving.balance === "oversteer") {
+      pushCornerMove("rear_wing_aero", 1, 0.5, "Oversteer in your telemetry: more rear wing adds rear stability");
+      pushCornerMove("rear_arb", -1, 0.4, "Oversteer in your telemetry: a softer rear bar gives the rear more grip");
+      pushCornerMove("diff_adjustment_on_throttle", 1, 0.3, "Oversteer in your telemetry: more locking on throttle calms exit rotation");
+    }
+    if (driving.compound) {
+      const { name, wear_level } = driving.compound;
+      if (wear_level === "soft") {
+        insights.push(
+          `Your fastest lap ran on ${name} (a soft compound). Soft tyres give more grip, so this setup leans toward qualifying pace. ` +
+          `For a race, soften the wish for grip: more rear wing and lower tyre pressures to protect the tyres.`
+        );
+        pushCornerMove("rear_wing_aero", 1, 0.25, "Soft tyre compound: a little more rear wing protects the tyres over a stint");
+      } else if (wear_level === "hard") {
+        insights.push(
+          `Your fastest lap ran on ${name} (a hard compound). Hard tyres need heat to work, so this setup leans toward race pace.`
+        );
+      } else if (wear_level === "medium") {
+        insights.push(`Your fastest lap ran on ${name} (a medium compound).`);
+      }
+    }
+  }
 
   if (!context || context.available !== true || context.scope === "none") {
-    return { insights, adjustments };
+    return { insights, adjustments, balanceDiagnosis, cornerMoves };
   }
 
   const own = context.scope === "driver";
@@ -197,5 +281,5 @@ export function deriveTelemetryInsights(params: {
     }
   }
 
-  return { insights, adjustments };
+  return { insights, adjustments, balanceDiagnosis, cornerMoves };
 }
