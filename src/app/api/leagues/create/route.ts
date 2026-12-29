@@ -272,6 +272,7 @@ export async function POST(req: NextRequest) {
       documents: game.documents.length,
     },
     league: { id: league.id, name: league.name, slug: league.slug },
-    next: `/pitboss/admin/setup?league_id=${league.id}`,
+    next: `/league/${league.id}`,
+    setup: `/leagues/onboarding?league_id=${league.id}`,
   })
 }
