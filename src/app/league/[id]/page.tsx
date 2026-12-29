@@ -170,7 +170,7 @@ export default function LeagueDetailPage() {
           <NavCard
             icon="🏆"
             label="Standings"
-            sub="Driver championship"
+            sub="WDC &amp; WCC"
             onClick={() => router.push(`/pitboss/standings?league_id=${id}`)}
           />
         )}

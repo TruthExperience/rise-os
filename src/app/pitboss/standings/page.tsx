@@ -124,7 +124,10 @@ function StandingsContent() {
         );
         if (leagues.length === 1) {
           // Only one membership — no ambiguity, just go straight there.
-          router.replace(`/pitboss/standings?league_id=${leagues[0].league_id}`);
+          // Keep the WCC (teams) tab when the link asked for it.
+          const params = new URLSearchParams({ league_id: leagues[0].league_id });
+          if (view === "teams") params.set("view", "teams");
+          router.replace(`/pitboss/standings?${params.toString()}`);
           return;
         }
         setMemberships(leagues);
@@ -241,7 +244,7 @@ function StandingsContent() {
           <h1 className="text-3xl font-bold">{leagueName || "Standings"}</h1>
         </div>
         <p className="text-xs tracking-widest text-neutral-400 uppercase mb-4 flex items-center gap-2">
-          {view === "teams" ? "Team Championship" : "Driver Championship"}
+          {view === "teams" ? "WCC · World Constructors' Championship" : "WDC · World Drivers' Championship"}
           {season ? ` · Season ${season}` : ""}
           {urlRound ? ` · After Round ${urlRound}` : ""}
           {leagueId && (
@@ -280,7 +283,11 @@ function StandingsContent() {
             {memberships.map((league) => (
               <button
                 key={league.league_id}
-                onClick={() => router.push(`/pitboss/standings?league_id=${league.league_id}`)}
+                onClick={() =>
+                  router.push(
+                    `/pitboss/standings?league_id=${league.league_id}${view === "teams" ? "&view=teams" : ""}`
+                  )
+                }
                 className="rounded-2xl border border-neutral-800 bg-white/5 p-4 flex items-center gap-4 text-left active:scale-[0.98] transition-transform"
               >
                 {league.logo_url ? (
@@ -318,7 +325,7 @@ function StandingsContent() {
                     view === v ? "bg-rise-red text-white" : "text-neutral-400"
                   }`}
                 >
-                  {v === "drivers" ? "Drivers" : "Teams"}
+                  {v === "drivers" ? "WDC · Drivers" : "WCC · Teams"}
                 </button>
               ))}
             </div>
@@ -363,8 +370,8 @@ function StandingsContent() {
         {leagueId && !loading && !error && rows.length === 0 && (
           <p className="text-neutral-500 text-sm">
             {view === "teams"
-              ? "No team results yet — team points appear once results carry a team."
-              : "No results recorded yet."}
+              ? "No WCC results yet — team points appear once results carry a team."
+              : "No WDC results yet."}
           </p>
         )}
 
