@@ -2,7 +2,7 @@
 
 **For W11 Team Principals.** Use the bot in Discord. The bot saves the contract and the roster seat for you. Do not ask for database edits.
 
-**In Discord:** run `/sign-guide division:T2` (or `division:T1`) to post the short guide in the channel. An admin can pin it.
+**In Discord:** run `/sign-guide` to post the short guide in the channel. The guide is the same for every division, and an admin can pin it.
 
 > **New drivers cannot be signed for less than £5,000,000 per season.**
 > A new driver has no W11 DDV yet. Their DDV starts at £5,000,000 and the contract floor is 100% of DDV. The bot refuses any lower value. The highest value for a new driver is £5,500,000 (110% of DDV).

@@ -1207,21 +1207,12 @@ const SIGN_DRIVER_COMMAND = {
 };
 
 // /sign-guide. Posts the short signing explainer so a Team Principal can read
-// it and an admin can pin it, like /ddv guide and /cap guide. `division` is
-// only needed for leagues with several financial configs (W11, TRL); the
-// handler also accepts the division's own channel.
-// Option types: 3 = STRING
+// it and an admin can pin it, like /ddv guide and /cap guide. The guide is
+// universal across divisions: one message lists every division's figures, so
+// there is no division option.
 const SIGN_GUIDE_COMMAND = {
   name: "sign-guide",
   description: "Post the short guide on how to sign a driver so it can be pinned",
-  options: [
-    {
-      type: 3,
-      name: "division",
-      description: "Division to explain (only for leagues with several configs)",
-      required: false,
-    },
-  ],
 };
 
 // /release-driver. The counterpart of /sign-driver (src/lib/discord/commands/
