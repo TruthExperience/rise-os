@@ -29,6 +29,15 @@ export const SPORTSBOSS_MODULES: SportsBossModule[] = [
     leagueScoped: true,
   },
   {
+    id: 'standings',
+    name: 'Standings',
+    icon: '🏆',
+    status: 'Open',
+    description: 'Season standings from recorded results',
+    href: '/sportsboss/standings',
+    leagueScoped: true,
+  },
+  {
     id: 'franchise',
     name: 'Franchise',
     icon: '🏟️',
