@@ -24,6 +24,8 @@ interface ListingDetail {
   payout_ready: boolean
   is_owner: boolean
   purchased: boolean
+  platform_fee_percent: number
+  platform_fee_cents: number
 }
 
 function MetaRow({ label, value }: { label: string; value: string }) {
@@ -230,6 +232,10 @@ export default function MarketplaceListingPage({ params }: { params: { id: strin
             <p className="text-white text-sm font-semibold">Your listing</p>
             <p className="text-gray-500 text-xs mt-0.5">
               Buyers see the details above. They get the setup values after paying.
+            </p>
+            <p className="text-gray-500 text-xs mt-0.5">
+              Rise OS keeps {listing.platform_fee_percent}% of each sale. You receive{' '}
+              {formatMarketplacePrice(listing.price_cents - listing.platform_fee_cents)} per sale.
             </p>
           </div>
         )}

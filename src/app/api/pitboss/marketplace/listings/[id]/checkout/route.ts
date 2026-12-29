@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getAuthedDriver } from '@/lib/getSupabaseUserId'
-import { getAppUrl, isStripeConfigured } from '@/lib/pitboss/marketplace'
+import {
+  getAppUrl,
+  getPlatformFeePercent,
+  isStripeConfigured,
+  platformFeeCents,
+} from '@/lib/pitboss/marketplace'
 import { stripePost } from '@/lib/pitboss/marketplace-stripe'
 
 export const dynamic = 'force-dynamic'
@@ -67,6 +72,9 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
     buyer_driver_id: driver.id,
     seller_driver_id: listing.seller_driver_id as string,
   }
+  // Destination charge: the platform fee stays on the Rise OS Stripe account
+  // and the rest transfers to the seller.
+  const feeCents = platformFeeCents(listing.price_cents, getPlatformFeePercent())
 
   let session: { id: string; url: string | null }
   try {
@@ -88,6 +96,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
       payment_intent_data: {
         metadata,
         transfer_data: { destination: seller.stripe_account_id },
+        ...(feeCents > 0 ? { application_fee_amount: feeCents } : {}),
       },
     })
   } catch (err) {
@@ -108,6 +117,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
       buyer_driver_id: driver.id,
       seller_driver_id: listing.seller_driver_id,
       amount_cents: listing.price_cents,
+      platform_fee_cents: feeCents,
       currency: listing.currency || 'gbp',
       stripe_checkout_session_id: session.id,
       status: 'pending',

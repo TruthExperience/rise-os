@@ -6,6 +6,8 @@ import {
   MAX_PRICE_CENTS,
   MAX_TITLE_LENGTH,
   MIN_PRICE_CENTS,
+  getPlatformFeePercent,
+  platformFeeCents,
 } from '@/lib/pitboss/marketplace'
 
 export const dynamic = 'force-dynamic'
@@ -79,6 +81,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     payout_ready: Boolean(payoutRes.data?.charges_enabled),
     is_owner: isOwner,
     purchased,
+    platform_fee_percent: getPlatformFeePercent(),
+    platform_fee_cents: platformFeeCents(listing.price_cents),
   })
 }
 
