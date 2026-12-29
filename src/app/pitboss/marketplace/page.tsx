@@ -201,7 +201,9 @@ export default function MarketplacePage() {
               )}
               {payouts && (
                 <p className="text-gray-500 text-xs mt-0.5">
-                  Rise OS keeps {payouts.platform_fee_percent}% of each sale.
+                  Rise OS keeps {payouts.platform_fee_percent}% of each sale. Stripe takes its
+                  payment fee from your share. Refunds and losses come out of your Stripe
+                  balance.
                 </p>
               )}
             </div>

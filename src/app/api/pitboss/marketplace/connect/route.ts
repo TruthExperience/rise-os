@@ -4,6 +4,7 @@ import { getAuthedDriver } from '@/lib/getSupabaseUserId'
 import {
   getAppUrl,
   getPlatformFeePercent,
+  getSellerCountry,
   isStripeConfigured,
 } from '@/lib/pitboss/marketplace'
 import { stripeGet, stripeGetV2, stripePostV2 } from '@/lib/pitboss/marketplace-stripe'
@@ -20,25 +21,35 @@ type StripeAccount = {
 type StripeV2Account = {
   id: string
   configuration?: {
-    recipient?: {
+    merchant?: {
       capabilities?: {
-        stripe_balance?: {
-          stripe_transfers?: { status?: string }
-        }
+        card_payments?: { status?: string }
       }
     }
   }
 }
 
-// Accounts v2 recipient accounts can take transfers when the
-// stripe_balance.stripe_transfers capability is active.
+// Seller accounts can take direct card charges when Stripe reports the
+// account as enabled. Accounts v1 works for v2 accounts too; the v2 merchant
+// capability is the fallback.
 async function refreshPayoutStatus(accountId: string) {
   try {
-    const account = await stripeGetV2<StripeV2Account>(
-      `v2/core/accounts/${encodeURIComponent(accountId)}?include=configuration.recipient`
+    const legacy = await stripeGet<StripeAccount>(
+      `accounts/${encodeURIComponent(accountId)}`
     )
-    const status =
-      account.configuration?.recipient?.capabilities?.stripe_balance?.stripe_transfers?.status
+    return {
+      charges_enabled: Boolean(legacy.charges_enabled),
+      payouts_enabled: Boolean(legacy.payouts_enabled),
+      details_submitted: Boolean(legacy.details_submitted),
+    }
+  } catch (err) {
+    console.error('marketplace connect: v1 account refresh failed', err)
+  }
+  try {
+    const account = await stripeGetV2<StripeV2Account>(
+      `v2/core/accounts/${encodeURIComponent(accountId)}?include=configuration.merchant`
+    )
+    const status = account.configuration?.merchant?.capabilities?.card_payments?.status
     if (status) {
       const active = status === 'active'
       return {
@@ -50,12 +61,7 @@ async function refreshPayoutStatus(accountId: string) {
   } catch (err) {
     console.error('marketplace connect: v2 account refresh failed', err)
   }
-  const legacy = await stripeGet<StripeAccount>(`accounts/${accountId}`)
-  return {
-    charges_enabled: Boolean(legacy.charges_enabled),
-    payouts_enabled: Boolean(legacy.payouts_enabled),
-    details_submitted: Boolean(legacy.details_submitted),
-  }
+  return null
 }
 
 // GET /api/pitboss/marketplace/connect — the signed-in driver's payout status.
@@ -88,9 +94,10 @@ export async function GET() {
     try {
       const next = await refreshPayoutStatus(seller.stripe_account_id)
       if (
-        next.charges_enabled !== seller.charges_enabled ||
-        next.payouts_enabled !== seller.payouts_enabled ||
-        next.details_submitted !== seller.details_submitted
+        next &&
+        (next.charges_enabled !== seller.charges_enabled ||
+          next.payouts_enabled !== seller.payouts_enabled ||
+          next.details_submitted !== seller.details_submitted)
       ) {
         await admin
           .schema('pitboss')
@@ -136,20 +143,23 @@ export async function POST() {
 
   if (!accountId) {
     try {
-      // Accounts v2: Express dashboard, platform pays fees and handles losses
-      // (recommended for destination charges), seller receives transfers.
+      // Accounts v2 with Stripe Managed Risk: the seller is a merchant with
+      // direct charges. Stripe collects payment fees from the seller's sales
+      // and covers unrecoverable negative balances. Rise OS is not liable for
+      // the seller's losses.
       const account = await stripePostV2<{ id: string }>('v2/core/accounts', {
         dashboard: 'express',
+        identity: { country: getSellerCountry() },
         defaults: {
           responsibilities: {
-            fees_collector: 'application',
-            losses_collector: 'application',
+            fees_collector: 'stripe',
+            losses_collector: 'stripe',
           },
         },
         configuration: {
-          recipient: {
+          merchant: {
             capabilities: {
-              stripe_balance: { stripe_transfers: { requested: true } },
+              card_payments: { requested: true },
             },
           },
         },

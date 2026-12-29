@@ -268,8 +268,11 @@ export default function MarketplaceListingPage({ params }: { params: { id: strin
               Buyers see the details above. They get the setup values after paying.
             </p>
             <p className="text-gray-500 text-xs mt-0.5">
-              Rise OS keeps {listing.platform_fee_percent}% of each sale. You receive{' '}
+              Rise OS keeps {listing.platform_fee_percent}% of each sale. Before Stripe&apos;s
+              payment fee, you receive{' '}
               {formatMarketplacePrice(listing.price_cents - listing.platform_fee_cents)} per sale.
+              Stripe takes its payment fee from your share. Refunds and losses come out of your
+              Stripe balance.
             </p>
           </div>
         )}
