@@ -26,6 +26,7 @@ import {
   fetchDriverStyleProfile,
   fetchTrackArchetype,
   fetchPublicArchetypeSubmissions,
+  fetchPublicSameTrackSubmissions,
 } from '@/lib/pitboss/setup-engine-data';
 import {
   fetchTelemetryPerformanceSamples,
@@ -182,6 +183,7 @@ export async function POST(req: NextRequest) {
   let paramRanges, overrides, submissions, teamTraits, careerDriverStats, driverStyleProfile;
   let telemetrySamples, telemetryContext, trackArchetype, cornerDriving;
   let publicArchetypeSubmissions: Awaited<ReturnType<typeof fetchPublicArchetypeSubmissions>> = [];
+  let publicSameTrackSubmissions: Awaited<ReturnType<typeof fetchPublicSameTrackSubmissions>> = [];
   try {
     [paramRanges, overrides, submissions, teamTraits, careerDriverStats, driverStyleProfile, telemetrySamples, telemetryContext, trackArchetype, cornerDriving] =
       await Promise.all([
@@ -235,23 +237,37 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Public setups (saved from public setup sites) at other circuits of the
-  // same kind, used only when this track has fewer than two setups of its own
-  // in this session/conditions bucket. They are weighted lower than the
-  // track's own data so a well-covered track never sees them.
+  // Public setups (saved from public setup sites) fill in when this track has
+  // fewer than two setups of its own in this session/conditions bucket:
+  // first this same track's public setups from other sessions (for example a
+  // race setup when asking for practice), then public setups from other
+  // circuits of the same kind. Both are weighted below the track's own data
+  // so a well-covered track never sees them.
   if (submissions.length < 2) {
+    try {
+      publicSameTrackSubmissions = await fetchPublicSameTrackSubmissions({
+        trackId: track_id,
+        carClassId: car_class_id,
+        conditions,
+        sessionType: session_type,
+      });
+    } catch (err) {
+      console.error('recommend: public same-track setups failed:', err instanceof Error ? err.message : err);
+      publicSameTrackSubmissions = [];
+    }
     try {
       publicArchetypeSubmissions = await fetchPublicArchetypeSubmissions({
         carClassId: car_class_id,
         archetype: trackArchetype,
         excludeTrackId: track_id,
+        excludeSetupIds: publicSameTrackSubmissions.map((s) => s.id),
       });
     } catch (err) {
       console.error('recommend: public archetype setups failed:', err instanceof Error ? err.message : err);
       publicArchetypeSubmissions = [];
     }
   }
-  const allSubmissions = [...submissions, ...publicArchetypeSubmissions];
+  const allSubmissions = [...submissions, ...publicSameTrackSubmissions, ...publicArchetypeSubmissions];
 
   let engineResult = buildRecommendation({
     paramRanges,
@@ -395,6 +411,11 @@ export async function POST(req: NextRequest) {
     .filter((s): s is TestPlanStep => s !== null)
     .slice(0, 3);
   const telemetryInsights: string[] = [...telemetryFacts.insights];
+  if (publicSameTrackSubmissions.length > 0) {
+    telemetryInsights.push(
+      `This track has little setup data for this session, so ${publicSameTrackSubmissions.length} public setup${publicSameTrackSubmissions.length === 1 ? '' : 's'} for the same track from other sessions were added at a lower weight.`
+    );
+  }
   if (publicArchetypeSubmissions.length > 0) {
     telemetryInsights.push(
       `This track has little setup data of its own, so ${publicArchetypeSubmissions.length} public setup${publicArchetypeSubmissions.length === 1 ? '' : 's'} from circuits of the same kind were added at a lower weight.`
