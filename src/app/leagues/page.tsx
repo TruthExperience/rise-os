@@ -35,6 +35,12 @@ export default async function LeagueRegistryPage() {
           </div>
           <div className="flex gap-2">
             <Link
+              href="/leagues/create"
+              className="rounded-xl bg-rise-red px-4 py-2 text-xs font-semibold text-white"
+            >
+              Create League
+            </Link>
+            <Link
               href="/directory"
               className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs text-white/50 hover:text-white"
             >
