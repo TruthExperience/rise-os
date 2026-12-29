@@ -205,6 +205,137 @@ export async function getTelemetrySessionLeagueId(
   return (data as any)?.setup_submissions?.league_id ?? null;
 }
 
+export interface TrackComparisonCandidate {
+  sessionUid: string;
+  lapNum: number;
+  lapTimeSeconds: number;
+}
+
+export interface TrackComparisonLap {
+  sessionUid: string;
+  lap: TelemetryLap;
+}
+
+/**
+ * Finds the fastest valid uploaded lap by this driver that is faster than
+ * the given lap, at the same track, car class, session type and conditions.
+ * Scans every session the driver has at that track, so the fastest lap of
+ * one session can still be compared against a quicker lap set in another.
+ * Only the driver's own uploaded laps are used — another driver's frames are
+ * never pulled in as a comparison lap.
+ *
+ * Only plausible candidates are used: the lap's payload formula must fit
+ * the stored car class (an F2-class row whose payload says formula f1_*
+ * is a mislabeled F1 lap), and the lap time must sit in a sane range for a
+ * faster lap of the same track and class.
+ */
+export async function findTrackComparisonCandidate(params: {
+  driverId: string;
+  trackId: string;
+  carClassId: string;
+  sessionType: string;
+  conditions: string | null;
+  currentLapTimeSeconds: number;
+  currentSessionUid: string;
+  currentLapNum: number;
+}): Promise<TrackComparisonCandidate | null> {
+  // Lap times are stored to the millisecond, so any real gain beats this.
+  const MIN_GAIN_SECONDS = 0.0005;
+  // Plausibility bounds: no circuit lap is shorter than 20 s, and a real
+  // faster lap of the same track and class cannot be more than 25% quicker
+  // than the lap being compared (a corrupted or mislabeled time can be).
+  const MIN_LAP_SECONDS = 20;
+  const MIN_REFERENCE_RATIO = 0.75;
+  const MAX_ROWS = 8;
+  const admin = createAdminClient();
+
+  // The class category (f1, f2, ...) decides which formulas are plausible.
+  const { data: carClass } = await admin
+    .schema("pitboss")
+    .from("car_classes")
+    .select("category")
+    .eq("id", params.carClassId)
+    .maybeSingle();
+  const classCategory = String((carClass as any)?.category ?? "").trim().toLowerCase();
+
+  let query = admin
+    .schema("pitboss")
+    .from("setup_telemetry_uploads")
+    .select("session_uid, lap_num, lap_time_seconds, payload_formula, setup_submissions!inner(conditions)")
+    .eq("driver_id", params.driverId)
+    .eq("track_id", params.trackId)
+    .eq("car_class_id", params.carClassId)
+    .eq("session_type", params.sessionType)
+    .eq("lap_valid", true)
+    .gt("frame_count", 0)
+    .gt("lap_time_seconds", 0)
+    .lt("lap_time_seconds", params.currentLapTimeSeconds - MIN_GAIN_SECONDS)
+    .order("lap_time_seconds", { ascending: true })
+    .limit(MAX_ROWS);
+  if (params.conditions) query = query.eq("setup_submissions.conditions", params.conditions);
+
+  const { data, error } = await query;
+  if (error) {
+    console.error("[telemetry] track comparison lookup failed:", error.message);
+    return null;
+  }
+
+  const rows = (data ?? []) as any[];
+  const pick = rows.find((r) => {
+    if (String(r.session_uid) === params.currentSessionUid && Number(r.lap_num) === params.currentLapNum) {
+      return false;
+    }
+    const lapTime = Number(r.lap_time_seconds);
+    if (!Number.isFinite(lapTime) || lapTime < MIN_LAP_SECONDS) return false;
+    if (lapTime < params.currentLapTimeSeconds * MIN_REFERENCE_RATIO) return false;
+    if (!isPlausibleClassFormula(classCategory, r.payload_formula)) return false;
+    return true;
+  });
+  if (!pick) return null;
+  const lapTime = Number(pick.lap_time_seconds);
+
+  return {
+    sessionUid: String(pick.session_uid),
+    lapNum: Number(pick.lap_num),
+    lapTimeSeconds: lapTime,
+  };
+}
+
+/**
+ * True when a lap's payload formula fits its stored car class category.
+ * An F2-class row whose payload says f1_* is a mislabeled F1 lap. Laps with
+ * no formula (null) or with "other" are accepted: the game reports "other"
+ * for F2, and older captures have no formula field.
+ */
+function isPlausibleClassFormula(category: string, formula: string | null | undefined): boolean {
+  const f = String(formula ?? "").trim().toLowerCase();
+  if (!f) return true;
+  if (category === "f2") return !f.startsWith("f1");
+  if (category === "f1") return !(f.startsWith("f2") || f.startsWith("f3") || f.startsWith("f4"));
+  return true;
+}
+
+/** Exported for checks: true when a lap's payload formula fits its class. */
+export { isPlausibleClassFormula };
+
+/** Loads the frames of a track comparison candidate as a reference lap. */
+export async function loadTrackComparisonLap(
+  candidate: TrackComparisonCandidate
+): Promise<TrackComparisonLap | null> {
+  try {
+    const session = await getTelemetrySession(candidate.sessionUid);
+    const lap = session?.laps.find((l) => l.lapNum === candidate.lapNum);
+    if (!lap || lap.frames.length === 0) return null;
+    return { sessionUid: candidate.sessionUid, lap };
+  } catch (err) {
+    console.error(
+      "[telemetry] could not load track comparison lap:",
+      err instanceof Error ? err.message : err
+    );
+    return null;
+  }
+}
+
 export interface TelemetrySessionSummary {
   sessionUid: string;
   driverId: string | null;

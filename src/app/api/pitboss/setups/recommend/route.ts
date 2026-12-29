@@ -8,8 +8,11 @@ import {
   applyDriverStyleBias,
   applyComparisonBias,
   applyTelemetryPerformanceBias,
+  applyTelemetryInsightBias,
   applyTrackArchetypeBias,
 } from '@/lib/pitboss/setup-engine';
+import { deriveTelemetryInsights } from '@/lib/pitboss/setup-engine-telemetry-insights';
+import { setupParamLabel } from '@/lib/pitboss/setup-labels';
 import {
   fetchParamRanges,
   fetchOverrides,
@@ -282,6 +285,50 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // Telemetry insight bias — reads the measured telemetry summary for this
+  // track / car class / session (lap times, setups tried, tyre surface
+  // temperature and wear per corner). A clear left / right tyre temperature
+  // split on the driver's own uploaded laps moves the two tyre pressures on
+  // that axle. This runs last so the reported move (and the rationale on the
+  // param) is the final value the driver sees, after sessions and style.
+  // The facts and the moves are returned as telemetry_insights.
+  const telemetryFacts = deriveTelemetryInsights({
+    context: telemetryContext,
+    paramRanges,
+    overrides,
+  });
+  const preInsightSetup = { ...engineResult.generated_setup };
+  if (telemetryFacts.adjustments.length > 0) {
+    engineResult = applyTelemetryInsightBias({
+      base: engineResult,
+      paramRanges,
+      overrides,
+      adjustments: telemetryFacts.adjustments,
+    });
+  }
+  const telemetryInsights: string[] = [...telemetryFacts.insights];
+  if (engineResult.model.includes('telemetry-performance-v1')) {
+    telemetryInsights.push(
+      'Uploaded telemetry laps on several different setups at this track were ranked by lap time, and the setup leans toward the fastest setups.'
+    );
+  }
+  const insightMoves: string[] = [];
+  for (const [key, value] of Object.entries(engineResult.generated_setup)) {
+    const prior = engineResult.rationale[key];
+    if (prior?.origin !== 'telemetry_adjusted') continue;
+    if (!prior.adjustment || prior.adjustment.delta === 0) continue;
+    const before = preInsightSetup[key];
+    const unit = prior.unit ? ` ${prior.unit}` : '';
+    insightMoves.push(`${setupParamLabel(key)} ${before}${unit} → ${value}${unit}`);
+  }
+  if (insightMoves.length > 0) {
+    telemetryInsights.push(`Changed from tyre temperatures: ${insightMoves.join('; ')}.`);
+  } else if (telemetryFacts.adjustments.length > 0) {
+    telemetryInsights.push(
+      'The tyre temperature split points at a pressure change, but those pressures are already at the end of their range.'
+    );
+  }
+
   const { data: newRec, error: insertErr } = await supabaseAdmin
     .schema('pitboss')
     .from('setup_recommendations')
@@ -300,12 +347,13 @@ export async function POST(req: NextRequest) {
       source_submission_ids: submissions.map((s) => s.id),
       telemetry_context:    telemetryContext.available ? telemetryContext : null,
       telemetry_upload_ids: telemetryContext.available ? telemetryContext.upload_ids : null,
+      telemetry_insights:   telemetryInsights.length > 0 ? telemetryInsights : null,
       car_team_id,
       car_driver_id,
       car_driver_name_freetext,
       career_driver_id,
     })
-    .select('id, generated_setup, rationale, confidence, baseline_used, model, car_team_id, career_driver_id, telemetry_upload_ids, created_at')
+    .select('id, generated_setup, rationale, confidence, baseline_used, model, car_team_id, career_driver_id, telemetry_upload_ids, telemetry_insights, created_at')
     .single();
 
   if (insertErr || !newRec) {

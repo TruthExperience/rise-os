@@ -69,6 +69,7 @@ interface Recommendation {
   created_at: string
   saved_at?: string | null
   label?: string | null
+  telemetry_insights?: string[] | null
 }
 
 interface SavedSetup extends Recommendation {
@@ -665,6 +666,7 @@ export default function SetupsPage() {
       created_at: item.created_at,
       saved_at: item.saved_at,
       label: item.label,
+      telemetry_insights: item.telemetry_insights ?? null,
     })
     setShowSaved(false)
     window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })
@@ -1152,6 +1154,19 @@ export default function SetupsPage() {
                 )}
               </div>
             </div>
+
+            {recommendation.telemetry_insights && recommendation.telemetry_insights.length > 0 && (
+              <div>
+                <SectionHeader title="Telemetry Insights" />
+                <ul className="rounded-xl border border-gray-800 bg-gray-900 divide-y divide-gray-800">
+                  {recommendation.telemetry_insights.map((line, i) => (
+                    <li key={i} className="px-4 py-2.5 text-xs text-gray-300 leading-relaxed">
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="rounded-xl border border-gray-800 bg-gray-900 px-4 py-3">
               {recommendation.saved_at ? (

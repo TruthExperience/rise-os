@@ -60,11 +60,12 @@
 //
 // Track resolution is name-based (pitboss.f1_track_name_aliases), not by
 // the numeric F1 game trackId in the payload — see that table's comment
-// for why. Car class is NOT inferred from the payload's `game` field
-// (observed as inconsistent even within the same actual game version —
-// see TelemetryUploadPage's inferCarClassCode for the signals that
-// actually do work) — callers pass car_class_code explicitly, defaulting
-// to F1_2025.
+// for why. Car class is auto-detected from the payload's `formula` and,
+// for F2, the f2-prefixed tyre compound plus team-name season year (see
+// telemetry-car-class.ts). The caller's car_class_code is only a fallback
+// for payloads with no clear signal, defaulting to F1_2025. The payload's
+// `game` field is NOT used (observed as inconsistent even within the same
+// actual game version).
 //
 // sessionType translation: the raw F1 UDP m_sessionType enum only knows
 // "Nth race session this weekend" (race1/race2/race3) — it does NOT know
@@ -128,6 +129,7 @@ import {
   cleanRawSessionUid,
   sanitizeDriverKey,
 } from '@/lib/pitboss/telemetry-session-file';
+import { inferCarClassCode } from '@/lib/pitboss/telemetry-car-class';
 
 export const dynamic = 'force-dynamic';
 
@@ -382,7 +384,7 @@ export async function POST(req: NextRequest) {
     extracted.formLeagueId?.trim() ||
     (!isRawShape ? (rawBody as WrappedBody)?.league_id ?? null : null) ||
     null;
-  const car_class_code: string =
+  const requestedCarClassCode: string =
     extracted.formCarClassCode ||
     (!isRawShape ? (rawBody as WrappedBody)?.car_class_code : undefined) ||
     DEFAULT_CAR_CLASS_CODE;
@@ -416,6 +418,11 @@ export async function POST(req: NextRequest) {
   if (lap.telemetry.length > MAX_FRAMES) {
     return NextResponse.json({ error: 'Telemetry frame array is too large' }, { status: 413 });
   }
+
+  // Auto-detect the class from the payload, so a stale or wrong dropdown
+  // choice cannot file a lap under the wrong car class. The requested class
+  // is only a fallback when the payload has no clear class signal.
+  const car_class_code = inferCarClassCode(lap, requestedCarClassCode);
 
   // league_id comes from the request. Without a membership check, anyone could
   // file "verified" setup data into any league and skew its recommendations.
@@ -464,7 +471,7 @@ export async function POST(req: NextRequest) {
   const { data: existingUpload, error: existingUploadError } = await supabaseAdmin
     .schema('pitboss')
     .from('setup_telemetry_uploads')
-    .select('id, submission_id, driver_id')
+    .select('id, submission_id, driver_id, car_class_id, session_uid')
     .in('session_uid', driverKey ? [session_uid] : [session_uid, rawSessionUid])
     .eq('lap_num', lap.lapNum)
     .eq('driver_id', driver.id)
@@ -578,11 +585,34 @@ export async function POST(req: NextRequest) {
         tyre_inner_temp_avg: averageCorners(frames, 'tyresInnerTemperature'),
         frame_count: frames.length,
         raw_payload: lap,
+        car_class_id,
       })
       .eq('id', existingUpload.id);
 
     if (refreshError) {
       console.error('telemetry-ingest: failed to refresh archive on retry (original upload intact):', refreshError.message);
+    }
+
+    // A retry can correct a lap that was previously filed under the wrong
+    // class. Keep its submission and cached coaching report in step.
+    if (existingUpload.car_class_id !== car_class_id) {
+      const { error: submissionClassError } = await supabaseAdmin
+        .schema('pitboss')
+        .from('setup_submissions')
+        .update({ car_class_id })
+        .eq('id', existingUpload.submission_id);
+      if (submissionClassError) {
+        console.error('telemetry-ingest: failed to correct submission car class:', submissionClassError.message);
+      }
+      const { error: reportClassError } = await supabaseAdmin
+        .schema('pitboss')
+        .from('coaching_reports')
+        .update({ car_class_id })
+        .eq('session_uid', existingUpload.session_uid)
+        .eq('lap_num', lap.lapNum);
+      if (reportClassError) {
+        console.error('telemetry-ingest: failed to correct coaching report car class:', reportClassError.message);
+      }
     }
 
     return NextResponse.json(

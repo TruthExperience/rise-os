@@ -8,7 +8,7 @@ const MAX_LABEL_LENGTH = 80;
 const SAVED_LIMIT = 100;
 
 const REC_COLUMNS =
-  'id, car_class_id, track_id, conditions, session_type, generated_setup, rationale, confidence, baseline_used, model, created_at, saved_at, label, car_team_id, career_driver_id';
+  'id, car_class_id, track_id, conditions, session_type, generated_setup, rationale, confidence, baseline_used, model, created_at, saved_at, label, car_team_id, career_driver_id, telemetry_insights';
 
 // GET: the signed-in driver's saved setups, newest first, with track and
 // car class names so the list can be shown without extra lookups.

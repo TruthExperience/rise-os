@@ -32,7 +32,7 @@
  *      against pitboss.tracks.turns for this circuit and appends a caveat to
  *      the summary if detection looks substantially incomplete.
  *   6. Frame-density gate — a lap whose telemetry capture is too sparse
- *      (see MIN_FRAMES_PER_SECOND below) can't support any of the above
+ *      (see MAX_SECONDS_PER_FRAME below) can't support any of the above
  *      trustworthily. Detected up front and short-circuits to an explicit
  *      "too sparse to analyze" report.
  *
@@ -198,6 +198,134 @@ function speedTraceToCumulativeTime(speeds: number[], stepMeters: number): numbe
 // 1. Lap comparison
 // =======================================================================
 
+// A gain or loss zone is one leg of the delta curve: a stretch where the
+// time gap between the two laps moves steadily in one direction, from one
+// turning point to the next. A zone must cover real track (startDist <
+// endDist, at least MIN_ZONE_SPAN_METERS) and the gap must move by at
+// least MIN_ZONE_SECONDS across it. The old walk-back from the single delta
+// extreme collapsed to one point when the extreme sat next to a null
+// (dropped-frame) grid point — lap 11 vs lap 10 showed "0.08s @ 472–472m".
+const MIN_ZONE_SPAN_METERS = 10;
+const MIN_ZONE_SECONDS = 0.05;
+// A turn in the delta curve counts as a new trend only after the gap
+// reverses by more than this. Smaller wiggles come from resampling between
+// frames and would split one steady loss into many tiny legs.
+const ZONE_REVERSAL_SECONDS = 0.005;
+
+interface DeltaZone {
+  startDist: number;
+  endDist: number;
+  seconds: number;
+}
+
+interface DeltaPivot {
+  dist: number;
+  delta: number;
+}
+
+/** Alternating lows and highs of the delta curve (zigzag pivots). */
+function zigzagPivots(reliable: ReadonlyArray<DeltaPivot>): DeltaPivot[] {
+  const pivots: DeltaPivot[] = [];
+  if (reliable.length === 0) return pivots;
+  let trend: 'up' | 'down' | null = null;
+  let extreme = reliable[0];
+  let low = reliable[0];
+  let high = reliable[0];
+
+  for (let i = 1; i < reliable.length; i++) {
+    const p = reliable[i];
+    if (trend === null) {
+      // Directionless start: remember both the low and the high until the
+      // curve commits to a direction.
+      if (p.delta - low.delta >= ZONE_REVERSAL_SECONDS) {
+        pivots.push(low);
+        trend = 'up';
+        extreme = p;
+      } else if (high.delta - p.delta >= ZONE_REVERSAL_SECONDS) {
+        pivots.push(high);
+        trend = 'down';
+        extreme = p;
+      } else {
+        if (p.delta < low.delta) low = p;
+        if (p.delta > high.delta) high = p;
+      }
+      continue;
+    }
+    if (trend === 'up') {
+      if (p.delta > extreme.delta) extreme = p;
+      else if (extreme.delta - p.delta >= ZONE_REVERSAL_SECONDS) {
+        pivots.push(extreme);
+        trend = 'down';
+        extreme = p;
+      }
+    } else {
+      if (p.delta < extreme.delta) extreme = p;
+      else if (p.delta - extreme.delta >= ZONE_REVERSAL_SECONDS) {
+        pivots.push(extreme);
+        trend = 'up';
+        extreme = p;
+      }
+    }
+  }
+  pivots.push(extreme);
+  const last = reliable[reliable.length - 1];
+  if (last.dist !== extreme.dist || last.delta !== extreme.delta) pivots.push(last);
+  return pivots;
+}
+
+/**
+ * Computes the biggest gain and loss zones from a lap-comparison delta
+ * curve. Exported so the coach cache can check a stored report's zones
+ * against the current builder (see coaching-history.ts) and rebuild rows
+ * written before the zone rules changed.
+ */
+export function computeComparisonZones(
+  deltaCurve: ReadonlyArray<DeltaPoint>
+): Pick<LapComparison, 'biggestGainZone' | 'biggestLossZone'> {
+  // Zones run over the reliable grid points only (finite delta) — a null
+  // point is interpolated across a dropped frame and belongs to no zone.
+  // The start line (dist 0, delta 0 by definition) is added when the first
+  // grid point is null.
+  const reliable: DeltaPivot[] = [];
+  if (deltaCurve.length === 0 || deltaCurve[0].deltaSeconds === null) {
+    reliable.push({ dist: 0, delta: 0 });
+  }
+  for (const p of deltaCurve) {
+    if (p.deltaSeconds !== null) reliable.push({ dist: p.dist, delta: p.deltaSeconds });
+  }
+
+  const pivots = zigzagPivots(reliable);
+  let loss: DeltaZone | null = null;
+  let gain: DeltaZone | null = null;
+
+  for (let i = 1; i < pivots.length; i++) {
+    const a = pivots[i - 1];
+    const b = pivots[i];
+    if (b.dist - a.dist < MIN_ZONE_SPAN_METERS) continue;
+    const change = b.delta - a.delta;
+    if (change >= MIN_ZONE_SECONDS) {
+      // Gap grew: lapB lost time from a to b.
+      if (!loss || change > loss.seconds) {
+        loss = { startDist: a.dist, endDist: b.dist, seconds: change };
+      }
+    } else if (-change >= MIN_ZONE_SECONDS) {
+      // Gap shrank: lapB gained time from a to b.
+      if (!gain || -change > gain.seconds) {
+        gain = { startDist: a.dist, endDist: b.dist, seconds: -change };
+      }
+    }
+  }
+
+  return {
+    biggestGainZone: gain
+      ? { startDist: gain.startDist, endDist: gain.endDist, gainedSeconds: gain.seconds }
+      : null,
+    biggestLossZone: loss
+      ? { startDist: loss.startDist, endDist: loss.endDist, lostSeconds: loss.seconds }
+      : null,
+  };
+}
+
 export function compareLaps(lapA: TelemetryLap, lapB: TelemetryLap, stepMeters = 2): LapComparison {
   // getTelemetrySession() can legitimately produce a lap with zero frames
   // (payload?.telemetry ?? [] in lib/telemetry.ts). Without this guard,
@@ -234,64 +362,7 @@ export function compareLaps(lapA: TelemetryLap, lapB: TelemetryLap, stepMeters =
   });
 
   const totalDeltaSeconds = lapB.lapTime - lapA.lapTime;
-
-  let biggestGainZone: LapComparison['biggestGainZone'] = null;
-  let biggestLossZone: LapComparison['biggestLossZone'] = null;
-  let minDelta = 0;
-  let maxDelta = 0;
-  let minIdx = 0;
-  let maxIdx = 0;
-
-  for (let i = 0; i < deltaCurve.length; i++) {
-    const delta = deltaCurve[i].deltaSeconds;
-    if (delta === null) continue;
-    if (delta < minDelta) {
-      minDelta = delta;
-      minIdx = i;
-    }
-    if (delta > maxDelta) {
-      maxDelta = delta;
-      maxIdx = i;
-    }
-  }
-
-  if (minDelta < -0.05) {
-    // lapB gained time relative to lapA up to this point — find where the
-    // gaining streak started by walking backward while delta keeps
-    // improving. Stops at the first null boundary too, since we can't
-    // compare across an unreliable point.
-    let start = minIdx;
-    while (
-      start > 0 &&
-      deltaCurve[start - 1].deltaSeconds !== null &&
-      deltaCurve[start].deltaSeconds !== null &&
-      (deltaCurve[start - 1].deltaSeconds as number) >= (deltaCurve[start].deltaSeconds as number)
-    ) {
-      start--;
-    }
-    biggestGainZone = {
-      startDist: deltaCurve[start].dist,
-      endDist: deltaCurve[minIdx].dist,
-      gainedSeconds: Math.abs(minDelta),
-    };
-  }
-
-  if (maxDelta > 0.05) {
-    let start = maxIdx;
-    while (
-      start > 0 &&
-      deltaCurve[start - 1].deltaSeconds !== null &&
-      deltaCurve[start].deltaSeconds !== null &&
-      (deltaCurve[start - 1].deltaSeconds as number) <= (deltaCurve[start].deltaSeconds as number)
-    ) {
-      start--;
-    }
-    biggestLossZone = {
-      startDist: deltaCurve[start].dist,
-      endDist: deltaCurve[maxIdx].dist,
-      lostSeconds: maxDelta,
-    };
-  }
+  const { biggestGainZone, biggestLossZone } = computeComparisonZones(deltaCurve);
 
   return {
     lapA: lapA.lapNum,
@@ -1455,27 +1526,30 @@ async function generateCoachingNarrative(input: NarrativeInput): Promise<Coachin
 // =======================================================================
 
 // A lap whose telemetry capture is too sparse can't support corner
-// detection, braking/throttle analysis, or lap comparison trustworthily —
-// see the Aug 2026 investigation: a 350-frame, 101.44s lap (3.45 frames/
-// sec) against a healthy ~16.5 frames/sec baseline produced a straight
-// line through what should have been an entire braking-apex-exit
-// sequence, and only detected 4 of a track's ~16 corners. Gated up front
-// so a lap like this returns an explicit "too sparse to analyze" report
-// instead of silently running the full pipeline over fabricated zones.
-const MIN_FRAMES_PER_SECOND = 8;
+// detection, braking/throttle analysis, or lap comparison trustworthily.
+// The question is how far apart the frames are, not how many arrive per
+// second: live UDP capture runs at 60 Hz, deduped exports and live loggers
+// commonly sample at 2-10 Hz. At 240 km/h a frame gap of 0.6s is 40 m of
+// track. A lap that leaves a gap longer than that (on average) is missing
+// data. The earlier 8 frames/sec floor rejected good 5-8 Hz captures (Dec
+// 29: a 629-frame, 90.9s race lap = 6.9 frames/sec, gaps stayed under ~30 m
+// and speeds changed smoothly around 200 km/h) as "dropped UDP packets".
+const MAX_SECONDS_PER_FRAME = 0.6;
 
 function buildSparseDataReport(
   lapNum: number,
   referenceLapNum: number | null,
+  referenceSessionUid: string | null,
   frameCount: number,
   lapTimeSeconds: number,
   speedUnit: SpeedUnit,
   source?: TelemetrySession['source']
 ): CoachingReport {
-  const density = lapTimeSeconds > 0 ? frameCount / lapTimeSeconds : 0;
+  const secondsPerFrame = frameCount > 0 && lapTimeSeconds > 0 ? lapTimeSeconds / frameCount : 0;
   return {
     lapNum,
     referenceLapNum,
+    referenceSessionUid,
     comparison: null,
     corners: [],
     straights: [],
@@ -1485,17 +1559,23 @@ function buildSparseDataReport(
         ? source === 'live_udp'
           ? `Lap ${lapNum}: this live UDP lap has no recorded frame samples, so corner and frame-based analysis is unavailable. The lap data reader still shows timing, sectors, tyre compound, top speed and fuel remaining from the live lap.`
           : `Lap ${lapNum}: this lap has no recorded telemetry frames, so corner and frame-based analysis is unavailable. It was probably added by CSV import or a lap-only upload. The lap data reader still shows timing, sectors and tyre compound.`
-        : `Lap ${lapNum}: telemetry capture for this lap is too sparse to analyze reliably (${frameCount} frames over ${lapTimeSeconds.toFixed(1)}s, ~${density.toFixed(1)} frames/sec — below the ${MIN_FRAMES_PER_SECOND}/sec floor needed to trust corner detection and lap comparison). This is likely dropped UDP packets during capture, not a real driving event. No corner, straight, or comparison analysis was run for this lap.`,
+        : `Lap ${lapNum}: telemetry capture for this lap is too sparse to analyze reliably (${frameCount} frames over ${lapTimeSeconds.toFixed(1)}s, one frame every ${secondsPerFrame.toFixed(1)}s — the data covers the lap too thinly to trust corner detection and lap comparison). This is likely dropped UDP packets during capture, not a real driving event. No corner, straight, or comparison analysis was run for this lap.`,
     suggestions: [],
     narrativeSource: 'deterministic',
     speedUnit,
   };
 }
 
+/** A reference lap that may come from another session at the same track. */
+export interface ReferenceLapSource {
+  sessionUid: string;
+  lap: TelemetryLap;
+}
+
 export async function buildCoachingReport(
   session: TelemetrySession,
   lapNum: number,
-  referenceLapNum?: number,
+  reference?: number | ReferenceLapSource | null,
   speedUnit: SpeedUnit = 'kph'
 ): Promise<CoachingReport> {
   const lap = session.laps.find((l) => l.lapNum === lapNum);
@@ -1503,23 +1583,33 @@ export async function buildCoachingReport(
 
   // A reference lap with no frames cannot be compared — compareLaps would
   // throw and fail the whole report. Treat it as no reference instead.
-  const requestedReference =
-    referenceLapNum != null ? session.laps.find((l) => l.lapNum === referenceLapNum) : undefined;
+  // A number is a lap in this session; a ReferenceLapSource can point at a
+  // lap in another session at the same track.
+  let requestedReference: TelemetryLap | undefined;
+  let referenceSourceUid: string | null = null;
+  if (typeof reference === 'number') {
+    requestedReference = session.laps.find((l) => l.lapNum === reference);
+  } else if (reference) {
+    requestedReference = reference.lap;
+    referenceSourceUid = reference.sessionUid;
+  }
   const referenceLap = requestedReference && requestedReference.frames.length > 0 ? requestedReference : undefined;
   const effectiveReferenceLapNum = referenceLap?.lapNum ?? null;
+  const effectiveReferenceSessionUid = referenceLap ? referenceSourceUid ?? session.sessionUid : null;
 
-  // Frame-density gate — see MIN_FRAMES_PER_SECOND comment above. Checked
+  // Frame-density gate — see MAX_SECONDS_PER_FRAME comment above. Checked
   // before any detection/comparison/LLM work runs, on the primary lap
   // being analyzed (not the reference lap — a sparse reference lap still
   // degrades comparison quality but doesn't invalidate this lap's own
   // corner/straight/issue analysis the way sparse data on THIS lap does).
   if (
     lap.frames.length === 0 ||
-    (lap.lapTime > 0 && lap.frames.length / lap.lapTime < MIN_FRAMES_PER_SECOND)
+    (lap.lapTime > 0 && lap.lapTime / lap.frames.length > MAX_SECONDS_PER_FRAME)
   ) {
     return buildSparseDataReport(
       lapNum,
       effectiveReferenceLapNum,
+      effectiveReferenceSessionUid,
       lap.frames.length,
       lap.lapTime,
       speedUnit,
@@ -1651,6 +1741,7 @@ export async function buildCoachingReport(
   return {
     lapNum,
     referenceLapNum: effectiveReferenceLapNum,
+    referenceSessionUid: effectiveReferenceSessionUid,
     comparison,
     corners: corners_,
     straights: straights_,

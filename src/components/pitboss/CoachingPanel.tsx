@@ -525,7 +525,7 @@ export default function CoachingPanel({
   return (
     <Panel
       title="PitBoss Coach"
-      subtitle={`lap ${report.lapNum}${report.referenceLapNum != null ? ` vs lap ${report.referenceLapNum}` : ""}${report.narrativeSource === "deterministic" ? " · offline analysis" : ""}`}
+      subtitle={`lap ${report.lapNum}${report.referenceLapNum != null ? ` vs lap ${report.referenceLapNum}${report.referenceSessionUid && report.referenceSessionUid !== sessionUid ? " (another session at this track)" : ""}` : ""}${report.narrativeSource === "deterministic" ? " · offline analysis" : ""}`}
       style={{ marginTop: 18 }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
