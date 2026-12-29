@@ -59,6 +59,11 @@ import {
   summarizeReadiness,
 } from "../src/lib/dynasty/team-tools.ts";
 import {
+  buildStandings,
+  formatWinPct,
+  sortConferenceRows,
+} from "../src/lib/sportsboss/standings-tools.ts";
+import {
   auditPlayerHistory,
   auditRoster,
   auditSeasonSchedule,
@@ -1529,4 +1534,78 @@ test("dynasty verification reports claim issues and harmless notes apart", () =>
     coaches: [{ ...base.coaches[2], role: "coach" }],
   });
   assert.equal(noCommissioner.issues.some((i) => /No active commissioner/.test(i)), true);
+});
+
+test("sports standings count wins, ties, points and conference records", () => {
+  const teams = [
+    { id: "t1", name: "Alabama", abbreviation: "ALA", logoUrl: null, emoji: null, conference: "SEC", division: "West" },
+    { id: "t2", name: "Georgia", abbreviation: "UGA", logoUrl: null, emoji: null, conference: "SEC", division: "East" },
+    { id: "t3", name: "Oregon", abbreviation: "ORE", logoUrl: null, emoji: null, conference: "Big Ten", division: null },
+    { id: "t4", name: "Ohio State", abbreviation: "OSU", logoUrl: null, emoji: null, conference: null, division: null },
+  ];
+  const games = [
+    { homeTeamId: "t1", awayTeamId: "t2", homeScore: 27, awayScore: 24, played: true },
+    { homeTeamId: "t2", awayTeamId: "t3", homeScore: 21, awayScore: 21, played: true },
+    { homeTeamId: "t4", awayTeamId: "t1", homeScore: 10, awayScore: 17, played: true },
+    { homeTeamId: "t3", awayTeamId: "t2", homeScore: 14, awayScore: 0, played: false },
+  ];
+  const { rows, conferences } = buildStandings(teams, games);
+  assert.deepEqual(conferences, ["Big Ten", "SEC"]);
+  assert.deepEqual(rows.map((r) => r.id), ["t1", "t3", "t2", "t4"]);
+
+  const bama = rows.find((r) => r.id === "t1");
+  assert.equal(bama.games, 2);
+  assert.equal(bama.wins, 2);
+  assert.equal(bama.winPct, 1);
+  assert.equal(bama.pointsFor, 44);
+  assert.equal(bama.pointsAgainst, 34);
+  assert.equal(bama.pointDiff, 10);
+  assert.equal(bama.conferenceGames, 1);
+  assert.equal(bama.conferenceWins, 1);
+  assert.equal(bama.conferenceWinPct, 1);
+
+  const georgia = rows.find((r) => r.id === "t2");
+  assert.equal(georgia.games, 2);
+  assert.equal(georgia.losses, 1);
+  assert.equal(georgia.ties, 1);
+  assert.equal(georgia.winPct, 0.25);
+  assert.equal(georgia.conferenceGames, 1);
+  assert.equal(georgia.conferenceLosses, 1);
+
+  const oregon = rows.find((r) => r.id === "t3");
+  assert.equal(oregon.games, 1);
+  assert.equal(oregon.ties, 1);
+  assert.equal(oregon.winPct, 0.5);
+  assert.equal(oregon.conferenceGames, 0);
+
+  const buckeyes = rows.find((r) => r.id === "t4");
+  assert.equal(buckeyes.losses, 1);
+  assert.equal(buckeyes.conferenceGames, 0);
+
+  const sec = sortConferenceRows(rows.filter((r) => r.conference === "SEC"));
+  assert.deepEqual(sec.map((r) => r.id), ["t1", "t2"]);
+});
+
+test("sports standings zero-fill idle teams and ignore unknown opponents", () => {
+  const teams = [
+    { id: "t1", name: "Army", abbreviation: "ARM", logoUrl: null, emoji: null, conference: null, division: null },
+    { id: "t2", name: "Navy", abbreviation: "NAV", logoUrl: null, emoji: null, conference: null, division: null },
+  ];
+  const games = [
+    { homeTeamId: "t1", awayTeamId: "fcs1", homeScore: 31, awayScore: 7, played: true },
+    { homeTeamId: "fcs1", awayTeamId: "fcs2", homeScore: 3, awayScore: 0, played: true },
+    { homeTeamId: "t1", awayTeamId: "t2", homeScore: 0, awayScore: 0, played: false },
+  ];
+  const { rows } = buildStandings(teams, games);
+  assert.equal(rows.length, 2);
+  const army = rows.find((r) => r.id === "t1");
+  assert.equal(army.wins, 1);
+  assert.equal(army.pointsFor, 31);
+  assert.equal(army.pointsAgainst, 7);
+  const navy = rows.find((r) => r.id === "t2");
+  assert.equal(navy.games, 0);
+  assert.equal(navy.winPct, 0);
+  assert.equal(formatWinPct(0), ".000");
+  assert.equal(formatWinPct(0.5), ".500");
+  assert.equal(formatWinPct(1), "1.000");
 });
