@@ -71,7 +71,8 @@ export interface ParamRationale {
     | "trait_adjusted"
     | "session_adjusted"
     | "track_archetype"
-    | "performance_adjusted";
+    | "performance_adjusted"
+    | "telemetry_adjusted";
   override_applied: boolean;
   contributors: ParamContributor[];
   adjustment?: {
@@ -1197,5 +1198,38 @@ export function applyTelemetryPerformanceBias(params: {
     maxDeltaFraction: MAX_TELEMETRY_PERFORMANCE_DELTA_FRACTION,
     modelSuffix: "telemetry-performance-v1",
     confidenceMultiplier,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Telemetry insight bias (deterministic, measured tyre data)
+// ---------------------------------------------------------------------------
+//
+// The telemetry performance layer above compares whole setups by the lap
+// time they produced. This layer uses the measured tyre data the generator's
+// telemetry summary carries (per-corner surface temperature), turned into
+// deltas by deriveTelemetryInsights in setup-engine-telemetry-insights.ts.
+// Those deltas are already sized from each param's own range, so the cap
+// here only bounds bad input: it sits below the performance layer's 20%.
+const MAX_TELEMETRY_INSIGHT_DELTA_FRACTION = 0.10;
+
+export function applyTelemetryInsightBias(params: {
+  base: GeneratedRecommendation;
+  paramRanges: ParamRange[];
+  overrides: TrackOverride[];
+  adjustments: DeltaAdjustment[];
+}): GeneratedRecommendation {
+  const { base, paramRanges, overrides, adjustments } = params;
+  if (adjustments.length === 0) return base;
+
+  return applyDeltas({
+    base,
+    paramRanges,
+    overrides,
+    adjustments,
+    origin: "telemetry_adjusted",
+    maxDeltaFraction: MAX_TELEMETRY_INSIGHT_DELTA_FRACTION,
+    modelSuffix: "telemetry-insights-v1",
+    confidenceMultiplier: 1.0,
   });
 }
