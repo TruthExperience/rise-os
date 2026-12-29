@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
-import { verifyStripeWebhook } from '@/lib/pitboss/marketplace-stripe'
+import { stripeGet, verifyStripeWebhook } from '@/lib/pitboss/marketplace-stripe'
 
 export const dynamic = 'force-dynamic'
 
@@ -73,16 +73,44 @@ export async function POST(req: NextRequest) {
         .eq('stripe_checkout_session_id', sessionId)
         .eq('status', 'pending')
     }
-  } else if (type === 'account.updated') {
-    const accountId = typeof object.id === 'string' ? object.id : null
+  } else if (type === 'account.updated' || type.startsWith('v2.core.account')) {
+    // Accounts v2 events carry the account id on related_object. Read the v1
+    // account flags so v1 and v2 events store the same values.
+    const accountId =
+      typeof object.id === 'string'
+        ? object.id
+        : typeof event?.related_object?.id === 'string'
+          ? event.related_object.id
+          : null
     if (accountId) {
+      let next = {
+        charges_enabled: Boolean(object.charges_enabled),
+        payouts_enabled: Boolean(object.payouts_enabled),
+        details_submitted: Boolean(object.details_submitted),
+      }
+      try {
+        const account = await stripeGet<{
+          charges_enabled?: boolean
+          payouts_enabled?: boolean
+          details_submitted?: boolean
+        }>(`accounts/${encodeURIComponent(accountId)}`)
+        next = {
+          charges_enabled: Boolean(account.charges_enabled),
+          payouts_enabled: Boolean(account.payouts_enabled),
+          details_submitted: Boolean(account.details_submitted),
+        }
+      } catch (err) {
+        // v1 account.updated already carries the flags; v2 events do not.
+        if (type.startsWith('v2.core.account')) {
+          console.error('marketplace webhook: could not read account', err)
+          return NextResponse.json({ error: 'Could not read account' }, { status: 500 })
+        }
+      }
       const { error } = await admin
         .schema('pitboss')
         .from('marketplace_sellers')
         .update({
-          charges_enabled: Boolean(object.charges_enabled),
-          payouts_enabled: Boolean(object.payouts_enabled),
-          details_submitted: Boolean(object.details_submitted),
+          ...next,
           updated_at: new Date().toISOString(),
         })
         .eq('stripe_account_id', accountId)

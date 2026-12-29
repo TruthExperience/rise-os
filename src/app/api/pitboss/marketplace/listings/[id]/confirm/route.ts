@@ -38,7 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const { data: purchase, error } = await admin
     .schema('pitboss')
     .from('marketplace_purchases')
-    .select('id, status, listing_id, buyer_driver_id')
+    .select('id, status, listing_id, buyer_driver_id, seller_driver_id')
     .eq('stripe_checkout_session_id', sessionId)
     .eq('listing_id', params.id)
     .eq('buyer_driver_id', driver.id)
@@ -53,10 +53,23 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ purchased: false, status: purchase.status })
   }
 
+  // The Checkout Session lives on the seller's connected account (direct
+  // charge), so Stripe needs that account id to find it.
+  const { data: seller } = await admin
+    .schema('pitboss')
+    .from('marketplace_sellers')
+    .select('stripe_account_id')
+    .eq('driver_id', purchase.seller_driver_id)
+    .maybeSingle()
+  if (!seller?.stripe_account_id) {
+    return NextResponse.json({ error: 'Seller payout account not found' }, { status: 409 })
+  }
+
   let session: CheckoutSession
   try {
     session = await stripeGet<CheckoutSession>(
-      `checkout/sessions/${encodeURIComponent(sessionId)}`
+      `checkout/sessions/${encodeURIComponent(sessionId)}`,
+      { stripeAccount: seller.stripe_account_id }
     )
   } catch (err) {
     return NextResponse.json(

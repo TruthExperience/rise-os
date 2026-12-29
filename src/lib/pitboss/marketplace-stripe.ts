@@ -22,7 +22,14 @@ function appendForm(params: URLSearchParams, key: string, value: unknown) {
   }
 }
 
-async function stripeFetch<T>(method: 'GET' | 'POST', path: string, body?: StripeParams): Promise<T> {
+export type StripeRequestOptions = { stripeAccount?: string }
+
+async function stripeFetch<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  body?: StripeParams,
+  options?: StripeRequestOptions
+): Promise<T> {
   const key = process.env.STRIPE_SECRET_KEY
   if (!key) throw new Error('Payments are not set up yet.')
 
@@ -35,6 +42,7 @@ async function stripeFetch<T>(method: 'GET' | 'POST', path: string, body?: Strip
     method,
     headers: {
       Authorization: `Bearer ${key}`,
+      ...(options?.stripeAccount ? { 'Stripe-Account': options.stripeAccount } : {}),
       ...(method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
     },
     ...(method === 'POST' ? { body: params.toString() } : {}),
@@ -48,12 +56,16 @@ async function stripeFetch<T>(method: 'GET' | 'POST', path: string, body?: Strip
   return data as T
 }
 
-export function stripePost<T>(path: string, body: StripeParams): Promise<T> {
-  return stripeFetch<T>('POST', path, body)
+export function stripePost<T>(
+  path: string,
+  body: StripeParams,
+  options?: StripeRequestOptions
+): Promise<T> {
+  return stripeFetch<T>('POST', path, body, options)
 }
 
-export function stripeGet<T>(path: string): Promise<T> {
-  return stripeFetch<T>('GET', path)
+export function stripeGet<T>(path: string, options?: StripeRequestOptions): Promise<T> {
+  return stripeFetch<T>('GET', path, undefined, options)
 }
 
 // Accounts v2 endpoints take JSON bodies and need a version header.
