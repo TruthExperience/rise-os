@@ -306,17 +306,12 @@ export default function LeagueDetailPage() {
           sub: "Racing calendar & rounds",
           href: `/season?league_id=${id}`,
         },
-        // Telemetry port assignment stays hidden until the telemetry VM is made.
-        ...(league.telemetry_ready
-          ? [
-              {
-                icon: "📊",
-                label: "Telemetry",
-                sub: "UDP port assignment",
-                href: "/pitboss/telemetry/ports",
-              },
-            ]
-          : []),
+        {
+          icon: "📊",
+          label: "Telemetry",
+          sub: "UDP port assignment",
+          href: "/pitboss/telemetry/ports",
+        },
         {
           icon: "🪪",
           label: "Drivers",
