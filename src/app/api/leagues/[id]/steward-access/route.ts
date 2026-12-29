@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { getAuthedDriver } from "@/lib/getSupabaseUserId";
-
-const STEWARD_ROLES = ["STW", "HEAD_STW", "BSAC_CHIEF", "COMMISSIONER", "ADMIN"];
+import { hasStewwardAccess } from "@/lib/pitboss/stewardAccess";
 
 export async function GET(
   req: NextRequest,
@@ -34,31 +33,8 @@ export async function GET(
 
   if (!driverId) return NextResponse.json({ hasAccess: false });
 
-  // Owners and head stewards govern the league itself — they shouldn't
-  // need to pass a certification exam to access their own steward panel.
-  // Only fall through to the licence check for everyone else.
-  const { data: membership } = await admin
-    .schema("pitboss")
-    .from("driver_leagues")
-    .select("is_owner, is_co_owner, is_head_steward")
-    .eq("driver_id", driverId)
-    .eq("league_id", params.id)
-    .maybeSingle();
-
-  if (membership?.is_owner || membership?.is_co_owner || membership?.is_head_steward) {
-    return NextResponse.json({ hasAccess: true });
-  }
-
-  const { data: licence } = await admin
-    .schema("pitboss")
-    .from("licences")
-    .select("id")
-    .eq("driver_id", driverId)
-    .eq("league_id", params.id)
-    .eq("status", "active")
-    .in("role_code", STEWARD_ROLES)
-    .limit(1)
-    .maybeSingle();
-
-  return NextResponse.json({ hasAccess: !!licence });
+  // Shared rule: owners, co-owners, commissioners, head stewards and active
+  // steward licences for this league all get access.
+  const hasAccess = await hasStewwardAccess(admin, driverId, params.id);
+  return NextResponse.json({ hasAccess });
 }
