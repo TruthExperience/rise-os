@@ -27,7 +27,6 @@ export default function PitBossPage() {
   const [editingName, setEditingName] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [joining, setJoining] = useState(false);
-  const [telemetryReady, setTelemetryReady] = useState(false);
 
   useEffect(() => {
     if (status === "unauthenticated") router.push("/login");
@@ -40,17 +39,12 @@ export default function PitBossPage() {
   async function init() {
     setLoading(true);
     try {
-      const [driverRes, leaguesRes, telemetryRes] = await Promise.all([
+      const [driverRes, leaguesRes] = await Promise.all([
         fetch("/api/pitboss/drivers/me"),
         fetch("/api/leagues"),
-        fetch("/api/pitboss/telemetry/connection").catch(() => null),
       ]);
       const driverData = await driverRes.json();
       const leaguesData = await leaguesRes.json();
-      if (telemetryRes && telemetryRes.ok) {
-        const connection = await telemetryRes.json().catch(() => null);
-        setTelemetryReady(Boolean(connection?.host));
-      }
       setDriver(driverData);
       setDisplayName(driverData.display_name ?? "");
       setAllLeagues(Array.isArray(leaguesData) ? leaguesData.filter((l: any) => isSimRacing(l.sport)) : []);
@@ -165,25 +159,23 @@ export default function PitBossPage() {
       <div className="mb-6">
         <p className="text-xs text-white/40 uppercase tracking-widest mb-3">Tools</p>
         <div className="flex flex-col gap-3">
-          {telemetryReady && (
-            <div
-              onClick={() => router.push("/pitboss/telemetry")}
-              className="rounded-2xl border border-white/10 bg-white/5 p-4 cursor-pointer active:scale-95 transition-transform"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-rise-red/20 border border-rise-red/30 flex items-center justify-center text-lg">
-                    📊
-                  </div>
-                  <div>
-                    <p className="text-white font-bold text-sm">Telemetry</p>
-                    <p className="text-white/30 text-xs">UDP port assignment</p>
-                  </div>
+          <div
+            onClick={() => router.push("/pitboss/telemetry")}
+            className="rounded-2xl border border-white/10 bg-white/5 p-4 cursor-pointer active:scale-95 transition-transform"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rise-red/20 border border-rise-red/30 flex items-center justify-center text-lg">
+                  📊
                 </div>
-                <span className="text-white/20 text-lg">›</span>
+                <div>
+                  <p className="text-white font-bold text-sm">Telemetry</p>
+                  <p className="text-white/30 text-xs">Live race telemetry, lap data and uploads</p>
+                </div>
               </div>
+              <span className="text-white/20 text-lg">›</span>
             </div>
-          )}
+          </div>
 
           <div
             onClick={() => router.push("/pitboss/standings?view=drivers")}
@@ -240,6 +232,24 @@ export default function PitBossPage() {
           </div>
 
           <div
+            onClick={() => router.push("/pitboss/setups")}
+            className="rounded-2xl border border-white/10 bg-white/5 p-4 cursor-pointer active:scale-95 transition-transform"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rise-red/20 border border-rise-red/30 flex items-center justify-center text-lg">
+                  🔧
+                </div>
+                <div>
+                  <p className="text-white font-bold text-sm">Setup Generator</p>
+                  <p className="text-white/30 text-xs">Community-weighted setups, tuned by your feedback</p>
+                </div>
+              </div>
+              <span className="text-white/20 text-lg">›</span>
+            </div>
+          </div>
+
+          <div
             onClick={() => router.push("/pitboss/career")}
             className="rounded-2xl border border-white/10 bg-white/5 p-4 cursor-pointer active:scale-95 transition-transform"
           >
@@ -251,6 +261,24 @@ export default function PitBossPage() {
                 <div>
                   <p className="text-white font-bold text-sm">Career Tracker</p>
                   <p className="text-white/30 text-xs">F2 and F1 career qualifying and race results</p>
+                </div>
+              </div>
+              <span className="text-white/20 text-lg">›</span>
+            </div>
+          </div>
+
+          <div
+            onClick={() => router.push("/pitboss/fm-setups")}
+            className="rounded-2xl border border-white/10 bg-white/5 p-4 cursor-pointer active:scale-95 transition-transform"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rise-red/20 border border-rise-red/30 flex items-center justify-center text-lg">
+                  🏁
+                </div>
+                <div>
+                  <p className="text-white font-bold text-sm">FM Setup Generator</p>
+                  <p className="text-white/30 text-xs">F1 Manager setup solver, tuned by sim feedback</p>
                 </div>
               </div>
               <span className="text-white/20 text-lg">›</span>
