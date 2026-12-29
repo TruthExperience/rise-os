@@ -13,6 +13,7 @@ import {
   applyBalanceTargetBias,
   resolveBounds,
   readTimePerChange,
+  countDistinctSetups,
   type TestPlanStep,
 } from '@/lib/pitboss/setup-engine';
 import { deriveTelemetryInsights } from '@/lib/pitboss/setup-engine-telemetry-insights';
@@ -238,12 +239,14 @@ export async function POST(req: NextRequest) {
   }
 
   // Public setups (saved from public setup sites) fill in when this track has
-  // fewer than two setups of its own in this session/conditions bucket:
-  // first this same track's public setups from other sessions (for example a
-  // race setup when asking for practice), then public setups from other
-  // circuits of the same kind. Both are weighted below the track's own data
-  // so a well-covered track never sees them.
-  if (submissions.length < 2) {
+  // fewer than two DIFFERENT setups of its own in this session/conditions
+  // bucket — ten uploads of one setup count as one, so the pool is not judged
+  // by how often the same setup was uploaded. First this same track's public
+  // setups from other sessions (for example a race setup when asking for
+  // practice), then public setups from other circuits of the same kind. Both
+  // are weighted below the track's own data so a well-covered track never
+  // sees them.
+  if (countDistinctSetups(submissions) < 2) {
     try {
       publicSameTrackSubmissions = await fetchPublicSameTrackSubmissions({
         trackId: track_id,

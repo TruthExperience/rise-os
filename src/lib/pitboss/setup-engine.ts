@@ -1226,6 +1226,22 @@ function setupSignature(
     : null;
 }
 
+/**
+ * Number of different setups in a submission list, not the number of rows.
+ * Ten uploads of the same setup count as one. A row with no usable values
+ * counts as its own entry so the count never under-reports.
+ */
+export function countDistinctSetups(submissions: SetupSubmissionInput[]): number {
+  const seen = new Set<string>();
+  let untagged = 0;
+  for (const sub of submissions) {
+    const signature = setupSignature(sub.setup_values);
+    if (signature) seen.add(signature);
+    else untagged += 1;
+  }
+  return seen.size + untagged;
+}
+
 function computeTelemetryPerformanceAdjustments(params: {
   base: GeneratedRecommendation;
   paramRanges: ParamRange[];
