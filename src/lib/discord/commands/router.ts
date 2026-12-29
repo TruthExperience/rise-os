@@ -338,6 +338,9 @@ import "./awards";
 import "./community";
 // Side-effect import: registers the database-recovery_* commands.
 import "./database-recovery";
+// Side-effect import: registers the batch 4 dynasty_* subcommands (champion,
+// coach-add, coach-remove, connection, gotw).
+import "./dynasty-batch4";
 // Side-effect import: registers the setup command.
 import "./setup";
 // Side-effect import: registers the results command.
