@@ -137,7 +137,19 @@ export async function getCachedCoachingReport(
   if (!data) return null;
   if ((data.reference_lap_num ?? null) !== (referenceLapNum ?? null)) return null;
 
-  return { ...(data.full_report as CoachingReport), id: data.id as string };
+  // A sparse-data report is a cached "no analysis" result, not an analysis.
+  // Returning it would hide the lap behind an old data-quality gate even
+  // after the gate is fixed or the capture is re-uploaded with more frames.
+  // Treat it as a miss so the report is rebuilt.
+  const report = { ...(data.full_report as CoachingReport), id: data.id as string };
+  if (isSparseDataReport(report)) return null;
+
+  return report;
+}
+
+/** True for the short-circuit report buildSparseDataReport() produces. */
+export function isSparseDataReport(report: Pick<CoachingReport, 'corners' | 'straights' | 'comparison'>): boolean {
+  return report.corners.length === 0 && report.straights.length === 0 && report.comparison == null;
 }
 
 export interface CornerTrendPoint {
