@@ -205,6 +205,94 @@ export async function getTelemetrySessionLeagueId(
   return (data as any)?.setup_submissions?.league_id ?? null;
 }
 
+export interface TrackComparisonCandidate {
+  sessionUid: string;
+  lapNum: number;
+  lapTimeSeconds: number;
+}
+
+export interface TrackComparisonLap {
+  sessionUid: string;
+  lap: TelemetryLap;
+}
+
+/**
+ * Finds the fastest valid uploaded lap by this driver that is faster than
+ * the given lap, at the same track, car class, session type and conditions.
+ * Scans every session the driver has at that track, so the fastest lap of
+ * one session can still be compared against a quicker lap set in another.
+ * Only the driver's own uploaded laps are used — another driver's frames are
+ * never pulled in as a comparison lap.
+ */
+export async function findTrackComparisonCandidate(params: {
+  driverId: string;
+  trackId: string;
+  carClassId: string;
+  sessionType: string;
+  conditions: string | null;
+  currentLapTimeSeconds: number;
+  currentSessionUid: string;
+  currentLapNum: number;
+}): Promise<TrackComparisonCandidate | null> {
+  // Lap times are stored to the millisecond, so any real gain beats this.
+  const MIN_GAIN_SECONDS = 0.0005;
+  const admin = createAdminClient();
+
+  let query = admin
+    .schema("pitboss")
+    .from("setup_telemetry_uploads")
+    .select("session_uid, lap_num, lap_time_seconds, setup_submissions!inner(conditions)")
+    .eq("driver_id", params.driverId)
+    .eq("track_id", params.trackId)
+    .eq("car_class_id", params.carClassId)
+    .eq("session_type", params.sessionType)
+    .eq("lap_valid", true)
+    .gt("frame_count", 0)
+    .gt("lap_time_seconds", 0)
+    .lt("lap_time_seconds", params.currentLapTimeSeconds - MIN_GAIN_SECONDS)
+    .order("lap_time_seconds", { ascending: true })
+    .limit(3);
+  if (params.conditions) query = query.eq("setup_submissions.conditions", params.conditions);
+
+  const { data, error } = await query;
+  if (error) {
+    console.error("[telemetry] track comparison lookup failed:", error.message);
+    return null;
+  }
+
+  const rows = (data ?? []) as any[];
+  const pick = rows.find(
+    (r) => !(String(r.session_uid) === params.currentSessionUid && Number(r.lap_num) === params.currentLapNum)
+  );
+  if (!pick) return null;
+  const lapTime = Number(pick.lap_time_seconds);
+  if (!Number.isFinite(lapTime) || lapTime <= 0) return null;
+
+  return {
+    sessionUid: String(pick.session_uid),
+    lapNum: Number(pick.lap_num),
+    lapTimeSeconds: lapTime,
+  };
+}
+
+/** Loads the frames of a track comparison candidate as a reference lap. */
+export async function loadTrackComparisonLap(
+  candidate: TrackComparisonCandidate
+): Promise<TrackComparisonLap | null> {
+  try {
+    const session = await getTelemetrySession(candidate.sessionUid);
+    const lap = session?.laps.find((l) => l.lapNum === candidate.lapNum);
+    if (!lap || lap.frames.length === 0) return null;
+    return { sessionUid: candidate.sessionUid, lap };
+  } catch (err) {
+    console.error(
+      "[telemetry] could not load track comparison lap:",
+      err instanceof Error ? err.message : err
+    );
+    return null;
+  }
+}
+
 export interface TelemetrySessionSummary {
   sessionUid: string;
   driverId: string | null;
