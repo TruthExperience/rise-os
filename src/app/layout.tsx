@@ -9,7 +9,7 @@ const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Rise OS",
-  description: "Sports Dynasty Governance Layer",
+  description: "League operations for sports dynasties and sim racing",
   manifest: "/manifest.json",
   icons: {
     icon: "/favicon.ico",
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
     type: "website",
     siteName: "Rise OS",
     title: "Rise OS",
-    description: "Sports Dynasty Governance Layer",
+    description: "League operations for sports dynasties and sim racing",
   },
 };
 

@@ -38,6 +38,16 @@ export const SPORTSBOSS_MODULES: SportsBossModule[] = [
     leagueScoped: true,
   },
   {
+    id: 'scouting',
+    name: 'Scouting',
+    icon: '🔍',
+    status: 'Open',
+    description: 'CFB 27 recruiting board for coaches',
+    href: '/sportsboss/scouting',
+    leagueScoped: true,
+    families: ['cfb'],
+  },
+  {
     id: 'franchise',
     name: 'Franchise',
     icon: '🏟️',
@@ -54,16 +64,6 @@ export const SPORTSBOSS_MODULES: SportsBossModule[] = [
     description: 'Rookie and free-agent drafts',
     href: '/sportsboss/draft',
     leagueScoped: true,
-  },
-  {
-    id: 'scouting',
-    name: 'Scouting',
-    icon: '🔍',
-    status: 'Open',
-    description: 'CFB 27 recruiting board for coaches',
-    href: '/sportsboss/scouting',
-    leagueScoped: true,
-    families: ['cfb'],
   },
   {
     id: 'discord',

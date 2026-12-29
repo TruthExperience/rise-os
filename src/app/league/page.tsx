@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { sportEmoji, sportLabel } from "@/lib/games/titles";
+import { RiseLogo } from "@/components/ui/RiseLogo";
 
 interface LeagueSummary {
   league_id: string;
@@ -71,6 +72,9 @@ export default function LeaguePickerPage() {
     <main className="min-h-screen bg-rise-black px-4 py-8 pb-24">
       <div className="mb-8 flex items-start justify-between gap-4">
         <div>
+          <Link href="/dashboard" aria-label="Rise OS dashboard" className="mb-3 inline-flex">
+            <RiseLogo size="sm" />
+          </Link>
           <h1 className="text-2xl font-black text-white">Leagues</h1>
           <p className="text-xs text-white/30 uppercase tracking-widest mt-1">
             Select a league
