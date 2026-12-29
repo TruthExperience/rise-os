@@ -66,6 +66,7 @@ export default function SellSetupPage() {
   const [params, setParams] = useState<ParamRange[]>([])
   const [loadingParams, setLoadingParams] = useState(false)
   const [values, setValues] = useState<Record<string, number>>({})
+  const [feePercent, setFeePercent] = useState<number | null>(null)
 
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -77,11 +78,25 @@ export default function SellSetupPage() {
   useEffect(() => {
     if (status !== 'authenticated') return
     setLoadingOptions(true)
-    fetch('/api/pitboss/setups/options')
-      .then((res) => res.json())
-      .then((data) => {
-        setCarClasses(data.car_classes ?? [])
-        setTracks(data.tracks ?? [])
+    Promise.all([
+      fetch('/api/pitboss/setups/options').then(async (res) => ({
+        ok: res.ok,
+        data: await res.json(),
+      })),
+      fetch('/api/pitboss/marketplace/connect')
+        .then(async (res) => ({ ok: res.ok, data: await res.json() }))
+        .catch(() => ({ ok: false, data: null })),
+    ])
+      .then(([options, connect]) => {
+        if (options.ok) {
+          setCarClasses(options.data.car_classes ?? [])
+          setTracks(options.data.tracks ?? [])
+        } else {
+          setError('Failed to load car classes and tracks.')
+        }
+        if (connect.ok && typeof connect.data?.platform_fee_percent === 'number') {
+          setFeePercent(connect.data.platform_fee_percent)
+        }
       })
       .catch(() => setError('Failed to load car classes and tracks.'))
       .finally(() => setLoadingOptions(false))
@@ -182,6 +197,17 @@ export default function SellSetupPage() {
     )
   }
 
+  const priceNumber = Number(price)
+  const parsedPriceCents =
+    price.trim() && Number.isFinite(priceNumber) ? Math.round(priceNumber * 100) : null
+  const feeCents =
+    parsedPriceCents !== null && feePercent !== null
+      ? Math.max(
+          0,
+          Math.min(parsedPriceCents, Math.round((parsedPriceCents * feePercent) / 100))
+        )
+      : null
+
   return (
     <div className="min-h-screen bg-[#1A1A1A] pb-24">
       <div className="px-4 pt-8 pb-4">
@@ -231,6 +257,12 @@ export default function SellSetupPage() {
                 Minimum {formatMarketplacePrice(MIN_PRICE_CENTS)}, maximum{' '}
                 {formatMarketplacePrice(MAX_PRICE_CENTS)}.
               </p>
+              {feeCents !== null && parsedPriceCents !== null && (
+                <p className="text-gray-500 text-xs mt-1">
+                  Rise OS keeps {feePercent}% ({formatMarketplacePrice(feeCents)}). You receive{' '}
+                  {formatMarketplacePrice(parsedPriceCents - feeCents)} per sale.
+                </p>
+              )}
             </div>
           </div>
         </div>

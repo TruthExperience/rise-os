@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getAuthedDriver } from '@/lib/getSupabaseUserId'
-import { getAppUrl, isStripeConfigured } from '@/lib/pitboss/marketplace'
+import {
+  getAppUrl,
+  getPlatformFeePercent,
+  isStripeConfigured,
+} from '@/lib/pitboss/marketplace'
 import { stripeGet, stripePost } from '@/lib/pitboss/marketplace-stripe'
 
 export const dynamic = 'force-dynamic'
@@ -70,6 +74,7 @@ export async function GET() {
     charges_enabled: Boolean(seller?.charges_enabled),
     payouts_enabled: Boolean(seller?.payouts_enabled),
     details_submitted: Boolean(seller?.details_submitted),
+    platform_fee_percent: getPlatformFeePercent(),
   })
 }
 

@@ -27,6 +27,31 @@ export function isStripeConfigured(): boolean {
   return Boolean(process.env.STRIPE_SECRET_KEY)
 }
 
+// Rise OS keeps a share of each paid sale. Set MARKETPLACE_PLATFORM_FEE_PERCENT
+// to change it (0 to 90). A missing or invalid value falls back to 10%.
+export const DEFAULT_PLATFORM_FEE_PERCENT = 10
+
+export function getPlatformFeePercent(): number {
+  const raw = process.env.MARKETPLACE_PLATFORM_FEE_PERCENT
+  if (raw === undefined || raw === null || raw.trim() === '') {
+    return DEFAULT_PLATFORM_FEE_PERCENT
+  }
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0 || value > 90) {
+    return DEFAULT_PLATFORM_FEE_PERCENT
+  }
+  return value
+}
+
+export function platformFeeCents(
+  priceCents: number,
+  feePercent: number = getPlatformFeePercent()
+): number {
+  if (!Number.isFinite(priceCents) || priceCents <= 0) return 0
+  const fee = Math.round((priceCents * feePercent) / 100)
+  return Math.max(0, Math.min(priceCents, fee))
+}
+
 export function formatMarketplacePrice(cents: number): string {
   return new Intl.NumberFormat('en-GB', {
     style: 'currency',
