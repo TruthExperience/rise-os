@@ -124,7 +124,7 @@ export async function fetchSubmissions(params: {
   const { data, error } = await supabase
     .schema("pitboss")
     .from("setup_submissions")
-    .select("id, league_id, setup_values, confidence, verified, source_name, source_url")
+    .select("id, league_id, setup_values, confidence, verified, source_name, source_url, source")
     .eq("track_id", params.trackId)
     .eq("car_class_id", params.carClassId)
     .eq("conditions", params.conditions)
@@ -132,7 +132,34 @@ export async function fetchSubmissions(params: {
 
   if (error) throw new Error(`Failed to load setup submissions: ${error.message}`);
 
-  return (data ?? []).map((s) => ({
+  const rows = data ?? [];
+  // Telemetry submissions carry no lap time of their own; the fastest valid
+  // lap for each one is what lets the base blend rank setups by pace and
+  // lets the generator say what a setup change is worth in seconds.
+  const telemetryIds = rows.filter((s) => s.source === "telemetry").map((s) => s.id);
+  const bestLapBySubmission = new Map<string, number>();
+  if (telemetryIds.length > 0) {
+    const { data: laps, error: lapError } = await supabase
+      .schema("pitboss")
+      .from("setup_telemetry_uploads")
+      .select("submission_id, lap_time_seconds")
+      .in("submission_id", telemetryIds)
+      .eq("lap_valid", true)
+      .not("lap_time_seconds", "is", null);
+    if (lapError) {
+      // Ranking is an enhancement; without it the blend still works.
+      console.error("fetchSubmissions: best lap lookup failed:", lapError.message);
+    }
+    for (const lap of (laps ?? []) as { submission_id: string | null; lap_time_seconds: number | string }[]) {
+      if (!lap.submission_id) continue;
+      const seconds = Number(lap.lap_time_seconds);
+      if (!Number.isFinite(seconds) || seconds <= 0) continue;
+      const prior = bestLapBySubmission.get(lap.submission_id);
+      if (prior == null || seconds < prior) bestLapBySubmission.set(lap.submission_id, seconds);
+    }
+  }
+
+  return rows.map((s) => ({
     id: s.id,
     league_id: s.league_id,
     setup_values: s.setup_values as Record<string, number>,
@@ -140,6 +167,8 @@ export async function fetchSubmissions(params: {
     verified: Boolean(s.verified),
     source_name: s.source_name,
     source_url: s.source_url,
+    source: s.source,
+    lap_time_seconds: bestLapBySubmission.get(s.id) ?? null,
   }));
 }
 

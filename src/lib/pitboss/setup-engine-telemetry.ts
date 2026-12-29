@@ -33,7 +33,169 @@ export interface TelemetryContext {
   setups_by_best_lap?: { best_lap_s: number; laps: number; setup: Record<string, number> }[];
 }
 
+export interface CornerDrivingSummary {
+  /** Track + class this summary is for. */
+  track_id: string;
+  car_class_id: string;
+  corners: CornerDrivingStats[];
+  balance: 'understeer' | 'oversteer' | 'neutral' | 'unknown';
+  /** How many corners point each way, for the diagnosis sentence. */
+  understeer_corners: number;
+  oversteer_corners: number;
+  compound: {
+    /** Compound string from the fastest uploaded lap, e.g. "f2Medium" or "C3". */
+    name: string;
+    /** Higher = faster-wearing compound: soft/hypersoft > medium > hard. */
+    wear_level: 'soft' | 'medium' | 'hard' | 'unknown';
+    best_lap_s: number;
+  } | null;
+}
+
+export interface CornerDrivingStats {
+  corner_id: number;
+  /** Average minimum speed across the driver's analysed laps at this corner. */
+  avg_min_speed: number;
+  /** Best (highest) minimum speed seen at this corner. */
+  best_min_speed: number;
+  /** Avg minimum speed at the corners on the other side of the track, for comparison. */
+  avg_trail_brake_percent: number;
+  /** Spread of brake points, in metres. Lower = more consistent. */
+  brake_point_varies_m: number;
+  /** Corners with no trail braking at all (understeer / locking pattern). */
+  no_trail_brake: boolean;
+  samples: number;
+}
+
 const EMPTY_CONTEXT: TelemetryContext = { available: false, scope: 'none', upload_ids: [] };
+
+/**
+ * Reads the driver's own analysed laps (coaching_reports.corner_summary) for a
+ * track + class and turns them into setup signals: which corners hold the car
+ * back, whether the car pushes (understeer) or rotates too much (oversteer),
+ * and which tyre compound the fastest lap used. Every value is averaged over
+ * the driver's valid laps, so one noisy lap cannot set the setup.
+ *
+ * Never throws. Returns null when the driver has no analysed laps here.
+ */
+export async function fetchCornerDrivingSummary(params: {
+  driverId: string | null;
+  trackId: string;
+  carClassId: string;
+}): Promise<CornerDrivingSummary | null> {
+  if (!params.driverId) return null;
+  const supabase = createAdminClient();
+
+  const { data, error } = await supabase
+    .schema('pitboss')
+    .from('coaching_reports')
+    .select('corner_summary, lap_time_seconds, session_uid, lap_num')
+    .eq('driver_id', params.driverId)
+    .eq('track_id', params.trackId)
+    .eq('car_class_id', params.carClassId)
+    .eq('lap_valid', true)
+    .order('generated_at', { ascending: false })
+    .limit(60);
+
+  if (error || !data || data.length === 0) {
+    if (error) console.error('fetchCornerDrivingSummary failed:', error.message);
+    return null;
+  }
+
+  type Row = {
+    corner_id: number;
+    direction: 'left' | 'right';
+    min_speed_in_corner: number;
+    brake_point_dist: number;
+    trail_brake_percent: number;
+    application_smoothness: number;
+  };
+  const byCorner = new Map<number, { direction: 'left' | 'right'; speeds: number[]; brakes: number[]; trails: number[] }>();
+  for (const row of data) {
+    const corners = (row.corner_summary ?? []) as Row[];
+    if (!Array.isArray(corners)) continue;
+    for (const c of corners) {
+      if (!Number.isFinite(c?.corner_id)) continue;
+      const entry = byCorner.get(c.corner_id) ?? { direction: c.direction, speeds: [], brakes: [], trails: [] };
+      if (Number.isFinite(c.min_speed_in_corner)) entry.speeds.push(Number(c.min_speed_in_corner));
+      if (Number.isFinite(c.brake_point_dist)) entry.brakes.push(Number(c.brake_point_dist));
+      if (Number.isFinite(c.trail_brake_percent)) entry.trails.push(Number(c.trail_brake_percent));
+      byCorner.set(c.corner_id, entry);
+    }
+  }
+  if (byCorner.size === 0) return null;
+
+  const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(xs.length, 1);
+  const corners: CornerDrivingStats[] = Array.from(byCorner.entries())
+    .map(([cornerId, entry]) => {
+      const brakeMean = entry.brakes.length ? avg(entry.brakes) : 0;
+      const variance = entry.brakes.length > 1
+        ? entry.brakes.reduce((s, v) => s + (v - brakeMean) ** 2, 0) / entry.brakes.length
+        : 0;
+      const avgTrail = entry.trails.length ? avg(entry.trails) : 0;
+      return {
+        corner_id: cornerId,
+        avg_min_speed: Number(avg(entry.speeds).toFixed(1)),
+        best_min_speed: Number(Math.max(...entry.speeds, 0).toFixed(1)),
+        avg_trail_brake_percent: Number(avgTrail.toFixed(3)),
+        brake_point_varies_m: Number(Math.sqrt(variance).toFixed(1)),
+        no_trail_brake: entry.trails.length > 0 && avgTrail < 0.05,
+        samples: entry.speeds.length,
+      };
+    })
+    .sort((a, b) => a.corner_id - b.corner_id);
+
+  // Balance read: corners where the driver does not trail brake at all AND
+  // carries low minimum speed point at the front of the car not rotating.
+  // This is a rule, not a measurement of understeer directly — say that in
+  // the insight text so the driver knows it is a signal, not a verdict.
+  const slowCorners = corners.filter((c) => c.avg_min_speed > 0);
+  let understeer = 0;
+  let oversteer = 0;
+  if (slowCorners.length >= 3) {
+    for (const c of slowCorners) {
+      if (c.no_trail_brake && c.brake_point_varies_m > 8) understeer += 1;
+    }
+    for (const c of slowCorners) {
+      if (!c.no_trail_brake && c.avg_trail_brake_percent > 0.75 && c.brake_point_varies_m > 15) oversteer += 1;
+    }
+  }
+  const balance: CornerDrivingSummary['balance'] =
+    slowCorners.length < 3 ? 'unknown' : understeer > oversteer + 1 ? 'understeer' : oversteer > understeer + 1 ? 'oversteer' : 'neutral';
+
+  // Compound: from the fastest uploaded lap in these reports.
+  let compound: CornerDrivingSummary['compound'] = null;
+  const fastestRow = [...data]
+    .filter((r) => r.lap_time_seconds != null)
+    .sort((a, b) => Number(a.lap_time_seconds) - Number(b.lap_time_seconds))[0];
+  if (fastestRow) {
+    const { data: upload } = await supabase
+      .schema('pitboss')
+      .from('setup_telemetry_uploads')
+      .select('tyre_compound, lap_time_seconds')
+      .eq('session_uid', fastestRow.session_uid)
+      .eq('lap_num', fastestRow.lap_num)
+      .maybeSingle();
+    const name = (upload?.tyre_compound as string | null) ?? null;
+    if (name) {
+      const lower = name.toLowerCase();
+      let level: 'soft' | 'medium' | 'hard' | 'unknown' = 'unknown';
+      if (/super.*soft|hyper|soft|c5|\bs\b/.test(lower)) level = 'soft';
+      else if (/medium|c4|\bm\b/.test(lower)) level = 'medium';
+      else if (/hard|c3|c2|c1|\bh\b/.test(lower)) level = 'hard';
+      compound = { name, wear_level: level, best_lap_s: Number(fastestRow.lap_time_seconds) };
+    }
+  }
+
+  return {
+    track_id: params.trackId,
+    car_class_id: params.carClassId,
+    corners,
+    balance,
+    understeer_corners: understeer,
+    oversteer_corners: oversteer,
+    compound,
+  };
+}
 
 /**
  * Telemetry-sourced submissions + their lap times, for rank-weighted
@@ -52,7 +214,7 @@ export async function fetchTelemetryPerformanceSamples(params: {
     .schema('pitboss')
     .from('setup_telemetry_uploads')
     .select(
-      'lap_time_seconds, lap_valid, submission:setup_submissions!setup_telemetry_uploads_submission_id_fkey(id, league_id, setup_values, confidence, verified, source_name, source_url, conditions, session_type)'
+      'lap_time_seconds, lap_valid, submission:setup_submissions!setup_telemetry_uploads_submission_id_fkey(id, league_id, setup_values, confidence, verified, source_name, source_url, conditions, session_type, source)'
     )
     .eq('track_id', params.trackId)
     .eq('car_class_id', params.carClassId)
@@ -79,6 +241,7 @@ export async function fetchTelemetryPerformanceSamples(params: {
       verified: Boolean(sub.verified),
       source_name: sub.source_name,
       source_url: sub.source_url,
+      source: sub.source ?? null,
       lap_time_seconds: Number(row.lap_time_seconds),
     });
   }

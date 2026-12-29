@@ -46,6 +46,14 @@ export interface SetupSubmissionInput {
   verified: boolean;
   source_name: string | null;
   source_url: string | null;
+  /**
+   * "telemetry" for rows auto-created from an uploaded lap; null/undefined
+   * for manual, admin and web submissions. Used only to collapse per-lap
+   * telemetry rows into one vote per distinct setup.
+   */
+  source?: string | null;
+  /** Fastest valid lap that ran this setup, when known (telemetry rows). */
+  lap_time_seconds?: number | null;
 }
 
 export interface ParamContributor {
@@ -72,7 +80,8 @@ export interface ParamRationale {
     | "session_adjusted"
     | "track_archetype"
     | "performance_adjusted"
-    | "telemetry_adjusted";
+    | "telemetry_adjusted"
+    | "time_gain_adjusted";
   override_applied: boolean;
   contributors: ParamContributor[];
   adjustment?: {
@@ -88,6 +97,42 @@ export interface GeneratedRecommendation {
   confidence: number;
   baseline_used: boolean;
   model: string;
+  /**
+   * One-line balance read from the driver's own uploaded telemetry (for
+   * example "Your car pushes on corner entry in 3 corners"). Null when there
+   * is no corner data to read.
+   */
+  balance_diagnosis?: string | null;
+  /**
+   * Concrete on-track test plan: the two or three values worth changing on
+   * the next run and the lap-time signal to look for. Null when there is
+   * nothing measured to test.
+   */
+  test_plan?: TestPlanStep[] | null;
+  /**
+   * Each telemetry setup ranked by its fastest lap, with the time gap to the
+   * best setup. Empty when no telemetry setups exist.
+   */
+  ranked_setups?: RankedTelemetrySetup[] | null;
+}
+
+export interface TestPlanStep {
+  param_key: string;
+  /** Current value on the generated setup. */
+  from: number;
+  /** Value to try on the next run. */
+  to: number;
+  /** The measured reason this value is worth trying. */
+  reason: string;
+}
+
+export interface RankedTelemetrySetup {
+  rank: number;
+  best_lap_seconds: number;
+  /** Seconds slower than the fastest setup in the same bucket. */
+  gap_seconds: number;
+  laps: number;
+  setup_values: Record<string, number>;
 }
 
 const MODEL_TAG = "weighted-average-v1";
@@ -169,6 +214,89 @@ function submissionWeight(
   return weight;
 }
 
+/**
+ * Collapse per-lap telemetry submissions to one vote per distinct setup, so a
+ * setup that was simply run for more laps cannot outvote a faster setup. The
+ * kept vote is the fastest lap on that setup, and it keeps its confidence and
+ * verified weight. Non-telemetry submissions pass through unchanged.
+ */
+/**
+ * Each telemetry setup ranked by its fastest valid lap, with the time gap to
+ * the best setup. Used to tell the driver what a change is worth in seconds,
+ * not just which setup was fastest.
+ */
+function rankTelemetrySetups(submissions: SetupSubmissionInput[]): RankedTelemetrySetup[] {
+  const bySetup = new Map<string, { values: Record<string, number>; best: number; laps: number }>();
+  for (const sub of submissions) {
+    if (sub.source !== "telemetry") continue;
+    const signature = setupSignature(sub.setup_values);
+    const lap = sub.lap_time_seconds;
+    if (!signature || typeof lap !== "number" || !Number.isFinite(lap) || lap <= 0) continue;
+    const prior = bySetup.get(signature);
+    if (!prior) {
+      bySetup.set(signature, { values: sub.setup_values, best: lap, laps: 1 });
+    } else {
+      prior.laps += 1;
+      if (lap < prior.best) prior.best = lap;
+    }
+  }
+  const ordered = Array.from(bySetup.values()).sort((a, b) => a.best - b.best);
+  const fastest = ordered[0]?.best ?? 0;
+  return ordered.map((entry, i) => ({
+    rank: i + 1,
+    best_lap_seconds: Number(entry.best.toFixed(3)),
+    gap_seconds: Number((entry.best - fastest).toFixed(3)),
+    laps: entry.laps,
+    setup_values: entry.values,
+  }));
+}
+
+function collapseTelemetrySubmissions(
+  submissions: SetupSubmissionInput[],
+  requestingLeagueId: string | null
+): SetupSubmissionInput[] {
+  const bestTelemetryBySetup = new Map<string, SetupSubmissionInput>();
+  const rest: SetupSubmissionInput[] = [];
+  for (const sub of submissions) {
+    if (sub.source !== "telemetry") {
+      rest.push(sub);
+      continue;
+    }
+    const signature = setupSignature(sub.setup_values);
+    const lap = sub.lap_time_seconds;
+    if (!signature || typeof lap !== "number" || !Number.isFinite(lap) || lap <= 0) {
+      rest.push(sub);
+      continue;
+    }
+    const prior = bestTelemetryBySetup.get(signature);
+    const priorLap = prior?.lap_time_seconds ?? Number.MAX_SAFE_INTEGER;
+    if (!prior || lap < priorLap) bestTelemetryBySetup.set(signature, sub);
+  }
+
+  const telemetry = Array.from(bestTelemetryBySetup.values());
+  // Rank by lap time only when there is more than one setup to compare, and
+  // only when the setups actually produced different lap times. With a single
+  // setup there is nothing to rank against, so it enters with its own weight.
+  const lapTimes = telemetry
+    .map((s) => s.lap_time_seconds as number)
+    .sort((a, b) => a - b);
+  const slowest = lapTimes[lapTimes.length - 1] ?? 0;
+  const fastest = lapTimes[0] ?? 0;
+  const spread = slowest - fastest;
+  for (const sub of telemetry) {
+    const lap = sub.lap_time_seconds as number;
+    // Fastest setup gets a 1.5x boost, slowest 1x, linear in between. The
+    // 0.5s cap means a huge gap in a thin bucket cannot make one outlier
+    // setup dominate the blend. The boost is applied to the confidence
+    // field, which submissionWeight turns into the vote weight; verified
+    // and league boosts still apply on top.
+    const relative = spread > 0.001 ? clamp((slowest - lap) / Math.min(spread, 0.5), 0, 1) : 0;
+    const speedFactor = 1 + 0.5 * relative;
+    rest.push({ ...sub, confidence: Math.min(1, (sub.confidence || 0.01) * speedFactor) });
+  }
+  return rest;
+}
+
 export function buildRecommendation(params: {
   paramRanges: ParamRange[];
   overrides: TrackOverride[];
@@ -176,6 +304,11 @@ export function buildRecommendation(params: {
   requestingLeagueId: string | null;
 }): GeneratedRecommendation {
   const { paramRanges, overrides, submissions, requestingLeagueId } = params;
+
+  // Telemetry laps arrive as one submission per lap. Collapse them to one
+  // vote per distinct setup, weighted by how fast its best lap was, so a slow
+  // setup run for many laps cannot outvote a fast setup run for two.
+  const effectiveSubmissions = collapseTelemetrySubmissions(submissions, requestingLeagueId);
 
   const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
   const generated_setup: Record<string, number> = {};
@@ -196,7 +329,7 @@ export function buildRecommendation(params: {
     let weightedSum = 0;
     let weightTotal = 0;
 
-    for (const sub of submissions) {
+    for (const sub of effectiveSubmissions) {
       const raw = sub.setup_values?.[range.param_key];
       if (typeof raw !== "number" || !Number.isFinite(raw)) continue;
       // A value outside the car class's own legal range cannot be a setting
@@ -277,6 +410,7 @@ export function buildRecommendation(params: {
     confidence: Number(confidence.toFixed(2)),
     baseline_used,
     model: MODEL_TAG,
+    ranked_setups: rankTelemetrySetups(submissions),
   };
 }
 
@@ -1192,6 +1326,194 @@ export function applyTelemetryPerformanceBias(params: {
     modelSuffix: "telemetry-performance-v1",
     confidenceMultiplier,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Balance target bias (driver's explicit ask: a bit more understeer/oversteer)
+// ---------------------------------------------------------------------------
+//
+// The car feel preference is a general personality; this is a specific ask for
+// this track/session. The driver says the car is too pointy or too lazy and
+// the generator moves the values that change balance, in the direction that
+// fixes it. "neutral" is the default and changes nothing. Population
+// fractions are small (the driver can still fine-tune) and capped below the
+// style layer.
+const MAX_BALANCE_DELTA_FRACTION = 0.18;
+
+export type BalanceTarget = "neutral" | "more_front_grip" | "more_rear_grip";
+
+const BALANCE_TARGET_PARAM_MAP: Record<BalanceTarget, ParamWeightMap> = {
+  neutral: {},
+  // More front grip: the car turns in better (front wing up, front ARB down,
+  // brake bias slightly back, less rear brake stability needed).
+  more_front_grip: {
+    front_wing_aero: 0.12,
+    front_arb: -0.12,
+    front_brake_bias: -0.04,
+    diff_adjustment_on_throttle: -0.06,
+  },
+  // More rear grip: the car is calmer on exit and under braking.
+  more_rear_grip: {
+    rear_wing_aero: 0.12,
+    rear_arb: -0.12,
+    diff_adjustment_on_throttle: 0.08,
+    front_brake_bias: 0.05,
+  },
+};
+
+export function applyBalanceTargetBias(params: {
+  base: GeneratedRecommendation;
+  paramRanges: ParamRange[];
+  overrides: TrackOverride[];
+  balanceTarget?: BalanceTarget | null;
+}): GeneratedRecommendation {
+  const { base, paramRanges, overrides, balanceTarget } = params;
+  if (!balanceTarget || balanceTarget === "neutral") return base;
+  const map = BALANCE_TARGET_PARAM_MAP[balanceTarget];
+  if (!map || Object.keys(map).length === 0) return base;
+
+  const adjustments = accumulateWeightedDeltas({
+    paramRanges,
+    overrides,
+    sources: [
+      {
+        label: `balance target ${balanceTarget.replace(/_/g, " ")}`,
+        normalizedValue: 1,
+        map,
+      },
+    ],
+  });
+  if (adjustments.length === 0) return base;
+
+  return applyDeltas({
+    base,
+    paramRanges,
+    overrides,
+    adjustments,
+    origin: "trait_adjusted",
+    maxDeltaFraction: MAX_BALANCE_DELTA_FRACTION,
+    modelSuffix: "balance-target-v1",
+    confidenceMultiplier: 1.0,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Time-per-change read (measured: how much lap time one slider step is worth)
+// ---------------------------------------------------------------------------
+//
+// The performance layer above only ORDERS setups (fastest gets the most
+// weight). This read answers a different question the driver cares about:
+// "how much time does moving this slider one step gain or lose?" It fits a
+// least-squares line of lap time against each parameter across the telemetry
+// setups in the bucket, and reports the slope in seconds per slider step.
+//
+// Only reported when there are at least 3 different telemetry setups with
+// different values for that parameter AND the setups are not all in one
+// block of the range — with 1 or 2 setups a slope is a guess, not a
+// measurement. The value is shown in the insights; it does not move the setup.
+const MIN_SETUPS_FOR_TIME_PER_CHANGE = 3;
+const MIN_STEP_RANGE_FOR_SLOPE = 3;
+
+export interface TimePerChange {
+  param_key: string;
+  /** Seconds gained per step in the direction the fastest setup leans. */
+  seconds_per_step: number;
+  /** Steps from the current setup value toward the fastest setups' value. */
+  steps_to_best: number;
+  /** Seconds the move to the fastest setups' value is worth, by that slope. */
+  seconds_available: number;
+}
+
+function computeTimePerChange(params: {
+  samples: TelemetryPerformanceSample[];
+  paramRanges: ParamRange[];
+  base: GeneratedRecommendation;
+  requestingLeagueId: string | null;
+}): TimePerChange[] {
+  const { samples, paramRanges, base, requestingLeagueId } = params;
+  // One fastest lap per distinct setup, same identity the performance layer
+  // uses. Without this, 10 laps on one setup would fake 10 data points.
+  const bestBySetup = new Map<string, TelemetryPerformanceSample>();
+  for (const sample of samples) {
+    const lap = sample.lap_time_seconds;
+    if (typeof lap !== "number" || !Number.isFinite(lap) || lap <= 0) continue;
+    const signature = setupSignature(sample.setup_values);
+    if (!signature) continue;
+    const prior = bestBySetup.get(signature);
+    if (!prior || lap < prior.lap_time_seconds) bestBySetup.set(signature, sample);
+  }
+  const setups = Array.from(bestBySetup.values());
+  if (setups.length < MIN_SETUPS_FOR_TIME_PER_CHANGE) return [];
+
+  const out: TimePerChange[] = [];
+  for (const range of paramRanges) {
+    const points: { x: number; y: number }[] = [];
+    for (const s of setups) {
+      const value = s.setup_values?.[range.param_key];
+      if (typeof value !== "number" || !Number.isFinite(value)) continue;
+      points.push({ x: value, y: s.lap_time_seconds });
+    }
+    if (points.length < MIN_SETUPS_FOR_TIME_PER_CHANGE) continue;
+    const xs = points.map((p) => p.x);
+    const spanSteps = (Math.max(...xs) - Math.min(...xs)) / (range.step || 1);
+    if (spanSteps < MIN_STEP_RANGE_FOR_SLOPE) continue;
+
+    const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const meanY = points.reduce((a, b) => a + b.y, 0) / points.length;
+    let num = 0;
+    let den = 0;
+    for (const p of points) {
+      num += (p.x - meanX) * (p.y - meanY);
+      den += (p.x - meanX) ** 2;
+    }
+    if (den <= 0) continue;
+    const slopePerUnit = num / den; // seconds per 1.0 of this param (negative = more gains time)
+    const slopePerStep = slopePerUnit * (range.step || 1);
+    if (!Number.isFinite(slopePerStep) || Math.abs(slopePerStep) < 1e-4) continue;
+
+    // Target: the weighted value the fastest setups lean toward (the same
+    // value the performance layer aimed for). Current: the generated value.
+    const current = base.generated_setup[range.param_key];
+    if (typeof current !== "number") continue;
+    let wSum = 0;
+    let wTotal = 0;
+    // Rank weight: fastest setup heaviest, same as the performance layer.
+    const ordered = [...setups].sort((a, b) => a.lap_time_seconds - b.lap_time_seconds);
+    ordered.forEach((s, i) => {
+      const v = s.setup_values?.[range.param_key];
+      if (typeof v !== "number" || !Number.isFinite(v)) return;
+      const rank = i + 1;
+      const w = ((setups.length - rank + 1) / setups.length) * submissionWeight(s, requestingLeagueId);
+      wSum += v * w;
+      wTotal += w;
+    });
+    if (wTotal <= 0) continue;
+    const target = wSum / wTotal;
+    const step = range.step || 1;
+    const stepsToBest = (target - current) / step;
+    if (Math.abs(stepsToBest) < 0.5) continue;
+    // Slope of lap time per step toward the target: negative slope in the
+    // direction we move means time is gained, so report the gain (positive).
+    const direction = Math.sign(stepsToBest);
+    const gainPerStep = -(slopePerStep * direction);
+    if (!Number.isFinite(gainPerStep) || gainPerStep <= 0) continue;
+    out.push({
+      param_key: range.param_key,
+      seconds_per_step: Number(gainPerStep.toFixed(3)),
+      steps_to_best: Number(Math.abs(stepsToBest).toFixed(1)),
+      seconds_available: Number((gainPerStep * Math.abs(stepsToBest)).toFixed(3)),
+    });
+  }
+  return out.sort((a, b) => b.seconds_available - a.seconds_available);
+}
+
+export function readTimePerChange(params: {
+  samples: TelemetryPerformanceSample[];
+  paramRanges: ParamRange[];
+  base: GeneratedRecommendation;
+  requestingLeagueId: string | null;
+}): TimePerChange[] {
+  return computeTimePerChange(params);
 }
 
 // ---------------------------------------------------------------------------
