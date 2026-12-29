@@ -59,6 +59,7 @@ const MANAGER_FLAGS = ["is_owner", "is_co_owner", "is_commissioner"] as const;
 // (and the two isPinned() checks below) once setup is finished.
 const TEMP_PINNED_FLAGS: Record<string, string[]> = {
   "992e968c-c0e5-4aea-9fb2-bc19c3468fc6:1047084061027471480": ["is_commissioner"], // EFRL
+  "d30a044e-8b53-48c7-a2c3-c013388c309c:1047084061027471480": ["is_commissioner"], // Rush Racing
 };
 function isPinned(leagueId: string, discordId: string, flag: string): boolean {
   return TEMP_PINNED_FLAGS[`${leagueId}:${discordId}`]?.includes(flag) ?? false;
