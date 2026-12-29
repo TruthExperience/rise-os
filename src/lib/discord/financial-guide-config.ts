@@ -26,12 +26,11 @@ export type GuideConfigResult =
   | { config: GuideFinancialConfig }
   | { error: string };
 
-export async function resolveGuideFinancialConfig(
+/** Every financial config row for a league, ordered by division code. */
+export async function listGuideFinancialConfigs(
   supabase: ReturnType<typeof createAdminClient>,
-  leagueId: string,
-  channelId: string | undefined,
-  divisionOption: string | undefined
-): Promise<GuideConfigResult> {
+  leagueId: string
+): Promise<{ configs: GuideFinancialConfig[] } | { error: string }> {
   const { data, error } = await supabase
     .schema("pitboss")
     .from("league_financial_config")
@@ -46,13 +45,26 @@ export async function resolveGuideFinancialConfig(
     return { error: `Couldn't load this league's financial config: ${error.message}` };
   }
 
-  const rows = (data ?? []) as GuideFinancialConfig[];
-  if (rows.length === 0) {
+  const configs = (data ?? []) as GuideFinancialConfig[];
+  if (configs.length === 0) {
     return {
       error:
         "This league has no salary-cap config yet, so there's nothing to explain. Add a league_financial_config row for it first.",
     };
   }
+  return { configs };
+}
+
+export async function resolveGuideFinancialConfig(
+  supabase: ReturnType<typeof createAdminClient>,
+  leagueId: string,
+  channelId: string | undefined,
+  divisionOption: string | undefined
+): Promise<GuideConfigResult> {
+  const listed = await listGuideFinancialConfigs(supabase, leagueId);
+  if ("error" in listed) return listed;
+
+  const rows = listed.configs;
   if (rows.length === 1) return { config: rows[0] };
 
   const divisions = rows
