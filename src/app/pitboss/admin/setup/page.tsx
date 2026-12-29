@@ -37,7 +37,34 @@ interface LeagueSettings {
 interface SetupData {
   league: LeagueSettings
   checks: Check[]
+  divisions?: DivisionChannelsInfo[]
   progress: { requiredTotal: number; requiredDone: number; percent: number }
+}
+
+interface ChannelRef {
+  id: string | null
+  name: string | null
+}
+
+interface DivisionChannelsInfo {
+  code: string
+  name: string | null
+  channels: {
+    category: ChannelRef
+    checkin: ChannelRef
+    incident: ChannelRef
+    transcript: ChannelRef
+    verdict: ChannelRef
+  }
+}
+
+const DIVISION_CHANNEL_KEYS = ['category', 'checkin', 'incident', 'transcript', 'verdict'] as const
+const DIVISION_CHANNEL_LABELS: Record<(typeof DIVISION_CHANNEL_KEYS)[number], string> = {
+  category: 'Category',
+  checkin: 'Check-in',
+  incident: 'Reports',
+  transcript: 'Archives',
+  verdict: 'Verdicts',
 }
 
 interface LeagueOption {
@@ -439,6 +466,29 @@ function SetupInner() {
                         {open && (
                           <>
                             <p className="mt-3 text-xs text-white/40">{c.description}</p>
+                            {c.id === 'division_channels' && data.divisions && data.divisions.length > 0 && (
+                              <div className="mt-3 flex flex-col gap-2">
+                                {data.divisions.map((d) => (
+                                  <div key={d.code} className="rounded-xl border border-white/10 bg-black/20 p-3">
+                                    <p className="text-xs font-bold text-white">
+                                      {d.code}
+                                      {d.name && d.name !== d.code ? ` — ${d.name}` : ''}
+                                    </p>
+                                    <div className="mt-1 flex flex-col gap-0.5 text-[11px]">
+                                      {DIVISION_CHANNEL_KEYS.map((k) => {
+                                        const ch = d.channels[k]
+                                        return (
+                                          <span key={k} className={ch.id ? 'text-green-400' : 'text-white/30'}>
+                                            {DIVISION_CHANNEL_LABELS[k]}:{' '}
+                                            {ch.name ? `#${ch.name}` : ch.id ? `#${ch.id}` : 'not set'}
+                                          </span>
+                                        )
+                                      })}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                             {c.href && (
                               <button
                                 onClick={() => router.push(resolveHref(c.href!))}
