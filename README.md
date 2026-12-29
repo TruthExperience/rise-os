@@ -142,6 +142,11 @@ Rules the database enforces: one team name per dynasty (case-insensitive), one c
 | `/dynasty role [role] [clear]` | managers | Sets the Discord role used for the dynasty; `/advance` mentions it |
 | `/dynasty rules [text]` | managers (text); anyone (show) | Quick rules shown by `/dynasty info`, `/commissioner-center` and `/dispute panel` |
 | `/dynasty timezone [timezone]` | active coaches | Sets your own timezone and shows the next 9 PM your time in league time |
+| `/dynasty champion [team] [season] [runner_up] [record] [notes]` | show: anyone; set: staff | Shows the reigning or a season's champion; with `team`, records or replaces it in league history |
+| `/dynasty coach-add name:… [role] [team]` | managers | Adds a coach by typed name (no Discord account yet), with optional role and team |
+| `/dynasty coach-remove name:…` | managers | Removes a coach by typed name, frees their team, and keeps the row in history |
+| `/dynasty connection [action] [league] [confirm]` | show: anyone; link/unlink: staff | Shows the server ↔ Rise OS league link, panels and last change; staff can link or unlink the server |
+| `/dynasty gotw [home] [away] [week] [channel]` | show: anyone; pick: staff | Shows this week's Game of the Week, or picks it and posts or updates its card |
 | `/import-screenshot [picture] [kind] [week] [token] [confirm]` | managers | Reads a screenshot and imports week results or the rankings |
 | `/league audit-log [limit]` | staff | Recent recorded changes for the dynasty |
 | `/league backup-create [label]` | staff | Saves a timestamped JSON backup of all dynasty data |
