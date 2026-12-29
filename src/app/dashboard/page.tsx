@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { SPORTSBOSS_MODULES, sportsBossModuleHref } from "@/lib/sportsboss/modules";
+import { RiseLogo } from "@/components/ui/RiseLogo";
 
 type Profile = {
   id: string;
@@ -85,10 +86,11 @@ export default function DashboardPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-black text-white">
-            Rise <span className="text-rise-red">OS</span>
-          </h1>
-          <p className="text-xs text-white/30 uppercase tracking-widest">
+          <h1 className="sr-only">Rise OS Dashboard</h1>
+          <Link href="/dashboard" aria-label="Rise OS dashboard" className="inline-flex">
+            <RiseLogo />
+          </Link>
+          <p className="mt-1 text-xs text-white/30 uppercase tracking-widest">
             Dashboard
           </p>
         </div>

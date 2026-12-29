@@ -2,8 +2,10 @@
 
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { sportEmoji, sportLabel } from "@/lib/games/titles";
+import { RiseLogo } from "@/components/ui/RiseLogo";
 
 export default function FranchiseIndexPage() {
   const { status } = useSession();
@@ -45,6 +47,9 @@ export default function FranchiseIndexPage() {
   return (
     <main className="min-h-screen bg-rise-black px-4 py-8">
       <div className="mb-8">
+        <Link href="/dashboard" aria-label="Rise OS dashboard" className="mb-3 inline-flex">
+          <RiseLogo size="sm" />
+        </Link>
         <h1 className="text-2xl font-black text-white">Franchises</h1>
         <p className="text-xs text-white/30 uppercase tracking-widest">Select a League</p>
       </div>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { RiseLogo } from "@/components/ui/RiseLogo";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -49,14 +50,10 @@ export default function LoginPage() {
     <main className="flex min-h-screen flex-col items-center justify-center bg-rise-black px-6">
       {/* Logo */}
       <div className="mb-8 flex flex-col items-center gap-2">
-        <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-rise-red">
-          <span className="text-3xl font-black text-white">R</span>
-        </div>
-        <h1 className="text-4xl font-black tracking-tight text-white">
-          Rise <span className="text-rise-red">OS</span>
-        </h1>
+        <h1 className="sr-only">Rise OS</h1>
+        <RiseLogo size="lg" stacked />
         <p className="text-sm text-white/50 tracking-widest uppercase">
-          Sports Dynasty Governance
+          Sports &amp; racing league operations
         </p>
       </div>
 

@@ -2,8 +2,10 @@
 
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { isSimRacing, sportEmoji } from "@/lib/games/titles";
+import { RiseLogo } from "@/components/ui/RiseLogo";
 
 // Roles are stored snake_case and a member can hold several at once, e.g.
 // "owner, commissioner" — show them as words instead of raw column values.
@@ -99,6 +101,12 @@ export default function PitBossPage() {
     <main className="min-h-screen bg-rise-black px-4 py-8 pb-24">
       {/* Header */}
       <div className="mb-8">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <Link href="/dashboard" aria-label="Rise OS dashboard" className="inline-flex">
+            <RiseLogo size="sm" />
+          </Link>
+          <span className="text-[10px] uppercase tracking-widest text-white/30">Sim racing</span>
+        </div>
         <h1 className="text-2xl font-black text-white">PitBoss</h1>
         <p className="text-xs text-white/30 uppercase tracking-widest">Driver Profile</p>
       </div>

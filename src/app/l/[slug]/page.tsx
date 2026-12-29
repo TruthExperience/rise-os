@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPublicLeagueBySlug } from "@/lib/public-league";
 import { sportLabel } from "@/lib/games/titles";
+import { RiseLogo } from "@/components/ui/RiseLogo";
 
 export const dynamic = "force-dynamic";
 
@@ -38,10 +39,11 @@ export default async function LeaguePage({ params }: Props) {
       <div className="mx-auto max-w-5xl">
         <div className="flex items-center justify-between">
           <Link
-            href="/directory"
-            className="text-sm text-white/40 transition-colors hover:text-white"
+            href="/"
+            aria-label="Rise OS home"
+            className="inline-flex transition-opacity hover:opacity-80"
           >
-            ← Rise OS
+            <RiseLogo size="sm" />
           </Link>
           <Link
             href="/login"

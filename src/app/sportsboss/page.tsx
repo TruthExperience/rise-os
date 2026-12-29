@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { sportsBossModulesFor } from '@/lib/sportsboss/modules'
 import { sportFamilyOf } from '@/lib/games/titles'
+import { RiseLogo } from '@/components/ui/RiseLogo'
 import {
   MOTION_CATEGORIES,
   MOTION_CATEGORY_LABELS,
@@ -255,23 +256,16 @@ function SportsBossInner() {
     return motion.votes.find((v) => v.voter_id === voterId)?.choice ?? null
   }
 
+  const selectedLeague = leagues.find((l) => l.id === leagueId) ?? null
+  const selectedFamily = sportFamilyOf(selectedLeague?.sport ?? data?.league.sport ?? null)
+  const scoutingHref = `/sportsboss/scouting${leagueId ? `?league_id=${leagueId}` : ''}`
+
   return (
     <main className="min-h-screen bg-rise-black px-4 py-8 pb-24">
-      <div className="mb-6 flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-black text-white">
-            Sports<span className="text-rise-red">Boss</span>
-          </h1>
-          <p className="text-xs text-white/30 uppercase tracking-widest mt-1">
-            League Governance
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href={`/sportsboss/calendar${leagueId ? `?league_id=${leagueId}` : ''}`}
-            className="whitespace-nowrap flex-shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/50 hover:text-white"
-          >
-            📅 Calendar
+      <div className="mb-6">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <Link href="/dashboard" aria-label="Rise OS dashboard" className="inline-flex">
+            <RiseLogo size="sm" />
           </Link>
           <Link
             href="/dashboard"
@@ -279,6 +273,32 @@ function SportsBossInner() {
           >
             Dashboard
           </Link>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-black text-white">
+              Sports<span className="text-rise-red">Boss</span>
+            </h1>
+            <p className="text-xs text-white/30 uppercase tracking-widest mt-1">
+              League Governance
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {selectedFamily === 'cfb' && (
+              <Link
+                href={scoutingHref}
+                className="whitespace-nowrap flex-shrink-0 rounded-xl border border-rise-red/50 bg-rise-red/15 px-3 py-2 text-xs font-semibold text-white hover:bg-rise-red/25"
+              >
+                🔍 Scouting
+              </Link>
+            )}
+            <Link
+              href={`/sportsboss/calendar${leagueId ? `?league_id=${leagueId}` : ''}`}
+              className="whitespace-nowrap flex-shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/50 hover:text-white"
+            >
+              📅 Calendar
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -310,6 +330,24 @@ function SportsBossInner() {
             ))}
           </select>
         </div>
+      )}
+
+      {data && selectedFamily === 'cfb' && (
+        <Link
+          href={`/sportsboss/scouting?league_id=${data.league.id}`}
+          className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-rise-red/40 bg-rise-red/10 p-4 active:scale-[0.99] transition-transform"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="text-2xl">🔍</span>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-white">Scouting board</p>
+              <p className="text-xs text-white/50">
+                CFB 27 recruits for coaches — track targets, offers and commits.
+              </p>
+            </div>
+          </div>
+          <span className="text-rise-red text-lg">→</span>
+        </Link>
       )}
 
       {error && (
@@ -575,9 +613,7 @@ function SportsBossInner() {
           Modules
         </p>
         <div className="grid grid-cols-2 gap-3">
-          {sportsBossModulesFor(
-            data ? sportFamilyOf(data.league.sport) : null
-          ).map((module) => {
+          {sportsBossModulesFor(selectedFamily).map((module) => {
             const href = module.href
               ? module.leagueScoped && leagueId
                 ? `${module.href}?league_id=${leagueId}`
