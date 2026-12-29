@@ -313,7 +313,7 @@ export default function LeagueDetailPage() {
                 icon: "📊",
                 label: "Telemetry",
                 sub: "UDP port assignment",
-                href: "/pitboss/telemetry",
+                href: "/pitboss/telemetry/ports",
               },
             ]
           : []),
