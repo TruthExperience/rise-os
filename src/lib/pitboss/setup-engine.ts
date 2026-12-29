@@ -507,6 +507,7 @@ function applyDeltas(params: {
     : Number(clamp(base.confidence * confidenceMultiplier, 0.1, 0.95).toFixed(2));
 
   return {
+    ...base,
     generated_setup,
     rationale,
     confidence,
