@@ -139,9 +139,10 @@ function SetupInner() {
       } else {
         const roles = json.mappedRoles?.length ?? 0
         const chans = json.channelsSet?.length ?? 0
+        const divChans = json.divisionChannelsSet?.length ?? 0
         const members =
           json.members && 'added' in json.members ? `${json.members.added} members added` : 'member sync failed'
-        setAutoMsg(`Done — ${roles} roles mapped, ${chans} channel settings filled, ${members}`)
+        setAutoMsg(`Done — ${roles} roles mapped, ${chans} channel settings filled, ${divChans} division channels filled, ${members}`)
         await load()
       }
     } catch {

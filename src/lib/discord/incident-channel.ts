@@ -30,10 +30,21 @@ export function resolveTranscriptChannel(
   return resolveDivisionChannel(leagueId, incidentId, "discord_transcript_channel_id", leagueDefault);
 }
 
+// Same lookup for the verdicts channel
+// (rise_os.league_divisions.discord_verdict_channel_id). Returns null when
+// the division has none, so the caller can fall back to the incident channel.
+export function resolveVerdictChannel(
+  leagueId: string,
+  incidentId: string,
+  leagueDefault: string | null | undefined
+): Promise<string | null> {
+  return resolveDivisionChannel(leagueId, incidentId, "discord_verdict_channel_id", leagueDefault);
+}
+
 async function resolveDivisionChannel(
   leagueId: string,
   incidentId: string,
-  column: "discord_incident_channel_id" | "discord_transcript_channel_id",
+  column: "discord_incident_channel_id" | "discord_transcript_channel_id" | "discord_verdict_channel_id",
   leagueDefault: string | null | undefined
 ): Promise<string | null> {
   const fallback = leagueDefault ?? null;
