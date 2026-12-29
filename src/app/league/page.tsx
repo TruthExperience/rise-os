@@ -59,10 +59,16 @@ export default function LeaguePickerPage() {
           You're not a member of any leagues yet.
         </p>
         <Link
-          href="/leagues/join"
+          href="/leagues/create"
           className="rounded-full bg-rise-red px-5 py-2 text-sm font-semibold text-white transition active:scale-95"
         >
-          + Join a League
+          + Create a League
+        </Link>
+        <Link
+          href="/leagues/join"
+          className="rounded-full border border-white/10 bg-white/5 px-5 py-2 text-sm font-medium text-white transition active:scale-95"
+        >
+          Join a League
         </Link>
       </main>
     );
@@ -80,12 +86,20 @@ export default function LeaguePickerPage() {
             Select a league
           </p>
         </div>
-        <Link
-          href="/leagues/join"
-          className="flex-shrink-0 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition active:scale-95"
-        >
-          + Join
-        </Link>
+        <div className="flex flex-shrink-0 items-center gap-2">
+          <Link
+            href="/leagues/create"
+            className="rounded-full bg-rise-red px-4 py-2 text-sm font-semibold text-white transition active:scale-95"
+          >
+            + Create
+          </Link>
+          <Link
+            href="/leagues/join"
+            className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition active:scale-95"
+          >
+            + Join
+          </Link>
+        </div>
       </div>
 
       <div className="flex flex-col gap-3">

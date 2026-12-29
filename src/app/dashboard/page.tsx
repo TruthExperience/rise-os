@@ -131,6 +131,7 @@ export default function DashboardPage() {
       </p>
       <div className="grid grid-cols-2 gap-3">
         {[
+          { name: "Create League", icon: "🏗️", status: "Owner & commissioner", href: "/leagues/create" },
           { name: "Pitboss", icon: "🎓", status: "Certification", href: "/pitboss/cert" },
           { name: "Warboss", icon: "⚔️", status: "Meta & guides", href: "/warboss" },
           { name: "SportsBoss", icon: "⚖️", status: "Governance", href: "/sportsboss" },
