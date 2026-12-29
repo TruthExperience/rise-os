@@ -374,17 +374,17 @@ export async function POST(req: NextRequest) {
     .filter((s): s is TestPlanStep => s !== null)
     .slice(0, 3);
   const telemetryInsights: string[] = [...telemetryFacts.insights];
+  // Ranked telemetry setups with the time gap to the best one: the clearest
+  // answer to "what is a change worth in seconds".
+  const ranked = engineResult.ranked_setups ?? [];
   if (engineResult.model.includes('telemetry-performance-v1')) {
-    const rankedSetups = Number(telemetryContext.distinct_setups_tried ?? 0);
+    const rankedSetups = ranked.length > 0 ? ranked.length : Number(telemetryContext.distinct_setups_tried ?? 0);
     telemetryInsights.push(
       rankedSetups === 1
         ? 'Uploaded telemetry laps ran one setup at this track. Its lap time was used as the ranking, so the setup leans toward that uploaded setup.'
         : 'Uploaded telemetry laps on several different setups at this track were ranked by lap time, and the setup leans toward the fastest setups.'
     );
   }
-  // Ranked telemetry setups with the time gap to the best one: the clearest
-  // answer to "what is a change worth in seconds".
-  const ranked = engineResult.ranked_setups ?? [];
   if (ranked.length >= 2) {
     const gapLines = ranked.slice(0, 4).map(
       (r) =>
