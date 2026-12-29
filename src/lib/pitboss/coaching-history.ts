@@ -148,7 +148,22 @@ export async function getCachedCoachingReport(
   if (!data) return null;
   if ((data.reference_lap_num ?? null) !== (referenceLapNum ?? null)) return null;
 
-  return { ...(data.full_report as CoachingReport), id: data.id as string };
+  const report = { ...(data.full_report as CoachingReport), id: data.id as string };
+  // Rows cached before buildDeltaZone() guaranteed a real span can hold a
+  // zone that starts and ends at the same point (no distance to show).
+  // Rebuild those once rather than serving the broken zone again; the
+  // fresh report overwrites the row.
+  if (hasDegenerateZone(report)) return null;
+
+  return report;
+}
+
+/** True when a cached comparison zone has no distance between its ends. */
+function hasDegenerateZone(report: Pick<CoachingReport, 'comparison'>): boolean {
+  const cmp = report.comparison;
+  if (!cmp) return false;
+  const zones = [cmp.biggestGainZone, cmp.biggestLossZone];
+  return zones.some((zone) => zone != null && zone.endDist <= zone.startDist);
 }
 
 /** True for the short-circuit report buildSparseDataReport() produces. */
