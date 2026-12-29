@@ -1206,6 +1206,15 @@ const SIGN_DRIVER_COMMAND = {
   ],
 };
 
+// /sign-guide. Posts the short signing explainer so a Team Principal can read
+// it and an admin can pin it, like /ddv guide and /cap guide. The guide is
+// universal across divisions: one message lists every division's figures, so
+// there is no division option.
+const SIGN_GUIDE_COMMAND = {
+  name: "sign-guide",
+  description: "Post the short guide on how to sign a driver so it can be pinned",
+};
+
 // /release-driver. The counterpart of /sign-driver (src/lib/discord/commands/
 // driver.ts): without it a mis-signed driver could be signed but never released
 // from Discord. driver and reason are read directly; season is optional by
@@ -1274,6 +1283,7 @@ export const PITBOSS_COMMANDS: DiscordCommandDefinition[] = [
   SIGNUPS_COMMAND,
   SIGNUP_COMMAND,
   SIGN_DRIVER_COMMAND,
+  SIGN_GUIDE_COMMAND,
   RELEASE_DRIVER_COMMAND,
   DM_COMMAND,
   TIMETRIAL_COMMAND,
