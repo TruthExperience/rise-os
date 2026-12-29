@@ -14,6 +14,9 @@
 //      get picked up on every run.
 //   3. Reads channels and fills the ticket category, steward role, incident,
 //      transcript and appeals fields -- ONLY the ones that are still empty.
+//      Also fills each division's empty channels and category (check-in,
+//      report tickets, archives, verdicts, category) from the server's
+//      channels and categories.
 //   4. Runs the full member sync (adds every member, applies mapped flags).
 //
 // Idempotent. Without `force`, a league that already has mappings and drivers
@@ -31,7 +34,7 @@ export interface GuildSnapshot {
   name?: string
   owner_id?: string
   roles?: { id: string; name: string; managed?: boolean }[]
-  channels?: { id: string; name: string; type: number; parent_id?: string | null }[]
+  channels?: { id: string; name: string; type: number; parent_id?: string | null; position?: number }[]
 }
 
 type Flag = 'is_co_owner' | 'is_commissioner' | 'is_head_steward' | 'is_bsac_chief' | 'is_team_principal' | 'is_steward' | 'is_driver'
@@ -57,7 +60,148 @@ export interface ProvisionResult {
   linked?: boolean
   mappedRoles?: { role: string; flag: string }[]
   channelsSet?: string[]
+  divisionChannelsSet?: string[]
   members?: { added: number; flagChanges: number } | { error: string }
+}
+
+// Words that do not identify a division: they appear in channel names such
+// as "div-1-check-in" or in division names such as "Oce Division 2".
+const DIVISION_STOP_WORDS = new Set([
+  'division', 'divisions', 'div', 'tier', 'hub', 'the', 'and', 'of', 'for',
+  'league', 'series', 'racing', 'season', 'channel', 'channels', 'category',
+  'checkin', 'check', 'in', 'report', 'reports', 'ticket', 'tickets',
+  'archive', 'archives', 'transcript', 'transcripts', 'verdict', 'verdicts',
+  'general', 'text', 'race', 'races', 'official',
+])
+
+function tokensOf(value: string): string[] {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
+}
+
+// Numbers a channel or category name carries: "1", "div-2", "D3", "T1".
+function numbersIn(tokens: string[]): Set<string> {
+  const found = new Set<string>()
+  for (const token of tokens) {
+    const m = token.match(/^(?:d|div|division|t|tier)?(\d+)$/)
+    if (m) found.add(String(Number(m[1])))
+  }
+  return found
+}
+
+interface DivisionIdentity {
+  id: string
+  words: string[]
+  number: string | null
+}
+
+function divisionIdentity(d: { id: string; division_code?: string | null; division_name?: string | null }): DivisionIdentity {
+  const tokens = tokensOf(`${d.division_name ?? ''} ${d.division_code ?? ''}`)
+  const words = Array.from(new Set(tokens.filter((t) => !DIVISION_STOP_WORDS.has(t) && !/^\d+$/.test(t))))
+  const numbers = tokens.filter((t) => /^\d+$/.test(t))
+  const number = numbers.length > 0 ? String(Number(numbers[numbers.length - 1])) : null
+  return { id: d.id, words, number }
+}
+
+// A channel belongs to a division when the channel name plus the name of the
+// category it sits in names the division: the division's number must be there
+// ("1" in "div-1-checkin", read together with the category name for the
+// region), and at least one distinctive word must match ("na eu", "oce",
+// "f1"). Returns every division that fits, so the caller can skip a channel
+// that fits more than one.
+function divisionsMatching(identities: DivisionIdentity[], context: string): DivisionIdentity[] {
+  const tokens = tokensOf(context)
+  const compact = tokens.join('')
+  const numbers = numbersIn(tokens)
+  return identities.filter((div) => {
+    if (div.words.length === 0 && !div.number) return false
+    const wordHit = div.words.some((w) => tokens.includes(w) || (w.length >= 3 && compact.includes(w)))
+    if (div.words.length > 0 && !wordHit) return false
+    if (div.number && !numbers.has(div.number)) return false
+    return true
+  })
+}
+
+// Which division field a channel fills, by its name. Archives and verdicts
+// are checked before reports, since "report-archives" holds both words.
+function divisionChannelKind(name: string): 'checkin' | 'incident' | 'transcript' | 'verdict' | null {
+  const n = name.toLowerCase()
+  if (/verdict|ruling/.test(n)) return 'verdict'
+  if (/archive|transcript/.test(n)) return 'transcript'
+  if (/check[\s_-]?in/.test(n)) return 'checkin'
+  if (/report|incident|ticket/.test(n)) return 'incident'
+  return null
+}
+
+const DIVISION_CHANNEL_FIELDS = {
+  checkin: { column: 'discord_checkin_channel_id', label: 'check-in' },
+  incident: { column: 'discord_incident_channel_id', label: 'reports' },
+  transcript: { column: 'discord_transcript_channel_id', label: 'archives' },
+  verdict: { column: 'discord_verdict_channel_id', label: 'verdicts' },
+} as const
+
+export interface DivisionChannelFill {
+  id: string
+  divisionCode: string
+  patch: Record<string, string>
+  labels: string[]
+}
+
+// Works out which empty division channel fields the server's channels and
+// categories fill. Pure: reads nothing, writes nothing. Only empty fields are
+// filled, so values from /division link stay. A channel or category that fits
+// more than one division is skipped.
+export function planDivisionChannelFills(
+  divisions: ({ id: string; division_code?: string | null; division_name?: string | null } & Record<string, any>)[],
+  channels: NonNullable<GuildSnapshot['channels']>
+): DivisionChannelFill[] {
+  if (divisions.length === 0) return []
+  const identities = divisions.map(divisionIdentity)
+  const categories = channels.filter((c) => c.type === 4)
+  const categoryName = new Map(categories.map((c) => [c.id, c.name] as const))
+  const orderedText = channels
+    .filter((c) => c.type === 0)
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+  const fills = new Map<string, DivisionChannelFill>()
+  const setField = (div: Record<string, any>, column: string, value: string | null | undefined, label: string) => {
+    if (!value || div[column]) return
+    const fill: DivisionChannelFill = fills.get(div.id) ?? {
+      id: div.id,
+      divisionCode: String(div.division_code ?? div.id),
+      patch: {},
+      labels: [],
+    }
+    if (fill.patch[column]) return
+    fill.patch[column] = value
+    fill.labels.push(label)
+    fills.set(div.id, fill)
+  }
+
+  // Categories first: a category named after a division.
+  for (const category of categories) {
+    const matches = divisionsMatching(identities, category.name)
+    if (matches.length !== 1) continue
+    const div = divisions.find((d) => d.id === matches[0].id)
+    if (div) setField(div, 'discord_category_id', category.id, 'category')
+  }
+
+  // Text channels: check-in, report tickets, archives and verdicts. The
+  // category a division's channel sits in is the division's category.
+  for (const channel of orderedText) {
+    const kind = divisionChannelKind(channel.name)
+    if (!kind) continue
+    const parentName = channel.parent_id ? categoryName.get(channel.parent_id) ?? '' : ''
+    const matches = divisionsMatching(identities, `${channel.name} ${parentName}`)
+    if (matches.length !== 1) continue
+    const div = divisions.find((d) => d.id === matches[0].id)
+    if (!div) continue
+    const field = DIVISION_CHANNEL_FIELDS[kind]
+    setField(div, field.column, channel.id, field.label)
+    if (channel.parent_id && categoryName.has(channel.parent_id)) {
+      setField(div, 'discord_category_id', channel.parent_id, 'category')
+    }
+  }
+
+  return [...fills.values()]
 }
 
 function botHeaders() {
@@ -215,6 +359,31 @@ export async function autoProvisionGuild(opts: {
     }
   }
 
+  // ── 4b. Fill empty division channels / categories ────────────────────
+  // Divisions live in rise_os.league_divisions and can hold their own
+  // category, check-in, report tickets, archive and verdicts channels.
+  // Only empty fields are filled, so values from /division link stay.
+  const divisionChannelsSet: string[] = []
+  {
+    const { data: divisionRows } = await rise()
+      .from('league_divisions')
+      .select(
+        'id, division_code, division_name, discord_category_id, discord_checkin_channel_id, discord_incident_channel_id, discord_transcript_channel_id, discord_verdict_channel_id'
+      )
+      .eq('league_id', league.id)
+    const fills = planDivisionChannelFills((divisionRows ?? []) as any[], channels)
+    for (const fill of fills) {
+      const { error } = await rise().from('league_divisions').update(fill.patch).eq('id', fill.id)
+      if (error) {
+        console.error('[autoProvision] division channel update failed:', error)
+        continue
+      }
+      for (const label of fill.labels) {
+        divisionChannelsSet.push(`${fill.divisionCode}: ${label}`)
+      }
+    }
+  }
+
   // ── 5. Member sync ───────────────────────────────────────────────────
   let members: ProvisionResult['members']
   try {
@@ -233,6 +402,7 @@ export async function autoProvisionGuild(opts: {
     linked,
     mappedRoles,
     channelsSet: Object.keys(patch),
+    divisionChannelsSet,
     members,
   }
 }
