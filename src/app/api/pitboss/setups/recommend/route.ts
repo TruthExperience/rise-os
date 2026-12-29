@@ -250,12 +250,48 @@ export async function POST(req: NextRequest) {
     requestingLeagueId: league_id,
   });
 
+  // Session-type bias is always applied — session_type is required on every
+  // request, and "practice" is an intentional no-op (empty weight map) so
+  // this call is a safe no-cost pass-through for that case.
+  engineResult = applySessionBias({
+    base: engineResult,
+    paramRanges,
+    overrides,
+    sessionType: session_type,
+  });
+
+  // Driver style bias only applies if the caller resolved to a real driver
+  // and that driver has filled out a style profile. "balanced" preference
+  // (or no profile at all) is a no-op, same as practice above.
+  if (driverStyleProfile) {
+    engineResult = applyDriverStyleBias({
+      base: engineResult,
+      paramRanges,
+      overrides,
+      carFeelPreference: driverStyleProfile.car_feel_preference as any,
+    });
+  }
+
+  // Comparison-driver bias — the LLM-derived weight map generated from
+  // comparison_drivers/car_feel_notes freetext (see driving-style route).
+  // A no-op if that generation hasn't run yet for this driver (null/empty
+  // comparison_bias), same as every other optional layer above.
+  if (driverStyleProfile?.comparison_bias) {
+    engineResult = applyComparisonBias({
+      base: engineResult,
+      paramRanges,
+      overrides,
+      comparisonBias: driverStyleProfile.comparison_bias,
+    });
+  }
+
   // Telemetry insight bias — reads the measured telemetry summary for this
   // track / car class / session (lap times, setups tried, tyre surface
   // temperature and wear per corner). A clear left / right tyre temperature
   // split on the driver's own uploaded laps moves the two tyre pressures on
-  // that axle. The facts and the moves are returned as telemetry_insights;
-  // each move is also recorded on that param's rationale above.
+  // that axle. This runs last so the reported move (and the rationale on the
+  // param) is the final value the driver sees, after sessions and style.
+  // The facts and the moves are returned as telemetry_insights.
   const telemetryFacts = deriveTelemetryInsights({
     context: telemetryContext,
     paramRanges,
@@ -291,41 +327,6 @@ export async function POST(req: NextRequest) {
     telemetryInsights.push(
       'The tyre temperature split points at a pressure change, but those pressures are already at the end of their range.'
     );
-  }
-
-  // Session-type bias is always applied — session_type is required on every
-  // request, and "practice" is an intentional no-op (empty weight map) so
-  // this call is a safe no-cost pass-through for that case.
-  engineResult = applySessionBias({
-    base: engineResult,
-    paramRanges,
-    overrides,
-    sessionType: session_type,
-  });
-
-  // Driver style bias only applies if the caller resolved to a real driver
-  // and that driver has filled out a style profile. "balanced" preference
-  // (or no profile at all) is a no-op, same as practice above.
-  if (driverStyleProfile) {
-    engineResult = applyDriverStyleBias({
-      base: engineResult,
-      paramRanges,
-      overrides,
-      carFeelPreference: driverStyleProfile.car_feel_preference as any,
-    });
-  }
-
-  // Comparison-driver bias — the LLM-derived weight map generated from
-  // comparison_drivers/car_feel_notes freetext (see driving-style route).
-  // A no-op if that generation hasn't run yet for this driver (null/empty
-  // comparison_bias), same as every other optional layer above.
-  if (driverStyleProfile?.comparison_bias) {
-    engineResult = applyComparisonBias({
-      base: engineResult,
-      paramRanges,
-      overrides,
-      comparisonBias: driverStyleProfile.comparison_bias,
-    });
   }
 
   const { data: newRec, error: insertErr } = await supabaseAdmin
