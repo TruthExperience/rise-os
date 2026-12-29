@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
@@ -46,6 +46,8 @@ export default function MarketplaceListingPage({ params }: { params: { id: strin
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState<'success' | 'cancelled' | null>(null)
+  const [checkoutSessionId, setCheckoutSessionId] = useState<string | null>(null)
+  const confirmTried = useRef(false)
   const [buying, setBuying] = useState(false)
   const [removing, setRemoving] = useState(false)
 
@@ -54,9 +56,14 @@ export default function MarketplaceListingPage({ params }: { params: { id: strin
   }, [status, router])
 
   useEffect(() => {
-    const checkout = new URLSearchParams(window.location.search).get('checkout')
-    if (checkout === 'success') setNotice('success')
-    else if (checkout === 'cancelled') setNotice('cancelled')
+    const search = new URLSearchParams(window.location.search)
+    const checkout = search.get('checkout')
+    if (checkout === 'success') {
+      setNotice('success')
+      setCheckoutSessionId(search.get('session_id'))
+    } else if (checkout === 'cancelled') {
+      setNotice('cancelled')
+    }
   }, [])
 
   const load = useCallback(async () => {
@@ -77,8 +84,35 @@ export default function MarketplaceListingPage({ params }: { params: { id: strin
     if (status === 'authenticated') load()
   }, [status, load])
 
-  // Returning from Stripe Checkout: the webhook marks the purchase paid a
-  // moment after the redirect, so poll briefly until the setup unlocks.
+  // Returning from Stripe Checkout: ask the server to confirm the Checkout
+  // Session with Stripe right away, so the setup unlocks even if the webhook
+  // is late or missing.
+  useEffect(() => {
+    if (status !== 'authenticated') return
+    if (notice !== 'success' || !checkoutSessionId || !listing) return
+    if (listing.purchased || listing.is_owner) return
+    if (confirmTried.current) return
+    confirmTried.current = true
+    let cancelled = false
+    ;(async () => {
+      try {
+        await fetch(`/api/pitboss/marketplace/listings/${listingId}/confirm`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ session_id: checkoutSessionId }),
+        })
+      } catch {
+        // Fall back to the poll below.
+      }
+      if (!cancelled) await load()
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [status, notice, checkoutSessionId, listing, listingId, load])
+
+  // Backup: if the webhook or confirm is still coming, poll briefly until the
+  // setup unlocks.
   useEffect(() => {
     if (notice !== 'success' || !listing || listing.purchased || listing.is_owner) return
     let attempts = 0

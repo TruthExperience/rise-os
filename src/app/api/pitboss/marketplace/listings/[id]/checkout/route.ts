@@ -80,7 +80,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
   try {
     session = await stripePost<{ id: string; url: string | null }>('checkout/sessions', {
       mode: 'payment',
-      success_url: `${appUrl}/pitboss/marketplace/${listing.id}?checkout=success`,
+      success_url: `${appUrl}/pitboss/marketplace/${listing.id}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/pitboss/marketplace/${listing.id}?checkout=cancelled`,
       line_items: [
         {
