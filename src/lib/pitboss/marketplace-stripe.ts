@@ -56,6 +56,39 @@ export function stripeGet<T>(path: string): Promise<T> {
   return stripeFetch<T>('GET', path)
 }
 
+// Accounts v2 endpoints take JSON bodies and need a version header.
+const STRIPE_V2_VERSION = '2026-12-16.preview'
+
+async function stripeFetchV2<T>(method: 'GET' | 'POST', path: string, body?: StripeParams): Promise<T> {
+  const key = process.env.STRIPE_SECRET_KEY
+  if (!key) throw new Error('Payments are not set up yet.')
+
+  const res = await fetch(`https://api.stripe.com/${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${key}`,
+      'Stripe-Version': STRIPE_V2_VERSION,
+      ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
+    cache: 'no-store',
+  })
+
+  const data: any = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data?.error?.message ?? `Stripe request failed (${res.status})`)
+  }
+  return data as T
+}
+
+export function stripePostV2<T>(path: string, body: StripeParams): Promise<T> {
+  return stripeFetchV2<T>('POST', path, body)
+}
+
+export function stripeGetV2<T>(path: string): Promise<T> {
+  return stripeFetchV2<T>('GET', path)
+}
+
 export function isStripeWebhookConfigured(): boolean {
   return isStripeConfigured() && Boolean(process.env.STRIPE_WEBHOOK_SECRET)
 }
