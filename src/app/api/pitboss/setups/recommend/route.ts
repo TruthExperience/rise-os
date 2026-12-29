@@ -308,8 +308,11 @@ export async function POST(req: NextRequest) {
   }
   const telemetryInsights: string[] = [...telemetryFacts.insights];
   if (engineResult.model.includes('telemetry-performance-v1')) {
+    const rankedSetups = Number(telemetryContext.distinct_setups_tried ?? 0);
     telemetryInsights.push(
-      'Uploaded telemetry laps on several different setups at this track were ranked by lap time, and the setup leans toward the fastest setups.'
+      rankedSetups === 1
+        ? 'Uploaded telemetry laps ran one setup at this track. Its lap time was used as the ranking, so the setup leans toward that uploaded setup.'
+        : 'Uploaded telemetry laps on several different setups at this track were ranked by lap time, and the setup leans toward the fastest setups.'
     );
   }
   const insightMoves: string[] = [];
