@@ -173,6 +173,67 @@ export async function fetchSubmissions(params: {
 }
 
 /**
+ * Public setups for the same car class at OTHER circuits of the same kind
+ * (same track archetype: street circuit, high-downforce, low-downforce, ...).
+ * Only the public "web" rows are used — they were saved from public setup
+ * sites and have no league attached. They are a fallback for a track whose
+ * own pool is thin or empty: a street-circuit setup from Monaco is closer to
+ * a Monaco-like street circuit than no setup at all.
+ *
+ * Returns [] when the bucket already has two or more setups of its own, so a
+ * well-covered track keeps only its own data.
+ */
+export async function fetchPublicArchetypeSubmissions(params: {
+  carClassId: string;
+  archetype: string | null;
+  excludeTrackId: string;
+}): Promise<SetupSubmissionInput[]> {
+  if (!params.archetype) return [];
+  const supabase = getSupabase();
+  const { data: peers, error: peerError } = await supabase
+    .schema("pitboss")
+    .from("tracks")
+    .select("id")
+    .eq("archetype", params.archetype)
+    .neq("id", params.excludeTrackId);
+  if (peerError) {
+    console.error("fetchPublicArchetypeSubmissions: track lookup failed:", peerError.message);
+    return [];
+  }
+  const peerIds = (peers ?? []).map((t) => t.id as string);
+  if (peerIds.length === 0) return [];
+
+  const { data, error } = await supabase
+    .schema("pitboss")
+    .from("setup_submissions")
+    .select("id, league_id, setup_values, confidence, verified, source_name, source_url, source, track_id")
+    .eq("car_class_id", params.carClassId)
+    .in("track_id", peerIds)
+    .eq("source", "web")
+    .eq("conditions", "dry")
+    .limit(40);
+  if (error) {
+    console.error("fetchPublicArchetypeSubmissions failed:", error.message);
+    return [];
+  }
+
+  // A peer setup is a weaker signal than one from this exact track: scale its
+  // confidence down (never up) so the track's own data always wins where it
+  // exists. Teammates of the same archetype still count; the note says where
+  // it came from.
+  return (data ?? []).map((s) => ({
+    id: s.id,
+    league_id: s.league_id,
+    setup_values: s.setup_values as Record<string, number>,
+    confidence: Number(s.confidence) * 0.6,
+    verified: false,
+    source_name: `${s.source_name ?? "Public setup"} (similar track)`,
+    source_url: s.source_url,
+    source: s.source,
+  }));
+}
+
+/**
  * Team characteristics for the bias layer, scoped to the car class being
  * tuned. A team row from another class describes a different car, so it is
  * not a bias — returning null is the honest answer.

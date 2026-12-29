@@ -25,6 +25,7 @@ import {
   fetchCareerDriverStats,
   fetchDriverStyleProfile,
   fetchTrackArchetype,
+  fetchPublicArchetypeSubmissions,
 } from '@/lib/pitboss/setup-engine-data';
 import {
   fetchTelemetryPerformanceSamples,
@@ -180,6 +181,7 @@ export async function POST(req: NextRequest) {
 
   let paramRanges, overrides, submissions, teamTraits, careerDriverStats, driverStyleProfile;
   let telemetrySamples, telemetryContext, trackArchetype, cornerDriving;
+  let publicArchetypeSubmissions: Awaited<ReturnType<typeof fetchPublicArchetypeSubmissions>> = [];
   try {
     [paramRanges, overrides, submissions, teamTraits, careerDriverStats, driverStyleProfile, telemetrySamples, telemetryContext, trackArchetype, cornerDriving] =
       await Promise.all([
@@ -233,10 +235,28 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // Public setups (saved from public setup sites) at other circuits of the
+  // same kind, used only when this track has fewer than two setups of its own
+  // in this session/conditions bucket. They are weighted lower than the
+  // track's own data so a well-covered track never sees them.
+  if (submissions.length < 2) {
+    try {
+      publicArchetypeSubmissions = await fetchPublicArchetypeSubmissions({
+        carClassId: car_class_id,
+        archetype: trackArchetype,
+        excludeTrackId: track_id,
+      });
+    } catch (err) {
+      console.error('recommend: public archetype setups failed:', err instanceof Error ? err.message : err);
+      publicArchetypeSubmissions = [];
+    }
+  }
+  const allSubmissions = [...submissions, ...publicArchetypeSubmissions];
+
   let engineResult = buildRecommendation({
     paramRanges,
     overrides,
-    submissions,
+    submissions: allSubmissions,
     requestingLeagueId: league_id,
   });
 
@@ -375,6 +395,11 @@ export async function POST(req: NextRequest) {
     .filter((s): s is TestPlanStep => s !== null)
     .slice(0, 3);
   const telemetryInsights: string[] = [...telemetryFacts.insights];
+  if (publicArchetypeSubmissions.length > 0) {
+    telemetryInsights.push(
+      `This track has little setup data of its own, so ${publicArchetypeSubmissions.length} public setup${publicArchetypeSubmissions.length === 1 ? '' : 's'} from circuits of the same kind were added at a lower weight.`
+    );
+  }
   // Ranked telemetry setups with the time gap to the best one: the clearest
   // answer to "what is a change worth in seconds".
   const ranked = engineResult.ranked_setups ?? [];
@@ -435,7 +460,7 @@ export async function POST(req: NextRequest) {
       confidence:       engineResult.confidence,
       baseline_used:    engineResult.baseline_used,
       model:            engineResult.model,
-      source_submission_ids: submissions.map((s) => s.id),
+      source_submission_ids: allSubmissions.map((s) => s.id),
       telemetry_context:    telemetryContext.available ? telemetryContext : null,
       telemetry_upload_ids: telemetryContext.available ? telemetryContext.upload_ids : null,
       telemetry_insights:   telemetryInsights.length > 0 ? telemetryInsights : null,
