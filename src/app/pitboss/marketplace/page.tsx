@@ -48,6 +48,7 @@ interface PayoutStatus {
   charges_enabled: boolean
   payouts_enabled: boolean
   details_submitted: boolean
+  platform_fee_percent: number
 }
 
 function ListingMeta({ listing }: { listing: Listing }) {
@@ -196,6 +197,11 @@ export default function MarketplacePage() {
                 <p className="text-gray-500 text-xs mt-0.5">
                   Set up payouts once to sell setups. Stripe handles card payments and pays you
                   directly.
+                </p>
+              )}
+              {payouts && (
+                <p className="text-gray-500 text-xs mt-0.5">
+                  Rise OS keeps {payouts.platform_fee_percent}% of each sale.
                 </p>
               )}
             </div>
