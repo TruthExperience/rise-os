@@ -1,13 +1,14 @@
-// Rise OS brand mark. One component for every screen so the red "R" tile and
-// the "Rise OS" wordmark look the same across the app, public pages and
-// section headers.
+// Rise OS brand mark. One component for every screen so the black rounded
+// tile with the white RISE wordmark and the "Rise OS" label look the same
+// across the app, public pages and section headers. The tile uses the same
+// app icon file as the home screen icon (/icon-192x192.png).
 type RiseLogoSize = "xs" | "sm" | "md" | "lg";
 
 const BOX: Record<RiseLogoSize, string> = {
-  xs: "h-6 w-6 rounded-md text-xs",
-  sm: "h-8 w-8 rounded-lg text-base",
-  md: "h-10 w-10 rounded-xl text-lg",
-  lg: "h-16 w-16 rounded-2xl text-3xl",
+  xs: "h-6 w-6 rounded-[6px]",
+  sm: "h-8 w-8 rounded-lg",
+  md: "h-10 w-10 rounded-xl",
+  lg: "h-16 w-16 rounded-2xl",
 };
 
 const WORD: Record<RiseLogoSize, string> = {
@@ -35,10 +36,15 @@ export function RiseLogo({
       } ${className}`}
     >
       <span
-        className={`flex shrink-0 items-center justify-center bg-rise-red font-black text-white ${BOX[size]}`}
+        className={`flex shrink-0 items-center justify-center overflow-hidden bg-black ${BOX[size]}`}
         aria-hidden
       >
-        R
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/icon-192x192.png"
+          alt=""
+          className="h-full w-full object-contain"
+        />
       </span>
       {!markOnly && (
         <span
