@@ -1,7 +1,7 @@
 {
   "name": "Rise OS",
   "short_name": "Rise OS",
-  "description": "Sports Dynasty Governance Layer",
+  "description": "League operations for sports dynasties and sim racing",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#000000",

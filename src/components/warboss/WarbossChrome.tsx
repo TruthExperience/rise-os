@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BRAND_ACCENT } from "@/lib/warboss/weapons";
+import { RiseLogo } from "@/components/ui/RiseLogo";
 
 export function WarbossLogo({ size = "md" }: { size?: "sm" | "md" }) {
   return (
@@ -71,9 +72,11 @@ export function WarbossHeader() {
 
         <Link
           href="/"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-semibold text-white/60 transition hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF43]"
+          aria-label="Rise OS home"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 transition hover:border-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF43]"
         >
-          Rise OS <span aria-hidden>↗</span>
+          <RiseLogo size="xs" />
+          <span aria-hidden className="text-xs text-white/40">↗</span>
         </Link>
       </div>
     </header>
