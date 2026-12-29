@@ -198,13 +198,19 @@ function speedTraceToCumulativeTime(speeds: number[], stepMeters: number): numbe
 // 1. Lap comparison
 // =======================================================================
 
-// Minimum track distance a gain or loss zone must cover. A zone with
-// startDist === endDist has no stretch for the driver to work on. That
-// happened when the delta extreme sat right next to a null (dropped-frame)
-// grid point: the walk-back stopped at the null and the zone collapsed to
-// one point (lap 11 vs lap 10 showed "0.08s @ 472–472m"). Zones are built
-// over reliable points only and always span at least this much track.
+// A gain or loss zone is one leg of the delta curve: a stretch where the
+// time gap between the two laps moves steadily in one direction, from one
+// turning point to the next. A zone must cover real track (startDist <
+// endDist, at least MIN_ZONE_SPAN_METERS) and the gap must move by at
+// least MIN_ZONE_SECONDS across it. The old walk-back from the single delta
+// extreme collapsed to one point when the extreme sat next to a null
+// (dropped-frame) grid point — lap 11 vs lap 10 showed "0.08s @ 472–472m".
 const MIN_ZONE_SPAN_METERS = 10;
+const MIN_ZONE_SECONDS = 0.05;
+// A turn in the delta curve counts as a new trend only after the gap
+// reverses by more than this. Smaller wiggles come from resampling between
+// frames and would split one steady loss into many tiny legs.
+const ZONE_REVERSAL_SECONDS = 0.005;
 
 interface DeltaZone {
   startDist: number;
@@ -212,47 +218,59 @@ interface DeltaZone {
   seconds: number;
 }
 
-/**
- * Builds one gain or loss zone ending at the delta extreme at peakIdx.
- * Walks back while delta keeps moving in the zone's favour (falling for a
- * gain, rising for a loss), then keeps walking back until the zone spans
- * MIN_ZONE_SPAN_METERS. The seconds value is the delta change across the
- * zone itself — not the delta at the peak relative to the start line,
- * which would count time from earlier in the lap that the zone does not
- * cover.
- */
-function buildDeltaZone(
-  reliable: ReadonlyArray<{ dist: number; delta: number }>,
-  peakIdx: number,
-  kind: 'gain' | 'loss'
-): DeltaZone | null {
-  let start = peakIdx;
-  if (kind === 'gain') {
-    while (start > 0 && reliable[start - 1].delta >= reliable[start].delta) start--;
-    while (start > 0 && reliable[peakIdx].dist - reliable[start].dist < MIN_ZONE_SPAN_METERS) start--;
-  } else {
-    while (start > 0 && reliable[start - 1].delta <= reliable[start].delta) start--;
-    while (start > 0 && reliable[peakIdx].dist - reliable[start].dist < MIN_ZONE_SPAN_METERS) start--;
-  }
-  const startDist = reliable[start].dist;
-  const endDist = reliable[peakIdx].dist;
-  if (start >= peakIdx || endDist <= startDist) return null;
+interface DeltaPivot {
+  dist: number;
+  delta: number;
+}
 
-  let seconds: number;
-  if (kind === 'gain') {
-    let highest = reliable[start].delta;
-    for (let i = start + 1; i <= peakIdx; i++) {
-      if (reliable[i].delta > highest) highest = reliable[i].delta;
+/** Alternating lows and highs of the delta curve (zigzag pivots). */
+function zigzagPivots(reliable: ReadonlyArray<DeltaPivot>): DeltaPivot[] {
+  const pivots: DeltaPivot[] = [];
+  if (reliable.length === 0) return pivots;
+  let trend: 'up' | 'down' | null = null;
+  let extreme = reliable[0];
+  let low = reliable[0];
+  let high = reliable[0];
+
+  for (let i = 1; i < reliable.length; i++) {
+    const p = reliable[i];
+    if (trend === null) {
+      // Directionless start: remember both the low and the high until the
+      // curve commits to a direction.
+      if (p.delta - low.delta >= ZONE_REVERSAL_SECONDS) {
+        pivots.push(low);
+        trend = 'up';
+        extreme = p;
+      } else if (high.delta - p.delta >= ZONE_REVERSAL_SECONDS) {
+        pivots.push(high);
+        trend = 'down';
+        extreme = p;
+      } else {
+        if (p.delta < low.delta) low = p;
+        if (p.delta > high.delta) high = p;
+      }
+      continue;
     }
-    seconds = highest - reliable[peakIdx].delta;
-  } else {
-    let lowest = reliable[start].delta;
-    for (let i = start + 1; i <= peakIdx; i++) {
-      if (reliable[i].delta < lowest) lowest = reliable[i].delta;
+    if (trend === 'up') {
+      if (p.delta > extreme.delta) extreme = p;
+      else if (extreme.delta - p.delta >= ZONE_REVERSAL_SECONDS) {
+        pivots.push(extreme);
+        trend = 'down';
+        extreme = p;
+      }
+    } else {
+      if (p.delta < extreme.delta) extreme = p;
+      else if (p.delta - extreme.delta >= ZONE_REVERSAL_SECONDS) {
+        pivots.push(extreme);
+        trend = 'up';
+        extreme = p;
+      }
     }
-    seconds = reliable[peakIdx].delta - lowest;
   }
-  return { startDist, endDist, seconds };
+  pivots.push(extreme);
+  const last = reliable[reliable.length - 1];
+  if (last.dist !== extreme.dist || last.delta !== extreme.delta) pivots.push(last);
+  return pivots;
 }
 
 /**
@@ -264,12 +282,11 @@ function buildDeltaZone(
 export function computeComparisonZones(
   deltaCurve: ReadonlyArray<DeltaPoint>
 ): Pick<LapComparison, 'biggestGainZone' | 'biggestLossZone'> {
-  // Zone search runs over the reliable grid points only (finite delta) — a
-  // null point is interpolated across a dropped frame and belongs to no
-  // zone. The start line (dist 0, delta 0 by definition) is added when the
-  // first grid point is null, so the walk back always has a real earlier
-  // point to anchor to.
-  const reliable: Array<{ dist: number; delta: number }> = [];
+  // Zones run over the reliable grid points only (finite delta) — a null
+  // point is interpolated across a dropped frame and belongs to no zone.
+  // The start line (dist 0, delta 0 by definition) is added when the first
+  // grid point is null.
+  const reliable: DeltaPivot[] = [];
   if (deltaCurve.length === 0 || deltaCurve[0].deltaSeconds === null) {
     reliable.push({ dist: 0, delta: 0 });
   }
@@ -277,29 +294,35 @@ export function computeComparisonZones(
     if (p.deltaSeconds !== null) reliable.push({ dist: p.dist, delta: p.deltaSeconds });
   }
 
-  let minIdx = 0;
-  let maxIdx = 0;
-  for (let i = 1; i < reliable.length; i++) {
-    if (reliable[i].delta < reliable[minIdx].delta) minIdx = i;
-    if (reliable[i].delta > reliable[maxIdx].delta) maxIdx = i;
+  const pivots = zigzagPivots(reliable);
+  let loss: DeltaZone | null = null;
+  let gain: DeltaZone | null = null;
+
+  for (let i = 1; i < pivots.length; i++) {
+    const a = pivots[i - 1];
+    const b = pivots[i];
+    if (b.dist - a.dist < MIN_ZONE_SPAN_METERS) continue;
+    const change = b.delta - a.delta;
+    if (change >= MIN_ZONE_SECONDS) {
+      // Gap grew: lapB lost time from a to b.
+      if (!loss || change > loss.seconds) {
+        loss = { startDist: a.dist, endDist: b.dist, seconds: change };
+      }
+    } else if (-change >= MIN_ZONE_SECONDS) {
+      // Gap shrank: lapB gained time from a to b.
+      if (!gain || -change > gain.seconds) {
+        gain = { startDist: a.dist, endDist: b.dist, seconds: -change };
+      }
+    }
   }
 
-  const gainZone = reliable.length > 1 && reliable[minIdx].delta < -0.05
-    ? buildDeltaZone(reliable, minIdx, 'gain')
-    : null;
-  const lossZone = reliable.length > 1 && reliable[maxIdx].delta > 0.05
-    ? buildDeltaZone(reliable, maxIdx, 'loss')
-    : null;
-
   return {
-    biggestGainZone:
-      gainZone && gainZone.seconds > 0.05
-        ? { startDist: gainZone.startDist, endDist: gainZone.endDist, gainedSeconds: gainZone.seconds }
-        : null,
-    biggestLossZone:
-      lossZone && lossZone.seconds > 0.05
-        ? { startDist: lossZone.startDist, endDist: lossZone.endDist, lostSeconds: lossZone.seconds }
-        : null,
+    biggestGainZone: gain
+      ? { startDist: gain.startDist, endDist: gain.endDist, gainedSeconds: gain.seconds }
+      : null,
+    biggestLossZone: loss
+      ? { startDist: loss.startDist, endDist: loss.endDist, lostSeconds: loss.seconds }
+      : null,
   };
 }
 
