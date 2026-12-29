@@ -146,9 +146,11 @@ rows when the team name matches. When teams have conferences, tabs filter to
 one conference and sort by conference win pct. Data comes from
 `GET /api/sportsboss/standings?league_id=…` (`src/lib/sportsboss/standings.ts`
 and the pure helpers in `src/lib/sportsboss/standings-tools.ts`). Racing
-leagues are refused there: PitBoss owns driver and constructor season standings
-at `/pitboss/standings`, reachable from the PitBoss page and each racing
-league page.
+leagues are refused there: PitBoss owns the racing season championships at
+`/pitboss/standings` — WDC (World Drivers' Championship) on the drivers tab and
+WCC (World Constructors' Championship) on the teams tab — reachable from the
+PitBoss page (WDC Standings and WCC Standings cards) and each racing league
+page.
 
 - `/standings [limit]` shows every franchise best first by wins, with titles.
   On a racing league the same command still shows driver standings: the handler
