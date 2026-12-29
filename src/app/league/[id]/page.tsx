@@ -154,8 +154,16 @@ export default function LeagueDetailPage() {
           <NavCard
             icon="🏈"
             label="Games"
-            sub="Schedule & standings"
+            sub="Schedule & scores"
             onClick={() => router.push(`/league/${id}/games`)}
+          />
+        )}
+        {!showPitboss && (
+          <NavCard
+            icon="🏆"
+            label="Standings"
+            sub="Season standings"
+            onClick={() => router.push(`/sportsboss/standings?league_id=${id}`)}
           />
         )}
         {showPitboss && (

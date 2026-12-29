@@ -133,6 +133,23 @@ only for leagues in the `cfb` sport family and returns 400 for other sports.
 The Franchise page lists a team-sport league's teams with record, coach and a
 link to the team roster.
 
+The **Standings** page (`/sportsboss/standings`) is the season standings for a
+team-sport league. It picks from the signed-in user's team-sport leagues and
+shows one row per franchise: rank, logo/emoji, conference and division, W–L–T,
+win pct, games played, points for, points against, point difference, and the
+conference record. Results come from `rise_os.games` regular-season weeks only,
+up to the game title's last regular-season week (or all weeks when the league
+has no dynasty yet). A game counts when it has a played date or any score, and
+a tie counts as half a win — the same rules as the Discord `/standings`
+command. Conference, division and emoji come from the league's `dynasty_teams`
+rows when the team name matches. When teams have conferences, tabs filter to
+one conference and sort by conference win pct. Data comes from
+`GET /api/sportsboss/standings?league_id=…` (`src/lib/sportsboss/standings.ts`
+and the pure helpers in `src/lib/sportsboss/standings-tools.ts`). Racing
+leagues are refused there: PitBoss owns driver and constructor season standings
+at `/pitboss/standings`, reachable from the PitBoss page and each racing
+league page.
+
 - `/standings [limit]` shows every franchise best first by wins, with titles.
   On a racing league the same command still shows driver standings: the handler
   in `src/lib/discord/commands/standings.ts` branches on the league's sport.
