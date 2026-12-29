@@ -102,12 +102,13 @@ function divisionIdentity(d: { id: string; division_code?: string | null; divisi
   return { id: d.id, words, number }
 }
 
-// A channel belongs to a division when the channel name plus the name of the
-// category it sits in names the division: the division's number must be there
-// ("1" in "div-1-checkin", read together with the category name for the
-// region), and at least one distinctive word must match ("na eu", "oce",
-// "f1"). Returns every division that fits, so the caller can skip a channel
-// that fits more than one.
+// A channel or category belongs to a division when its name (plus the name of
+// the category it sits in) names the division: at least one distinctive word
+// must match ("na eu", "oce", "f1"), and when the name carries a number it
+// must be the division's number ("1" in "div-1-checkin"). A name with no
+// number can still match on words alone ("tickets" in "NA/EU Hub"). Returns
+// every division that fits, so the caller can skip anything that fits more
+// than one.
 function divisionsMatching(identities: DivisionIdentity[], context: string): DivisionIdentity[] {
   const tokens = tokensOf(context)
   const compact = tokens.join('')
@@ -116,7 +117,7 @@ function divisionsMatching(identities: DivisionIdentity[], context: string): Div
     if (div.words.length === 0 && !div.number) return false
     const wordHit = div.words.some((w) => tokens.includes(w) || (w.length >= 3 && compact.includes(w)))
     if (div.words.length > 0 && !wordHit) return false
-    if (div.number && !numbers.has(div.number)) return false
+    if (div.number && numbers.size > 0 && !numbers.has(div.number)) return false
     return true
   })
 }
@@ -148,19 +149,28 @@ export interface DivisionChannelFill {
 
 // Works out which empty division channel fields the server's channels and
 // categories fill. Pure: reads nothing, writes nothing. Only empty fields are
-// filled, so values from /division link stay. A channel or category that fits
-// more than one division is skipped.
+// filled, so values from /division link stay.
+//
+// Order for a text channel, first fit wins:
+//   1. The channel name plus its category name names one division
+//      ("div-2-checkin" in "Oce Hub" -> Oce Division 2).
+//   2. The category itself names one division: every channel of a known kind
+//      in it belongs to that division, whatever its own name ("tickets" in
+//      "NA/EU Division 1").
+//   3. The league has only one division: a known kind channel with no other
+//      owner belongs to it.
+// Anything unclear is skipped rather than guessed.
 export function planDivisionChannelFills(
   divisions: ({ id: string; division_code?: string | null; division_name?: string | null } & Record<string, any>)[],
   channels: NonNullable<GuildSnapshot['channels']>
 ): DivisionChannelFill[] {
   if (divisions.length === 0) return []
   const identities = divisions.map(divisionIdentity)
-  const categories = channels.filter((c) => c.type === 4)
+  const divisionById = new Map(divisions.map((d) => [d.id, d] as const))
+  const position = (c: { position?: number }) => c.position ?? 0
+  const categories = channels.filter((c) => c.type === 4).sort((a, b) => position(a) - position(b))
   const categoryName = new Map(categories.map((c) => [c.id, c.name] as const))
-  const orderedText = channels
-    .filter((c) => c.type === 0)
-    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+  const orderedText = channels.filter((c) => c.type === 0).sort((a, b) => position(a) - position(b))
   const fills = new Map<string, DivisionChannelFill>()
   const setField = (div: Record<string, any>, column: string, value: string | null | undefined, label: string) => {
     if (!value || div[column]) return
@@ -176,23 +186,30 @@ export function planDivisionChannelFills(
     fills.set(div.id, fill)
   }
 
-  // Categories first: a category named after a division.
+  // Categories first: a category named after one division is that division's
+  // category, and every recognised channel inside it belongs to that division.
+  const categoryDivision = new Map<string, string>()
   for (const category of categories) {
     const matches = divisionsMatching(identities, category.name)
     if (matches.length !== 1) continue
-    const div = divisions.find((d) => d.id === matches[0].id)
-    if (div) setField(div, 'discord_category_id', category.id, 'category')
+    const div = divisionById.get(matches[0].id)
+    if (!div) continue
+    categoryDivision.set(category.id, div.id)
+    setField(div, 'discord_category_id', category.id, 'category')
   }
 
-  // Text channels: check-in, report tickets, archives and verdicts. The
-  // category a division's channel sits in is the division's category.
+  // Text channels: check-in, report tickets, archives and verdicts.
   for (const channel of orderedText) {
     const kind = divisionChannelKind(channel.name)
     if (!kind) continue
     const parentName = channel.parent_id ? categoryName.get(channel.parent_id) ?? '' : ''
     const matches = divisionsMatching(identities, `${channel.name} ${parentName}`)
-    if (matches.length !== 1) continue
-    const div = divisions.find((d) => d.id === matches[0].id)
+    let divId: string | null = null
+    if (matches.length === 1) divId = matches[0].id
+    else if (channel.parent_id && categoryDivision.has(channel.parent_id)) divId = categoryDivision.get(channel.parent_id)!
+    else if (matches.length === 0 && divisions.length === 1) divId = divisions[0].id
+    if (!divId) continue
+    const div = divisionById.get(divId)
     if (!div) continue
     const field = DIVISION_CHANNEL_FIELDS[kind]
     setField(div, field.column, channel.id, field.label)
