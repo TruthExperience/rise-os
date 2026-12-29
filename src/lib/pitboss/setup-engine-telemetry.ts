@@ -82,24 +82,41 @@ export async function fetchCornerDrivingSummary(params: {
   trackId: string;
   carClassId: string;
 }): Promise<CornerDrivingSummary | null> {
-  if (!params.driverId) return null;
   const supabase = createAdminClient();
 
-  const { data, error } = await supabase
-    .schema('pitboss')
-    .from('coaching_reports')
-    .select('corner_summary, lap_time_seconds, session_uid, lap_num')
-    .eq('driver_id', params.driverId)
-    .eq('track_id', params.trackId)
-    .eq('car_class_id', params.carClassId)
-    .eq('lap_valid', true)
-    .order('generated_at', { ascending: false })
-    .limit(60);
-
-  if (error || !data || data.length === 0) {
-    if (error) console.error('fetchCornerDrivingSummary failed:', error.message);
-    return null;
+  // Prefer the driver's own analysed laps. When the driver has none (or the
+  // call is not signed in), use everyone's analysed laps at this track and
+  // class, so the balance read still has data to work from.
+  let rows: any[] | null = null;
+  if (params.driverId) {
+    const own = await supabase
+      .schema('pitboss')
+      .from('coaching_reports')
+      .select('corner_summary, lap_time_seconds, session_uid, lap_num')
+      .eq('driver_id', params.driverId)
+      .eq('track_id', params.trackId)
+      .eq('car_class_id', params.carClassId)
+      .eq('lap_valid', true)
+      .order('generated_at', { ascending: false })
+      .limit(60);
+    if (own.error) console.error('fetchCornerDrivingSummary failed:', own.error.message);
+    if (own.data && own.data.length > 0) rows = own.data;
   }
+  if (!rows) {
+    const pool = await supabase
+      .schema('pitboss')
+      .from('coaching_reports')
+      .select('corner_summary, lap_time_seconds, session_uid, lap_num')
+      .eq('track_id', params.trackId)
+      .eq('car_class_id', params.carClassId)
+      .eq('lap_valid', true)
+      .order('generated_at', { ascending: false })
+      .limit(60);
+    if (pool.error) console.error('fetchCornerDrivingSummary pool failed:', pool.error.message);
+    rows = pool.data ?? null;
+  }
+  const data = rows;
+  if (!data || data.length === 0) return null;
 
   type Row = {
     corner_id: number;
