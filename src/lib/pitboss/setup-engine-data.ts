@@ -173,6 +173,54 @@ export async function fetchSubmissions(params: {
 }
 
 /**
+ * Public setups (saved from public setup sites) for THIS track and car class
+ * outside the requested session/conditions bucket — for example a race setup
+ * when the driver asks for practice. Same-track data is a closer signal than
+ * another circuit, so it is weighted just under the track's own setups and
+ * above the similar-track fallback. A different tyre/weather condition is
+ * weighted lower still because a dry setup says less about a wet session.
+ *
+ * The exact bucket is excluded: those setups already come from the normal
+ * load, and counting them twice would double their weight.
+ */
+export async function fetchPublicSameTrackSubmissions(params: {
+  trackId: string;
+  carClassId: string;
+  conditions: string;
+  sessionType: string;
+}): Promise<SetupSubmissionInput[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .schema("pitboss")
+    .from("setup_submissions")
+    .select("id, league_id, setup_values, confidence, verified, source_name, source_url, source, conditions, session_type")
+    .eq("track_id", params.trackId)
+    .eq("car_class_id", params.carClassId)
+    .eq("source", "web");
+  if (error) {
+    console.error("fetchPublicSameTrackSubmissions failed:", error.message);
+    return [];
+  }
+
+  const rows = (data ?? []).filter(
+    (s) => !(s.conditions === params.conditions && s.session_type === params.sessionType)
+  );
+  return rows.map((s) => {
+    const sameConditions = s.conditions === params.conditions;
+    return {
+      id: s.id,
+      league_id: s.league_id,
+      setup_values: s.setup_values as Record<string, number>,
+      confidence: Number(s.confidence) * (sameConditions ? 0.8 : 0.4),
+      verified: false,
+      source_name: `${s.source_name ?? "Public setup"} (other session)`,
+      source_url: s.source_url,
+      source: s.source,
+    };
+  });
+}
+
+/**
  * Public setups for the same car class at OTHER circuits of the same kind
  * (same track archetype: street circuit, high-downforce, low-downforce, ...).
  * Only the public "web" rows are used — they were saved from public setup
@@ -187,6 +235,8 @@ export async function fetchPublicArchetypeSubmissions(params: {
   carClassId: string;
   archetype: string | null;
   excludeTrackId: string;
+  /** Track ids already loaded as same-track public setups, so a circuit is never counted twice. */
+  excludeSetupIds?: string[];
 }): Promise<SetupSubmissionInput[]> {
   if (!params.archetype) return [];
   const supabase = getSupabase();
@@ -202,6 +252,7 @@ export async function fetchPublicArchetypeSubmissions(params: {
   }
   const peerIds = (peers ?? []).map((t) => t.id as string);
   if (peerIds.length === 0) return [];
+  const seen = new Set(params.excludeSetupIds ?? []);
 
   const { data, error } = await supabase
     .schema("pitboss")
@@ -221,7 +272,7 @@ export async function fetchPublicArchetypeSubmissions(params: {
   // confidence down (never up) so the track's own data always wins where it
   // exists. Teammates of the same archetype still count; the note says where
   // it came from.
-  return (data ?? []).map((s) => ({
+  return (data ?? []).filter((s) => !seen.has(s.id as string)).map((s) => ({
     id: s.id,
     league_id: s.league_id,
     setup_values: s.setup_values as Record<string, number>,
