@@ -2029,12 +2029,11 @@ export function applyDriverStyleBias(params: {
 // cached map; it does not call the LLM itself, keeping this file free of
 // I/O the same way every other bias layer here is.
 //
-// Set below MAX_STYLE_DELTA_FRACTION (0.22): car_feel_preference is a
-// direct categorical self-report, while this is an LLM's interpretation of
-// freetext — one inference step removed, so it gets slightly less trust —
-// but above MAX_TRAIT_DELTA_FRACTION (0.15) since it's still a first-class
-// personalization signal, not an inferred team/car stat. Matches
-// MAX_TELEMETRY_PERFORMANCE_DELTA_FRACTION's tier for that reason.
+// The clamp (0.15) sits just below the style layer's largest scaled weight
+// (0.15 * 1.25 = 0.1875): car_feel_preference is a direct categorical
+// self-report, while this is an LLM's interpretation of freetext — one
+// inference step removed, so it gets slightly less trust. The 0.20 cap is a
+// safety ceiling and does not bind while the clamp is 0.15.
 //
 // Every weight is re-clamped to +/-0.15 here regardless of what's stored on
 // the row — defense in depth against a bad LLM generation slipping an
