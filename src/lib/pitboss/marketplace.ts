@@ -59,9 +59,12 @@ export function formatMarketplacePrice(cents: number): string {
   }).format(cents / 100)
 }
 
-// Countries where Stripe supports connected seller accounts. Sellers pick
-// their own country during payout setup because Stripe needs the account's
-// country when it creates the account.
+// Countries where a US-based Stripe platform can create connected seller
+// accounts that take card payments with the Express dashboard. Checked
+// against Stripe's country rules on 30 Dec 2026. Countries that Stripe
+// blocks for a US platform (GH, ID, IN, KE, NG, ZA) are left out so sellers
+// do not pick a country that fails during payout setup. Sellers pick their
+// country because Stripe needs it when it creates the account.
 export const MARKETPLACE_SELLER_COUNTRIES = [
   { code: 'AU', name: 'Australia' },
   { code: 'AT', name: 'Austria' },
@@ -76,17 +79,13 @@ export const MARKETPLACE_SELLER_COUNTRIES = [
   { code: 'FI', name: 'Finland' },
   { code: 'FR', name: 'France' },
   { code: 'DE', name: 'Germany' },
-  { code: 'GH', name: 'Ghana' },
   { code: 'GI', name: 'Gibraltar' },
   { code: 'GR', name: 'Greece' },
   { code: 'HK', name: 'Hong Kong' },
   { code: 'HU', name: 'Hungary' },
-  { code: 'IN', name: 'India' },
-  { code: 'ID', name: 'Indonesia' },
   { code: 'IE', name: 'Ireland' },
   { code: 'IT', name: 'Italy' },
   { code: 'JP', name: 'Japan' },
-  { code: 'KE', name: 'Kenya' },
   { code: 'LV', name: 'Latvia' },
   { code: 'LI', name: 'Liechtenstein' },
   { code: 'LT', name: 'Lithuania' },
@@ -96,7 +95,6 @@ export const MARKETPLACE_SELLER_COUNTRIES = [
   { code: 'MX', name: 'Mexico' },
   { code: 'NL', name: 'Netherlands' },
   { code: 'NZ', name: 'New Zealand' },
-  { code: 'NG', name: 'Nigeria' },
   { code: 'NO', name: 'Norway' },
   { code: 'PL', name: 'Poland' },
   { code: 'PT', name: 'Portugal' },
@@ -104,7 +102,6 @@ export const MARKETPLACE_SELLER_COUNTRIES = [
   { code: 'SG', name: 'Singapore' },
   { code: 'SK', name: 'Slovakia' },
   { code: 'SI', name: 'Slovenia' },
-  { code: 'ZA', name: 'South Africa' },
   { code: 'ES', name: 'Spain' },
   { code: 'SE', name: 'Sweden' },
   { code: 'CH', name: 'Switzerland' },
