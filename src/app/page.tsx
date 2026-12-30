@@ -189,7 +189,8 @@ export default async function Home() {
                 </p>
                 <p className="mt-1 text-sm leading-relaxed text-white/50">
                   Live Call of Duty, Battlefield, Delta Force and WARDOGS
-                  boards, with full builds and short field guides.
+                  boards, with full builds, short field guides and campaign
+                  walkthroughs with collectibles.
                 </p>
               </div>
               <span

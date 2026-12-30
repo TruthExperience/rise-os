@@ -41,14 +41,14 @@ export function WarbossHeader() {
               WARBOSS<span style={{ color: BRAND_ACCENT }}>.</span>
             </span>
             <span className="mt-1 hidden font-mono text-[8px] uppercase tracking-[0.2em] text-white/35 sm:block">
-              Meta loadouts // field guides
+              Meta loadouts // field + campaign guides
             </span>
           </span>
         </Link>
 
         <nav
           aria-label="Warboss sections"
-          className="hidden items-center gap-7 md:flex"
+          className="hidden items-center gap-6 md:flex"
         >
           <a
             href="#meta"
@@ -61,6 +61,12 @@ export function WarbossHeader() {
             className="text-[13px] font-medium text-white/55 transition hover:text-white"
           >
             Field guides
+          </a>
+          <a
+            href="#campaign"
+            className="text-[13px] font-medium text-white/55 transition hover:text-white"
+          >
+            Campaign
           </a>
           <a
             href="#sources"
@@ -96,8 +102,9 @@ export function WarbossFooter() {
               </span>
             </div>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/45">
-              Meta loadouts and field guides for live COD, Battlefield, Delta
-              Force, WARDOGS, PUBG, Rainbow Six Siege X and ARC Raiders boards.
+              Meta loadouts, field guides and campaign walkthroughs for live
+              COD, Battlefield, Delta Force, WARDOGS, PUBG, Rainbow Six Siege X
+              and ARC Raiders boards.
             </p>
           </div>
 
@@ -110,6 +117,9 @@ export function WarbossFooter() {
             </a>
             <a href="#guides" className="transition hover:text-white">
               Field guides
+            </a>
+            <a href="#campaign" className="transition hover:text-white">
+              Campaign
             </a>
             <a href="#sources" className="transition hover:text-white">
               Sources

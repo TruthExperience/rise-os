@@ -417,4 +417,37 @@ export const REFERENCE_SITES: ReferenceSite[] = [
       "ARC Raiders weapon tier list ranking all 26 guns S to C (updated Dec 23, 2026). Source for the ARC Raiders tier grades; mod builds come from coe.gg.",
     updated: "Updated Dec 23, 2026",
   },
+  {
+    id: "ign",
+    name: "IGN",
+    platform: "Website",
+    games: "Campaign guides",
+    url: "https://www.ign.com/wikis/call-of-duty-modern-warfare-4/Walkthrough",
+    host: "ign.com",
+    description:
+      "Wiki walkthroughs for Modern Warfare 4 (16 missions), Black Ops 7 (11 missions plus Endgame), Black Ops 6 (18 field and Rook chapters) and Battlefield 6 (9 missions), plus the Intel and dog tag location lists. Source for every campaign walkthrough step and mission source link in the campaign section.",
+    updated: "Walkthroughs read Dec 30, 2026",
+  },
+  {
+    id: "powerpyx",
+    name: "PowerPyx",
+    platform: "Website",
+    games: "Campaign collectibles",
+    url: "https://www.powerpyx.com/",
+    host: "powerpyx.com",
+    description:
+      "Campaign collectible and trophy guides: Modern Warfare 4 (64 Notes, 26 Yellow Supply Crates), Black Ops 7 (31 intel), Black Ops 6 (9 safes and the 8 safehouse puzzles) and Battlefield 6 (30 dog tags). Source for collectible locations, fixed codes and puzzle solutions.",
+    updated: "Campaign guides read Dec 30, 2026",
+  },
+  {
+    id: "shacknews",
+    name: "Shacknews",
+    platform: "Website",
+    games: "Battlefield 6 campaign",
+    url: "https://www.shacknews.com/article/146245/battlefield-6-campaign-guide",
+    host: "shacknews.com",
+    description:
+      "Battlefield 6 campaign walkthrough with objectives and tips for all 9 missions (published Oct 11, 2025). Used as a second check for the Battlefield 6 mission steps and tips.",
+    updated: "Published Oct 11, 2025; read Dec 30, 2026",
+  },
 ];
