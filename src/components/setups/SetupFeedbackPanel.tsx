@@ -20,6 +20,8 @@ interface FeedbackResponse {
   summary:                       string;
   disclaimer?:                   string;
   parse_error:                   boolean;
+  // Sliders parc fermé did not allow the feedback to move.
+  parc_ferme_held_back?:         { param_key: string; from: number; to: number; layer: string }[];
 }
 
 interface SetupFeedbackPanelProps {
@@ -29,6 +31,9 @@ interface SetupFeedbackPanelProps {
   // token.sub / p.id). NOT a pitboss.drivers.id — the API route resolves
   // that server-side via resolveDriverIdFromSession().
   discordId?:       string;
+  // Parc fermé toggle from the page. Sent with the feedback request so only
+  // the allowed sliders can move.
+  parcFerme?:       boolean;
   onAdjusted?:      (newRecommendationId: string, adjustedSetup: Record<string, number>) => void;
 }
 
@@ -41,6 +46,7 @@ export function SetupFeedbackPanel({
   recommendationId,
   currentSetup,
   discordId,
+  parcFerme = false,
   onAdjusted,
 }: SetupFeedbackPanelProps) {
   const [feedbackText, setFeedbackText] = useState('');
@@ -93,7 +99,7 @@ export function SetupFeedbackPanel({
       const res = await fetch(`/api/setups/recommendations/${recommendationId}/feedback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ feedback_text: feedbackText, discord_id: discordId }),
+        body: JSON.stringify({ feedback_text: feedbackText, discord_id: discordId, parc_ferme: parcFerme }),
         signal: controller.signal,
       });
 
@@ -201,10 +207,15 @@ function SetupFeedbackResult({
   result:       FeedbackResponse;
   currentSetup: Record<string, number>;
 }) {
+  const heldBack = result.parc_ferme_held_back ?? [];
+
   if (result.adjustments.length === 0) {
     return (
-      <div className="rounded-xl border border-gray-800 bg-black/20 px-4 py-3 text-sm text-gray-500">
-        {result.summary || 'No adjustments could be derived from that feedback — try being more specific.'}
+      <div className="space-y-3">
+        <div className="rounded-xl border border-gray-800 bg-black/20 px-4 py-3 text-sm text-gray-500">
+          {result.summary || 'No adjustments could be derived from that feedback — try being more specific.'}
+        </div>
+        {heldBack.length > 0 && <ParcFermeHeldBackList moves={heldBack} />}
       </div>
     );
   }
@@ -256,9 +267,33 @@ function SetupFeedbackResult({
         </table>
       </div>
 
+      {heldBack.length > 0 && <ParcFermeHeldBackList moves={heldBack} />}
+
       {result.disclaimer && (
         <p className="text-xs text-gray-600 italic">{result.disclaimer}</p>
       )}
+    </div>
+  );
+}
+
+function ParcFermeHeldBackList({
+  moves,
+}: {
+  moves: { param_key: string; from: number; to: number }[];
+}) {
+  return (
+    <div className="rounded-xl border border-yellow-800/60 bg-yellow-950/20 px-4 py-3">
+      <p className="text-[10px] uppercase tracking-widest text-yellow-500/80">Parc fermé: held back</p>
+      <ul className="mt-1 space-y-0.5">
+        {moves.map((m) => (
+          <li key={m.param_key} className="text-xs text-gray-300">
+            <span className="text-white">{setupParamLabel(m.param_key)}</span> {m.from} → {m.to}
+          </li>
+        ))}
+      </ul>
+      <p className="text-gray-500 text-xs mt-1">
+        These sliders keep their value because parc fermé does not allow them to change.
+      </p>
     </div>
   );
 }

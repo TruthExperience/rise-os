@@ -1582,6 +1582,7 @@ export default function SetupsPage() {
               recommendationId={recommendation.id}
               currentSetup={recommendation.generated_setup}
               discordId={session?.user?.discordId}
+              parcFerme={parcFerme}
               onAdjusted={handleAdjusted}
             />
           </>

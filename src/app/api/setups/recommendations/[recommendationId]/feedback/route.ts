@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getAuthedDriver } from '@/lib/getSupabaseUserId';
 import { pbSetupFeedback } from '@/lib/pitboss-llm';
-import { applyFeedbackAdjustments, planComplaintMoves, resolveBounds, type BalanceEffect, type FeedbackAdjustment, type GeneratedRecommendation } from '@/lib/pitboss/setup-engine';
-import { setupParamEffect } from '@/lib/pitboss/setup-labels';
+import { applyFeedbackAdjustments, applyParcFermeToFeedbackMoves, isParcFermeAllowedParam, planComplaintMoves, resolveBounds, type BalanceEffect, type FeedbackAdjustment, type GeneratedRecommendation, type ParcFermeHeldBackMove } from '@/lib/pitboss/setup-engine';
+import { setupParamEffect, setupParamLabel } from '@/lib/pitboss/setup-labels';
 import { fetchParamRanges, fetchOverrides } from '@/lib/pitboss/setup-engine-data';
 import { fetchTelemetryContext } from '@/lib/pitboss/setup-engine-telemetry';
 
@@ -47,6 +47,17 @@ interface FeedbackRequestBody {
   // signed-in one (see getAuthedDriver below).
   driver_id?:    string;
   discord_id?:   string;
+  // Parc fermé: when true, only the allowed sliders may change. The page
+  // sends the toggle; a parent row built with parc fermé on also counts.
+  parc_ferme?:   boolean;
+}
+
+function summaryForHeldBackParcFerme(held_back: ParcFermeHeldBackMove[]): string {
+  const allowed = 'front wing aero, on/off-throttle differential, front brake bias and the four tyre pressures';
+  const list = held_back
+    .slice(0, 8)
+    .map((m) => `${setupParamLabel(m.param_key)} ${m.from} → ${m.to}`);
+  return `Parc fermé is on: only ${allowed} can change. Held back ${list.join('; ')}${held_back.length > 8 ? ' and more' : ''}, kept at the current setup value.`;
 }
 
 export async function POST(
@@ -74,7 +85,11 @@ export async function POST(
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const { feedback_text } = body ?? ({} as FeedbackRequestBody);
+  const { feedback_text, parc_ferme: parcFermeFlag } = body ?? ({} as FeedbackRequestBody);
+
+  if (parcFermeFlag != null && typeof parcFermeFlag !== 'boolean') {
+    return NextResponse.json({ error: 'parc_ferme must be true or false' }, { status: 400 });
+  }
 
   if (typeof feedback_text !== 'string' || !feedback_text.trim()) {
     return NextResponse.json({ error: 'feedback_text is required' }, { status: 400 });
@@ -110,6 +125,10 @@ export async function POST(
 
   const generatedSetup = (rec.generated_setup ?? {}) as Record<string, number>;
   const knownParamKeys = Object.keys(generatedSetup);
+  // Parc fermé is on when the page sends the flag, or when the recommendation
+  // was built with parc fermé on (its model carries the +parc-ferme-v1 suffix).
+  const parcFermeOn = parcFermeFlag === true || String(rec.model ?? '').includes('+parc-ferme-v1');
+  const parcFermeAllowed = (key: string) => isParcFermeAllowedParam(key);
 
   if (knownParamKeys.length === 0) {
     return NextResponse.json(
@@ -160,6 +179,7 @@ export async function POST(
     const range = rangeByKey.get(key);
     if (!range) continue;
     const { min, max } = resolveBounds(range, overrideByKey.get(key));
+    if (parcFermeOn && !parcFermeAllowed(key)) continue;
     param_ranges.push({ param_key: key, min, max, step: range.step, current: generatedSetup[key] });
   }
   // Only params that have a range: applyDeltas skips a key it has no range
@@ -197,6 +217,12 @@ export async function POST(
         telemetry:     telemetryContext.available
           ? (({ upload_ids, ...rest }) => rest)(telemetryContext)
           : null,
+        ...(parcFermeOn
+          ? {
+              parc_ferme: true,
+              parc_ferme_allowed: movableKeys,
+            }
+          : {}),
       },
       rec.league_id,
       SETUP_FEEDBACK_TIMEOUT_MS
@@ -311,14 +337,76 @@ export async function POST(
   //    slider that fixes it (see planComplaintMoves). Every check below then
   //    uses these effective moves, so the reported and stored adjustments
   //    match the values that actually change.
+  //    With parc fermé on, only the allowed sliders may move (param_ranges and
+  //    movableKeys already hold just those). A move on any other slider the
+  //    model still returned is dropped and reported as held back.
   const balanceEffects = detectBalanceEffects(feedback_text);
-  const planned = planComplaintMoves({
-    base,
-    paramRanges,
-    overrides,
-    adjustments: validated,
-    fillEffects: balanceEffects,
-  });
+  const parcFermePlan = parcFermeOn
+    ? applyParcFermeToFeedbackMoves({
+        base,
+        paramRanges,
+        overrides,
+        adjustments: validated,
+        fillEffects: balanceEffects,
+      })
+    : null;
+  const parcFermeHeldBack: ParcFermeHeldBackMove[] = parcFermePlan?.held_back ?? [];
+  type EffectiveAdjustment = ValidatedAdjustment & { reason: string };
+  const effective: EffectiveAdjustment[] = parcFermePlan
+    ? parcFermePlan.adjustments.map((a) => {
+        const source = validated.find((v) => v.param_key === a.param_key);
+        return {
+          param_key: a.param_key,
+          delta: a.delta,
+          reason: a.reason,
+          confidence: source?.confidence ?? 'medium',
+        };
+      })
+    : planComplaintMoves({
+        base,
+        paramRanges,
+        overrides,
+        adjustments: validated,
+        fillEffects: balanceEffects,
+      }).map((plan) => ({
+        param_key: plan.adjustment.param_key,
+        delta: plan.adjustment.delta,
+        reason: plan.adjustment.reason,
+        confidence: plan.source ? plan.source.confidence : 'medium',
+      }));
+  const planned = effective;
+
+  // A move the model made on a slider parc fermé does not allow leaves the
+  // setup unchanged; the driver still sees which sliders were held back.
+  if (parcFermeOn && validated.length > 0 && parcFermeHeldBack.length > 0 && planned.length === 0) {
+    const summary = summaryForHeldBackParcFerme(parcFermeHeldBack);
+    const { error: logErr } = await supabaseAdmin
+      .schema('pitboss')
+      .from('setup_feedback')
+      .insert({
+        recommendation_id: recommendationId,
+        driver_id:          driver.id,
+        feedback_text,
+        llm_adjustments:    validated,
+        llm_summary:        summary,
+        llm_tags:           { model: llmResult.model, parc_ferme_held_back: true },
+      });
+
+    if (logErr) {
+      return NextResponse.json({ error: `Failed to log feedback: ${logErr.message}` }, { status: 500 });
+    }
+
+    return NextResponse.json(
+      {
+        adjustments: [],
+        summary,
+        parc_ferme_held_back: parcFermeHeldBack,
+        parse_error: false,
+        resulting_recommendation_id: null,
+      },
+      { status: 200 }
+    );
+  }
 
   if (planned.length === 0) {
     const { error: logErr } = await supabaseAdmin
@@ -338,7 +426,13 @@ export async function POST(
     }
 
     return NextResponse.json(
-      { adjustments: [], summary: llmResult.summary || 'No valid adjustments could be derived from this feedback.', parse_error: false, resulting_recommendation_id: null },
+      {
+        adjustments: [],
+        summary: llmResult.summary || 'No valid adjustments could be derived from this feedback.',
+        ...(parcFermeOn ? { parc_ferme_held_back: parcFermeHeldBack } : {}),
+        parse_error: false,
+        resulting_recommendation_id: null,
+      },
       { status: 200 }
     );
   }
@@ -348,13 +442,6 @@ export async function POST(
     // problem and the engine filled the moves. Say what was done.
     llmResult.summary = summaryForFilledComplaint(balanceEffects) || llmResult.summary;
   }
-
-  const effective: ValidatedAdjustment[] = planned.map((plan) => ({
-    param_key: plan.adjustment.param_key,
-    delta: plan.adjustment.delta,
-    reason: plan.adjustment.reason,
-    confidence: plan.source ? plan.source.confidence : 'medium',
-  }));
 
 
   const adjustedResult = applyFeedbackAdjustments({
@@ -469,6 +556,7 @@ export async function POST(
       {
         adjustments: [],
         summary: llmResult.summary || 'Nothing in that feedback could move the setup inside its legal range.',
+        ...(parcFermeOn ? { parc_ferme_held_back: parcFermeHeldBack } : {}),
         parse_error: false,
         resulting_recommendation_id: null,
       },
@@ -477,6 +565,9 @@ export async function POST(
   }
 
   const feedbackTags = applied.map((a) => a.param_key);
+  if (parcFermeOn && parcFermeHeldBack.length > 0) {
+    llmResult.summary = `${llmResult.summary} ${summaryForHeldBackParcFerme(parcFermeHeldBack)}`.trim();
+  }
 
   // 7. Insert the adjusted recommendation, chained via parent_recommendation_id
   const { data: newRec, error: insertRecErr } = await supabaseAdmin
@@ -494,7 +585,9 @@ export async function POST(
       generated_setup:             finalSetup,
       rationale:                   adjustedResult.rationale,
       baseline_used:               adjustedResult.baseline_used,
-      model:                       adjustedResult.model,
+      // Keep the parc fermé marker on the chained row so the next feedback step
+      // holds the same sliders back even if its client does not send the flag.
+      model:                       parcFermeOn ? `${adjustedResult.model}+parc-ferme-v1` : adjustedResult.model,
       confidence:                  adjustedResult.confidence,
       parent_recommendation_id:    recommendationId,
       feedback_tags:               feedbackTags,
@@ -542,6 +635,7 @@ export async function POST(
       adjusted_setup:               finalSetup,
       summary:                      llmResult.summary,
       disclaimer:                   llmResult.disclaimer,
+      ...(parcFermeOn ? { parc_ferme_held_back: parcFermeHeldBack } : {}),
       parse_error:                  false,
     },
     { status: 200 }

@@ -1448,11 +1448,25 @@ async function handleSetupFeedback(request: Request, env: Env): Promise<Response
     known_param_keys = [],
     context = {},
     league = "AWC",
+    parc_ferme = false,
   } = (await request.json()) as any;
 
   if (!feedback_text || known_param_keys.length === 0) {
     return jsonResponse({ error: "feedback_text and known_param_keys are required" }, 400);
   }
+
+  // Parc fermé: the app sends only the allowed sliders in known_param_keys and
+  // flags the call. The prompt then tells the model to move nothing else, and
+  // any move on another slider is dropped here before the response goes back.
+  const parcFermeOn = parc_ferme === true || context?.parc_ferme === true;
+  const parcFermeAllowed = Array.isArray(context?.parc_ferme_allowed)
+    ? new Set<string>(context.parc_ferme_allowed.filter((k: unknown) => typeof k === "string"))
+    : null;
+  const parcFermeBlock = parcFermeOn
+    ? `\nPARC FERMÉ: the car is in parc fermé. ONLY these sliders may change: ${
+        parcFermeAllowed ? [...parcFermeAllowed].join(", ") : paramKeysBlock
+      }. Never return an adjustment for any other slider. If the complaint can only be fixed by a slider outside this list, say so in summary and return only moves on the allowed sliders (or an empty adjustments array).\n`
+    : "";
 
   const paramKeysBlock = known_param_keys.map((k: string) => `- ${k}`).join("\n");
 
@@ -1487,6 +1501,8 @@ async function handleSetupFeedback(request: Request, env: Env): Promise<Response
   const promptContext: Record<string, unknown> = { ...(context as Record<string, unknown>) };
   delete promptContext.param_ranges;
   delete promptContext.param_effects;
+  delete promptContext.parc_ferme;
+  delete promptContext.parc_ferme_allowed;
   const system = `You are a race engineering assistant for ${league} that converts driver setup feedback into structured parameter adjustments.
 Return ONLY valid JSON \u2014 no markdown, no preamble.
 VALID PARAM KEYS (you may ONLY use keys from this list \u2014 never invent a key):
@@ -1504,7 +1520,7 @@ Rules:
 7. Keep moves small and safe: use the smallest delta that helps the complaint, usually one to four slider steps, and never jump to the end of the range. A larger move can make the car slower than the driver's own setup. If the feedback is unclear or contradictory, return fewer, smaller moves with low confidence.
 If feedback doesn't map to any known param, omit it. If feedback is too vague, return an empty adjustments array and explain why in summary.
 TELEMETRY: CONTEXT.telemetry, when non-null, is measured data (lap/sector times, tyre surface/inner temps and wear, setups tried with best laps). Tyre arrays are ordered [rear-left, rear-right, front-left, front-right]. Use it to confirm or contradict the driver's feedback; if telemetry contradicts the feedback, use a smaller delta and lower confidence and say so in reasoning. Cite the specific telemetry value behind each adjustment that uses it. Never invent telemetry. If telemetry is null, rely on the feedback alone. Keep every resulting value inside the parameter's allowed range.
-COVERAGE: check every slider in VALID PARAM KEYS against WHAT MOVING EACH PARAM UP DOES and return one adjustment for EVERY slider that helps the stated problem, across aero, transmission, suspension geometry, suspension, brakes and tyres. Do not stop at a few sliders. Supporting sliders move only one slider step (rule 7). Leave ballast and fuel load alone unless the driver names them.
+COVERAGE: check every slider in VALID PARAM KEYS against WHAT MOVING EACH PARAM UP DOES and return one adjustment for EVERY slider that helps the stated problem, across aero, transmission, suspension geometry, suspension, brakes and tyres. Do not stop at a few sliders. Supporting sliders move only one slider step (rule 7). Leave ballast and fuel load alone unless the driver names them.${parcFermeBlock}
 OUTPUT LIMITS: return every adjustment that helps (there is no count cap), keep each reasoning under 15 words, and keep summary under 60 words. Think briefly. The JSON must be complete.`;
   const prompt = `CONTEXT: ${JSON.stringify(promptContext)}
 DRIVER FEEDBACK: "${feedback_text}"`;
@@ -1544,6 +1560,7 @@ DRIVER FEEDBACK: "${feedback_text}"`;
         a &&
         typeof a.param_key === "string" &&
         validKeys.has(a.param_key) &&
+        (!parcFermeOn || !parcFermeAllowed || parcFermeAllowed.has(a.param_key)) &&
         typeof a.delta === "number" &&
         ["low", "medium", "high"].includes(a.confidence)
     );

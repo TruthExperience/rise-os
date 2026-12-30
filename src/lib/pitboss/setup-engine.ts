@@ -135,6 +135,12 @@ export interface GeneratedRecommendation {
    */
   parc_ferme_held_back?: ParcFermeHeldBackMove[];
   /**
+   * Set when the setup was built with parc fermé on. A feedback step on this
+   * recommendation keeps the same parc fermé rule even if its client does not
+   * send the flag.
+   */
+  parc_ferme?: boolean;
+  /**
    * One-line balance read from the driver's own uploaded telemetry (for
    * example "Your car pushes on corner entry in 3 corners"). Null when there
    * is no corner data to read.
@@ -916,6 +922,7 @@ function pickEffectCandidates(params: {
   deltaScale?: number;
   exclude?: Set<string>;
   skipProtected?: boolean;
+  allowParam?: (paramKey: string) => boolean;
   reasonPrefix: string;
 }): DeltaAdjustment[] {
   const {
@@ -928,6 +935,7 @@ function pickEffectCandidates(params: {
     deltaScale = 1,
     exclude,
     skipProtected = false,
+    allowParam,
     reasonPrefix,
   } = params;
   const chosen: DeltaAdjustment[] = [];
@@ -936,6 +944,7 @@ function pickEffectCandidates(params: {
     if (chosen.length >= maxMoves) break;
     if (used.has(candidate.param_key)) continue;
     if (skipProtected && isProtectedBackgroundParam(candidate.param_key)) continue;
+    if (allowParam && !allowParam(candidate.param_key)) continue;
     const range = rangeByKey.get(candidate.param_key);
     if (!range) continue;
     const override = overrideByKey.get(candidate.param_key) ?? null;
@@ -955,6 +964,14 @@ function pickEffectCandidates(params: {
 }
 
 export type FeedbackAdjustment = DeltaAdjustment;
+
+export interface FeedbackMoveLog {
+  param_key: string;
+  delta: number;
+  reason: string;
+  /** "model" for a move the model asked for, "fill" for a balance fill-in. */
+  kind: "model" | "fill";
+}
 
 export interface PlannedComplaintMove<T extends DeltaAdjustment = DeltaAdjustment> {
   /** Move handed to applyDeltas: the kept model move or the substitute. */
@@ -987,6 +1004,14 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
    * even when the model names only a few.
    */
   fillEffects?: BalanceEffect[];
+  /**
+   * Parc fermé: when set, only keys this returns true for may be planned. A
+   * model move on any other slider is dropped (no substitute, no fill), and
+   * substitutes and fills only pick allowed sliders. Every dropped move is
+   * written to `heldBack` as {param_key, delta, reason}.
+   */
+  allowParam?: (paramKey: string) => boolean;
+  heldBack?: Array<{ param_key: string; delta: number; reason: string }>;
 }): PlannedComplaintMove<T>[] {
   const {
     base,
@@ -995,7 +1020,10 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
     adjustments,
     maxMoves = Number.POSITIVE_INFINITY,
     fillEffects = [],
+    allowParam,
+    heldBack,
   } = params;
+  const allowed = (key: string) => !allowParam || allowParam(key);
   const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
   const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
 
@@ -1023,6 +1051,10 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
     if (chosen.length >= maxMoves) break;
     if (used.has(paramKey)) continue;
     if (!rangeByKey.has(paramKey)) continue;
+    if (!allowed(paramKey)) {
+      heldBack?.push({ param_key: paramKey, delta: entry.delta, reason: entry.reasons.join("; ") });
+      continue;
+    }
 
     if (moveCanApply({ base, rangeByKey, overrideByKey, paramKey, delta: entry.delta, maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION })) {
       chosen.push({
@@ -1046,6 +1078,7 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
       maxMoves: 1,
       maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION,
       exclude: used,
+      allowParam,
       reasonPrefix: `${paramKey.replace(/_/g, " ")} is at its limit; `,
     })[0];
     if (!substitute) continue;
@@ -1063,6 +1096,7 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
     for (const candidate of BALANCE_EFFECT_CANDIDATES[effect]) {
       if (chosen.length >= maxMoves) break;
       if (used.has(candidate.param_key)) continue;
+      if (!allowed(candidate.param_key)) continue;
       const range = rangeByKey.get(candidate.param_key);
       if (!range) continue;
       const override = overrideByKey.get(candidate.param_key) ?? null;
@@ -1085,6 +1119,60 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
   }
 
   return chosen;
+}
+
+// Parc fermé on the feedback path. The feedback step reaches the same rule as
+// the generator: only the allowed sliders (front wing aero, the on/off-throttle
+// differential, front brake bias and the four tyre pressures) may change.
+// Every other move is held back: the slider keeps its value and the move is
+// reported as {param_key, from, to, layer: "feedback"}.
+export function applyParcFermeToFeedbackMoves(params: {
+  base: GeneratedRecommendation;
+  paramRanges: ParamRange[];
+  overrides: TrackOverride[];
+  adjustments: FeedbackAdjustment[];
+  fillEffects?: BalanceEffect[];
+}): {
+  adjustments: FeedbackAdjustment[];
+  held_back: ParcFermeHeldBackMove[];
+} {
+  const dropped: Array<{ param_key: string; delta: number; reason: string }> = [];
+  const planned = planComplaintMoves({
+    base: params.base,
+    paramRanges: params.paramRanges,
+    overrides: params.overrides,
+    adjustments: params.adjustments,
+    fillEffects: params.fillEffects,
+    allowParam: isParcFermeAllowedParam,
+    heldBack: dropped,
+  });
+  const held_by_key = new Map<string, { from: number; to: number }>();
+  for (const move of dropped) {
+    const from = params.base.generated_setup[move.param_key];
+    if (typeof from !== "number" || !Number.isFinite(from)) continue;
+    const prior = held_by_key.get(move.param_key);
+    const next = (prior ? prior.to : from) + move.delta;
+    held_by_key.set(move.param_key, { from: prior ? prior.from : from, to: next });
+  }
+  // Same order as the model sent them, one entry per slider.
+  const seen = new Set<string>();
+  const held_back: ParcFermeHeldBackMove[] = [];
+  for (const move of dropped) {
+    if (seen.has(move.param_key)) continue;
+    seen.add(move.param_key);
+    const held = held_by_key.get(move.param_key);
+    if (!held) continue;
+    held_back.push({
+      param_key: move.param_key,
+      from: held.from,
+      to: Number(held.to.toFixed(2)),
+      layer: "feedback",
+    });
+  }
+  return {
+    adjustments: planned.map((p) => p.adjustment),
+    held_back,
+  };
 }
 
 export function applyFeedbackAdjustments(params: {
