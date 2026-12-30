@@ -199,12 +199,34 @@ export function planDivisionChannelFills(
   // Categories first: a category named after one division is that division's
   // category, and every recognised channel inside it belongs to that division.
   const categoryDivision = new Map<string, string>()
+  const claimed = new Set<string>()
   for (const category of categories) {
     const matches = divisionsMatching(identities, category.name)
     if (matches.length !== 1) continue
     const div = divisionById.get(matches[0].id)
     if (!div) continue
     categoryDivision.set(category.id, div.id)
+    claimed.add(div.id)
+    setField(div, 'discord_category_id', category.id, 'category')
+  }
+
+  // Categories that carry only a division number and no region word, such as
+  // "{ Division 1 info }". A division can only claim one of these when no
+  // region-named category already claimed it, and only one unclaimed division
+  // has that number ("NA/EU Division 1" is claimed above, so "Division 1"
+  // belongs to "Oce Division 1").
+  for (const category of categories) {
+    if (categoryDivision.has(category.id)) continue
+    if (!/\b(division|div|tier)\b/i.test(category.name)) continue
+    const numbers = numbersIn(tokensOf(category.name))
+    if (numbers.size !== 1) continue
+    const [number] = [...numbers]
+    const candidates = identities.filter((d) => d.number === number && !claimed.has(d.id))
+    if (candidates.length !== 1) continue
+    const div = divisionById.get(candidates[0].id)
+    if (!div) continue
+    categoryDivision.set(category.id, div.id)
+    claimed.add(div.id)
     setField(div, 'discord_category_id', category.id, 'category')
   }
 
@@ -475,13 +497,20 @@ export async function autoProvisionGuild(opts: {
       for (const col of DIVISION_CHANNEL_COLUMNS) if (d[col]) divisionOwned.add(d[col])
     }
     const fills = planDivisionChannelFills((divisionRows ?? []) as any[], channels)
+    const channelById = new Map(channels.map((c) => [c.id, c] as const))
     for (const fill of fills) {
       const { error } = await rise().from('league_divisions').update(fill.patch).eq('id', fill.id)
       if (error) {
         console.error('[autoProvision] division channel update failed:', error)
         continue
       }
-      for (const value of Object.values(fill.patch)) divisionOwned.add(value)
+      for (const value of Object.values(fill.patch)) {
+        divisionOwned.add(value)
+        // A division's channel makes its category division-owned too, so the
+        // league-level fill cannot take that category.
+        const parent = channelById.get(value)?.parent_id
+        if (parent) divisionOwned.add(parent)
+      }
       for (const label of fill.labels) {
         divisionChannelsSet.push(`${fill.divisionCode}: ${label}`)
       }
