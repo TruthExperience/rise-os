@@ -1,8 +1,11 @@
 // Call of Duty: Mobile Multiplayer and DMZ: Recon boards.
-// 28 BestLoadout standard builds (read Dec 25, 2026) plus 96 more weapons from
-// SmithBase player-ranked Gunsmith builds (updated December 2026, with codes).
-// Full live roster union: 124 weapons on each board. DMZ: Recon reuses the same
-// Gunsmith builds because neither source publishes DMZ-tagged builds.
+// 28 BestLoadout standard builds (read Dec 25, 2026), 96 SmithBase
+// player-ranked Gunsmith builds (updated December 2026, with codes), 1
+// zilliongamer build (MX Guardian, updated Dec 29, 2026) and 4 roster entries
+// with no current published build (PickOrBan roster, checked Dec 30, 2026).
+// Full live roster: 130 weapons on Multiplayer and 131 on DMZ: Recon, which
+// adds the MicroMG 9mm (DMZ: Recon only). DMZ: Recon reuses the same Gunsmith
+// builds because neither source publishes DMZ-tagged builds.
 import type { GameId, Weapon } from "./types";
 
 const MP_GAME: GameId = "codm-mp";
@@ -981,6 +984,51 @@ const RAW: RawWeapon[] = [
     "source": {
       "name": "BestLoadout",
       "url": "https://bestloadout.com/mobile/loadouts/sniper/lw3-tundra-top-loadout-sniper-season-10-cod-mobile-by-iferg"
+    }
+  },
+  {
+    "id": "codm-shorty",
+    "name": "Shorty",
+    "className": "Pistol",
+    "rankLabel": "Top SmithBase build",
+    "roleLabel": "Close-range sidearm",
+    "tier": "U",
+    "tierLabel": "SmithBase player pick",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Muzzle",
+        "item": "Marauder Suppressor"
+      },
+      {
+        "slot": "Stock",
+        "item": "RTC Steady Stock"
+      },
+      {
+        "slot": "Perk",
+        "item": "Sleight of Hand"
+      },
+      {
+        "slot": "Laser",
+        "item": "OWC Laser - Tactical"
+      },
+      {
+        "slot": "Guard",
+        "item": "OWC Stable"
+      }
+    ],
+    "code": "Shorty-1C4C5A6C8A",
+    "why": [
+      "SmithBase players rank this as the top Shorty Gunsmith build (3 likes, updated December 2026).",
+      "The build uses 5 attachments. It lists the in-game gunsmith code Shorty-1C4C5A6C8A, which you can paste in the Gunsmith attachment-code box, or you can apply the slots by hand.",
+      "SmithBase publishes player-ranked builds, not an S/A/B tier, so this sheet shows U."
+    ],
+    "howTo": "Use it as a backup inside 10 m, or as a fast secondary while you move. Keep your primary for fights past close range.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "SmithBase",
+      "url": "https://smithbase.bobbyplays.com/gunsmith/shorty"
     }
   },
   {
@@ -3941,6 +3989,50 @@ const EXTRA: RawWeapon[] = [
     }
   },
   {
+    "id": "codm-mx-guardian",
+    "name": "MX Guardian",
+    "className": "Shotgun",
+    "rankLabel": "zilliongamer build",
+    "roleLabel": "Close Range",
+    "tier": "U",
+    "tierLabel": "zilliongamer build",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Attachment",
+        "item": "SA MX-50"
+      },
+      {
+        "slot": "Attachment",
+        "item": "MX-G Mobile"
+      },
+      {
+        "slot": "Attachment",
+        "item": "Rustler Pad"
+      },
+      {
+        "slot": "Attachment",
+        "item": "RTC Laser 1mW"
+      },
+      {
+        "slot": "Attachment",
+        "item": "HEX-40 Grip"
+      }
+    ],
+    "why": [
+      "zilliongamer publishes this MX Guardian loadout for Call of Duty: Mobile (page updated Dec 29, 2026), using 5 attachments.",
+      "zilliongamer publishes no tier or gunsmith code for this loadout, so copy the slot list. Its page does not label attachment slots, so Warboss marks each slot as Attachment.",
+      "The page lists each attachment with its effect: SA MX-50 (Silenced, +15% Damage Range), MX-G Mobile (+3% Movement Speed, +15% Damage Range, -12% Hipfire Bullet Spread), Rustler Pad (-25% Hit Flinch), RTC Laser 1mW (-10% Hipfire Bullet Spread) and HEX-40 Grip (-8% Horizontal and Vertical Recoil, -6% Hipfire Bullet Spread)."
+    ],
+    "howTo": "Use it in tight rooms and around hard cover. Keep a medium-range rifle for open lanes.",
+    "pairLabel": "Pair with",
+    "pair": "An assault rifle or SMG for fights past 15 m.",
+    "source": {
+      "name": "zilliongamer",
+      "url": "https://zilliongamer.com/call-of-duty-mobile/c/weapon-guide/best-cod-mobile-mx-guardian-loadout"
+    }
+  },
+  {
     "id": "codm-mx9",
     "name": "MX9",
     "className": "SMG",
@@ -5513,6 +5605,142 @@ const EXTRA: RawWeapon[] = [
   }
 ];
 
+const ROSTER_ONLY: RawWeapon[] = [
+  {
+    "id": "codm-dobvra",
+    "name": "Dobvra",
+    "className": "Pistol",
+    "rankLabel": "No published build",
+    "roleLabel": "No published build",
+    "tier": "U",
+    "tierLabel": "No build published",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "No current reviewed source publishes a Multiplayer Gunsmith build for the Dobvra. Warboss checked BestLoadout, SmithBase and zilliongamer on Dec 30, 2026.",
+      "PickOrBan's live CODM weapon list lists the Dobvra as a Pistol from Season 4, 2023.",
+      "This sheet is a roster entry with 0 attachments, so Warboss does not invent a build."
+    ],
+    "howTo": "No current published Gunsmith build is available for the Dobvra yet. Recheck the CODM sources listed below after the next season.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "PickOrBan",
+      "url": "https://pickorban.com/games/codm/weapons"
+    }
+  },
+  {
+    "id": "codm-nail-gun",
+    "name": "Nail Gun",
+    "className": "Pistol",
+    "rankLabel": "No published build",
+    "roleLabel": "No published build",
+    "tier": "U",
+    "tierLabel": "No build published",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "No current reviewed source publishes a Multiplayer Gunsmith build for the Nail Gun. Warboss checked BestLoadout, SmithBase and zilliongamer on Dec 30, 2026.",
+      "PickOrBan's live CODM weapon list lists the Nail Gun as a Pistol from Season 10, 2023.",
+      "This sheet is a roster entry with 0 attachments, so Warboss does not invent a build."
+    ],
+    "howTo": "No current published Gunsmith build is available for the Nail Gun yet. Recheck the CODM sources listed below after the next season.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "PickOrBan",
+      "url": "https://pickorban.com/games/codm/weapons"
+    }
+  },
+  {
+    "id": "codm-jak-12",
+    "name": "JAK-12",
+    "className": "Shotgun",
+    "rankLabel": "No published build",
+    "roleLabel": "No published build",
+    "tier": "U",
+    "tierLabel": "No build published",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "No current reviewed source publishes a Multiplayer Gunsmith build for the JAK-12. Warboss checked BestLoadout, SmithBase and zilliongamer on Dec 30, 2026.",
+      "PickOrBan's live CODM weapon list lists the JAK-12 as a Shotgun from Season 2, 2022.",
+      "This sheet is a roster entry with 0 attachments, so Warboss does not invent a build."
+    ],
+    "howTo": "No current published Gunsmith build is available for the JAK-12 yet. Recheck the CODM sources listed below after the next season.",
+    "pairLabel": "Pair with",
+    "pair": "An assault rifle or SMG for fights past 15 m.",
+    "source": {
+      "name": "PickOrBan",
+      "url": "https://pickorban.com/games/codm/weapons"
+    }
+  },
+  {
+    "id": "codm-sp-r-208",
+    "name": "SP-R 208",
+    "className": "Marksman Rifle",
+    "rankLabel": "No published build",
+    "roleLabel": "No published build",
+    "tier": "U",
+    "tierLabel": "No build published",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "No current reviewed source publishes a Multiplayer Gunsmith build for the SP-R 208. Warboss checked BestLoadout, SmithBase and zilliongamer on Dec 30, 2026.",
+      "PickOrBan's live CODM weapon list lists the SP-R 208 as a Marksman Rifle from Season 2, 2021.",
+      "This sheet is a roster entry with 0 attachments, so Warboss does not invent a build."
+    ],
+    "howTo": "No current published Gunsmith build is available for the SP-R 208 yet. Recheck the CODM sources listed below after the next season.",
+    "pairLabel": "Pair with",
+    "pair": "A close-range SMG or shotgun.",
+    "source": {
+      "name": "PickOrBan",
+      "url": "https://pickorban.com/games/codm/weapons"
+    }
+  }
+];
+
+const DMZ_ONLY: RawWeapon[] = [
+  {
+    "id": "codm-micromg-9mm",
+    "name": "MicroMG 9mm",
+    "className": "SMG",
+    "rankLabel": "No published build",
+    "roleLabel": "No published build",
+    "tier": "U",
+    "tierLabel": "No build published",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "No current reviewed source publishes a Multiplayer Gunsmith build for the MicroMG 9mm. Warboss checked BestLoadout, SmithBase and zilliongamer on Dec 30, 2026.",
+      "PickOrBan's live CODM weapon list lists the MicroMG 9mm as a SMG from Season 5, 2026. PickOrBan marks it DMZ: Recon only.",
+      "This sheet is a roster entry with 0 attachments, so Warboss does not invent a build."
+    ],
+    "howTo": "No current published Gunsmith build is available for the MicroMG 9mm yet. PickOrBan lists it for DMZ: Recon only. Recheck the CODM sources listed below after the next season.",
+    "pairLabel": "Pair with",
+    "pair": "A long-range AR, LMG or sniper.",
+    "source": {
+      "name": "PickOrBan",
+      "url": "https://pickorban.com/games/codm/weapons"
+    }
+  }
+];
+
 const DMZ_LINE: Record<string, string> = {
   "Assault Rifle": "Use it as your mid-range gun for bots and operators.",
   SMG: "Use it for close fights inside buildings and around loot points.",
@@ -5527,10 +5755,14 @@ const DMZ_LINE: Record<string, string> = {
 const DMZ_WHY =
   "DMZ: Recon uses the CODM Gunsmith system, so this standard CODM build can go into your pre-battle kit. The build source does not publish a DMZ: Recon-tagged build for this weapon.";
 
+const DMZ_WHY_EMPTY =
+  "DMZ: Recon uses the CODM Gunsmith system, but this weapon has no current published Gunsmith build in the reviewed CODM sources yet.";
+
 const DMZ_KIT =
   "Bring armor, plates, ammo and a backpack; use the safe slot for your best find and extract before your squad wipes.";
 
-const ALL_RAW: RawWeapon[] = [...RAW, ...EXTRA];
+const ALL_RAW: RawWeapon[] = [...RAW, ...EXTRA, ...ROSTER_ONLY];
+const DMZ_ALL: RawWeapon[] = [...ALL_RAW, ...DMZ_ONLY];
 
 export const CODM_MP_WEAPONS: Weapon[] = ALL_RAW.map((weapon) => ({
   ...weapon,
@@ -5538,22 +5770,22 @@ export const CODM_MP_WEAPONS: Weapon[] = ALL_RAW.map((weapon) => ({
   game: MP_GAME,
 }));
 
-export const CODM_DMZ_WEAPONS: Weapon[] = ALL_RAW.map((weapon) => ({
+export const CODM_DMZ_WEAPONS: Weapon[] = DMZ_ALL.map((weapon) => ({
   ...weapon,
   id: weapon.id.replace("codm-", "codm-dmz-"),
   game: DMZ_GAME,
-  why: [...weapon.why, DMZ_WHY],
+  why: [...weapon.why, weapon.build.length > 0 ? DMZ_WHY : DMZ_WHY_EMPTY],
   howTo: `${DMZ_LINE[weapon.className] ?? "Use it as your main gun."} ${DMZ_KIT}`,
 }));
 
 // CODM Battle Royale board.
-// No single site publishes Battle Royale builds for all 124 CODM weapons.
+// No single site publishes Battle Royale builds for all 130 CODM weapons.
 // 55 weapons use current 2026 BR builds: BestLoadout 15, SmithBase 18,
 // zilliongamer 14, MobileMatters 6, KeyGold 1 and Esports Guides 1. Source
 // priority is BestLoadout > SmithBase > zilliongamer > MobileMatters; SO-14,
 // MG 82 and DP27 use zilliongamer's own BR-labelled sets instead of
 // SmithBase's garbled SO-14. KeyGold and Esports Guides fill Fennec and
-// Holger 26. The other 69 are roster entries with 0 attachments. Older
+// Holger 26. The other 75 are roster entries with 0 attachments. Older
 // 2021-2024 BR-labelled pages found on codsito and other sites are not shown
 // because they are out of date and often lack slot labels. No Multiplayer
 // build is copied onto this board.
@@ -6496,8 +6728,8 @@ const BR_ROSTER: Weapon[] = ALL_RAW.filter(
   build: [],
   copyExtras: ["No attachments fitted. This sheet is a roster entry, not a build."],
   why: [
-    `No current reviewed source publishes a Battle Royale attachment build for the ${weapon.name}. Warboss checked BestLoadout, SmithBase, zilliongamer, MobileMatters, KeyGold, Esports Guides and ReviByte for 2026 BR builds on Dec 26, 2026.`,
-    `The live CODM roster lists the ${weapon.name} as a ${weapon.className}; the linked page is its standard CODM source and has no current Battle Royale build. Older 2021-2024 BR pages, such as codsito's 2022-2023 Spanish pages, are not shown because they are out of date and often lack slot labels.`,
+    `No current reviewed source publishes a Battle Royale attachment build for the ${weapon.name}. Warboss checked BestLoadout, SmithBase, zilliongamer, MobileMatters, KeyGold, Esports Guides, ReviByte and PickOrBan for 2026 BR builds on Dec 26-30, 2026.`,
+    `The live CODM roster lists the ${weapon.name} as a ${weapon.className}; the linked page is its CODM source and has no current Battle Royale build. Older 2021-2024 BR pages, such as codsito's 2022-2023 Spanish pages, are not shown because they are out of date and often lack slot labels.`,
     "This sheet is a roster entry with 0 attachments, so Warboss does not copy a Multiplayer build or invent one.",
   ],
   howTo: `No current published Battle Royale build is available for the ${weapon.name} yet. Recheck the BR sources listed below after the next patch.`,

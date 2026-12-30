@@ -15,22 +15,22 @@ const METHOD = [
   {
     label: "COD Multiplayer + DMZ builds",
     value:
-      "CODMETAHUB boards, read Dec 23-25, 2026: MW4 Multiplayer 31, MW4 DMZ 31, Black Ops 7 50, Black Ops 6 52 and all 119 Modern Warfare 3 weapons (71 from CODMETAHUB plus 48 D-tier builds from its WarzoneLoadout.games mirror). Loadout codes appear where CODMETAHUB publishes them.",
+      "CODMETAHUB boards, read Dec 23-29, 2026: MW4 Multiplayer 31, MW4 DMZ 31, Black Ops 7 54, Black Ops 6 54 and all 119 Modern Warfare 3 weapons (71 from CODMETAHUB plus 48 D-tier builds from its WarzoneLoadout.games mirror). Loadout codes appear where CODMETAHUB publishes them.",
   },
   {
     label: "Black Ops 7 + Black Ops 6 Zombies builds",
     value:
-      "CODMETAHUB Zombies boards (Dec 21, 2026 sync; cross-checked Dec 26, 2026): Black Ops 7 Zombies covers all 49 weapons and Black Ops 6 Zombies covers all 52 weapons, with one recommended build per weapon. Black Ops 7 tiers: Meta 5, A Tier 18 and D Tier 26; 31 sheets changed from CODMunity's five grades (8 B to A, 23 C to D). Black Ops 6 tiers: Meta 9, A Tier 17 and D Tier 26; 28 sheets changed (11 B to A, 17 C to D). Every build and loadout code matches CODMunity's build on the same weapon: 48 of 49 Black Ops 7 sheets carry a loadout code (VST lists N/A), and CODMETAHUB publishes no codes for Black Ops 6. Each Black Ops 6 build is tagged High Rounds, Camo Grind or Pack-a-Punchers. Black Ops 7 sheets keep CODMunity TTK and EaseScore figures where listed; Black Ops 6 sheets have no stat boxes.",
+      "CODMETAHUB Zombies boards (Dec 21 and Dec 29, 2026 syncs; the Dec 21 boards cross-checked Dec 26, 2026): Black Ops 7 Zombies covers all 54 weapons and Black Ops 6 Zombies covers all 54 weapons, with one recommended build per weapon. The 49 Black Ops 7 and 52 Black Ops 6 sheets from the Dec 21 sync keep their CODMunity-linked builds (Black Ops 7 tiers: Meta 5, A Tier 18 and D Tier 26; Black Ops 6 tiers: Meta 9, A Tier 17 and D Tier 26). 5 Black Ops 7 sheets (Grimhawk, Roc 20mm, Siren, NX Ravager and GDL Havoc) and 2 Black Ops 6 sheets (X52 Resonator and Nail Gun) were added Dec 30, 2026 from CODMETAHUB's Dec 29 sync because CODMunity's pages for them could not be read. Black Ops 7 added B Tier 1 and C Tier 1 and moved 3 more sheets to D (D Tier 29); Black Ops 6 added 2 D Tier sheets (D Tier 28). 48 of 54 Black Ops 7 sheets carry a loadout code (VST lists N/A); CODMETAHUB publishes no codes for Black Ops 6. Each old Black Ops 6 build is tagged High Rounds, Camo Grind or Pack-a-Punchers; the two new sheets use the Versatile tag. Black Ops 7 sheets keep CODMunity TTK and EaseScore figures where listed; Black Ops 6 sheets have no stat boxes.",
   },
   {
     label: "CODM Multiplayer + DMZ: Recon builds",
     value:
-      "CODM Multiplayer and DMZ: Recon cover all 124 weapons on each board. 28 use BestLoadout standard builds (read Dec 25, 2026; 13 have an S, A or B badge, 15 show U, no import codes). 96 more use SmithBase player-ranked Gunsmith builds (updated December 2026) with slots and in-game gunsmith codes; SmithBase publishes no S/A/B tier, so they show U. DMZ: Recon reuses the same Gunsmith builds; BR-tagged BestLoadout builds stay off both boards and live on the CODM Battle Royale board. zilliongamer's weapon lists cross-checked the roster and classes.",
+      "CODM Multiplayer covers all 130 weapons and DMZ: Recon covers 131. 28 use BestLoadout standard builds (read Dec 25, 2026; 13 have an S, A or B badge, 15 show U, no import codes). 96 more use SmithBase player-ranked Gunsmith builds (updated December 2026) with slots and in-game gunsmith codes; SmithBase publishes no S/A/B tier, so they show U. 1 (MX Guardian) uses a zilliongamer build with five unlabeled attachments and no code. 4 weapons (Dobvra, Nail Gun, JAK-12 and SP-R 208) have no current published build, and MicroMG 9mm is DMZ: Recon only, so those five are 0-attachment roster entries from PickOrBan's roster (checked Dec 30, 2026). DMZ: Recon reuses the same Gunsmith builds and adds MicroMG 9mm; BR-tagged BestLoadout builds stay off both boards and live on the CODM Battle Royale board. zilliongamer's weapon lists and PickOrBan cross-checked the roster and classes.",
   },
   {
     label: "CODM Battle Royale builds",
     value:
-      "CODM Battle Royale covers all 124 weapons, but no single source publishes BR builds for the full roster. 55 weapons use current 2026 BR builds: 15 BestLoadout (6 S tier, 5 A tier, 2 B tier and 2 untiered), 18 SmithBase player-ranked builds with gunsmith codes, 14 zilliongamer builds, 6 MobileMatters Season 9 builds, 1 KeyGold BR build (Fennec, updated Sep 15, 2026) and 1 Esports Guides BR build (Holger 26, Jul 30, 2026). 31 of the 55 carry an in-game loadout code. The other 69 are roster entries with 0 attachments and say no current BR build is published; no Multiplayer build is copied onto the BR board. A Dec 26, 2026 recheck of the BestLoadout sitemap, all 11 MobileMatters BR pages, Shwoom, ReviByte, non-English 2026 guides and other sources found no extra verified current BR build: MobileMatters' Peacekeeper MK2 BR page is already the board's AR sheet, not the MK2 marksman rifle. ReviByte's alternate Holger 26 BR build is noted on its source card, older 2022-2023 codsito BR pages are not shown because they are out of date, and MobileMatters pages without a BR section were not used.",
+      "CODM Battle Royale covers all 130 weapons, but no single source publishes BR builds for the full roster. 55 weapons use current 2026 BR builds: 15 BestLoadout (6 S tier, 5 A tier, 2 B tier and 2 untiered), 18 SmithBase player-ranked builds with gunsmith codes, 14 zilliongamer builds, 6 MobileMatters Season 9 builds, 1 KeyGold BR build (Fennec, updated Sep 15, 2026) and 1 Esports Guides BR build (Holger 26, Jul 30, 2026). 31 of the 55 carry an in-game loadout code. The other 75 are roster entries with 0 attachments and say no current BR build is published; that includes the six weapons added to the roster on Dec 30, 2026 (Dobvra, Nail Gun, JAK-12, SP-R 208, Shorty and MX Guardian). No Multiplayer build is copied onto the BR board. A Dec 26-30, 2026 recheck of the BestLoadout sitemap, all 11 MobileMatters BR pages, Shwoom, ReviByte, PickOrBan, non-English 2026 guides and other sources found no extra verified current BR build: MobileMatters' Peacekeeper MK2 BR page is already the board's AR sheet, not the MK2 marksman rifle. ReviByte's alternate Holger 26 BR build is noted on its source card, older 2022-2023 codsito BR pages are not shown because they are out of date, and MobileMatters pages without a BR section were not used.",
   },
   {
     label: "Warzone stats",
@@ -40,7 +40,7 @@ const METHOD = [
   {
     label: "Battlefield 6 Multiplayer builds + tiers",
     value:
-      "BF Tactics weapons database, all 67 Battlefield 6 weapons, last updated Nov 11, 2026.",
+      "BF Tactics weapons database for 67 Battlefield 6 weapons (last updated Nov 11, 2026), plus Battlefinity's Dec 9, 2026 builds for NSW4 and Mk1 Mod 0; 69 weapons total.",
   },
   {
     label: "Battlefield 6 REDSEC builds",
@@ -75,7 +75,7 @@ const METHOD = [
   {
     label: "PUBG: Battlegrounds builds",
     value:
-      "Ethilos guide to every PUBG weapon, updated Dec 11, 2026 (patch 43.2; Update 44.2 items read Dec 11, 2026). 47 table weapons: 45 recommended builds with 1-5 slots (muzzle, grip, magazine, stock, sight) and 2 roster entries (P90 built-in sight only, Sawed-off no attachments). No tiers or share codes; attachments are found as loot in a match.",
+      "Ethilos guide to every PUBG weapon, updated Dec 11, 2026 (patch 43.2; Update 44.2 items read Dec 11, 2026). 47 table weapons: 45 recommended builds with 1-5 slots (muzzle, grip, magazine, stock, sight) and 2 roster entries (P90 built-in sight only, Sawed-off no attachments). The Repeating Crossbow (Update 44.2) is not in Ethilos's table yet and has no published build, so its sheet is a third 0-attachment roster entry using Ethilos's rules (Tactical Stock only, scopes up to 6x, no magazine). 48 weapons total. No tiers or share codes; attachments are found as loot in a match.",
   },
   {
     label: "Rainbow Six Siege X builds",
