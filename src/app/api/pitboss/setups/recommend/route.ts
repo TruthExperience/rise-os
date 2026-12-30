@@ -11,6 +11,9 @@ import {
   applyTelemetryInsightBias,
   applyTrackArchetypeBias,
   applyBalanceTargetBias,
+  applyTrackFeedbackBias,
+  summarizeTrackFeedback,
+  feedbackMoves,
   resolveBounds,
   readTimePerChange,
   countDistinctSetups,
@@ -28,6 +31,7 @@ import {
   fetchTrackArchetype,
   fetchPublicArchetypeSubmissions,
   fetchPublicSameTrackSubmissions,
+  fetchTrackFeedback,
 } from '@/lib/pitboss/setup-engine-data';
 import {
   fetchTelemetryPerformanceSamples,
@@ -183,10 +187,11 @@ export async function POST(req: NextRequest) {
 
   let paramRanges, overrides, submissions, teamTraits, careerDriverStats, driverStyleProfile;
   let telemetrySamples, telemetryContext, trackArchetype, cornerDriving;
+  let trackFeedbackRows: Awaited<ReturnType<typeof fetchTrackFeedback>> = [];
   let publicArchetypeSubmissions: Awaited<ReturnType<typeof fetchPublicArchetypeSubmissions>> = [];
   let publicSameTrackSubmissions: Awaited<ReturnType<typeof fetchPublicSameTrackSubmissions>> = [];
   try {
-    [paramRanges, overrides, submissions, teamTraits, careerDriverStats, driverStyleProfile, telemetrySamples, telemetryContext, trackArchetype, cornerDriving] =
+    [paramRanges, overrides, submissions, teamTraits, careerDriverStats, driverStyleProfile, telemetrySamples, telemetryContext, trackArchetype, cornerDriving, trackFeedbackRows] =
       await Promise.all([
         fetchParamRanges(car_class_id, session_type),
         fetchOverrides(track_id, car_class_id),
@@ -223,6 +228,9 @@ export async function POST(req: NextRequest) {
           trackId: track_id,
           carClassId: car_class_id,
         }),
+        // Past feedback notes for this track and class (all drivers): the
+        // directions drivers kept asking for shape the next recommendation.
+        fetchTrackFeedback({ trackId: track_id, carClassId: car_class_id }),
       ]);
   } catch (err) {
     return NextResponse.json(
@@ -368,6 +376,26 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // Past-feedback learning — undamped deltas that drivers kept asking for at
+  // this track and class, averaged and halved. Same weather only; another
+  // session type and older notes count less. It runs before the telemetry
+  // insight layer so a measured telemetry move still has the last word.
+  const trackFeedback = summarizeTrackFeedback(trackFeedbackRows, {
+    conditions,
+    sessionType: session_type,
+  });
+  let trackFeedbackApplied: { param_key: string; from: number; to: number; unit: string }[] = [];
+  if (trackFeedback.adjustments.length > 0) {
+    const preFeedbackSetup = { ...engineResult.generated_setup };
+    engineResult = applyTrackFeedbackBias({
+      base: engineResult,
+      paramRanges,
+      overrides,
+      feedback: trackFeedback,
+    });
+    trackFeedbackApplied = feedbackMoves(preFeedbackSetup, engineResult);
+  }
+
   // Telemetry insight bias — reads the measured telemetry summary for this
   // track / car class / session (lap times, setups tried, tyre surface
   // temperature and wear per corner). A clear left / right tyre temperature
@@ -414,6 +442,17 @@ export async function POST(req: NextRequest) {
     .filter((s): s is TestPlanStep => s !== null)
     .slice(0, 3);
   const telemetryInsights: string[] = [...telemetryFacts.insights];
+  if (trackFeedbackApplied.length > 0) {
+    const moves = trackFeedbackApplied
+      .slice(0, 5)
+      .map((m) => {
+        const unit = m.unit ? ` ${m.unit}` : '';
+        return `${setupParamLabel(m.param_key)} ${m.from}${unit} → ${m.to}${unit}`;
+      });
+    telemetryInsights.unshift(
+      `Past driver feedback for this track (${trackFeedback.notes} note${trackFeedback.notes === 1 ? '' : 's'}) moved the setup: ${moves.join('; ')}.`
+    );
+  }
   if (publicSameTrackSubmissions.length > 0) {
     telemetryInsights.push(
       `This track has little setup data for this session, so ${publicSameTrackSubmissions.length} public setup${publicSameTrackSubmissions.length === 1 ? '' : 's'} for the same track from other sessions were added at a lower weight.`

@@ -568,6 +568,151 @@ export function applyFeedbackAdjustments(params: {
 }
 
 // ---------------------------------------------------------------------------
+// Past-feedback learning (this track + car class)
+// ---------------------------------------------------------------------------
+//
+// Every feedback note stored for this track and class carries the deltas that
+// were applied to the recommendation it answered. Read together, they say
+// which way drivers (and the analysis of their notes) kept moving this car at
+// this circuit. A new recommendation applies a damped average of those deltas
+// so the generator starts closer to what drivers already asked for, instead of
+// repeating the same correction every time.
+//
+// Rules: same weather only (a wet note says nothing about a dry setup); notes
+// from the same session type count full, notes from another session count
+// less; older notes fade (half-life 60 days); "low" confidence counts least.
+// The mean is damped by half and capped at 15% of the parameter span, so one
+// strong note cannot turn the setup around.
+
+export interface TrackFeedbackNote {
+  param_key?: unknown;
+  delta?: unknown;
+  confidence?: unknown;
+}
+
+export interface TrackFeedbackRecord {
+  created_at: string;
+  conditions: string | null;
+  session_type: string | null;
+  adjustments: TrackFeedbackNote[];
+}
+
+export interface TrackFeedbackAdjustment {
+  param_key: string;
+  /** Weighted mean delta asked for by past feedback, in the param's unit. */
+  delta: number;
+  /** Number of feedback notes that asked to move this parameter. */
+  notes: number;
+}
+
+export interface TrackFeedbackSummary {
+  /** Feedback notes used for this track and car class. */
+  notes: number;
+  adjustments: TrackFeedbackAdjustment[];
+}
+
+const FEEDBACK_CONFIDENCE_WEIGHT: Record<string, number> = { high: 1, medium: 0.6, low: 0.3 };
+const FEEDBACK_OTHER_SESSION_WEIGHT = 0.6;
+const FEEDBACK_HALF_LIFE_DAYS = 60;
+const TRACK_FEEDBACK_DAMPING = 0.5;
+const MAX_TRACK_FEEDBACK_DELTA_FRACTION = 0.15;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function summarizeTrackFeedback(
+  records: TrackFeedbackRecord[],
+  params: { conditions: string; sessionType: string; now?: number }
+): TrackFeedbackSummary {
+  const now = params.now ?? Date.now();
+  const perParam = new Map<string, { weighted: number; weight: number; notes: number }>();
+  let notesUsed = 0;
+
+  for (const record of records) {
+    if (record.conditions && record.conditions !== params.conditions) continue;
+    if (!Array.isArray(record.adjustments) || record.adjustments.length === 0) continue;
+    const created = Date.parse(record.created_at);
+    const ageDays = Number.isFinite(created) ? Math.max(0, (now - created) / DAY_MS) : 0;
+    const recency = Math.pow(0.5, ageDays / FEEDBACK_HALF_LIFE_DAYS);
+    const sessionFactor =
+      record.session_type === params.sessionType ? 1 : FEEDBACK_OTHER_SESSION_WEIGHT;
+    let used = false;
+
+    for (const entry of record.adjustments) {
+      const key = typeof entry?.param_key === "string" ? entry.param_key : null;
+      const delta = typeof entry?.delta === "number" && Number.isFinite(entry.delta) ? entry.delta : null;
+      if (!key || delta === null || delta === 0) continue;
+      const confidence =
+        typeof entry.confidence === "string" && entry.confidence in FEEDBACK_CONFIDENCE_WEIGHT
+          ? FEEDBACK_CONFIDENCE_WEIGHT[entry.confidence]
+          : 0.5;
+      const weight = confidence * recency * sessionFactor;
+      if (weight <= 0) continue;
+      const agg = perParam.get(key) ?? { weighted: 0, weight: 0, notes: 0 };
+      agg.weighted += delta * weight;
+      agg.weight += weight;
+      agg.notes += 1;
+      perParam.set(key, agg);
+      used = true;
+    }
+    if (used) notesUsed += 1;
+  }
+
+  const adjustments: TrackFeedbackAdjustment[] = [];
+  for (const [param_key, agg] of perParam) {
+    if (agg.weight <= 0) continue;
+    const delta = agg.weighted / agg.weight;
+    if (Math.abs(delta) < 0.05) continue;
+    adjustments.push({ param_key, delta, notes: agg.notes });
+  }
+  return { notes: notesUsed, adjustments };
+}
+
+export function applyTrackFeedbackBias(params: {
+  base: GeneratedRecommendation;
+  paramRanges: ParamRange[];
+  overrides: TrackOverride[];
+  feedback: TrackFeedbackSummary | null | undefined;
+}): GeneratedRecommendation {
+  const { base, paramRanges, overrides, feedback } = params;
+  if (!feedback || feedback.adjustments.length === 0) return base;
+
+  const adjustments: DeltaAdjustment[] = feedback.adjustments.map((entry) => ({
+    param_key: entry.param_key,
+    delta: entry.delta * TRACK_FEEDBACK_DAMPING,
+    reason:
+      `Past driver feedback at this track (${entry.notes} note${entry.notes === 1 ? "" : "s"}) ` +
+      `asked for ${entry.delta > 0 ? "+" : ""}${Number(entry.delta.toFixed(2))} here`,
+  }));
+
+  return applyDeltas({
+    base,
+    paramRanges,
+    overrides,
+    adjustments,
+    origin: "feedback_adjusted",
+    maxDeltaFraction: MAX_TRACK_FEEDBACK_DELTA_FRACTION,
+    modelSuffix: "track-feedback-v1",
+    confidenceMultiplier: 1.0,
+  });
+}
+
+/** Moves a feedback layer actually made: keys whose value changed and whose
+ * rationale now says feedback_adjusted. Used for the one-line insight. */
+export function feedbackMoves(
+  before: Record<string, number>,
+  after: GeneratedRecommendation
+): { param_key: string; from: number; to: number; unit: string }[] {
+  const moves: { param_key: string; from: number; to: number; unit: string }[] = [];
+  for (const [param_key, to] of Object.entries(after.generated_setup)) {
+    const prior = after.rationale[param_key];
+    if (prior?.origin !== "feedback_adjusted") continue;
+    const from = before[param_key];
+    if (typeof from !== "number" || from === to) continue;
+    moves.push({ param_key, from, to, unit: prior.unit ?? "" });
+  }
+  return moves;
+}
+
+// ---------------------------------------------------------------------------
 // Team & driver trait bias (deterministic)
 // ---------------------------------------------------------------------------
 //
