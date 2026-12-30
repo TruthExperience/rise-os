@@ -675,8 +675,9 @@ export function wetStartingSetup(
 //
 // F1 Manager gives each driver a slightly different ideal balance, so the
 // same starting setup can be good for one driver and bad for the other. This
-// table holds small bias shifts for well-known drivers based on their usual
-// real-world preference. It only moves the starting point for a new session:
+// table holds small bias shifts for every F1 driver on the recent game
+// rosters based on their usual real-world preference. It only moves the
+// starting point for a new session:
 // once the driver reports feedback on a setup, that feedback and the current
 // setup own the anchor as before.
 //
@@ -767,6 +768,102 @@ const FM_DRIVER_PREFERENCES: FmDriverPreference[] = [
     aliases: ["alexander albon", "alex albon", "albon"],
     summary: "stable rear and strong traction",
     biasShift: { oversteer: -0.008, braking: 0.006, cornering: 0.004, traction: 0.01 },
+  },
+  {
+    name: "Lance Stroll",
+    aliases: ["lance stroll", "stroll"],
+    summary: "stable rear, smooth inputs and late braking",
+    biasShift: { oversteer: -0.006, braking: 0.008, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Esteban Ocon",
+    aliases: ["esteban ocon", "ocon"],
+    summary: "stable rear, smooth inputs and strong traction",
+    biasShift: { oversteer: -0.008, braking: 0.006, cornering: 0.004, traction: 0.01 },
+  },
+  {
+    name: "Logan Sargeant",
+    aliases: ["logan sargeant", "sargeant"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.006, braking: 0.004, cornering: 0.002, traction: 0.006 },
+  },
+  {
+    name: "Yuki Tsunoda",
+    aliases: ["yuki tsunoda", "tsunoda"],
+    summary: "sharp front end, aggressive rotation and strong cornering",
+    biasShift: { oversteer: 0.014, braking: 0.008, cornering: 0.01, straights: 0.002 },
+  },
+  {
+    name: "Daniel Ricciardo",
+    aliases: ["daniel ricciardo", "ricciardo"],
+    summary: "late braking, confident trail braking and strong traction",
+    biasShift: { oversteer: -0.002, braking: 0.014, cornering: 0.006, traction: 0.006 },
+  },
+  {
+    name: "Zhou Guanyu",
+    aliases: ["zhou guanyu", "guanyu zhou", "zhou"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.006, braking: 0.008, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Nico Hulkenberg",
+    aliases: ["nico hulkenberg", "hulkenberg"],
+    summary: "consistent, stable and strong under braking",
+    biasShift: { oversteer: -0.004, braking: 0.012, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Kevin Magnussen",
+    aliases: ["kevin magnussen", "magnussen"],
+    summary: "aggressive with a sharp front end",
+    biasShift: { oversteer: 0.012, braking: 0.006, cornering: 0.008, straights: 0.004 },
+  },
+  {
+    name: "Kimi Antonelli",
+    aliases: ["kimi antonelli", "andrea kimi antonelli", "antonelli"],
+    summary: "sharp front end, strong rotation and qualifying pace",
+    biasShift: { oversteer: 0.012, braking: 0.004, cornering: 0.01, straights: 0.006 },
+  },
+  {
+    name: "Oliver Bearman",
+    aliases: ["oliver bearman", "ollie bearman", "bearman"],
+    summary: "smooth, strong braking and a stable rear",
+    biasShift: { oversteer: -0.004, braking: 0.01, cornering: 0.006, traction: 0.008 },
+  },
+  {
+    name: "Gabriel Bortoleto",
+    aliases: ["gabriel bortoleto", "bortoleto"],
+    summary: "smooth with a stable rear and strong traction",
+    biasShift: { oversteer: -0.006, braking: 0.006, cornering: 0.006, traction: 0.01 },
+  },
+  {
+    name: "Jack Doohan",
+    aliases: ["jack doohan", "doohan"],
+    summary: "smooth with a stable rear and strong traction",
+    biasShift: { oversteer: -0.004, braking: 0.004, cornering: 0.004, traction: 0.008 },
+  },
+  {
+    name: "Isack Hadjar",
+    aliases: ["isack hadjar", "hadjar"],
+    summary: "sharp front end and aggressive rotation for qualifying",
+    biasShift: { oversteer: 0.012, braking: 0.004, cornering: 0.01, straights: 0.004 },
+  },
+  {
+    name: "Liam Lawson",
+    aliases: ["liam lawson", "lawson"],
+    summary: "aggressive with a sharp front end",
+    biasShift: { oversteer: 0.01, braking: 0.006, cornering: 0.008, straights: 0.002 },
+  },
+  {
+    name: "Franco Colapinto",
+    aliases: ["franco colapinto", "colapinto"],
+    summary: "sharp front end, late braking and aggressive rotation",
+    biasShift: { oversteer: 0.01, braking: 0.008, cornering: 0.008, straights: 0.002 },
+  },
+  {
+    name: "Arvid Lindblad",
+    aliases: ["arvid lindblad", "lindblad"],
+    summary: "sharp front end, strong cornering and smooth inputs",
+    biasShift: { oversteer: 0.006, braking: 0.004, cornering: 0.01, traction: 0.004 },
   },
 ];
 
