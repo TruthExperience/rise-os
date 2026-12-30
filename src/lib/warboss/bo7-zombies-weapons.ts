@@ -3170,6 +3170,161 @@ const RAW: RawWeapon[] = [
       "name": "CODMunity",
       "url": "https://codmunity.gg/weapon/bo7/hawker-hx"
     }
+  },
+  {
+    "id": "bo7-zombies-grimhawk",
+    "name": "Grimhawk",
+    "className": "Special",
+    "rankLabel": "#14 overall",
+    "roleLabel": "Zombies",
+    "tier": "B",
+    "tierLabel": "B tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "P.T. Expanse Mag"
+      },
+      {
+        "slot": "Optic",
+        "item": "PrismaTech Affirm 2x"
+      }
+    ],
+    "why": [
+      "CODMETAHUB lists it at #14 overall in B tier on the Black Ops 7 Zombies board (Dec 29, 2026 sync).",
+      "The recommended Zombies build uses 2 attachments. CODMETAHUB publishes no loadout code for this sheet, so apply the attachments by hand."
+    ],
+    "howTo": "Use its special effect and keep a backup gun for raw damage. Aim for headshots and Pack-a-Punch when points allow.",
+    "pairLabel": "Pair with",
+    "pair": "An LMG or assault rifle for the main horde.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo7-zombies/grimhawk"
+    }
+  },
+  {
+    "id": "bo7-zombies-roc-20mm",
+    "name": "Roc 20mm",
+    "className": "Special",
+    "rankLabel": "#28 overall",
+    "roleLabel": "Zombies",
+    "tier": "C",
+    "tierLabel": "C tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Rear Grip",
+        "item": "Vivax Quick Grip"
+      },
+      {
+        "slot": "Stock",
+        "item": "VAS Prowler Stock"
+      }
+    ],
+    "why": [
+      "CODMETAHUB lists it at #28 overall in C tier on the Black Ops 7 Zombies board (Dec 29, 2026 sync).",
+      "The recommended Zombies build uses 2 attachments. CODMETAHUB publishes no loadout code for this sheet, so apply the attachments by hand."
+    ],
+    "howTo": "Use its special effect and keep a backup gun for raw damage. Aim for headshots and Pack-a-Punch when points allow.",
+    "pairLabel": "Pair with",
+    "pair": "An LMG or assault rifle for the main horde.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo7-zombies/roc-20mm"
+    }
+  },
+  {
+    "id": "bo7-zombies-siren",
+    "name": "Siren",
+    "className": "Special",
+    "rankLabel": "#48 overall",
+    "roleLabel": "Zombies",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "MFS Deflection Core"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Soma-81 Grip"
+      }
+    ],
+    "why": [
+      "CODMETAHUB lists it at #48 overall in D tier on the Black Ops 7 Zombies board (Dec 29, 2026 sync).",
+      "The recommended Zombies build uses 2 attachments. CODMETAHUB publishes no loadout code for this sheet, so apply the attachments by hand."
+    ],
+    "howTo": "Use its special effect and keep a backup gun for raw damage. Aim for headshots and Pack-a-Punch when points allow.",
+    "pairLabel": "Pair with",
+    "pair": "An LMG or assault rifle for the main horde.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo7-zombies/siren"
+    }
+  },
+  {
+    "id": "bo7-zombies-nx-ravager",
+    "name": "NX Ravager",
+    "className": "Special",
+    "rankLabel": "#51 overall",
+    "roleLabel": "Zombies",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "TriBolt"
+      },
+      {
+        "slot": "Optic",
+        "item": "Greaves Ultra Zoom"
+      }
+    ],
+    "why": [
+      "CODMETAHUB lists it at #51 overall in D tier on the Black Ops 7 Zombies board (Dec 29, 2026 sync).",
+      "The recommended Zombies build uses 2 attachments. CODMETAHUB publishes no loadout code for this sheet, so apply the attachments by hand."
+    ],
+    "howTo": "Use its special effect and keep a backup gun for raw damage. Aim for headshots and Pack-a-Punch when points allow.",
+    "pairLabel": "Pair with",
+    "pair": "An LMG or assault rifle for the main horde.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo7-zombies/nx-ravager"
+    }
+  },
+  {
+    "id": "bo7-zombies-gdl-havoc",
+    "name": "GDL Havoc",
+    "className": "Special",
+    "rankLabel": "#53 overall",
+    "roleLabel": "Zombies",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "MFS Airstrike Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Aberrant Grip"
+      }
+    ],
+    "why": [
+      "CODMETAHUB lists it at #53 overall in D tier on the Black Ops 7 Zombies board (Dec 29, 2026 sync).",
+      "The recommended Zombies build uses 2 attachments. CODMETAHUB publishes no loadout code for this sheet, so apply the attachments by hand."
+    ],
+    "howTo": "Use its special effect and keep a backup gun for raw damage. Aim for headshots and Pack-a-Punch when points allow.",
+    "pairLabel": "Pair with",
+    "pair": "An LMG or assault rifle for the main horde.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo7-zombies/gdl-havoc"
+    }
   }
 ]
 

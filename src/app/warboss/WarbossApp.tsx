@@ -343,7 +343,7 @@ export default function WarbossApp() {
             >
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <h3 className="text-base font-extrabold tracking-tight text-white">
-                  CODM boards cover all 124 weapons on each board.
+                  CODM boards cover the full live roster: 130 weapons, 131 in DMZ: Recon.
                 </h3>
                 <span
                   className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
@@ -357,11 +357,15 @@ export default function WarbossApp() {
                 badge, 15 show U, and BestLoadout publishes no codes). 96 more
                 use SmithBase player-ranked Gunsmith builds with slots and
                 in-game gunsmith codes; SmithBase publishes no S/A/B tier, so
-                those sheets show U. DMZ: Recon uses the same Gunsmith builds
-                as Multiplayer. BR-tagged builds stay off both boards and live
-                on the CODM Battle Royale board. CODM Zombies has no board
-                because no current full-roster Zombies build source was
-                verified.
+                those sheets show U. The MX Guardian uses a zilliongamer build
+                with five unlabeled attachments. Dobvra, Nail Gun, JAK-12 and
+                SP-R 208 have no current published build, and MicroMG 9mm is
+                DMZ: Recon only, so those five are 0-attachment roster entries
+                (PickOrBan roster). DMZ: Recon uses the same Gunsmith builds as
+                Multiplayer and adds MicroMG 9mm. BR-tagged builds stay off
+                both boards and live on the CODM Battle Royale board. CODM
+                Zombies has no board because no current full-roster Zombies
+                build source was verified.
               </p>
               <p className="mt-3 text-[11px] font-semibold">
                 <a
@@ -386,14 +390,14 @@ export default function WarbossApp() {
             >
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <h3 className="text-base font-extrabold tracking-tight text-white">
-                  No single BR source covers all 124 CODM weapons; 55 have
+                  No single BR source covers all 130 CODM weapons; 55 have
                   current published BR builds.
                 </h3>
                 <span
                   className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
                   style={{ color: game.accent }}
                 >
-                  Battle Royale · 55 builds · 69 roster entries
+                  Battle Royale · 55 builds · 75 roster entries
                 </span>
               </div>
               <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
@@ -401,14 +405,15 @@ export default function WarbossApp() {
                 MobileMatters (6), KeyGold (1) and Esports Guides (1) publish
                 Battle Royale builds for 55 weapons: 6 S tier, 5 A tier, 2 B
                 tier and 42 untiered. 31 of the 55 carry an in-game loadout
-                code (13 BestLoadout, 18 SmithBase). The other 69 weapons stay
+                code (13 BestLoadout, 18 SmithBase). The other 75 weapons stay
                 on the board as roster entries with 0 attachments and say no
-                current BR build is published; older 2022-2023 codsito BR
+                current BR build is published; that includes the six weapons
+                added to the roster on Dec 30, 2026. Older 2022-2023 codsito BR
                 pages are not shown because they are out of date. A broader
-                Dec 26, 2026 recheck of MobileMatters, BestLoadout, Shwoom,
-                ReviByte, non-English guides and other sources found no extra
-                verified current BR build. Warboss does not copy Multiplayer
-                builds onto this board.
+                Dec 26-30, 2026 recheck of MobileMatters, BestLoadout, Shwoom,
+                ReviByte, PickOrBan, non-English guides and other sources found
+                no extra verified current BR build. Warboss does not copy
+                Multiplayer builds onto this board.
               </p>
               <p className="mt-3 text-[11px] font-semibold">
                 <a
@@ -434,22 +439,22 @@ export default function WarbossApp() {
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <h3 className="text-base font-extrabold tracking-tight text-white">
                   {gameId === "bo7-zombies"
-                    ? "Black Ops 7 Zombies covers all 49 weapons."
-                    : "Black Ops 6 Zombies covers all 52 weapons."}
+                    ? "Black Ops 7 Zombies covers all 54 weapons."
+                    : "Black Ops 6 Zombies covers all 54 weapons."}
                 </h3>
                 <span
                   className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
                   style={{ color: game.accent }}
                 >
                   {gameId === "bo7-zombies"
-                    ? "Zombies · 49 builds · 48 loadout codes"
-                    : "Zombies · 52 builds · no loadout codes"}
+                    ? "Zombies · 54 builds · 48 loadout codes"
+                    : "Zombies · 54 builds · no loadout codes"}
                 </span>
               </div>
               <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
                 {gameId === "bo7-zombies"
-                  ? "CODMETAHUB's Black Ops 7 Zombies board (Dec 21, 2026 sync) ranks all 49 weapons in three tiers: Meta 5, A Tier 18 and D Tier 26. Each sheet carries one recommended Zombies build. CODMETAHUB lists the same build and code as CODMunity on all 49 weapons; 48 list a loadout code and VST lists N/A. Sheets keep CODMunity's TTK and EaseScore figures. The board is separate from the Black Ops 7 Multiplayer board, so tiers and builds can differ."
-                  : "CODMETAHUB's Black Ops 6 Zombies board (Dec 21, 2026 sync) ranks all 52 weapons in three tiers: Meta 9, A Tier 17 and D Tier 26. Each sheet carries one recommended Zombies build, tagged High Rounds, Camo Grind or Pack-a-Punchers. CODMETAHUB lists the same build as CODMunity on all 52 weapons. CODMETAHUB publishes no loadout codes for this board, and CODMunity publishes no stat boxes for these builds. Olympia has a one-attachment build (Cut-Off Stock); D1.3 Sector has four."}
+                  ? "CODMETAHUB's Black Ops 7 Zombies board ranks all 54 weapons: Meta 5, A Tier 18, B Tier 1, C Tier 1 and D Tier 29 (Dec 21 and Dec 29, 2026 syncs). Each sheet carries one recommended Zombies build. The 49 sheets from the Dec 21 sync match CODMunity's build and code; 48 list a loadout code and VST lists N/A. The five sheets added Dec 30, 2026 (Grimhawk, Roc 20mm, Siren, NX Ravager and GDL Havoc) use CODMETAHUB's Dec 29 board: 1-2 attachments each and no loadout codes. Sheets keep CODMunity's TTK and EaseScore figures where listed. The board is separate from the Black Ops 7 Multiplayer board, so tiers and builds can differ."
+                  : "CODMETAHUB's Black Ops 6 board ranks all 54 Zombies weapons: Meta 9, A Tier 17 and D Tier 28 (Dec 21 and Dec 29, 2026 syncs); the old Black Ops 6 Zombies URL now points to this board. The 52 sheets from the Dec 21 sync match CODMunity's build and are tagged High Rounds, Camo Grind or Pack-a-Punchers. The two sheets added Dec 30, 2026 (X52 Resonator and Nail Gun) use CODMETAHUB's Dec 29 board: no attachments, no loadout code and the Versatile tag. CODMETAHUB publishes no loadout codes for this board, and CODMunity publishes no stat boxes for these builds. Olympia has a one-attachment build (Cut-Off Stock); D1.3 Sector has four."}
               </p>
             </aside>
           )}
@@ -543,25 +548,28 @@ export default function WarbossApp() {
             >
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <h3 className="text-base font-extrabold tracking-tight text-white">
-                  PUBG: Battlegrounds covers all 47 table weapons; 45 have
-                  Ethilos attachment picks.
+                  PUBG: Battlegrounds lists 48 weapons; 45 have Ethilos
+                  attachment picks.
                 </h3>
                 <span
                   className="shrink-0 font-mono text-[9px] uppercase tracking-[0.16em]"
                   style={{ color: game.accent }}
                 >
-                  Battle Royale · 47 weapons · 45 builds
+                  Battle Royale · 48 weapons · 45 builds
                 </span>
               </div>
               <p className="mt-2 max-w-3xl text-xs leading-relaxed text-white/55 sm:text-[13px]">
                 Ethilos (updated Dec 11, 2026; patch 43.2 with Update 44.2
-                items read Dec 11, 2026) lists 47 firearms. 45 have recommended
-                attachments across muzzle, grip, magazine, stock and sight
-                (1-5 slots per gun). P90 has only a built-in Red Dot Sight and
-                Sawed-off takes no attachments, so those two are roster entries
-                with 0 slots. Ethilos publishes no tier or share code;
-                attachments are looted during a match. Repeating Crossbow is not
-                in Ethilos&apos;s table.
+                items read Dec 11, 2026) lists 47 firearms in its table. 45 have
+                recommended attachments across muzzle, grip, magazine, stock
+                and sight (1-5 slots per gun). P90 has only a built-in Red Dot
+                Sight and Sawed-off takes no attachments, so those two are
+                roster entries with 0 slots. Ethilos publishes no tier or share
+                code; attachments are looted during a match. The Repeating
+                Crossbow, added in Update 44.2, is not in Ethilos&apos;s table
+                yet; its note gives attachment rules only (Tactical Stock and
+                scopes up to 6x, no magazine), so its sheet is a third roster
+                entry with 0 attachments and no invented build.
               </p>
             </aside>
           )}
