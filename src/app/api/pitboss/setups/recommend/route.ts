@@ -25,7 +25,7 @@ import {
   type TestPlanStep,
 } from '@/lib/pitboss/setup-engine';
 import { deriveTelemetryInsights } from '@/lib/pitboss/setup-engine-telemetry-insights';
-import { setupParamLabel } from '@/lib/pitboss/setup-labels';
+import { PARC_FERME_ALLOWED_TEXT, setupParamLabel } from '@/lib/pitboss/setup-labels';
 import { getTyreChoiceRule, isTyreCompound } from '@/lib/pitboss/tyre-choice';
 import {
   fetchParamRanges,
@@ -659,17 +659,16 @@ export async function POST(req: NextRequest) {
     );
   }
   if (parc_ferme === true) {
-    const allowed = 'front wing aero, on/off-throttle differential, front brake bias and the four tyre pressures';
     if (parcFermeHeldBack.length > 0) {
       const held = parcFermeHeldBack
         .slice(0, 8)
         .map((m) => `${setupParamLabel(m.param_key)} ${m.from} → ${m.to}`);
       telemetryInsights.push(
-        `Parc fermé is on: only ${allowed} can change. Held back ${held.join('; ')}${parcFermeHeldBack.length > 8 ? ' and more' : ''}, kept at the base setup value.`
+        `Parc fermé is on: only ${PARC_FERME_ALLOWED_TEXT} can change. Held back ${held.join('; ')}${parcFermeHeldBack.length > 8 ? ' and more' : ''}, kept at the base setup value.`
       );
     } else {
       telemetryInsights.push(
-        `Parc fermé is on: only ${allowed} can change. No held-back moves.`
+        `Parc fermé is on: only ${PARC_FERME_ALLOWED_TEXT} can change. No held-back moves.`
       );
     }
   }

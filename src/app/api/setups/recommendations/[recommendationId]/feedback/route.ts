@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { getAuthedDriver } from '@/lib/getSupabaseUserId';
 import { pbSetupFeedback } from '@/lib/pitboss-llm';
 import { applyFeedbackAdjustments, applyParcFermeToFeedbackMoves, isParcFermeAllowedParam, planComplaintMoves, resolveBounds, type BalanceEffect, type FeedbackAdjustment, type GeneratedRecommendation, type ParcFermeBlockedMove } from '@/lib/pitboss/setup-engine';
-import { setupParamEffect, setupParamLabel } from '@/lib/pitboss/setup-labels';
+import { PARC_FERME_ALLOWED_TEXT, setupParamEffect, setupParamLabel } from '@/lib/pitboss/setup-labels';
 import { fetchParamRanges, fetchOverrides } from '@/lib/pitboss/setup-engine-data';
 import { fetchTelemetryContext } from '@/lib/pitboss/setup-engine-telemetry';
 
@@ -60,7 +60,6 @@ function summaryForBlockedParcFerme(
   blocked: ParcFermeBlockedMove[],
   allowedChanges: number
 ): string {
-  const allowed = 'front wing aero, on/off-throttle differential, front brake bias and the four tyre pressures';
   const names = blocked
     .slice(0, 8)
     .map((m) => setupParamLabel(m.param_key));
@@ -68,7 +67,7 @@ function summaryForBlockedParcFerme(
   const allowedNote = allowedChanges > 0
     ? `The moves below use only the sliders parc fermé allows.`
     : `No allowed slider could make a move for this feedback.`;
-  return `Parc fermé is on: only ${allowed} can change. Parc fermé blocked ${names.join(', ')}${rest}; ${blocked.length === 1 ? 'this slider keeps' : 'these sliders keep'} the current setup value. ${allowedNote}`;
+  return `Parc fermé is on: only ${PARC_FERME_ALLOWED_TEXT} can change. Parc fermé blocked ${names.join(', ')}${rest}; ${blocked.length === 1 ? 'this slider keeps' : 'these sliders keep'} the current setup value. ${allowedNote}`;
 }
 
 // One entry per blocked slider: the worker's parc_ferme_held_back list first

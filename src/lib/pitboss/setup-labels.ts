@@ -20,6 +20,12 @@ export function setupParamLabel(key: string): string {
   )
 }
 
+// Parc fermé: the sliders that may still change, in words. Shared by the setup
+// page, the generator route and the feedback route so the three messages stay
+// the same. The rule itself lives in PARC_FERME_ALLOWED_PARAMS (setup-engine).
+export const PARC_FERME_ALLOWED_TEXT =
+  'front wing aero, on/off-throttle differential, front brake bias and the four tyre pressures';
+
 // ---------------------------------------------------------------------------
 // What each param does to the car
 // ---------------------------------------------------------------------------

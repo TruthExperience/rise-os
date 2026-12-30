@@ -19,7 +19,7 @@ import {
   type SetupSection,
 } from '@/components/setups/SetupDisplay'
 import CopyButton from '@/components/warboss/CopyButton'
-import { setupParamLabel } from '@/lib/pitboss/setup-labels'
+import { PARC_FERME_ALLOWED_TEXT, setupParamLabel } from '@/lib/pitboss/setup-labels'
 import { getTyreChoiceRule, TYRE_CHOICE_LABELS } from '@/lib/pitboss/tyre-choice'
 
 interface CarClass {
@@ -1239,7 +1239,7 @@ export default function SetupsPage() {
               <span className="text-xs text-gray-300">
                 Parc fermé is on
                 <span className="block text-gray-500 mt-0.5">
-                  Only front wing aero, on/off-throttle differential, front brake bias and the four tyre pressures can change after the base setup. Other moves are held back and listed.
+                  Only {PARC_FERME_ALLOWED_TEXT} can change after the base setup. Other moves are held back and listed.
                 </span>
               </span>
             </label>
