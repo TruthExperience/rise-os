@@ -33,6 +33,22 @@ export function answerEngineerQuestion(plan: RaceEngineerPlan, rawQuestion: stri
   if (!q) return "Ask me about your best lap, pace, tyres, fuel or pit plan.";
   if (plan.calls.length === 0) return "No engineer calls in this session yet.";
 
+  if (/\b(theoretical|ideal|potential|perfect|best sectors|combined sectors)\b/.test(q)) {
+    if (plan.theoreticalBestLap == null || plan.bestSectorTimes == null) {
+      return "No valid sector times to build a theoretical lap.";
+    }
+    const sectors = `${plan.bestSectorTimes.sector1.toFixed(3)}s + ${plan.bestSectorTimes.sector2.toFixed(3)}s + ${plan.bestSectorTimes.sector3.toFixed(3)}s`;
+    const gap = plan.bestLap != null ? plan.bestLap - plan.theoreticalBestLap : null;
+    return (
+      `Theoretical best lap: ${fmtLapTime(plan.theoreticalBestLap)} from your best sectors (${sectors}).` +
+      (gap != null && gap > 0.0005
+        ? ` Your best lap is ${gap.toFixed(3)}s slower than that.`
+        : plan.bestLap != null
+          ? " Your best lap matches it."
+          : "")
+    );
+  }
+
   if (/\b(best|fastest|purple)\b/.test(q)) {
     if (plan.bestLap == null) return "No valid lap time in this session yet.";
     return `Best lap: ${plan.bestLapNum != null ? `lap ${plan.bestLapNum}, ` : ""}${fmtLapTime(plan.bestLap)}.`;
@@ -218,6 +234,11 @@ export function answerCoachQuestion(
     const parts = [
       `Total delta ${cmp.totalDeltaSeconds >= 0 ? "+" : ""}${cmp.totalDeltaSeconds.toFixed(3)}s vs lap ${report.referenceLapNum}.`,
     ];
+    const sd = cmp.sectorDeltas;
+    if (sd && [sd.sector1, sd.sector2, sd.sector3].every((v) => Number.isFinite(v))) {
+      const fmtDelta = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}s`;
+      parts.push(`Sectors: S1 ${fmtDelta(sd.sector1)}, S2 ${fmtDelta(sd.sector2)}, S3 ${fmtDelta(sd.sector3)}.`);
+    }
     if (cmp.biggestLossZone) {
       parts.push(
         `Biggest loss ${cmp.biggestLossZone.lostSeconds.toFixed(2)}s between ${Math.round(cmp.biggestLossZone.startDist)}m and ${Math.round(cmp.biggestLossZone.endDist)}m.`

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   nearestSetup,
+  nextFeedbackHint,
   setupToBiasKeyed,
   neutralAnchorBias,
   startingSetupForLean,
@@ -310,6 +311,8 @@ export async function POST(req: NextRequest) {
         // Recorded feedback points the best setup still violates (empty when
         // it satisfies every rating). Names the old ratings to review/reset.
         broken_feedback: result.brokenFeedback,
+        // Bias whose next rating narrows the search most (null when pinned).
+        next_feedback: nextFeedbackHint(currentFeedback),
         current_feedback: currentFeedback,
       },
       { status: 200 },
