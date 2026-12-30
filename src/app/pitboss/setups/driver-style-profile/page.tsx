@@ -136,7 +136,11 @@ export default function DriverStyleProfilePage() {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Failed to save style profile')
-      setSavedMessage('Style profile saved. Future setup recommendations will use this.')
+      setSavedMessage(
+        data.comparison_bias_error
+          ? `Style profile saved. ${data.comparison_bias_error}`
+          : 'Style profile saved. Future setup recommendations will use this.'
+      )
     } catch (err: any) {
       setError(`${err?.name ?? 'Error'}: ${err?.message ?? String(err)} | ${err?.stack?.split('\n')[1]?.trim() ?? 'no stack'}`)
     } finally {

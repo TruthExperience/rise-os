@@ -2024,8 +2024,9 @@ export function applyDriverStyleBias(params: {
 // Unlike CAR_FEEL_PARAM_MAP above (a fixed lookup keyed by one of 5 enum
 // values), this layer's weight map is arbitrary and per-driver — generated
 // once from driver_style_profiles.comparison_drivers + car_feel_notes (see
-// the `comparison_bias` action in /api/pitboss/llm) and cached on the row
-// until those text fields change. This function only ever *applies* that
+// the style profile save route and the `comparison_bias` action in
+// /api/pitboss/llm) and cached on the row until those text fields change.
+// This function only ever *applies* that
 // cached map; it does not call the LLM itself, keeping this file free of
 // I/O the same way every other bias layer here is.
 //

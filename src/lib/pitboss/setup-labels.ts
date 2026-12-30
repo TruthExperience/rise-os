@@ -85,6 +85,8 @@ const SETUP_PARAM_EFFECTS: Record<string, string> = {
     'up = stronger engine braking: more rear stability and deceleration on entry; down = less engine braking, more rotation',
 };
 
+export const SETUP_PARAM_KEYS = Object.keys(SETUP_PARAM_EFFECTS);
+
 export function setupParamEffect(key: string): string {
   return (
     SETUP_PARAM_EFFECTS[key] ??

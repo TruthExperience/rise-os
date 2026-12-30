@@ -479,6 +479,20 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // Comparison-driver bias — the LLM-derived weight map generated from
+  // comparison_drivers/car_feel_notes freetext (see driving-style route).
+  // A no-op if that generation hasn't run yet for this driver (null/empty
+  // comparison_bias), same as every other optional layer above. Runs before
+  // parc fermé so a blocked slider is reset like any other base layer.
+  if (driverStyleProfile?.comparison_bias) {
+    engineResult = applyComparisonBias({
+      base: engineResult,
+      paramRanges,
+      overrides,
+      comparisonBias: driverStyleProfile.comparison_bias,
+    });
+  }
+
   // Parc fermé: the base setup layers above ran as usual. A race with parc
   // fermé on may only change the allowed sliders, so every other move goes
   // back to the base setup value and is reported as held back. The balance
@@ -497,19 +511,6 @@ export async function POST(req: NextRequest) {
       paramRanges,
       overrides,
       balanceTarget: balance_target as BalanceTarget,
-    });
-  }
-
-  // Comparison-driver bias — the LLM-derived weight map generated from
-  // comparison_drivers/car_feel_notes freetext (see driving-style route).
-  // A no-op if that generation hasn't run yet for this driver (null/empty
-  // comparison_bias), same as every other optional layer above.
-  if (driverStyleProfile?.comparison_bias) {
-    engineResult = applyComparisonBias({
-      base: engineResult,
-      paramRanges,
-      overrides,
-      comparisonBias: driverStyleProfile.comparison_bias,
     });
   }
 

@@ -350,7 +350,8 @@ export interface DriverStyleProfileData {
   car_feel_preference: CarFeelPreference;
   preferred_race_length: string;
   assists: Record<string, unknown>;
-  // LLM-generated from comparison_drivers + car_feel_notes (see the
+  // LLM-generated from comparison_drivers + car_feel_notes when the style
+  // profile is saved (driving-style route; shared prompt with the
   // `comparison_bias` action in /api/pitboss/llm/route.ts). Null/empty
   // until the driver has saved those freetext fields at least once since
   // that generation path was added. applyComparisonBias treats either
