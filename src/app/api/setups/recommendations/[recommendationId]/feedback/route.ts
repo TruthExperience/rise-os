@@ -283,8 +283,9 @@ export async function POST(
     model:            rec.model,
   };
 
-  // One complaint = at most two moves, and a slider already at its limit is
-  // replaced by the next parameter for the same effect (see planComplaintMoves).
+  // A complaint moves every slider the feedback names that can legally move,
+  // and a slider already at its limit is replaced by the next parameter for
+  // the same effect (see planComplaintMoves).
   // Every check below then uses these effective moves, so the reported and
   // stored adjustments match the values that actually change.
   const planned = planComplaintMoves({ base, paramRanges, overrides, adjustments: validated });

@@ -994,7 +994,7 @@ interface NarrativeCornerInput {
   fullThrottleDist: number | null;
   applicationSmoothness: number;
   issues: DetectedIssue[];
-  /** Time gained (negative) or lost (positive) through this corner vs the reference lap. */
+  /** Time gained (negative) or lost (positive) from the braking point to the corner exit vs the reference lap. */
   deltaVsReferenceSeconds: number | null;
 }
 
@@ -1043,7 +1043,7 @@ interface CoachingNarrative {
 function buildCoachSystemPrompt(speedUnit: SpeedUnit): string {
   const unitLabel = speedUnitLabel(speedUnit);
   return `You are PitBoss's sim-racing driving coach for F1 UDP telemetry.
-You are given the ALREADY-COMPUTED structured output of a deterministic telemetry analysis for one lap: lap time, an optional comparison against a reference lap, a per-corner breakdown (braking point/pressure/duration, trail-brake %, min corner speed, throttle application point, distance from apex to throttle, full-throttle point, throttle smoothness 0-1, time gained/lost through the corner vs the reference lap, and any detected issues), and a per-straight breakdown (length, top speed and where it was reached, average throttle 0-1, % of the straight with DRS active, and time delta vs the reference lap across that straight if available).
+You are given the ALREADY-COMPUTED structured output of a deterministic telemetry analysis for one lap: lap time, an optional comparison against a reference lap, a per-corner breakdown (braking point/pressure/duration, trail-brake %, min corner speed, throttle application point, distance from apex to throttle, full-throttle point, throttle smoothness 0-1, time gained/lost from the braking point to the corner exit vs the reference lap, and any detected issues), and a per-straight breakdown (length, top speed and where it was reached, average throttle 0-1, % of the straight with DRS active, and time delta vs the reference lap across that straight if available).
 
 Your job is ONLY to interpret these numbers in plain, encouraging but honest coaching language. Do not invent facts, distances, or times that are not present in the data. Do not contradict the numbers given. If a value is missing or looks like a sensor gap (e.g. fullThrottleDist is null), say so rather than guessing.
 
@@ -1054,7 +1054,7 @@ Field names are internal variable names, not driving vocabulary — describe wha
 How the measurements are defined (use this to interpret them correctly):
 - A straight's avgThrottle is measured only over the flat-out part: from the first moment the car reaches full throttle to the start of the next braking zone. The exit ramp out of the previous corner and the braking zone are excluded, so a value clearly below 0.9 means real lifts in the middle of the straight, while a value near 1.0 means the driver was flat out.
 - distFromApexToThrottle is how far past the apex the driver first reached a sustained 30%+ throttle. A value of 0 means the driver was already on meaningful throttle at the apex, which is good and is not missing data. Only call the throttle "late" when this number is genuinely large.
-- Each corner's deltaVsReferenceSeconds is the time lost (positive) or gained (negative) through that corner versus the reference lap, measured from the comparison curve. Null or absent means there is no reliable comparison there. Use it to rank corners by time at stake.
+- Each corner's deltaVsReferenceSeconds is the time lost (positive) or gained (negative) from the start of that corner's braking zone to the corner exit versus the reference lap, measured from the comparison curve. Null or absent means there is no reliable comparison there. Use it to rank corners by time at stake.
 - An engine over-rev issue means the engine sat on the rev limiter for several frames in one gear — a missed or late upshift.
 - Lockup issues are a proxy (a sudden collapse in braking g under heavy braking), not a certainty. Word them as "possible" lockups.
 
@@ -1147,7 +1147,7 @@ function buildDeterministicSuggestions(input: NarrativeInput): string[] {
 
   if (worstCorner && worstCornerDelta != null && worstCornerDelta > 0.05) {
     suggestions.push(
-      `Corner ${worstCorner.id + 1} is your biggest corner loss: ${worstCornerDelta.toFixed(2)}s vs lap ${input.referenceLapNum} through the corner. ${deterministicCornerSuggestion(worstCorner)}`
+      `Corner ${worstCorner.id + 1} is your biggest corner loss: ${worstCornerDelta.toFixed(2)}s vs lap ${input.referenceLapNum} from the braking point to the corner exit. ${deterministicCornerSuggestion(worstCorner)}`
     );
   }
 
@@ -1297,7 +1297,7 @@ function buildDeterministicNarrative(input: NarrativeInput): CoachingNarrative {
     }
     if (c.deltaVsReferenceSeconds != null) {
       const sign = c.deltaVsReferenceSeconds >= 0 ? '+' : '';
-      parts.push(`${sign}${c.deltaVsReferenceSeconds.toFixed(2)}s vs the reference lap through this corner.`);
+      parts.push(`${sign}${c.deltaVsReferenceSeconds.toFixed(2)}s vs the reference lap from the braking point to the corner exit.`);
     }
     cornerNotes.set(c.id, parts.join(' '));
     cornerSuggestions.set(c.id, deterministicCornerSuggestion(c));
@@ -1703,27 +1703,30 @@ export async function buildCoachingReport(
 
   const corners = detectCorners(lap.frames);
 
-  // Time gained (negative) or lost (positive) through each corner versus the
-  // reference lap: the change in the comparison delta between the corner's
-  // entry and exit distance. Null when there is no comparison or the curve
-  // around the corner was unreliable.
-  const cornerDeltas = new Map<number, number | null>();
-  for (const corner of corners) {
-    if (!comparison) {
-      cornerDeltas.set(corner.id, null);
-      continue;
-    }
-    const atEntry = deltaAtDistance(comparison.deltaCurve, corner.entryDist);
-    const atExit = deltaAtDistance(comparison.deltaCurve, corner.exitDist);
-    cornerDeltas.set(corner.id, atEntry != null && atExit != null ? atExit - atEntry : null);
-  }
-
   const cornerAnalysis = corners.map((corner, idx) => {
     const braking = analyzeBraking(lap.frames, corner, corners[idx - 1] ?? null);
     const throttle = analyzeThrottle(lap.frames, corner, corners[idx + 1] ?? null);
     const cornerIssues = detectIssues(framesInRange(lap.frames, corner.entryDist - 50, corner.exitDist + 50), limiterRpm, speedUnit);
     return { corner, braking, throttle, issues: cornerIssues };
   });
+
+  // Time gained (negative) or lost (positive) through each corner versus the
+  // reference lap: the change in the comparison delta from the start of the
+  // corner's braking zone (brakePointDist, which can sit before corner entry)
+  // to the corner exit. Straights already end at the next brake point, so
+  // braking losses count with the corner and are not skipped. Null when there
+  // is no comparison or the curve around the corner was unreliable.
+  const cornerDeltas = new Map<number, number | null>();
+  for (const { corner, braking } of cornerAnalysis) {
+    if (!comparison) {
+      cornerDeltas.set(corner.id, null);
+      continue;
+    }
+    const startDist = Math.min(braking.brakePointDist, corner.entryDist);
+    const atStart = deltaAtDistance(comparison.deltaCurve, startDist);
+    const atExit = deltaAtDistance(comparison.deltaCurve, corner.exitDist);
+    cornerDeltas.set(corner.id, atStart != null && atExit != null ? atExit - atStart : null);
+  }
 
   // Straights end at the next corner's brake point (not its steering
   // entry) so the braking zone doesn't drag down the straight's throttle

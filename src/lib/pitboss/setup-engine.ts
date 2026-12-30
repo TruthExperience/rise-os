@@ -554,12 +554,14 @@ const MAX_FEEDBACK_DELTA_FRACTION = 0.25;
 // Correction limits (shared by every layer that corrects the car balance)
 // ---------------------------------------------------------------------------
 //
-// A correction layer fixes one problem, so it makes at most two moves: a
-// primary parameter and one helper (which also serves as the substitute when
-// the primary is already at its limit). The base blend itself is not capped:
-// it blends whole setups, not single fixes.
+// A background correction layer (past feedback, balance target, telemetry
+// corner move) makes at most two moves: a primary parameter and one helper
+// (which also serves as the substitute when the primary is already at its
+// limit). A direct driver complaint is not capped here: it moves every slider
+// the feedback names that can legally move (see planComplaintMoves). The base
+// blend itself is not capped: it blends whole setups, not single fixes.
 
-/** Most moves one correction layer may make. */
+/** Most moves one background correction layer may make. */
 export const MAX_CORRECTION_MOVES = 2;
 
 // Parameters that background layers (past driver feedback, balance target)
@@ -784,11 +786,12 @@ export interface PlannedComplaintMove<T extends DeltaAdjustment = DeltaAdjustmen
 
 /**
  * Turn the adjustments the model derived from one driver complaint into the
- * moves the engine will apply: at most MAX_CORRECTION_MOVES params, each
- * checked against its legal range. A requested slider that cannot move (at
- * its limit) is replaced by the next parameter for the same balance effect;
- * if no substitute exists it is dropped. Repeated keys are summed first, the
- * same way applyDeltas combines them.
+ * moves the engine will apply: one move per slider the feedback names, each
+ * checked against its legal range (callers may pass maxMoves to cap it). A
+ * requested slider that cannot move (at its limit) is replaced by the next
+ * parameter for the same balance effect; if no substitute exists it is
+ * dropped. Repeated keys are summed first, the same way applyDeltas combines
+ * them.
  */
 export function planComplaintMoves<T extends DeltaAdjustment>(params: {
   base: GeneratedRecommendation;
@@ -797,7 +800,7 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
   adjustments: T[];
   maxMoves?: number;
 }): PlannedComplaintMove<T>[] {
-  const { base, paramRanges, overrides, adjustments, maxMoves = MAX_CORRECTION_MOVES } = params;
+  const { base, paramRanges, overrides, adjustments, maxMoves = Number.POSITIVE_INFINITY } = params;
   const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
   const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
 
