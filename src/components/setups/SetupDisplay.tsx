@@ -45,6 +45,26 @@ export interface CoachSuggestion {
 
 export const COACH_SUGGESTION_KEY = 'rise-os.pitboss.setups.coach-suggestion'
 
+export interface TyreChoiceInfo {
+  label: string
+  reason: string
+}
+
+/**
+ * Reads the tyre choice line the recommend route writes first in
+ * telemetry_insights: "Tyre choice: Medium. Dry race: ...". Saved setups keep
+ * telemetry_insights, so the choice comes back with them without a new column.
+ */
+export function parseTyreChoiceInsight(insights?: string[] | null): TyreChoiceInfo | null {
+  if (!Array.isArray(insights)) return null
+  for (const line of insights) {
+    if (typeof line !== 'string') continue
+    const match = /^Tyre choice:\s*([^.]+)\.\s*(.*)$/.exec(line.trim())
+    if (match) return { label: match[1].trim(), reason: match[2].trim() }
+  }
+  return null
+}
+
 /** Reads the pending coach suggestion written by the coaching panel. */
 export function parseCoachSuggestion(raw: string | null): CoachSuggestion | null {
   if (!raw) return null

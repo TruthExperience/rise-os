@@ -13,6 +13,8 @@ import {
   applyBalanceTargetBias,
   applyTrackFeedbackBias,
   applyWeatherBias,
+  applyTyreChoiceBias,
+  resolveTyreChoice,
   applyCoachValuesBias,
   summarizeTrackFeedback,
   feedbackMoves,
@@ -23,6 +25,7 @@ import {
 } from '@/lib/pitboss/setup-engine';
 import { deriveTelemetryInsights } from '@/lib/pitboss/setup-engine-telemetry-insights';
 import { setupParamLabel } from '@/lib/pitboss/setup-labels';
+import { getTyreChoiceRule, isTyreCompound } from '@/lib/pitboss/tyre-choice';
 import {
   fetchParamRanges,
   fetchOverrides,
@@ -72,6 +75,9 @@ interface RecommendRequestBody {
   // (param_key -> target value). A direct request: each named slider moves to
   // its target, clamped to the legal range.
   coach_values?: Record<string, number> | null;
+  // Tyre compound the setup is tuned for. "auto" or null lets the generator
+  // pick one from the conditions, session type and track archetype.
+  tyre_compound?: 'auto' | 'supersoft' | 'soft' | 'medium' | 'hard' | 'intermediate' | 'wet' | null;
 }
 
 const CONDITIONS = ['dry', 'wet', 'mixed'] as const;
@@ -117,6 +123,7 @@ export async function POST(req: NextRequest) {
     career_driver_id = null,
     balance_target = null,
     coach_values = null,
+    tyre_compound = null,
   } = body;
 
   if (balance_target != null && !BALANCE_TARGETS.includes(balance_target as (typeof BALANCE_TARGETS)[number])) {
@@ -155,6 +162,47 @@ export async function POST(req: NextRequest) {
   ) {
     return NextResponse.json(
       { error: 'coach_values must be an object of param_key -> number or null' },
+      { status: 400 }
+    );
+  }
+  if (
+    tyre_compound != null &&
+    tyre_compound !== 'auto' &&
+    !isTyreCompound(tyre_compound)
+  ) {
+    return NextResponse.json(
+      { error: 'tyre_compound must be one of: auto, supersoft, soft, medium, hard, intermediate, wet' },
+      { status: 400 }
+    );
+  }
+
+  // Tyre rules for this car class: F2 career locks the tyres to the set the
+  // game gives for the round and session, and F2 has no intermediate. Fetch
+  // the class code so an unavailable compound is refused here and the setup
+  // is not tuned for a tyre the game cannot fit.
+  let carClassCode: string | null = null;
+  let carClassCategory: string | null = null;
+  try {
+    const { data: classRow } = await supabaseAdmin
+      .schema('pitboss')
+      .from('car_classes')
+      .select('code, category')
+      .eq('id', car_class_id)
+      .maybeSingle();
+    if (classRow) {
+      const row = classRow as { code?: string | null; category?: string | null };
+      carClassCode = row.code ?? null;
+      carClassCategory = row.category ?? null;
+    }
+  } catch {
+    // Best effort: with no class row the full F1 compound set is allowed.
+  }
+  const tyreRule = getTyreChoiceRule({ carClassCode, category: carClassCategory });
+  if (isTyreCompound(tyre_compound) && !tyreRule.compounds.includes(tyre_compound)) {
+    return NextResponse.json(
+      {
+        error: `tyre_compound ${tyre_compound} is not available for this car class (allowed: ${tyreRule.compounds.join(', ')})`,
+      },
       { status: 400 }
     );
   }
@@ -337,6 +385,25 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // Tyre choice: "auto" (or null) picks a compound from conditions, session
+  // type and track archetype; a driver pick is used as given. The setup is
+  // tuned for that compound, after the weather layer so rain moves are not
+  // applied twice.
+  const tyreChoice = resolveTyreChoice({
+    conditions,
+    sessionType: session_type,
+    archetype: trackArchetype,
+    requested: tyre_compound === 'auto' ? null : tyre_compound,
+    rule: tyreRule,
+  });
+  engineResult = applyTyreChoiceBias({
+    base: engineResult,
+    paramRanges,
+    overrides,
+    choice: tyreChoice,
+    conditions,
+  });
+
   // Layer the deterministic team/driver bias on top, only if either source
   // was actually requested and resolved to a real row.
   if (teamTraits || careerDriverStats) {
@@ -506,7 +573,12 @@ export async function POST(req: NextRequest) {
     })
     .filter((s): s is TestPlanStep => s !== null)
     .slice(0, 3);
-  const telemetryInsights: string[] = [...telemetryFacts.insights];
+  // The tyre choice is the first insight line so the page can read it back
+  // from a saved setup (no extra database column is needed).
+  const telemetryInsights: string[] = [
+    `Tyre choice: ${tyreChoice.label}. ${tyreChoice.reason}`,
+    ...telemetryFacts.insights,
+  ];
   const coachMoves: string[] = [];
   for (const key of Object.keys(coachValues)) {
     const from = preCoachSetup[key];

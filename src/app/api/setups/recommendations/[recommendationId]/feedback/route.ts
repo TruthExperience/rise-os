@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getAuthedDriver } from '@/lib/getSupabaseUserId';
 import { pbSetupFeedback } from '@/lib/pitboss-llm';
-import { applyFeedbackAdjustments, planComplaintMoves, resolveBounds, type FeedbackAdjustment, type GeneratedRecommendation } from '@/lib/pitboss/setup-engine';
+import { applyFeedbackAdjustments, planComplaintMoves, resolveBounds, type BalanceEffect, type FeedbackAdjustment, type GeneratedRecommendation } from '@/lib/pitboss/setup-engine';
 import { setupParamEffect } from '@/lib/pitboss/setup-labels';
 import { fetchParamRanges, fetchOverrides } from '@/lib/pitboss/setup-engine-data';
 import { fetchTelemetryContext } from '@/lib/pitboss/setup-engine-telemetry';
@@ -15,6 +15,31 @@ const SETUP_FEEDBACK_TIMEOUT_MS = 55_000;
 
 const MAX_FEEDBACK_LENGTH = 2000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Balance problems the driver's words name. When the complaint names exactly
+// one, planComplaintMoves fills in every slider that fixes it, so the setup
+// moves everything that helps even if the model named only a few. A mixed
+// complaint (for example understeer in slow corners and oversteer in fast
+// ones) names both, and is left to the model to split.
+function detectBalanceEffects(feedback: string): BalanceEffect[] {
+  const text = feedback.toLowerCase();
+  const front = /\b(understeer\w*|understearing|pushes?|pushing|won['\u2019]?t turn|doesn['\u2019]?t turn|tight)\b/;
+  const rear = /\b(oversteer\w*|overstearing|loose|snapp?(?:y|ed|ing)?|spin(?:s|ning)?|wheelspin|traction)\b/;
+  const effects: BalanceEffect[] = [];
+  if (front.test(text)) effects.push('front_grip');
+  if (rear.test(text)) effects.push('rear_grip');
+  return effects.length === 1 ? effects : [];
+}
+
+function summaryForFilledComplaint(effects: BalanceEffect[]): string {
+  if (effects.includes('front_grip')) {
+    return 'Understeer: moved every slider that gives the front more grip or the rear less.';
+  }
+  if (effects.includes('rear_grip')) {
+    return 'Oversteer: moved every slider that gives the rear more grip or the front less.';
+  }
+  return '';
+}
 
 interface FeedbackRequestBody {
   feedback_text: string;
@@ -139,7 +164,11 @@ export async function POST(
   }
   // Only params that have a range: applyDeltas skips a key it has no range
   // for, so advertising one in the effects block would invite a delta that can
-  // never land.
+  // never land. These are the keys the model may move and the keys the route
+  // accepts back, so every slider with a current value and a legal range is
+  // open to feedback.
+  const movableKeys = param_ranges.map((r) => r.param_key);
+  const movableKeySet = new Set(movableKeys);
   const param_effects = Object.fromEntries(
     param_ranges.map((r) => [r.param_key, setupParamEffect(r.param_key)])
   );
@@ -154,7 +183,7 @@ export async function POST(
   try {
     llmResult = await pbSetupFeedback(
       feedback_text,
-      knownParamKeys,
+      movableKeys,
       {
         car_class_id:  rec.car_class_id,
         track_id:      rec.track_id,
@@ -239,7 +268,7 @@ export async function POST(
   type ValidatedAdjustment = FeedbackAdjustment & { confidence: 'low' | 'medium' | 'high' };
   const validated: ValidatedAdjustment[] = [];
   for (const adj of llmResult.adjustments) {
-    if (!knownParamKeys.includes(adj.param_key)) continue;
+    if (!movableKeySet.has(adj.param_key)) continue;
     if (typeof adj.delta !== 'number' || !Number.isFinite(adj.delta)) continue;
     if (!['low', 'medium', 'high'].includes(adj.confidence)) continue;
     validated.push({
@@ -250,7 +279,48 @@ export async function POST(
     });
   }
 
-  if (validated.length === 0) {
+  // 5b. Build the base recommendation. A slider with a value but no stored
+  //     rationale would be skipped by applyDeltas, so give it a minimal
+  //     rationale here: every slider the feedback can move has one.
+  const baseRationale: GeneratedRecommendation['rationale'] = {
+    ...((rec.rationale ?? {}) as GeneratedRecommendation['rationale']),
+  };
+  for (const r of param_ranges) {
+    if (baseRationale[r.param_key]) continue;
+    const value = generatedSetup[r.param_key];
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    baseRationale[r.param_key] = {
+      value,
+      unit: rangeByKey.get(r.param_key)?.unit ?? '',
+      origin: 'weighted_average',
+      override_applied: false,
+      contributors: [],
+    };
+  }
+  const base: GeneratedRecommendation = {
+    generated_setup: generatedSetup,
+    rationale:        baseRationale,
+    confidence:       Number(rec.confidence),
+    baseline_used:    Boolean(rec.baseline_used),
+    model:            rec.model,
+  };
+
+  // 6. A complaint moves every slider the feedback names that can legally move,
+  //    a slider already at its limit is replaced by the next parameter for the
+  //    same effect, and a complaint about one balance problem fills in every
+  //    slider that fixes it (see planComplaintMoves). Every check below then
+  //    uses these effective moves, so the reported and stored adjustments
+  //    match the values that actually change.
+  const balanceEffects = detectBalanceEffects(feedback_text);
+  const planned = planComplaintMoves({
+    base,
+    paramRanges,
+    overrides,
+    adjustments: validated,
+    fillEffects: balanceEffects,
+  });
+
+  if (planned.length === 0) {
     const { error: logErr } = await supabaseAdmin
       .schema('pitboss')
       .from('setup_feedback')
@@ -258,7 +328,7 @@ export async function POST(
         recommendation_id: recommendationId,
         driver_id:          driver.id,
         feedback_text,
-        llm_adjustments:    [],
+        llm_adjustments:    validated,
         llm_summary:        llmResult.summary,
         llm_tags:           { model: llmResult.model, no_valid_adjustments: true },
       });
@@ -273,28 +343,19 @@ export async function POST(
     );
   }
 
-  // 6. Let the engine apply the deltas — override-aware clamp, per-round cap,
-  //    step-rounding, rationale tracking, and confidence decay all live here.
-  const base: GeneratedRecommendation = {
-    generated_setup: generatedSetup,
-    rationale:        (rec.rationale ?? {}) as GeneratedRecommendation['rationale'],
-    confidence:       Number(rec.confidence),
-    baseline_used:    Boolean(rec.baseline_used),
-    model:            rec.model,
-  };
+  if (validated.length === 0) {
+    // The model returned nothing usable, but the complaint named a balance
+    // problem and the engine filled the moves. Say what was done.
+    llmResult.summary = summaryForFilledComplaint(balanceEffects) || llmResult.summary;
+  }
 
-  // A complaint moves every slider the feedback names that can legally move,
-  // and a slider already at its limit is replaced by the next parameter for
-  // the same effect (see planComplaintMoves).
-  // Every check below then uses these effective moves, so the reported and
-  // stored adjustments match the values that actually change.
-  const planned = planComplaintMoves({ base, paramRanges, overrides, adjustments: validated });
   const effective: ValidatedAdjustment[] = planned.map((plan) => ({
     param_key: plan.adjustment.param_key,
     delta: plan.adjustment.delta,
     reason: plan.adjustment.reason,
     confidence: plan.source ? plan.source.confidence : 'medium',
   }));
+
 
   const adjustedResult = applyFeedbackAdjustments({
     base,
