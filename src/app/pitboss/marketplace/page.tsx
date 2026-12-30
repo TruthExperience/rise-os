@@ -622,6 +622,21 @@ export default function MarketplacePage() {
             </div>
           )}
         </div>
+
+        <div className="rounded-xl border border-gray-800 bg-gray-900 p-4">
+          <p className="text-white text-sm font-semibold">Marketplace policies</p>
+          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+            <Link href="/legal/seller-terms" className="text-gray-400 underline">
+              Seller Terms
+            </Link>
+            <Link href="/legal/buyer-terms" className="text-gray-400 underline">
+              Buyer Terms
+            </Link>
+            <Link href="/legal/refund-policy" className="text-gray-400 underline">
+              Refund Policy
+            </Link>
+          </div>
+        </div>
       </div>
     </div>
   )
