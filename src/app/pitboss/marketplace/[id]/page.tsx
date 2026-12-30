@@ -323,6 +323,21 @@ export default function MarketplaceListingPage({ params }: { params: { id: strin
             <p className="text-gray-600 text-xs text-center">
               Secure card payment through Stripe. The setup unlocks here right after payment.
             </p>
+            <p className="text-gray-600 text-[11px] text-center">
+              By paying you agree to the{' '}
+              <Link href="/legal/buyer-terms" className="text-gray-400 underline">
+                Buyer Terms
+              </Link>
+              ,{' '}
+              <Link href="/legal/seller-terms" className="text-gray-400 underline">
+                Seller Terms
+              </Link>{' '}
+              and{' '}
+              <Link href="/legal/refund-policy" className="text-gray-400 underline">
+                Refund Policy
+              </Link>
+              .
+            </p>
           </div>
         )}
 
