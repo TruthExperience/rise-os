@@ -1,12 +1,15 @@
 // src/lib/pitboss/marketplace-alerts.ts
 //
-// In-app notices for the Setup Marketplace. Alerts are stored per driver in
-// pitboss.marketplace_alerts. A unique index on (driver_id, purchase_id,
-// kind) lets the webhook and the checkout confirm route both notify without
-// duplicate notices.
+// Notices for the Setup Marketplace. Each alert is stored per driver in
+// pitboss.marketplace_alerts as an in-app notice, and a new alert also sends
+// an email when RESEND_API_KEY is set (see marketplace-email.ts). A unique
+// index on (driver_id, purchase_id, kind) lets the webhook and the checkout
+// confirm route both notify without duplicate notices or duplicate emails:
+// only the call that actually inserts the row sends the email.
 
 import { createAdminClient } from '@/lib/supabase/server'
 import { formatMarketplacePrice } from './marketplace'
+import { sendMarketplaceAlertEmail } from './marketplace-email'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -36,9 +39,10 @@ export async function createMarketplaceAlert(
     listingId: string
     title: string
     body: string
+    linkPath?: string
   }
 ) {
-  const { error } = await admin
+  const { data, error } = await admin
     .schema('pitboss')
     .from('marketplace_alerts')
     .upsert(
@@ -52,7 +56,20 @@ export async function createMarketplaceAlert(
       },
       { onConflict: 'driver_id,purchase_id,kind', ignoreDuplicates: true }
     )
-  if (error) console.error('marketplace alert write failed', error)
+    .select('id')
+  if (error) {
+    console.error('marketplace alert write failed', error)
+    return
+  }
+  // The alert already existed (webhook and confirm both fired). Do not email twice.
+  if (!data || data.length === 0) return
+
+  await sendMarketplaceAlertEmail(admin, {
+    driverId: input.driverId,
+    title: input.title,
+    body: input.body,
+    linkPath: input.linkPath ?? '/pitboss/marketplace',
+  })
 }
 
 async function listingTitle(admin: Admin, listingId: string): Promise<string> {
@@ -81,6 +98,7 @@ export async function notifySalePaid(admin: Admin, purchase: AlertPurchase) {
     listingId: purchase.listing_id,
     title: 'Your setup sold',
     body: `"${title}" sold for ${price}. Rise OS keeps ${fee}. You get ${net} before Stripe's payment fee.`,
+    linkPath: '/pitboss/marketplace/sell',
   })
 }
 
@@ -101,6 +119,7 @@ export async function notifyPurchaseProblem(
       kind === 'payment_failed'
         ? `Your payment for "${title}" failed. Open the setup and try again.`
         : `Your checkout for "${title}" expired. You were not charged.`,
+    linkPath: `/pitboss/marketplace/${purchase.listing_id}`,
   })
 }
 
@@ -115,6 +134,7 @@ export async function notifyRefund(admin: Admin, purchase: AlertPurchase, refund
     listingId: purchase.listing_id,
     title: 'Sale refunded',
     body: `"${title}" was refunded (${amount}). The refund comes out of your Stripe balance.`,
+    linkPath: '/pitboss/marketplace/sell',
   })
   await createMarketplaceAlert(admin, {
     driverId: purchase.buyer_driver_id,
@@ -123,6 +143,7 @@ export async function notifyRefund(admin: Admin, purchase: AlertPurchase, refund
     listingId: purchase.listing_id,
     title: 'Purchase refunded',
     body: `Your purchase of "${title}" was refunded (${amount}).`,
+    linkPath: `/pitboss/marketplace/${purchase.listing_id}`,
   })
 }
 
@@ -136,6 +157,7 @@ export async function notifyDispute(admin: Admin, purchase: AlertPurchase) {
     listingId: purchase.listing_id,
     title: 'Sale disputed',
     body: `A buyer disputed "${title}". Add evidence in your Stripe dashboard.`,
+    linkPath: '/pitboss/marketplace/sell',
   })
   await createMarketplaceAlert(admin, {
     driverId: purchase.buyer_driver_id,
@@ -144,5 +166,6 @@ export async function notifyDispute(admin: Admin, purchase: AlertPurchase) {
     listingId: purchase.listing_id,
     title: 'Dispute opened',
     body: `You opened a dispute for "${title}". Stripe will contact you with the outcome.`,
+    linkPath: `/pitboss/marketplace/${purchase.listing_id}`,
   })
 }
