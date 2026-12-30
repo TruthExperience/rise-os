@@ -699,7 +699,7 @@ export const RESTORED_COMMANDS: DiscordCommandDefinition[] = [
       {
         "type": 11,
         "name": "file",
-        "description": "CSV with columns: driver, finish, quali, dnf, dnf_reason, fastest_lap, cleanest_driver, points, sprint_finish",
+        "description": "CSV columns: driver,finish,quali,dnf,dnf_reason,fastest_lap,cleanest_driver,points,sprint_finish",
         "required": true
       },
       {
