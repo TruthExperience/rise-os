@@ -301,6 +301,7 @@ export const pbSetupFeedback = (
     known_param_keys:  knownParamKeys,
     context,
     league,
+    ...(context?.parc_ferme === true ? { parc_ferme: true } : {}),
   }, timeoutMs);
 
 export const pbHealth = () =>
