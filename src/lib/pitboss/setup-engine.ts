@@ -599,6 +599,13 @@ export interface BalanceEffectCandidate {
 // Ordered fixes for the two balance problems, strongest first. The first two
 // usable entries are the normal fix; the rest replace one that is already at
 // its limit (no value left in the wanted direction).
+//
+// Every slider that can change the balance has an entry in BOTH lists, one
+// direction each, so feedback can reach it and an at-limit move always has a
+// substitute. The only setup sliders left out are ballast and fuel load (not
+// balance settings) and brake pressure (braking force, not balance). The
+// protected sliders (camber, toe, tyre pressures) sit at the end of each list:
+// background layers skip them, while a direct complaint can still use them.
 export const BALANCE_EFFECT_CANDIDATES: Record<BalanceEffect, BalanceEffectCandidate[]> = {
   front_grip: [
     { param_key: "front_wing_aero", sign: 1, fraction: 0.12, strength: 0.5, reason: "front wing up gives the front more grip" },
@@ -606,6 +613,21 @@ export const BALANCE_EFFECT_CANDIDATES: Record<BalanceEffect, BalanceEffectCandi
     { param_key: "diff_adjustment_on_throttle", sign: -1, fraction: 0.06, strength: 0.3, reason: "less locking on throttle helps the car rotate" },
     { param_key: "front_brake_bias", sign: -1, fraction: 0.04, strength: 0.25, reason: "less front brake bias helps the car turn in" },
     { param_key: "front_suspension", sign: 1, fraction: 0.05, strength: 0.25, reason: "softer front springs give the front more grip" },
+    { param_key: "rear_wing_aero", sign: -1, fraction: 0.1, strength: 0.35, reason: "less rear wing moves the balance to the front" },
+    { param_key: "rear_arb", sign: 1, fraction: 0.08, strength: 0.3, reason: "a stiffer rear anti-roll bar gives the car more rotation" },
+    { param_key: "diff_adjustment_off_throttle", sign: -1, fraction: 0.06, strength: 0.3, reason: "less locking off throttle lets the car rotate on entry" },
+    { param_key: "front_ride_height", sign: -1, fraction: 0.05, strength: 0.3, reason: "lower front ride height gives the front more downforce" },
+    { param_key: "rear_ride_height", sign: 1, fraction: 0.05, strength: 0.25, reason: "raising the rear ride height moves the balance to the front" },
+    { param_key: "rear_suspension", sign: -1, fraction: 0.05, strength: 0.25, reason: "stiffer rear springs move the balance to the front" },
+    { param_key: "engine_braking", sign: -1, fraction: 0.05, strength: 0.25, reason: "less engine braking lets the rear rotate on entry" },
+    { param_key: "front_camber", sign: -1, fraction: 0.04, strength: 0.3, reason: "more negative front camber gives more front cornering grip" },
+    { param_key: "rear_camber", sign: 1, fraction: 0.04, strength: 0.25, reason: "less negative rear camber moves the balance to the front" },
+    { param_key: "front_toe_out", sign: 1, fraction: 0.04, strength: 0.25, reason: "more front toe-out sharpens turn-in" },
+    { param_key: "rear_toe_in", sign: -1, fraction: 0.04, strength: 0.25, reason: "less rear toe-in gives more rotation" },
+    { param_key: "front_left_tyre_pressure", sign: -1, fraction: 0.03, strength: 0.25, reason: "lower front-left tyre pressure gives more front grip" },
+    { param_key: "front_right_tyre_pressure", sign: -1, fraction: 0.03, strength: 0.25, reason: "lower front-right tyre pressure gives more front grip" },
+    { param_key: "rear_left_tyre_pressure", sign: 1, fraction: 0.03, strength: 0.2, reason: "higher rear-left tyre pressure moves the balance to the front" },
+    { param_key: "rear_right_tyre_pressure", sign: 1, fraction: 0.03, strength: 0.2, reason: "higher rear-right tyre pressure moves the balance to the front" },
   ],
   rear_grip: [
     { param_key: "rear_wing_aero", sign: 1, fraction: 0.12, strength: 0.5, reason: "rear wing up gives the rear more stability" },
@@ -614,27 +636,41 @@ export const BALANCE_EFFECT_CANDIDATES: Record<BalanceEffect, BalanceEffectCandi
     { param_key: "front_brake_bias", sign: 1, fraction: 0.05, strength: 0.25, reason: "more front brake bias makes the car more stable" },
     { param_key: "rear_suspension", sign: 1, fraction: 0.05, strength: 0.25, reason: "softer rear springs give the rear more traction" },
     { param_key: "front_arb", sign: 1, fraction: 0.06, strength: 0.25, reason: "a stiffer front anti-roll bar moves the balance to the rear" },
+    { param_key: "front_wing_aero", sign: -1, fraction: 0.1, strength: 0.35, reason: "less front wing moves the balance to the rear" },
+    { param_key: "diff_adjustment_off_throttle", sign: 1, fraction: 0.06, strength: 0.3, reason: "more locking off throttle adds stability on entry" },
+    { param_key: "rear_ride_height", sign: -1, fraction: 0.05, strength: 0.3, reason: "lower rear ride height gives the rear more downforce" },
+    { param_key: "engine_braking", sign: 1, fraction: 0.05, strength: 0.25, reason: "more engine braking adds rear stability on entry" },
+    { param_key: "front_ride_height", sign: 1, fraction: 0.05, strength: 0.25, reason: "raising the front ride height moves the balance to the rear" },
+    { param_key: "front_suspension", sign: -1, fraction: 0.05, strength: 0.25, reason: "stiffer front springs slow turn-in and steady the rear" },
+    { param_key: "rear_camber", sign: -1, fraction: 0.04, strength: 0.3, reason: "more negative rear camber gives more rear cornering grip" },
+    { param_key: "front_camber", sign: 1, fraction: 0.04, strength: 0.25, reason: "less negative front camber reduces front grip" },
+    { param_key: "rear_toe_in", sign: 1, fraction: 0.04, strength: 0.25, reason: "more rear toe-in adds straight-line stability" },
+    { param_key: "front_toe_out", sign: -1, fraction: 0.04, strength: 0.25, reason: "less front toe-out calms turn-in" },
+    { param_key: "rear_left_tyre_pressure", sign: -1, fraction: 0.03, strength: 0.25, reason: "lower rear-left tyre pressure gives more rear grip" },
+    { param_key: "rear_right_tyre_pressure", sign: -1, fraction: 0.03, strength: 0.25, reason: "lower rear-right tyre pressure gives more rear grip" },
+    { param_key: "front_left_tyre_pressure", sign: 1, fraction: 0.03, strength: 0.2, reason: "higher front-left tyre pressure reduces front grip" },
+    { param_key: "front_right_tyre_pressure", sign: 1, fraction: 0.03, strength: 0.2, reason: "higher front-right tyre pressure reduces front grip" },
   ],
 };
 
-// Which balance problem a move on a param fixes, by direction. Moving a
-// slider one way helps the front; moving it the other way helps the rear.
-const PARAM_MOVE_EFFECT: Record<string, { up: BalanceEffect; down: BalanceEffect }> = {
-  front_wing_aero: { up: "front_grip", down: "rear_grip" },
-  front_arb: { up: "rear_grip", down: "front_grip" },
-  front_suspension: { up: "front_grip", down: "rear_grip" },
-  rear_wing_aero: { up: "rear_grip", down: "front_grip" },
-  rear_arb: { up: "rear_grip", down: "front_grip" },
-  rear_suspension: { up: "rear_grip", down: "front_grip" },
-  diff_adjustment_on_throttle: { up: "rear_grip", down: "front_grip" },
-  front_brake_bias: { up: "rear_grip", down: "front_grip" },
-};
+// Which balance problem a move on a param fixes, by direction. Built from the
+// candidate lists so the two tables can never disagree (an earlier hand-kept
+// copy had rear anti-roll bar up/down inverted and omitted half the sliders).
+const PARAM_MOVE_EFFECT: Record<string, { up?: BalanceEffect; down?: BalanceEffect }> = {};
+for (const effect of Object.keys(BALANCE_EFFECT_CANDIDATES) as BalanceEffect[]) {
+  for (const candidate of BALANCE_EFFECT_CANDIDATES[effect]) {
+    const entry = PARAM_MOVE_EFFECT[candidate.param_key] ?? {};
+    if (candidate.sign > 0) entry.up = effect;
+    else entry.down = effect;
+    PARAM_MOVE_EFFECT[candidate.param_key] = entry;
+  }
+}
 
 export function effectForMove(paramKey: string, delta: number): BalanceEffect | null {
   if (!Number.isFinite(delta) || delta === 0) return null;
   const map = PARAM_MOVE_EFFECT[paramKey];
   if (!map) return null;
-  return delta > 0 ? map.up : map.down;
+  return (delta > 0 ? map.up : map.down) ?? null;
 }
 
 /**
