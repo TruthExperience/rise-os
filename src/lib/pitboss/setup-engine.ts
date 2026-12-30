@@ -550,7 +550,277 @@ function applyDeltas(params: {
 
 const MAX_FEEDBACK_DELTA_FRACTION = 0.25;
 
+// ---------------------------------------------------------------------------
+// Correction limits (shared by every layer that corrects the car balance)
+// ---------------------------------------------------------------------------
+//
+// A correction layer fixes one problem, so it makes at most two moves: a
+// primary parameter and one helper (which also serves as the substitute when
+// the primary is already at its limit). The base blend itself is not capped:
+// it blends whole setups, not single fixes.
+
+/** Most moves one correction layer may make. */
+export const MAX_CORRECTION_MOVES = 2;
+
+// Parameters that background layers (past driver feedback, balance target)
+// must not move on their own: brake pressure, camber, toe and the four tyre
+// pressures. A direct driver complaint (feedback route) or a measured tyre
+// signal (left/right temperature split in the telemetry insight layer) can
+// still ask for them.
+const PROTECTED_BACKGROUND_PARAMS = new Set([
+  "brake_pressure",
+  "front_camber",
+  "rear_camber",
+  "front_toe_out",
+  "rear_toe_in",
+  "front_left_tyre_pressure",
+  "front_right_tyre_pressure",
+  "rear_left_tyre_pressure",
+  "rear_right_tyre_pressure",
+]);
+
+export function isProtectedBackgroundParam(paramKey: string): boolean {
+  return PROTECTED_BACKGROUND_PARAMS.has(paramKey);
+}
+
+export type BalanceEffect = "front_grip" | "rear_grip";
+
+export interface BalanceEffectCandidate {
+  param_key: string;
+  /** +1 raises the slider, -1 lowers it. */
+  sign: 1 | -1;
+  /** Share of the legal span a weight-based layer moves. */
+  fraction: number;
+  /** Relative strength (0..1) for the step-based corner moves. */
+  strength: number;
+  reason: string;
+}
+
+// Ordered fixes for the two balance problems, strongest first. The first two
+// usable entries are the normal fix; the rest replace one that is already at
+// its limit (no value left in the wanted direction).
+export const BALANCE_EFFECT_CANDIDATES: Record<BalanceEffect, BalanceEffectCandidate[]> = {
+  front_grip: [
+    { param_key: "front_wing_aero", sign: 1, fraction: 0.12, strength: 0.5, reason: "front wing up gives the front more grip" },
+    { param_key: "front_arb", sign: -1, fraction: 0.12, strength: 0.4, reason: "a softer front anti-roll bar gives the front more grip" },
+    { param_key: "diff_adjustment_on_throttle", sign: -1, fraction: 0.06, strength: 0.3, reason: "less locking on throttle helps the car rotate" },
+    { param_key: "front_brake_bias", sign: -1, fraction: 0.04, strength: 0.25, reason: "less front brake bias helps the car turn in" },
+    { param_key: "front_suspension", sign: 1, fraction: 0.05, strength: 0.25, reason: "softer front springs give the front more grip" },
+  ],
+  rear_grip: [
+    { param_key: "rear_wing_aero", sign: 1, fraction: 0.12, strength: 0.5, reason: "rear wing up gives the rear more stability" },
+    { param_key: "rear_arb", sign: -1, fraction: 0.12, strength: 0.4, reason: "a softer rear anti-roll bar gives the rear more grip" },
+    { param_key: "diff_adjustment_on_throttle", sign: 1, fraction: 0.08, strength: 0.3, reason: "more locking on throttle calms exit rotation" },
+    { param_key: "front_brake_bias", sign: 1, fraction: 0.05, strength: 0.25, reason: "more front brake bias makes the car more stable" },
+    { param_key: "rear_suspension", sign: 1, fraction: 0.05, strength: 0.25, reason: "softer rear springs give the rear more traction" },
+    { param_key: "front_arb", sign: 1, fraction: 0.06, strength: 0.25, reason: "a stiffer front anti-roll bar moves the balance to the rear" },
+  ],
+};
+
+// Which balance problem a move on a param fixes, by direction. Moving a
+// slider one way helps the front; moving it the other way helps the rear.
+const PARAM_MOVE_EFFECT: Record<string, { up: BalanceEffect; down: BalanceEffect }> = {
+  front_wing_aero: { up: "front_grip", down: "rear_grip" },
+  front_arb: { up: "rear_grip", down: "front_grip" },
+  front_suspension: { up: "front_grip", down: "rear_grip" },
+  rear_wing_aero: { up: "rear_grip", down: "front_grip" },
+  rear_arb: { up: "rear_grip", down: "front_grip" },
+  rear_suspension: { up: "rear_grip", down: "front_grip" },
+  diff_adjustment_on_throttle: { up: "rear_grip", down: "front_grip" },
+  front_brake_bias: { up: "rear_grip", down: "front_grip" },
+};
+
+export function effectForMove(paramKey: string, delta: number): BalanceEffect | null {
+  if (!Number.isFinite(delta) || delta === 0) return null;
+  const map = PARAM_MOVE_EFFECT[paramKey];
+  if (!map) return null;
+  return delta > 0 ? map.up : map.down;
+}
+
+/**
+ * True when `delta` (after the layer's own max fraction is applied) changes
+ * the value on its slider grid in the wanted direction. False when the param
+ * has no legal value left to move to in that direction, or the change rounds
+ * back to the current value.
+ */
+export function paramCanMove(params: {
+  currentValue: number | null | undefined;
+  range: ParamRange;
+  override?: TrackOverride | null;
+  delta: number;
+  maxDeltaFraction: number;
+}): boolean {
+  const { currentValue, range, override, delta, maxDeltaFraction } = params;
+  if (typeof currentValue !== "number" || !Number.isFinite(currentValue)) return false;
+  if (!Number.isFinite(delta) || delta === 0) return false;
+  const { min, max } = resolveBounds(range, override);
+  const span = max - min;
+  const capped = clamp(delta, -span * maxDeltaFraction, span * maxDeltaFraction);
+  const proposed = clamp(currentValue + capped, min, max);
+  const finalValue = roundToStep(proposed, min, range.step, max);
+  return delta > 0 ? finalValue > currentValue : finalValue < currentValue;
+}
+
+function moveCanApply(params: {
+  base: GeneratedRecommendation;
+  rangeByKey: Map<string, ParamRange>;
+  overrideByKey: Map<string, TrackOverride>;
+  paramKey: string;
+  delta: number;
+  maxDeltaFraction: number;
+}): boolean {
+  const { base, rangeByKey, overrideByKey, paramKey, delta, maxDeltaFraction } = params;
+  // applyDeltas skips a param without a rationale entry, so a move there
+  // would be lost: treat it as not movable.
+  if (!base.rationale[paramKey]) return false;
+  const range = rangeByKey.get(paramKey);
+  if (!range) return false;
+  return paramCanMove({
+    currentValue: base.generated_setup[paramKey] ?? range.default_value ?? null,
+    range,
+    override: overrideByKey.get(paramKey) ?? null,
+    delta,
+    maxDeltaFraction,
+  });
+}
+
+// Pick up to `maxMoves` candidates of one balance effect that can actually
+// move. A candidate already at its limit is skipped, so the next parameter
+// for the same effect takes its place.
+function pickEffectCandidates(params: {
+  base: GeneratedRecommendation;
+  rangeByKey: Map<string, ParamRange>;
+  overrideByKey: Map<string, TrackOverride>;
+  effect: BalanceEffect;
+  maxMoves: number;
+  maxDeltaFraction: number;
+  deltaScale?: number;
+  exclude?: Set<string>;
+  skipProtected?: boolean;
+  reasonPrefix: string;
+}): DeltaAdjustment[] {
+  const {
+    base,
+    rangeByKey,
+    overrideByKey,
+    effect,
+    maxMoves,
+    maxDeltaFraction,
+    deltaScale = 1,
+    exclude,
+    skipProtected = false,
+    reasonPrefix,
+  } = params;
+  const chosen: DeltaAdjustment[] = [];
+  const used = new Set(exclude ?? []);
+  for (const candidate of BALANCE_EFFECT_CANDIDATES[effect]) {
+    if (chosen.length >= maxMoves) break;
+    if (used.has(candidate.param_key)) continue;
+    if (skipProtected && isProtectedBackgroundParam(candidate.param_key)) continue;
+    const range = rangeByKey.get(candidate.param_key);
+    if (!range) continue;
+    const override = overrideByKey.get(candidate.param_key) ?? null;
+    const { min, max } = resolveBounds(range, override);
+    const delta = candidate.sign * candidate.fraction * (max - min) * deltaScale;
+    if (!moveCanApply({ base, rangeByKey, overrideByKey, paramKey: candidate.param_key, delta, maxDeltaFraction })) {
+      continue;
+    }
+    chosen.push({
+      param_key: candidate.param_key,
+      delta,
+      reason: `${reasonPrefix}${candidate.reason}`,
+    });
+    used.add(candidate.param_key);
+  }
+  return chosen;
+}
+
 export type FeedbackAdjustment = DeltaAdjustment;
+
+export interface PlannedComplaintMove<T extends DeltaAdjustment = DeltaAdjustment> {
+  /** Move handed to applyDeltas: the kept model move or the substitute. */
+  adjustment: DeltaAdjustment;
+  /** The model adjustment this came from, or null for a substitute. */
+  source: T | null;
+  /** Param the model asked for when this is a substitute, else null. */
+  substituted_for: string | null;
+}
+
+/**
+ * Turn the adjustments the model derived from one driver complaint into the
+ * moves the engine will apply: at most MAX_CORRECTION_MOVES params, each
+ * checked against its legal range. A requested slider that cannot move (at
+ * its limit) is replaced by the next parameter for the same balance effect;
+ * if no substitute exists it is dropped. Repeated keys are summed first, the
+ * same way applyDeltas combines them.
+ */
+export function planComplaintMoves<T extends DeltaAdjustment>(params: {
+  base: GeneratedRecommendation;
+  paramRanges: ParamRange[];
+  overrides: TrackOverride[];
+  adjustments: T[];
+  maxMoves?: number;
+}): PlannedComplaintMove<T>[] {
+  const { base, paramRanges, overrides, adjustments, maxMoves = MAX_CORRECTION_MOVES } = params;
+  const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
+  const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
+
+  const grouped = new Map<string, { delta: number; reasons: string[]; source: T }>();
+  for (const adj of adjustments) {
+    if (!adj || typeof adj.param_key !== "string") continue;
+    if (typeof adj.delta !== "number" || !Number.isFinite(adj.delta) || adj.delta === 0) continue;
+    const prior = grouped.get(adj.param_key);
+    if (prior) {
+      prior.delta += adj.delta;
+      if (adj.reason) prior.reasons.push(adj.reason);
+    } else {
+      grouped.set(adj.param_key, {
+        delta: adj.delta,
+        reasons: adj.reason ? [adj.reason] : [],
+        source: adj,
+      });
+    }
+  }
+
+  const chosen: PlannedComplaintMove<T>[] = [];
+  const used = new Set<string>();
+
+  for (const [paramKey, entry] of grouped) {
+    if (chosen.length >= maxMoves) break;
+    if (used.has(paramKey)) continue;
+    if (!rangeByKey.has(paramKey)) continue;
+
+    if (moveCanApply({ base, rangeByKey, overrideByKey, paramKey, delta: entry.delta, maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION })) {
+      chosen.push({
+        adjustment: { param_key: paramKey, delta: entry.delta, reason: entry.reasons.join("; ") },
+        source: entry.source,
+        substituted_for: null,
+      });
+      used.add(paramKey);
+      continue;
+    }
+
+    // The requested slider has no room left: pick one alternative parameter
+    // for the same balance effect.
+    const effect = effectForMove(paramKey, entry.delta);
+    if (!effect) continue;
+    const substitute = pickEffectCandidates({
+      base,
+      rangeByKey,
+      overrideByKey,
+      effect,
+      maxMoves: 1,
+      maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION,
+      exclude: used,
+      reasonPrefix: `${paramKey.replace(/_/g, " ")} is at its limit; `,
+    })[0];
+    if (!substitute) continue;
+    chosen.push({ adjustment: substitute, source: null, substituted_for: paramKey });
+    used.add(substitute.param_key);
+  }
+
+  return chosen;
+}
 
 export function applyFeedbackAdjustments(params: {
   base: GeneratedRecommendation;
@@ -558,8 +828,13 @@ export function applyFeedbackAdjustments(params: {
   overrides: TrackOverride[];
   adjustments: FeedbackAdjustment[];
 }): GeneratedRecommendation {
+  const planned = planComplaintMoves(params);
+  if (planned.length === 0) return params.base;
   return applyDeltas({
-    ...params,
+    base: params.base,
+    paramRanges: params.paramRanges,
+    overrides: params.overrides,
+    adjustments: planned.map((p) => p.adjustment),
     origin: "feedback_adjusted",
     maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION,
     modelSuffix: "feedback",
@@ -675,19 +950,72 @@ export function applyTrackFeedbackBias(params: {
   const { base, paramRanges, overrides, feedback } = params;
   if (!feedback || feedback.adjustments.length === 0) return base;
 
-  const adjustments: DeltaAdjustment[] = feedback.adjustments.map((entry) => ({
-    param_key: entry.param_key,
-    delta: entry.delta * TRACK_FEEDBACK_DAMPING,
-    reason:
-      `Past driver feedback at this track (${entry.notes} note${entry.notes === 1 ? "" : "s"}) ` +
-      `asked for ${entry.delta > 0 ? "+" : ""}${Number(entry.delta.toFixed(2))} here`,
-  }));
+  const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
+  const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
+
+  // Rank by the share of the legal span each note asked for (a 0.4 level
+  // wing ask and a 0.4 psi pressure ask are not the same size). Protected
+  // params are never moved by old notes: only a direct complaint or a
+  // measured tyre signal may move brake pressure, camber, toe or pressures.
+  const ranked: Array<{ param_key: string; delta: number; notes: number; share: number }> = [];
+  for (const entry of feedback.adjustments) {
+    if (isProtectedBackgroundParam(entry.param_key)) continue;
+    const range = rangeByKey.get(entry.param_key);
+    if (!range) continue;
+    const { min, max } = resolveBounds(range, overrideByKey.get(entry.param_key));
+    const span = max - min;
+    if (!(span > 0)) continue;
+    ranked.push({ param_key: entry.param_key, delta: entry.delta, notes: entry.notes, share: Math.abs(entry.delta) / span });
+  }
+  ranked.sort((a, b) => b.share - a.share);
+
+  const chosen: DeltaAdjustment[] = [];
+  const used = new Set<string>();
+  for (const entry of ranked) {
+    if (chosen.length >= MAX_CORRECTION_MOVES) break;
+    if (used.has(entry.param_key)) continue;
+    const delta = entry.delta * TRACK_FEEDBACK_DAMPING;
+    if (moveCanApply({ base, rangeByKey, overrideByKey, paramKey: entry.param_key, delta, maxDeltaFraction: MAX_TRACK_FEEDBACK_DELTA_FRACTION })) {
+      chosen.push({
+        param_key: entry.param_key,
+        delta,
+        reason:
+          `Past driver feedback at this track (${entry.notes} note${entry.notes === 1 ? "" : "s"}) ` +
+          `asked for ${entry.delta > 0 ? "+" : ""}${Number(entry.delta.toFixed(2))} here`,
+      });
+      used.add(entry.param_key);
+      continue;
+    }
+
+    // Already at its limit: try one other parameter for the same effect.
+    const effect = effectForMove(entry.param_key, entry.delta);
+    if (!effect) continue;
+    const substitute = pickEffectCandidates({
+      base,
+      rangeByKey,
+      overrideByKey,
+      effect,
+      maxMoves: 1,
+      maxDeltaFraction: MAX_TRACK_FEEDBACK_DELTA_FRACTION,
+      deltaScale: TRACK_FEEDBACK_DAMPING,
+      exclude: used,
+      skipProtected: true,
+      reasonPrefix:
+        `Past driver feedback at this track asked to move ${entry.param_key.replace(/_/g, " ")} further, ` +
+        `but it is at its limit; `,
+    })[0];
+    if (!substitute) continue;
+    chosen.push(substitute);
+    used.add(substitute.param_key);
+  }
+
+  if (chosen.length === 0) return base;
 
   return applyDeltas({
     base,
     paramRanges,
     overrides,
-    adjustments,
+    adjustments: chosen,
     origin: "feedback_adjusted",
     maxDeltaFraction: MAX_TRACK_FEEDBACK_DELTA_FRACTION,
     modelSuffix: "track-feedback-v1",
@@ -1525,30 +1853,17 @@ export function applyTelemetryPerformanceBias(params: {
 // The car feel preference is a general personality; this is a specific ask for
 // this track/session. The driver says the car is too pointy or too lazy and
 // the generator moves the values that change balance, in the direction that
-// fixes it. "neutral" is the default and changes nothing. Population
-// fractions are small (the driver can still fine-tune) and capped below the
-// style layer.
+// fixes it. "neutral" is the default and changes nothing. It makes at most
+// MAX_CORRECTION_MOVES moves (primary + helper); the protected params (brake
+// pressure, camber, toe, tyre pressures) are never part of this layer, and a
+// value already at its limit is replaced by the next fix for the same effect.
 const MAX_BALANCE_DELTA_FRACTION = 0.18;
 
 export type BalanceTarget = "neutral" | "more_front_grip" | "more_rear_grip";
 
-const BALANCE_TARGET_PARAM_MAP: Record<BalanceTarget, ParamWeightMap> = {
-  neutral: {},
-  // More front grip: the car turns in better (front wing up, front ARB down,
-  // brake bias slightly back, less rear brake stability needed).
-  more_front_grip: {
-    front_wing_aero: 0.12,
-    front_arb: -0.12,
-    front_brake_bias: -0.04,
-    diff_adjustment_on_throttle: -0.06,
-  },
-  // More rear grip: the car is calmer on exit and under braking.
-  more_rear_grip: {
-    rear_wing_aero: 0.12,
-    rear_arb: -0.12,
-    diff_adjustment_on_throttle: 0.08,
-    front_brake_bias: 0.05,
-  },
+const BALANCE_TARGET_EFFECT: Record<Exclude<BalanceTarget, "neutral">, BalanceEffect> = {
+  more_front_grip: "front_grip",
+  more_rear_grip: "rear_grip",
 };
 
 export function applyBalanceTargetBias(params: {
@@ -1559,27 +1874,26 @@ export function applyBalanceTargetBias(params: {
 }): GeneratedRecommendation {
   const { base, paramRanges, overrides, balanceTarget } = params;
   if (!balanceTarget || balanceTarget === "neutral") return base;
-  const map = BALANCE_TARGET_PARAM_MAP[balanceTarget];
-  if (!map || Object.keys(map).length === 0) return base;
+  const effect = BALANCE_TARGET_EFFECT[balanceTarget];
+  if (!effect) return base;
 
-  const adjustments = accumulateWeightedDeltas({
-    paramRanges,
-    overrides,
-    sources: [
-      {
-        label: `balance target ${balanceTarget.replace(/_/g, " ")}`,
-        normalizedValue: 1,
-        map,
-      },
-    ],
+  const moves = pickEffectCandidates({
+    base,
+    rangeByKey: new Map(paramRanges.map((r) => [r.param_key, r])),
+    overrideByKey: new Map(overrides.map((o) => [o.param_key, o])),
+    effect,
+    maxMoves: MAX_CORRECTION_MOVES,
+    maxDeltaFraction: MAX_BALANCE_DELTA_FRACTION,
+    skipProtected: true,
+    reasonPrefix: `balance target ${balanceTarget.replace(/_/g, " ")}: `,
   });
-  if (adjustments.length === 0) return base;
+  if (moves.length === 0) return base;
 
   return applyDeltas({
     base,
     paramRanges,
     overrides,
-    adjustments,
+    adjustments: moves,
     origin: "trait_adjusted",
     maxDeltaFraction: MAX_BALANCE_DELTA_FRACTION,
     modelSuffix: "balance-target-v1",
@@ -1716,7 +2030,7 @@ export function readTimePerChange(params: {
 // deltas by deriveTelemetryInsights in setup-engine-telemetry-insights.ts.
 // Those deltas are already sized from each param's own range, so the cap
 // here only bounds bad input: it sits below the performance layer's 20%.
-const MAX_TELEMETRY_INSIGHT_DELTA_FRACTION = 0.10;
+export const MAX_TELEMETRY_INSIGHT_DELTA_FRACTION = 0.10;
 
 export function applyTelemetryInsightBias(params: {
   base: GeneratedRecommendation;

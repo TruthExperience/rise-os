@@ -409,6 +409,9 @@ export async function POST(req: NextRequest) {
     overrides,
     driving: cornerDriving,
     rankedSetupCount: engineResult.ranked_setups?.length ?? 0,
+    // Lets corner moves skip a slider already at its limit and use the next
+    // parameter for the same effect instead.
+    currentSetup: engineResult.generated_setup,
   });
   const preInsightSetup = { ...engineResult.generated_setup };
   // Corner-driven moves (understeer / oversteer in the driver's own analysed
