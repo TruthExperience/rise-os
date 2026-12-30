@@ -74,6 +74,30 @@ export function answerEngineerQuestion(plan: RaceEngineerPlan, rawQuestion: stri
     return `${plan.pitStops} pit stop${plan.pitStops === 1 ? "" : "s"}.${stints ? ` Stints: ${stints}.` : ""}`;
   }
 
+  const raceDistanceWord = /\b(last|finish|end|whole race|race distance|to the end|make it|short|enough)\b/.test(q);
+  if (raceDistanceWord && /\b(tyre|tyres|tire|tires)\b/.test(q)) {
+    if (plan.raceLaps == null || plan.lastLapNum == null) {
+      return "Set the race length in laps first, then I can check the tyres against the finish.";
+    }
+    if (plan.tyreLapsLeft == null) return "No tyre wear data yet to predict tyre life.";
+    const toGo = Math.max(0, plan.raceLaps - plan.lastLapNum);
+    if (plan.tyreLapsLeft >= toGo) {
+      return `Yes: about ${plan.tyreLapsLeft} lap${plan.tyreLapsLeft === 1 ? "" : "s"} left on this set, with ${toGo} lap${toGo === 1 ? "" : "s"} to go in the ${plan.raceLaps}-lap race.`;
+    }
+    return `No: about ${plan.tyreLapsLeft} lap${plan.tyreLapsLeft === 1 ? "" : "s"} left on this set, with ${toGo} lap${toGo === 1 ? "" : "s"} still to run in the ${plan.raceLaps}-lap race. Plan a stop or manage the wear.`;
+  }
+  if (raceDistanceWord && /\b(fuel|gas|petrol)\b/.test(q)) {
+    if (plan.raceLaps == null || plan.lastLapNum == null) {
+      return "Set the race length in laps first, then I can check the fuel against the finish.";
+    }
+    if (plan.fuelLaps == null) return "No fuel data yet to predict fuel range.";
+    const toGo = Math.max(0, plan.raceLaps - plan.lastLapNum);
+    if (plan.fuelLaps >= toGo) {
+      return `Yes: fuel for about ${plan.fuelLaps.toFixed(1)} laps, with ${toGo} lap${toGo === 1 ? "" : "s"} to go in the ${plan.raceLaps}-lap race.`;
+    }
+    return `No: fuel for about ${plan.fuelLaps.toFixed(1)} laps, with ${toGo} lap${toGo === 1 ? "" : "s"} still to run in the ${plan.raceLaps}-lap race. Lift and coast to reach the finish.`;
+  }
+
   if (/\b(fuel|gas|petrol)\b/.test(q)) {
     const call = lastMatching(plan, /fuel/);
     return call
@@ -139,6 +163,31 @@ export function answerCoachQuestion(
     return `Corner ${n} was not detected on this lap.`;
   }
 
+  if (
+    /\b(corner|turn)\b/.test(q) &&
+    /\b(worst|weakest|slowest|biggest|most|cost|costing|lose|lost|losing|loss|time)\b/.test(q) &&
+    report.corners.some((c) => c.deltaVsReferenceSeconds != null)
+  ) {
+    const ranked = report.corners
+      .filter((c) => c.deltaVsReferenceSeconds != null)
+      .sort((a, b) => (b.deltaVsReferenceSeconds as number) - (a.deltaVsReferenceSeconds as number))
+      .slice(0, 3);
+    const first = ranked[0];
+    const top = ranked
+      .map(
+        (c) =>
+          `Corner ${c.corner.id + 1} (${
+            (c.deltaVsReferenceSeconds as number) >= 0 ? "+" : ""
+          }${(c.deltaVsReferenceSeconds as number).toFixed(2)}s)`
+      )
+      .join(", ");
+    const lead =
+      (first.deltaVsReferenceSeconds as number) > 0.05
+        ? `Biggest corner losses vs lap ${report.referenceLapNum}: ${top}.`
+        : `No corner lost time vs lap ${report.referenceLapNum}: ${top}.`;
+    return [lead, first.coachingNote, first.suggestion].filter(Boolean).join(" ");
+  }
+
   if (/\b(issue|issues|lockup|lock up|lockups|snap|spin|rev|limiter|mistake|off track)\b/.test(q)) {
     const all = [...report.issues, ...report.corners.flatMap((c) => c.issues)];
     if (all.length === 0) return "No issues were detected on this lap.";
@@ -177,6 +226,17 @@ export function answerCoachQuestion(
     if (cmp.biggestGainZone) {
       parts.push(
         `Best gain ${cmp.biggestGainZone.gainedSeconds.toFixed(2)}s between ${Math.round(cmp.biggestGainZone.startDist)}m and ${Math.round(cmp.biggestGainZone.endDist)}m.`
+      );
+    }
+    const cornerLosses = report.corners
+      .filter((c) => c.deltaVsReferenceSeconds != null && (c.deltaVsReferenceSeconds as number) > 0.05)
+      .sort((a, b) => (b.deltaVsReferenceSeconds as number) - (a.deltaVsReferenceSeconds as number))
+      .slice(0, 3);
+    if (cornerLosses.length > 0) {
+      parts.push(
+        `Worst corners: ${cornerLosses
+          .map((c) => `Corner ${c.corner.id + 1} (${(c.deltaVsReferenceSeconds as number).toFixed(2)}s)`)
+          .join(", ")}.`
       );
     }
     return parts.join(" ");

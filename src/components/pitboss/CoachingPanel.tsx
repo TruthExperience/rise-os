@@ -153,7 +153,7 @@ function CornerCard({
   rating?: Rating;
   onRate?: (r: Rating) => void;
 }) {
-  const { corner: seg, braking, throttle, issues, coachingNote, suggestion } = corner;
+  const { corner: seg, braking, throttle, issues, deltaVsReferenceSeconds, coachingNote, suggestion } = corner;
   const hasMajorIssue = issues.some((iss: DetectedIssue) => iss.severity === "major");
 
   return (
@@ -184,6 +184,14 @@ function CornerCard({
         <div><span style={{ color: "#5B6572" }}>Trail brake</span> {(braking.trailBrakePercent * 100).toFixed(0)}%</div>
         <div><span style={{ color: "#5B6572" }}>Throttle @</span> {throttle.distFromApexToThrottle >= 0 ? "+" : ""}{Math.round(throttle.distFromApexToThrottle)}m from apex</div>
         <div><span style={{ color: "#5B6572" }}>Full throttle</span> {throttle.fullThrottleDist != null ? `${Math.round(throttle.fullThrottleDist)}m` : "—"}</div>
+        {deltaVsReferenceSeconds != null && (
+          <div style={{ gridColumn: "1 / -1" }}>
+            <span style={{ color: "#5B6572" }}>Delta here</span>{" "}
+            <span style={{ color: deltaVsReferenceSeconds <= 0 ? "#00C853" : "#FF5C77", fontWeight: 700 }}>
+              {deltaVsReferenceSeconds >= 0 ? "+" : ""}{deltaVsReferenceSeconds.toFixed(3)}s
+            </span>
+          </div>
+        )}
       </div>
 
       {coachingNote && (
