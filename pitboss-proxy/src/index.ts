@@ -1503,7 +1503,8 @@ Rules:
 6. summary: one sentence naming what the driver asked for and how these adjustments serve it, no praise.
 If feedback doesn't map to any known param, omit it. If feedback is too vague, return an empty adjustments array and explain why in summary.
 TELEMETRY: CONTEXT.telemetry, when non-null, is measured data (lap/sector times, tyre surface/inner temps and wear, setups tried with best laps). Tyre arrays are ordered [rear-left, rear-right, front-left, front-right]. Use it to confirm or contradict the driver's feedback; if telemetry contradicts the feedback, use a smaller delta and lower confidence and say so in reasoning. Cite the specific telemetry value behind each adjustment that uses it. Never invent telemetry. If telemetry is null, rely on the feedback alone. Keep every resulting value inside the parameter's allowed range.
-OUTPUT LIMITS: return at most 6 adjustments, keep each reasoning under 25 words, and keep summary under 60 words. Think briefly. The JSON must be complete.`;
+COVERAGE: check every slider in VALID PARAM KEYS against WHAT MOVING EACH PARAM UP DOES and return one adjustment for EVERY slider that helps the stated problem, across aero, transmission, suspension geometry, suspension, brakes and tyres. Do not stop at a few sliders. Leave ballast and fuel load alone unless the driver names them.
+OUTPUT LIMITS: return every adjustment that helps (there is no count cap), keep each reasoning under 15 words, and keep summary under 60 words. Think briefly. The JSON must be complete.`;
   const prompt = `CONTEXT: ${JSON.stringify(promptContext)}
 DRIVER FEEDBACK: "${feedback_text}"`;
 
@@ -1516,7 +1517,7 @@ DRIVER FEEDBACK: "${feedback_text}"`;
       ],
       // Reasoning models spend part of this budget on hidden thinking; 1024
       // truncated the JSON mid-string (see setup_feedback parse_error rows).
-      max_tokens: 4000,
+      max_tokens: 6000,
       temperature: 0.2,
     },
     env
