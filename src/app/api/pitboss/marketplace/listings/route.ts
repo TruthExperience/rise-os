@@ -4,8 +4,10 @@ import { getAuthedDriver } from '@/lib/getSupabaseUserId'
 import { fetchParamRanges } from '@/lib/pitboss/setup-engine-data'
 import {
   MARKETPLACE_CONDITIONS,
-  MARKETPLACE_CURRENCY,
+  MARKETPLACE_CURRENCIES,
+  MARKETPLACE_DEFAULT_CURRENCY,
   MARKETPLACE_SESSION_TYPES,
+  isMarketplaceCurrency,
   MAX_DESCRIPTION_LENGTH,
   MAX_PRICE_CENTS,
   MAX_TITLE_LENGTH,
@@ -200,6 +202,7 @@ type CreateBody = {
   conditions?: unknown
   session_type?: unknown
   price_cents?: unknown
+  currency?: unknown
   setup_values?: unknown
 }
 
@@ -277,6 +280,17 @@ export async function POST(req: NextRequest) {
     )
   }
 
+  const currencyRaw = typeof body.currency === 'string' ? body.currency.trim().toLowerCase() : ''
+  const currency = currencyRaw || MARKETPLACE_DEFAULT_CURRENCY
+  if (!isMarketplaceCurrency(currency)) {
+    return NextResponse.json(
+      {
+        error: `currency must be one of: ${MARKETPLACE_CURRENCIES.map((c) => c.code).join(', ')}`,
+      },
+      { status: 400 }
+    )
+  }
+
   if (!body.setup_values || typeof body.setup_values !== 'object' || Array.isArray(body.setup_values)) {
     return NextResponse.json({ error: 'setup_values must be an object' }, { status: 400 })
   }
@@ -348,7 +362,7 @@ export async function POST(req: NextRequest) {
       session_type: sessionType,
       setup_values: values,
       price_cents: priceCents,
-      currency: MARKETPLACE_CURRENCY,
+      currency,
       is_active: true,
     })
     .select('id, created_at')

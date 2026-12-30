@@ -5,13 +5,17 @@ import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { setupParamLabel } from '@/lib/pitboss/setup-labels'
 import {
+  DEFAULT_PLATFORM_FEE_PERCENT,
   MARKETPLACE_CONDITIONS,
+  MARKETPLACE_CURRENCIES,
+  MARKETPLACE_DEFAULT_CURRENCY,
   MARKETPLACE_SESSION_TYPES,
   MAX_DESCRIPTION_LENGTH,
   MAX_PRICE_CENTS,
   MAX_TITLE_LENGTH,
   MIN_PRICE_CENTS,
   formatMarketplacePrice,
+  marketplaceCurrencySymbol,
   sessionTypeLabel,
 } from '@/lib/pitboss/marketplace'
 
@@ -58,6 +62,7 @@ export default function SellSetupPage() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [price, setPrice] = useState('')
+  const [currency, setCurrency] = useState<string>(MARKETPLACE_DEFAULT_CURRENCY)
   const [carClassId, setCarClassId] = useState('')
   const [trackId, setTrackId] = useState('')
   const [conditions, setConditions] = useState<(typeof MARKETPLACE_CONDITIONS)[number]>('dry')
@@ -152,11 +157,11 @@ export default function SellSetupPage() {
     }
     const priceCents = Math.round(priceNumber * 100)
     if (priceCents < MIN_PRICE_CENTS) {
-      setError(`The minimum price is ${formatMarketplacePrice(MIN_PRICE_CENTS)}.`)
+      setError(`The minimum price is ${formatMarketplacePrice(MIN_PRICE_CENTS, currency)}.`)
       return
     }
     if (priceCents > MAX_PRICE_CENTS) {
-      setError(`The maximum price is ${formatMarketplacePrice(MAX_PRICE_CENTS)}.`)
+      setError(`The maximum price is ${formatMarketplacePrice(MAX_PRICE_CENTS, currency)}.`)
       return
     }
     if (params.length === 0) {
@@ -177,6 +182,7 @@ export default function SellSetupPage() {
           conditions,
           session_type: sessionType,
           price_cents: priceCents,
+          currency,
           setup_values: values,
         }),
       })
@@ -221,6 +227,24 @@ export default function SellSetupPage() {
       </div>
 
       <div className="px-4 space-y-6">
+        <div className="rounded-xl border border-gray-800 bg-gray-900 p-4">
+          <h2 className="text-white font-bold text-base uppercase tracking-widest mb-2">
+            Seller terms
+          </h2>
+          <ul className="list-disc space-y-1 pl-4 text-xs text-gray-400">
+            <li>
+              Rise OS keeps {feePercent ?? DEFAULT_PLATFORM_FEE_PERCENT}% of each sale as a platform
+              fee.
+            </li>
+            <li>Stripe takes its payment fee from your share.</li>
+            <li>
+              Refunds and losses come out of your Stripe balance. Under Stripe Managed Risk, you
+              cover them, not Rise OS.
+            </li>
+            <li>Buyers pay by card through Stripe, and Stripe pays your share out to you.</li>
+          </ul>
+        </div>
+
         <div>
           <h2 className="text-white font-bold text-base uppercase tracking-widest mb-3">Details</h2>
           <div className="space-y-3">
@@ -243,26 +267,41 @@ export default function SellSetupPage() {
               <p className="text-gray-400 text-xs font-semibold uppercase tracking-wide mb-1.5">
                 Price
               </p>
-              <div className="flex items-center gap-2 rounded-xl bg-gray-900 border border-gray-800 px-4 py-3">
-                <span className="text-gray-400 text-sm">£</span>
-                <input
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  inputMode="decimal"
-                  placeholder="4.99"
-                  className="flex-1 min-w-0 bg-transparent text-white text-sm placeholder-white/20 focus:outline-none"
-                />
+              <div className="flex gap-2">
+                <div className="flex flex-1 min-w-0 items-center gap-2 rounded-xl bg-gray-900 border border-gray-800 px-4 py-3">
+                  <span className="text-gray-400 text-sm">{marketplaceCurrencySymbol(currency)}</span>
+                  <input
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    inputMode="decimal"
+                    placeholder="4.99"
+                    className="flex-1 min-w-0 bg-transparent text-white text-sm placeholder-white/20 focus:outline-none"
+                  />
+                </div>
+                <select
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  aria-label="Currency"
+                  className="rounded-xl bg-gray-900 border border-gray-800 px-3 py-3 text-white text-xs focus:outline-none focus:border-[#E8284A]"
+                >
+                  {MARKETPLACE_CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code.toUpperCase()} — {c.name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <p className="text-gray-500 text-xs mt-1.5">
-                Minimum {formatMarketplacePrice(MIN_PRICE_CENTS)}, maximum{' '}
-                {formatMarketplacePrice(MAX_PRICE_CENTS)}.
+                Minimum {formatMarketplacePrice(MIN_PRICE_CENTS, currency)}, maximum{' '}
+                {formatMarketplacePrice(MAX_PRICE_CENTS, currency)}.
               </p>
               {feeCents !== null && parsedPriceCents !== null && (
                 <p className="text-gray-500 text-xs mt-1">
-                  Rise OS keeps {feePercent}% ({formatMarketplacePrice(feeCents)}). Before
+                  Rise OS keeps {feePercent}% ({formatMarketplacePrice(feeCents, currency)}). Before
                   Stripe&apos;s payment fee, you receive{' '}
-                  {formatMarketplacePrice(parsedPriceCents - feeCents)} per sale. Stripe takes its
-                  payment fee from your share. Refunds and losses come out of your Stripe balance.
+                  {formatMarketplacePrice(parsedPriceCents - feeCents, currency)} per sale. Stripe
+                  takes its payment fee from your share. Refunds and losses come out of your
+                  Stripe balance.
                 </p>
               )}
             </div>
