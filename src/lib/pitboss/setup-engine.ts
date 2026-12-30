@@ -905,7 +905,11 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
   }
 
   // Fill in every other slider that fixes a balance problem the driver named,
-  // skipping sliders the model already moved or that have no room left.
+  // skipping sliders the model already moved or that have no room left. Each
+  // filled slider moves a small step (half the table's normal move), so the
+  // whole set together corrects the balance without rebuilding the car and
+  // making it slower.
+  const FILLED_MOVE_SCALE = 0.5;
   for (const effect of fillEffects) {
     for (const candidate of BALANCE_EFFECT_CANDIDATES[effect]) {
       if (chosen.length >= maxMoves) break;
@@ -914,7 +918,7 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
       if (!range) continue;
       const override = overrideByKey.get(candidate.param_key) ?? null;
       const { min, max } = resolveBounds(range, override);
-      const delta = candidate.sign * candidate.fraction * (max - min);
+      const delta = candidate.sign * candidate.fraction * FILLED_MOVE_SCALE * (max - min);
       if (!moveCanApply({ base, rangeByKey, overrideByKey, paramKey: candidate.param_key, delta, maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION })) {
         continue;
       }
