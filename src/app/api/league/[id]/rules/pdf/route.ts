@@ -72,13 +72,18 @@ export async function GET(
       .eq('rule_book_id', book.id)
       .eq('active', true)
       .order('sort_order', { ascending: true }),
-    riseOs().from('leagues').select('name').eq('id', params.id).maybeSingle(),
+    riseOs().from('leagues').select('name, slug').eq('id', params.id).maybeSingle(),
   ])
 
   if (articlesError) return NextResponse.json({ error: articlesError.message }, { status: 500 })
 
+  // The imported Season 12 rulebook belongs to Rush Racing. Its front matter
+  // and bylaw note only apply to that league; other leagues use their own
+  // saved articles as-is.
+  const isRushRacing = league?.slug === 'rush-racing'
+
   const extraSections: RulebookPdfExtraSection[] = []
-  if (code === 'BYLAW') {
+  if (isRushRacing && code === 'BYLAW') {
     extraSections.push({
       heading: 'Review and endorsement (Rule Book introduction)',
       body: 'This document has been reviewed by the league owner, Moderators & Head Steward. The contents are endorsed by these people.',
@@ -106,8 +111,8 @@ export async function GET(
     code: book.document_code,
     tagline: book.tagline,
     version: book.version,
-    intro: code === 'CONST' ? CONST_INTRO : null,
-    note: code === 'BYLAW' ? BYLAW_NOTE : null,
+    intro: isRushRacing && code === 'CONST' ? CONST_INTRO : null,
+    note: isRushRacing && code === 'BYLAW' ? BYLAW_NOTE : null,
     extraSections,
     articles: (articles ?? []) as RulebookPdfArticle[],
   })
