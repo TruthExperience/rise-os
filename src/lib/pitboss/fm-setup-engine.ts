@@ -675,9 +675,10 @@ export function wetStartingSetup(
 //
 // F1 Manager gives each driver a slightly different ideal balance, so the
 // same starting setup can be good for one driver and bad for the other. This
-// table holds small bias shifts for every F1 driver on the recent game
-// rosters based on their usual real-world preference. It only moves the
-// starting point for a new session:
+// table holds small bias shifts for every F1, F2 and F3 driver on the F1
+// Manager 2024 roster plus newer F1 drivers. F1 summaries follow each
+// driver's usual real-world preference; F2/F3 summaries follow their in-game
+// driving-style ratings. It only moves the starting point for a new session:
 // once the driver reports feedback on a setup, that feedback and the current
 // setup own the anchor as before.
 //
@@ -864,6 +865,286 @@ const FM_DRIVER_PREFERENCES: FmDriverPreference[] = [
     aliases: ["arvid lindblad", "lindblad"],
     summary: "sharp front end, strong cornering and smooth inputs",
     biasShift: { oversteer: 0.006, braking: 0.004, cornering: 0.01, traction: 0.004 },
+  },
+
+  // F2 2024 roster
+  {
+    name: "Victor Martins",
+    aliases: ["victor martins", "martins"],
+    summary: "sharp front end and strong one-lap pace",
+    biasShift: { oversteer: 0.012, braking: 0.008, cornering: 0.01, straights: 0.002 },
+  },
+  {
+    name: "Zak O'Sullivan",
+    aliases: ["zak o sullivan", "zak osullivan", "o sullivan", "osullivan"],
+    summary: "aggressive with a sharp front end",
+    biasShift: { oversteer: 0.01, braking: 0.006, cornering: 0.008, straights: 0.002 },
+  },
+  {
+    name: "Zane Maloney",
+    aliases: ["zane maloney", "maloney"],
+    summary: "stable rear and smooth inputs",
+    biasShift: { oversteer: -0.008, braking: 0.006, cornering: 0.004, traction: 0.01 },
+  },
+  {
+    name: "Ritomo Miyata",
+    aliases: ["ritomo miyata", "miyata"],
+    summary: "smooth with a stable rear and strong entry",
+    biasShift: { oversteer: -0.004, braking: 0.008, cornering: 0.006, traction: 0.006 },
+  },
+  {
+    name: "Jak Crawford",
+    aliases: ["jak crawford", "crawford"],
+    summary: "aggressive with a sharp front end and strong cornering",
+    biasShift: { oversteer: 0.01, braking: 0.006, cornering: 0.01, straights: 0.002 },
+  },
+  {
+    name: "Juan Manuel Correa",
+    aliases: ["juan manuel correa", "correa"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.004, braking: 0.008, cornering: 0.004, traction: 0.008 },
+  },
+  {
+    name: "Kush Maini",
+    aliases: ["kush maini", "maini"],
+    summary: "consistent and stable under braking",
+    biasShift: { oversteer: -0.004, braking: 0.012, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Dennis Hauger",
+    aliases: ["dennis hauger", "hauger"],
+    summary: "strong braking and consistent cornering",
+    biasShift: { oversteer: 0.002, braking: 0.012, cornering: 0.008, traction: 0.004 },
+  },
+  {
+    name: "Enzo Fittipaldi",
+    aliases: ["enzo fittipaldi", "fittipaldi"],
+    summary: "smooth with a stable rear and strong braking",
+    biasShift: { oversteer: -0.006, braking: 0.008, cornering: 0.004, traction: 0.008 },
+  },
+  {
+    name: "Rafael Villagomez",
+    aliases: ["rafael villagomez", "rafael villagómez", "villagomez"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.006, braking: 0.008, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Paul Aron",
+    aliases: ["paul aron", "aron"],
+    summary: "aggressive with a sharp front end and strong entry",
+    biasShift: { oversteer: 0.012, braking: 0.006, cornering: 0.006, straights: 0.002 },
+  },
+  {
+    name: "Amaury Cordeel",
+    aliases: ["amaury cordeel", "cordeel"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.006, braking: 0.008, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Pepe Marti",
+    aliases: ["pepe marti", "pepe martí", "josep maria marti", "josep maría martí", "jose maria marti", "marti"],
+    summary: "confident rotation with strong braking and traction",
+    biasShift: { oversteer: 0.008, braking: 0.01, cornering: 0.008, traction: 0.008 },
+  },
+  {
+    name: "Richard Verschoor",
+    aliases: ["richard verschoor", "verschoor"],
+    summary: "late braking, smooth inputs and strong consistency",
+    biasShift: { oversteer: -0.002, braking: 0.012, cornering: 0.006, traction: 0.006 },
+  },
+  {
+    name: "Roman Stanek",
+    aliases: ["roman stanek", "roman staněk", "stanek"],
+    summary: "consistent and strong under braking",
+    biasShift: { oversteer: -0.004, braking: 0.012, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Joshua Durksen",
+    aliases: ["joshua durksen", "joshua dürksen", "joshua duerksen", "durksen", "duerksen"],
+    summary: "aggressive with a sharp front end",
+    biasShift: { oversteer: 0.008, braking: 0.006, cornering: 0.006, straights: 0.002 },
+  },
+  {
+    name: "Taylor Barnard",
+    aliases: ["taylor barnard", "barnard"],
+    summary: "smooth with quick turn-in and strong overtaking",
+    biasShift: { oversteer: 0.006, braking: 0.004, cornering: 0.008, traction: 0.004 },
+  },
+
+  // F3 2024 roster
+  {
+    name: "Dino Beganovic",
+    aliases: ["dino beganovic", "beganovic"],
+    summary: "strong cornering and braking with quick adaptation",
+    biasShift: { oversteer: 0.004, braking: 0.01, cornering: 0.008, traction: 0.004 },
+  },
+  {
+    name: "Gabriele Mini",
+    aliases: ["gabriele mini", "gabriele minì", "mini"],
+    summary: "sharp front end and strong braking",
+    biasShift: { oversteer: 0.008, braking: 0.01, cornering: 0.006, straights: 0.002 },
+  },
+  {
+    name: "Leonardo Fornaroli",
+    aliases: ["leonardo fornaroli", "fornaroli"],
+    summary: "consistent cornering with a stable rear",
+    biasShift: { oversteer: -0.004, braking: 0.008, cornering: 0.01, traction: 0.004 },
+  },
+  {
+    name: "Sami Meguetounif",
+    aliases: ["sami meguetounif", "meguetounif"],
+    summary: "aggressive with a stable rear",
+    biasShift: { oversteer: 0.006, braking: 0.004, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Santiago Ramos",
+    aliases: ["santiago ramos", "ramos"],
+    summary: "aggressive with a stable rear",
+    biasShift: { oversteer: 0.004, braking: 0.004, cornering: 0.004, traction: 0.004 },
+  },
+  {
+    name: "Tim Tramnitz",
+    aliases: ["tim tramnitz", "tramnitz"],
+    summary: "sharp front end and strong cornering",
+    biasShift: { oversteer: 0.01, braking: 0.004, cornering: 0.008, straights: 0.002 },
+  },
+  {
+    name: "Kacper Sztuka",
+    aliases: ["kacper sztuka", "sztuka"],
+    summary: "aggressive with strong braking",
+    biasShift: { oversteer: 0.008, braking: 0.01, cornering: 0.004, straights: 0.002 },
+  },
+  {
+    name: "Alex Dunne",
+    aliases: ["alex dunne", "alexander dunne", "dunne"],
+    summary: "sharp front end and strong overtaking",
+    biasShift: { oversteer: 0.008, braking: 0.004, cornering: 0.006, straights: 0.002 },
+  },
+  {
+    name: "Oliver Goethe",
+    aliases: ["oliver goethe", "goethe"],
+    summary: "consistent cornering and strong braking",
+    biasShift: { oversteer: -0.002, braking: 0.012, cornering: 0.008, traction: 0.004 },
+  },
+  {
+    name: "Sebastian Montoya",
+    aliases: ["sebastian montoya", "sebastián montoya", "montoya"],
+    summary: "aggressive with a stable rear",
+    biasShift: { oversteer: 0.006, braking: 0.004, cornering: 0.004, traction: 0.004 },
+  },
+  {
+    name: "Mari Boya",
+    aliases: ["mari boya", "boya"],
+    summary: "smooth with quick turn-in",
+    biasShift: { oversteer: 0.004, braking: 0.004, cornering: 0.006, traction: 0.004 },
+  },
+  {
+    name: "Luke Browning",
+    aliases: ["luke browning", "browning"],
+    summary: "aggressive with strong cornering",
+    biasShift: { oversteer: 0.008, braking: 0.002, cornering: 0.01, straights: 0.004 },
+  },
+  {
+    name: "Martinius Stenshorne",
+    aliases: ["martinius stenshorne", "stenshorne"],
+    summary: "sharp front end and strong entry",
+    biasShift: { oversteer: 0.008, braking: 0.006, cornering: 0.006, traction: 0.002 },
+  },
+  {
+    name: "Cian Shields",
+    aliases: ["cian shields", "shields"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.004, cornering: 0.002, traction: 0.004 },
+  },
+  {
+    name: "Charlie Wurz",
+    aliases: ["charlie wurz", "wurz"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.004, braking: 0.004, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Max Esterson",
+    aliases: ["max esterson", "esterson"],
+    summary: "strong braking and confident cornering",
+    biasShift: { oversteer: 0.004, braking: 0.01, cornering: 0.006, traction: 0.004 },
+  },
+  {
+    name: "Matias Zagazeta",
+    aliases: ["matias zagazeta", "matías zagazeta", "zagazeta"],
+    summary: "aggressive with strong braking",
+    biasShift: { oversteer: 0.006, braking: 0.01, cornering: 0.002, straights: 0.002 },
+  },
+  {
+    name: "Noel Leon",
+    aliases: ["noel leon", "noel león", "leon"],
+    summary: "strong braking and overtaking with quick adaptation",
+    biasShift: { oversteer: 0.006, braking: 0.01, cornering: 0.006, traction: 0.004 },
+  },
+  {
+    name: "Tommy Smith",
+    aliases: ["tommy smith", "smith"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.002, cornering: 0.002, traction: 0.004 },
+  },
+  {
+    name: "Sophia Florsch",
+    aliases: ["sophia florsch", "sophia flörsch", "florsch"],
+    summary: "smooth with a stable rear and quick adaptation",
+    biasShift: { oversteer: -0.004, braking: 0.002, cornering: 0.004, traction: 0.004 },
+  },
+  {
+    name: "Christian Mansell",
+    aliases: ["christian mansell", "mansell"],
+    summary: "consistent with strong braking and a stable rear",
+    biasShift: { oversteer: -0.004, braking: 0.01, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Laurens van Hoepen",
+    aliases: ["laurens van hoepen", "laurens vanhoepen", "van hoepen", "vanhoepen"],
+    summary: "strong braking and confident turn-in",
+    biasShift: { oversteer: 0.006, braking: 0.008, cornering: 0.006, straights: 0.002 },
+  },
+  {
+    name: "Nikola Tsolov",
+    aliases: ["nikola tsolov", "tsolov"],
+    summary: "aggressive with quick turn-in",
+    biasShift: { oversteer: 0.008, braking: 0.004, cornering: 0.004, straights: 0.002 },
+  },
+  {
+    name: "Tasanapol Inthraphuvasak",
+    aliases: ["tasanapol inthraphuvasak", "inthraphuvasak"],
+    summary: "aggressive with a sharp front end",
+    biasShift: { oversteer: 0.008, braking: 0.004, cornering: 0.004, straights: 0.002 },
+  },
+  {
+    name: "Nikita Bedrin",
+    aliases: ["nikita bedrin", "bedrin"],
+    summary: "aggressive with a stable rear",
+    biasShift: { oversteer: 0.004, braking: 0.002, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Joshua Dufek",
+    aliases: ["joshua dufek", "dufek"],
+    summary: "aggressive with a stable rear",
+    biasShift: { oversteer: 0.002, braking: 0.002, cornering: 0.002, traction: 0.004 },
+  },
+  {
+    name: "Callum Voisin",
+    aliases: ["callum voisin", "voisin"],
+    summary: "strong cornering with a stable rear",
+    biasShift: { oversteer: 0.002, braking: 0.004, cornering: 0.008, traction: 0.004 },
+  },
+  {
+    name: "Piotr Wisnicki",
+    aliases: ["piotr wisnicki", "piotr wiśnicki", "wisnicki"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.002, cornering: 0.002, traction: 0.004 },
+  },
+  {
+    name: "Joseph Loake",
+    aliases: ["joseph loake", "loake"],
+    summary: "strong braking with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.01, cornering: 0.004, traction: 0.006 },
   },
 ];
 
