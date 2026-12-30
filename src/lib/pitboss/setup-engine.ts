@@ -46,6 +46,14 @@ export interface SetupSubmissionInput {
   verified: boolean;
   source_name: string | null;
   source_url: string | null;
+  /**
+   * "telemetry" for rows auto-created from an uploaded lap; null/undefined
+   * for manual, admin and web submissions. Used only to collapse per-lap
+   * telemetry rows into one vote per distinct setup.
+   */
+  source?: string | null;
+  /** Fastest valid lap that ran this setup, when known (telemetry rows). */
+  lap_time_seconds?: number | null;
 }
 
 export interface ParamContributor {
@@ -72,7 +80,8 @@ export interface ParamRationale {
     | "session_adjusted"
     | "track_archetype"
     | "performance_adjusted"
-    | "telemetry_adjusted";
+    | "telemetry_adjusted"
+    | "time_gain_adjusted";
   override_applied: boolean;
   contributors: ParamContributor[];
   adjustment?: {
@@ -88,6 +97,42 @@ export interface GeneratedRecommendation {
   confidence: number;
   baseline_used: boolean;
   model: string;
+  /**
+   * One-line balance read from the driver's own uploaded telemetry (for
+   * example "Your car pushes on corner entry in 3 corners"). Null when there
+   * is no corner data to read.
+   */
+  balance_diagnosis?: string | null;
+  /**
+   * Concrete on-track test plan: the two or three values worth changing on
+   * the next run and the lap-time signal to look for. Null when there is
+   * nothing measured to test.
+   */
+  test_plan?: TestPlanStep[] | null;
+  /**
+   * Each telemetry setup ranked by its fastest lap, with the time gap to the
+   * best setup. Empty when no telemetry setups exist.
+   */
+  ranked_setups?: RankedTelemetrySetup[] | null;
+}
+
+export interface TestPlanStep {
+  param_key: string;
+  /** Current value on the generated setup. */
+  from: number;
+  /** Value to try on the next run. */
+  to: number;
+  /** The measured reason this value is worth trying. */
+  reason: string;
+}
+
+export interface RankedTelemetrySetup {
+  rank: number;
+  best_lap_seconds: number;
+  /** Seconds slower than the fastest setup in the same bucket. */
+  gap_seconds: number;
+  laps: number;
+  setup_values: Record<string, number>;
 }
 
 const MODEL_TAG = "weighted-average-v1";
@@ -169,6 +214,116 @@ function submissionWeight(
   return weight;
 }
 
+/**
+ * Collapse per-lap telemetry submissions to one vote per distinct setup, so a
+ * setup that was simply run for more laps cannot outvote a faster setup. The
+ * kept vote is the fastest lap on that setup, and it keeps its confidence and
+ * verified weight. Non-telemetry submissions pass through unchanged.
+ */
+/**
+ * Each telemetry setup ranked by its fastest valid lap, with the time gap to
+ * the best setup. Used to tell the driver what a change is worth in seconds,
+ * not just which setup was fastest.
+ */
+function rankTelemetrySetups(submissions: SetupSubmissionInput[]): RankedTelemetrySetup[] {
+  const bySetup = new Map<string, { values: Record<string, number>; best: number; laps: number }>();
+  for (const sub of submissions) {
+    if (sub.source !== "telemetry") continue;
+    const signature = setupSignature(sub.setup_values);
+    const lap = sub.lap_time_seconds;
+    if (!signature || typeof lap !== "number" || !Number.isFinite(lap) || lap <= 0) continue;
+    const prior = bySetup.get(signature);
+    if (!prior) {
+      bySetup.set(signature, { values: sub.setup_values, best: lap, laps: 1 });
+    } else {
+      prior.laps += 1;
+      if (lap < prior.best) prior.best = lap;
+    }
+  }
+  const ordered = Array.from(bySetup.values()).sort((a, b) => a.best - b.best);
+  const fastest = ordered[0]?.best ?? 0;
+  return ordered.map((entry, i) => ({
+    rank: i + 1,
+    best_lap_seconds: Number(entry.best.toFixed(3)),
+    gap_seconds: Number((entry.best - fastest).toFixed(3)),
+    laps: entry.laps,
+    setup_values: entry.values,
+  }));
+}
+
+/**
+ * One vote per distinct setup, from every source. Uploads of the same setup
+ * (same param values) become one submission, so ten uploads of one setup
+ * cannot outweigh one upload of another. Within a group the telemetry
+ * submission with the fastest valid lap wins; otherwise the strongest
+ * submission (highest weight) wins. Rows with no usable values are kept as
+ * they are, each on its own.
+ */
+function collapseSubmissionsBySetup(
+  submissions: SetupSubmissionInput[],
+  requestingLeagueId: string | null
+): SetupSubmissionInput[] {
+  const groups = new Map<string, SetupSubmissionInput[]>();
+  const rest: SetupSubmissionInput[] = [];
+  for (const sub of submissions) {
+    const signature = setupSignature(sub.setup_values);
+    if (!signature) {
+      rest.push(sub);
+      continue;
+    }
+    const group = groups.get(signature);
+    if (group) group.push(sub);
+    else groups.set(signature, [sub]);
+  }
+
+  const telemetry: SetupSubmissionInput[] = [];
+  for (const members of groups.values()) {
+    const telemetryWithLap = members.filter(
+      (s) =>
+        s.source === "telemetry" &&
+        typeof s.lap_time_seconds === "number" &&
+        Number.isFinite(s.lap_time_seconds) &&
+        s.lap_time_seconds > 0
+    );
+    if (telemetryWithLap.length > 0) {
+      // Telemetry reps are set aside here and pushed below with their lap-time
+      // speed boost; pushing them here too would give the setup two votes.
+      telemetry.push(
+        telemetryWithLap.reduce((best, s) =>
+          (s.lap_time_seconds as number) < (best.lap_time_seconds as number) ? s : best
+        )
+      );
+      continue;
+    }
+    rest.push(
+      members.reduce((best, s) =>
+        submissionWeight(s, requestingLeagueId) > submissionWeight(best, requestingLeagueId) ? s : best
+      )
+    );
+  }
+  // Rank by lap time only when there is more than one setup to compare, and
+  // only when the setups actually produced different lap times. With a single
+  // setup there is nothing to rank against, so it enters with its own weight.
+  const lapTimes = telemetry
+    .map((s) => s.lap_time_seconds as number)
+    .sort((a, b) => a - b);
+  const slowest = lapTimes[lapTimes.length - 1] ?? 0;
+  const fastest = lapTimes[0] ?? 0;
+  const spread = slowest - fastest;
+  for (const sub of telemetry) {
+    const lap = sub.lap_time_seconds as number;
+    // Fastest setup gets a 1.5x boost, slowest 1x, linear in between. The
+    // 0.5s cap means a huge gap in a thin bucket cannot make one outlier
+    // setup dominate the blend. The boost is applied to the confidence
+    // field, which submissionWeight turns into the vote weight; verified
+    // and league boosts still apply on top.
+    const relative = spread > 0.001 ? clamp((slowest - lap) / Math.min(spread, 0.5), 0, 1) : 0;
+    const speedFactor = 1 + 0.5 * relative;
+    rest.push({ ...sub, confidence: Math.min(1, (sub.confidence || 0.01) * speedFactor) });
+  }
+  return rest;
+}
+
 export function buildRecommendation(params: {
   paramRanges: ParamRange[];
   overrides: TrackOverride[];
@@ -176,6 +331,12 @@ export function buildRecommendation(params: {
   requestingLeagueId: string | null;
 }): GeneratedRecommendation {
   const { paramRanges, overrides, submissions, requestingLeagueId } = params;
+
+  // Telemetry laps arrive as one submission per lap, and the public sites are
+  // saved one row per upload. Collapse every source to one vote per distinct
+  // setup, weighted by how fast its best lap was, so duplicate uploads of one
+  // setup cannot outvote another setup.
+  const effectiveSubmissions = collapseSubmissionsBySetup(submissions, requestingLeagueId);
 
   const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
   const generated_setup: Record<string, number> = {};
@@ -196,7 +357,7 @@ export function buildRecommendation(params: {
     let weightedSum = 0;
     let weightTotal = 0;
 
-    for (const sub of submissions) {
+    for (const sub of effectiveSubmissions) {
       const raw = sub.setup_values?.[range.param_key];
       if (typeof raw !== "number" || !Number.isFinite(raw)) continue;
       // A value outside the car class's own legal range cannot be a setting
@@ -277,6 +438,7 @@ export function buildRecommendation(params: {
     confidence: Number(confidence.toFixed(2)),
     baseline_used,
     model: MODEL_TAG,
+    ranked_setups: rankTelemetrySetups(submissions),
   };
 }
 
@@ -373,6 +535,7 @@ function applyDeltas(params: {
     : Number(clamp(base.confidence * confidenceMultiplier, 0.1, 0.95).toFixed(2));
 
   return {
+    ...base,
     generated_setup,
     rationale,
     confidence,
@@ -387,7 +550,277 @@ function applyDeltas(params: {
 
 const MAX_FEEDBACK_DELTA_FRACTION = 0.25;
 
+// ---------------------------------------------------------------------------
+// Correction limits (shared by every layer that corrects the car balance)
+// ---------------------------------------------------------------------------
+//
+// A correction layer fixes one problem, so it makes at most two moves: a
+// primary parameter and one helper (which also serves as the substitute when
+// the primary is already at its limit). The base blend itself is not capped:
+// it blends whole setups, not single fixes.
+
+/** Most moves one correction layer may make. */
+export const MAX_CORRECTION_MOVES = 2;
+
+// Parameters that background layers (past driver feedback, balance target)
+// must not move on their own: brake pressure, camber, toe and the four tyre
+// pressures. A direct driver complaint (feedback route) or a measured tyre
+// signal (left/right temperature split in the telemetry insight layer) can
+// still ask for them.
+const PROTECTED_BACKGROUND_PARAMS = new Set([
+  "brake_pressure",
+  "front_camber",
+  "rear_camber",
+  "front_toe_out",
+  "rear_toe_in",
+  "front_left_tyre_pressure",
+  "front_right_tyre_pressure",
+  "rear_left_tyre_pressure",
+  "rear_right_tyre_pressure",
+]);
+
+export function isProtectedBackgroundParam(paramKey: string): boolean {
+  return PROTECTED_BACKGROUND_PARAMS.has(paramKey);
+}
+
+export type BalanceEffect = "front_grip" | "rear_grip";
+
+export interface BalanceEffectCandidate {
+  param_key: string;
+  /** +1 raises the slider, -1 lowers it. */
+  sign: 1 | -1;
+  /** Share of the legal span a weight-based layer moves. */
+  fraction: number;
+  /** Relative strength (0..1) for the step-based corner moves. */
+  strength: number;
+  reason: string;
+}
+
+// Ordered fixes for the two balance problems, strongest first. The first two
+// usable entries are the normal fix; the rest replace one that is already at
+// its limit (no value left in the wanted direction).
+export const BALANCE_EFFECT_CANDIDATES: Record<BalanceEffect, BalanceEffectCandidate[]> = {
+  front_grip: [
+    { param_key: "front_wing_aero", sign: 1, fraction: 0.12, strength: 0.5, reason: "front wing up gives the front more grip" },
+    { param_key: "front_arb", sign: -1, fraction: 0.12, strength: 0.4, reason: "a softer front anti-roll bar gives the front more grip" },
+    { param_key: "diff_adjustment_on_throttle", sign: -1, fraction: 0.06, strength: 0.3, reason: "less locking on throttle helps the car rotate" },
+    { param_key: "front_brake_bias", sign: -1, fraction: 0.04, strength: 0.25, reason: "less front brake bias helps the car turn in" },
+    { param_key: "front_suspension", sign: 1, fraction: 0.05, strength: 0.25, reason: "softer front springs give the front more grip" },
+  ],
+  rear_grip: [
+    { param_key: "rear_wing_aero", sign: 1, fraction: 0.12, strength: 0.5, reason: "rear wing up gives the rear more stability" },
+    { param_key: "rear_arb", sign: -1, fraction: 0.12, strength: 0.4, reason: "a softer rear anti-roll bar gives the rear more grip" },
+    { param_key: "diff_adjustment_on_throttle", sign: 1, fraction: 0.08, strength: 0.3, reason: "more locking on throttle calms exit rotation" },
+    { param_key: "front_brake_bias", sign: 1, fraction: 0.05, strength: 0.25, reason: "more front brake bias makes the car more stable" },
+    { param_key: "rear_suspension", sign: 1, fraction: 0.05, strength: 0.25, reason: "softer rear springs give the rear more traction" },
+    { param_key: "front_arb", sign: 1, fraction: 0.06, strength: 0.25, reason: "a stiffer front anti-roll bar moves the balance to the rear" },
+  ],
+};
+
+// Which balance problem a move on a param fixes, by direction. Moving a
+// slider one way helps the front; moving it the other way helps the rear.
+const PARAM_MOVE_EFFECT: Record<string, { up: BalanceEffect; down: BalanceEffect }> = {
+  front_wing_aero: { up: "front_grip", down: "rear_grip" },
+  front_arb: { up: "rear_grip", down: "front_grip" },
+  front_suspension: { up: "front_grip", down: "rear_grip" },
+  rear_wing_aero: { up: "rear_grip", down: "front_grip" },
+  rear_arb: { up: "rear_grip", down: "front_grip" },
+  rear_suspension: { up: "rear_grip", down: "front_grip" },
+  diff_adjustment_on_throttle: { up: "rear_grip", down: "front_grip" },
+  front_brake_bias: { up: "rear_grip", down: "front_grip" },
+};
+
+export function effectForMove(paramKey: string, delta: number): BalanceEffect | null {
+  if (!Number.isFinite(delta) || delta === 0) return null;
+  const map = PARAM_MOVE_EFFECT[paramKey];
+  if (!map) return null;
+  return delta > 0 ? map.up : map.down;
+}
+
+/**
+ * True when `delta` (after the layer's own max fraction is applied) changes
+ * the value on its slider grid in the wanted direction. False when the param
+ * has no legal value left to move to in that direction, or the change rounds
+ * back to the current value.
+ */
+export function paramCanMove(params: {
+  currentValue: number | null | undefined;
+  range: ParamRange;
+  override?: TrackOverride | null;
+  delta: number;
+  maxDeltaFraction: number;
+}): boolean {
+  const { currentValue, range, override, delta, maxDeltaFraction } = params;
+  if (typeof currentValue !== "number" || !Number.isFinite(currentValue)) return false;
+  if (!Number.isFinite(delta) || delta === 0) return false;
+  const { min, max } = resolveBounds(range, override);
+  const span = max - min;
+  const capped = clamp(delta, -span * maxDeltaFraction, span * maxDeltaFraction);
+  const proposed = clamp(currentValue + capped, min, max);
+  const finalValue = roundToStep(proposed, min, range.step, max);
+  return delta > 0 ? finalValue > currentValue : finalValue < currentValue;
+}
+
+function moveCanApply(params: {
+  base: GeneratedRecommendation;
+  rangeByKey: Map<string, ParamRange>;
+  overrideByKey: Map<string, TrackOverride>;
+  paramKey: string;
+  delta: number;
+  maxDeltaFraction: number;
+}): boolean {
+  const { base, rangeByKey, overrideByKey, paramKey, delta, maxDeltaFraction } = params;
+  // applyDeltas skips a param without a rationale entry, so a move there
+  // would be lost: treat it as not movable.
+  if (!base.rationale[paramKey]) return false;
+  const range = rangeByKey.get(paramKey);
+  if (!range) return false;
+  return paramCanMove({
+    currentValue: base.generated_setup[paramKey] ?? range.default_value ?? null,
+    range,
+    override: overrideByKey.get(paramKey) ?? null,
+    delta,
+    maxDeltaFraction,
+  });
+}
+
+// Pick up to `maxMoves` candidates of one balance effect that can actually
+// move. A candidate already at its limit is skipped, so the next parameter
+// for the same effect takes its place.
+function pickEffectCandidates(params: {
+  base: GeneratedRecommendation;
+  rangeByKey: Map<string, ParamRange>;
+  overrideByKey: Map<string, TrackOverride>;
+  effect: BalanceEffect;
+  maxMoves: number;
+  maxDeltaFraction: number;
+  deltaScale?: number;
+  exclude?: Set<string>;
+  skipProtected?: boolean;
+  reasonPrefix: string;
+}): DeltaAdjustment[] {
+  const {
+    base,
+    rangeByKey,
+    overrideByKey,
+    effect,
+    maxMoves,
+    maxDeltaFraction,
+    deltaScale = 1,
+    exclude,
+    skipProtected = false,
+    reasonPrefix,
+  } = params;
+  const chosen: DeltaAdjustment[] = [];
+  const used = new Set(exclude ?? []);
+  for (const candidate of BALANCE_EFFECT_CANDIDATES[effect]) {
+    if (chosen.length >= maxMoves) break;
+    if (used.has(candidate.param_key)) continue;
+    if (skipProtected && isProtectedBackgroundParam(candidate.param_key)) continue;
+    const range = rangeByKey.get(candidate.param_key);
+    if (!range) continue;
+    const override = overrideByKey.get(candidate.param_key) ?? null;
+    const { min, max } = resolveBounds(range, override);
+    const delta = candidate.sign * candidate.fraction * (max - min) * deltaScale;
+    if (!moveCanApply({ base, rangeByKey, overrideByKey, paramKey: candidate.param_key, delta, maxDeltaFraction })) {
+      continue;
+    }
+    chosen.push({
+      param_key: candidate.param_key,
+      delta,
+      reason: `${reasonPrefix}${candidate.reason}`,
+    });
+    used.add(candidate.param_key);
+  }
+  return chosen;
+}
+
 export type FeedbackAdjustment = DeltaAdjustment;
+
+export interface PlannedComplaintMove<T extends DeltaAdjustment = DeltaAdjustment> {
+  /** Move handed to applyDeltas: the kept model move or the substitute. */
+  adjustment: DeltaAdjustment;
+  /** The model adjustment this came from, or null for a substitute. */
+  source: T | null;
+  /** Param the model asked for when this is a substitute, else null. */
+  substituted_for: string | null;
+}
+
+/**
+ * Turn the adjustments the model derived from one driver complaint into the
+ * moves the engine will apply: at most MAX_CORRECTION_MOVES params, each
+ * checked against its legal range. A requested slider that cannot move (at
+ * its limit) is replaced by the next parameter for the same balance effect;
+ * if no substitute exists it is dropped. Repeated keys are summed first, the
+ * same way applyDeltas combines them.
+ */
+export function planComplaintMoves<T extends DeltaAdjustment>(params: {
+  base: GeneratedRecommendation;
+  paramRanges: ParamRange[];
+  overrides: TrackOverride[];
+  adjustments: T[];
+  maxMoves?: number;
+}): PlannedComplaintMove<T>[] {
+  const { base, paramRanges, overrides, adjustments, maxMoves = MAX_CORRECTION_MOVES } = params;
+  const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
+  const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
+
+  const grouped = new Map<string, { delta: number; reasons: string[]; source: T }>();
+  for (const adj of adjustments) {
+    if (!adj || typeof adj.param_key !== "string") continue;
+    if (typeof adj.delta !== "number" || !Number.isFinite(adj.delta) || adj.delta === 0) continue;
+    const prior = grouped.get(adj.param_key);
+    if (prior) {
+      prior.delta += adj.delta;
+      if (adj.reason) prior.reasons.push(adj.reason);
+    } else {
+      grouped.set(adj.param_key, {
+        delta: adj.delta,
+        reasons: adj.reason ? [adj.reason] : [],
+        source: adj,
+      });
+    }
+  }
+
+  const chosen: PlannedComplaintMove<T>[] = [];
+  const used = new Set<string>();
+
+  for (const [paramKey, entry] of grouped) {
+    if (chosen.length >= maxMoves) break;
+    if (used.has(paramKey)) continue;
+    if (!rangeByKey.has(paramKey)) continue;
+
+    if (moveCanApply({ base, rangeByKey, overrideByKey, paramKey, delta: entry.delta, maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION })) {
+      chosen.push({
+        adjustment: { param_key: paramKey, delta: entry.delta, reason: entry.reasons.join("; ") },
+        source: entry.source,
+        substituted_for: null,
+      });
+      used.add(paramKey);
+      continue;
+    }
+
+    // The requested slider has no room left: pick one alternative parameter
+    // for the same balance effect.
+    const effect = effectForMove(paramKey, entry.delta);
+    if (!effect) continue;
+    const substitute = pickEffectCandidates({
+      base,
+      rangeByKey,
+      overrideByKey,
+      effect,
+      maxMoves: 1,
+      maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION,
+      exclude: used,
+      reasonPrefix: `${paramKey.replace(/_/g, " ")} is at its limit; `,
+    })[0];
+    if (!substitute) continue;
+    chosen.push({ adjustment: substitute, source: null, substituted_for: paramKey });
+    used.add(substitute.param_key);
+  }
+
+  return chosen;
+}
 
 export function applyFeedbackAdjustments(params: {
   base: GeneratedRecommendation;
@@ -395,13 +828,216 @@ export function applyFeedbackAdjustments(params: {
   overrides: TrackOverride[];
   adjustments: FeedbackAdjustment[];
 }): GeneratedRecommendation {
+  const planned = planComplaintMoves(params);
+  if (planned.length === 0) return params.base;
   return applyDeltas({
-    ...params,
+    base: params.base,
+    paramRanges: params.paramRanges,
+    overrides: params.overrides,
+    adjustments: planned.map((p) => p.adjustment),
     origin: "feedback_adjusted",
     maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION,
     modelSuffix: "feedback",
     confidenceMultiplier: 0.95,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Past-feedback learning (this track + car class)
+// ---------------------------------------------------------------------------
+//
+// Every feedback note stored for this track and class carries the deltas that
+// were applied to the recommendation it answered. Read together, they say
+// which way drivers (and the analysis of their notes) kept moving this car at
+// this circuit. A new recommendation applies a damped average of those deltas
+// so the generator starts closer to what drivers already asked for, instead of
+// repeating the same correction every time.
+//
+// Rules: same weather only (a wet note says nothing about a dry setup); notes
+// from the same session type count full, notes from another session count
+// less; older notes fade (half-life 60 days); "low" confidence counts least.
+// The mean is damped by half and capped at 15% of the parameter span, so one
+// strong note cannot turn the setup around.
+
+export interface TrackFeedbackNote {
+  param_key?: unknown;
+  delta?: unknown;
+  confidence?: unknown;
+}
+
+export interface TrackFeedbackRecord {
+  created_at: string;
+  conditions: string | null;
+  session_type: string | null;
+  adjustments: TrackFeedbackNote[];
+}
+
+export interface TrackFeedbackAdjustment {
+  param_key: string;
+  /** Weighted mean delta asked for by past feedback, in the param's unit. */
+  delta: number;
+  /** Number of feedback notes that asked to move this parameter. */
+  notes: number;
+}
+
+export interface TrackFeedbackSummary {
+  /** Feedback notes used for this track and car class. */
+  notes: number;
+  adjustments: TrackFeedbackAdjustment[];
+}
+
+const FEEDBACK_CONFIDENCE_WEIGHT: Record<string, number> = { high: 1, medium: 0.6, low: 0.3 };
+const FEEDBACK_OTHER_SESSION_WEIGHT = 0.6;
+const FEEDBACK_HALF_LIFE_DAYS = 60;
+const TRACK_FEEDBACK_DAMPING = 0.5;
+const MAX_TRACK_FEEDBACK_DELTA_FRACTION = 0.15;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function summarizeTrackFeedback(
+  records: TrackFeedbackRecord[],
+  params: { conditions: string; sessionType: string; now?: number }
+): TrackFeedbackSummary {
+  const now = params.now ?? Date.now();
+  const perParam = new Map<string, { weighted: number; weight: number; notes: number }>();
+  let notesUsed = 0;
+
+  for (const record of records) {
+    if (record.conditions && record.conditions !== params.conditions) continue;
+    if (!Array.isArray(record.adjustments) || record.adjustments.length === 0) continue;
+    const created = Date.parse(record.created_at);
+    const ageDays = Number.isFinite(created) ? Math.max(0, (now - created) / DAY_MS) : 0;
+    const recency = Math.pow(0.5, ageDays / FEEDBACK_HALF_LIFE_DAYS);
+    const sessionFactor =
+      record.session_type === params.sessionType ? 1 : FEEDBACK_OTHER_SESSION_WEIGHT;
+    let used = false;
+
+    for (const entry of record.adjustments) {
+      const key = typeof entry?.param_key === "string" ? entry.param_key : null;
+      const delta = typeof entry?.delta === "number" && Number.isFinite(entry.delta) ? entry.delta : null;
+      if (!key || delta === null || delta === 0) continue;
+      const confidence =
+        typeof entry.confidence === "string" && entry.confidence in FEEDBACK_CONFIDENCE_WEIGHT
+          ? FEEDBACK_CONFIDENCE_WEIGHT[entry.confidence]
+          : 0.5;
+      const weight = confidence * recency * sessionFactor;
+      if (weight <= 0) continue;
+      const agg = perParam.get(key) ?? { weighted: 0, weight: 0, notes: 0 };
+      agg.weighted += delta * weight;
+      agg.weight += weight;
+      agg.notes += 1;
+      perParam.set(key, agg);
+      used = true;
+    }
+    if (used) notesUsed += 1;
+  }
+
+  const adjustments: TrackFeedbackAdjustment[] = [];
+  for (const [param_key, agg] of perParam) {
+    if (agg.weight <= 0) continue;
+    const delta = agg.weighted / agg.weight;
+    if (Math.abs(delta) < 0.05) continue;
+    adjustments.push({ param_key, delta, notes: agg.notes });
+  }
+  return { notes: notesUsed, adjustments };
+}
+
+export function applyTrackFeedbackBias(params: {
+  base: GeneratedRecommendation;
+  paramRanges: ParamRange[];
+  overrides: TrackOverride[];
+  feedback: TrackFeedbackSummary | null | undefined;
+}): GeneratedRecommendation {
+  const { base, paramRanges, overrides, feedback } = params;
+  if (!feedback || feedback.adjustments.length === 0) return base;
+
+  const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
+  const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
+
+  // Rank by the share of the legal span each note asked for (a 0.4 level
+  // wing ask and a 0.4 psi pressure ask are not the same size). Protected
+  // params are never moved by old notes: only a direct complaint or a
+  // measured tyre signal may move brake pressure, camber, toe or pressures.
+  const ranked: Array<{ param_key: string; delta: number; notes: number; share: number }> = [];
+  for (const entry of feedback.adjustments) {
+    if (isProtectedBackgroundParam(entry.param_key)) continue;
+    const range = rangeByKey.get(entry.param_key);
+    if (!range) continue;
+    const { min, max } = resolveBounds(range, overrideByKey.get(entry.param_key));
+    const span = max - min;
+    if (!(span > 0)) continue;
+    ranked.push({ param_key: entry.param_key, delta: entry.delta, notes: entry.notes, share: Math.abs(entry.delta) / span });
+  }
+  ranked.sort((a, b) => b.share - a.share);
+
+  const chosen: DeltaAdjustment[] = [];
+  const used = new Set<string>();
+  for (const entry of ranked) {
+    if (chosen.length >= MAX_CORRECTION_MOVES) break;
+    if (used.has(entry.param_key)) continue;
+    const delta = entry.delta * TRACK_FEEDBACK_DAMPING;
+    if (moveCanApply({ base, rangeByKey, overrideByKey, paramKey: entry.param_key, delta, maxDeltaFraction: MAX_TRACK_FEEDBACK_DELTA_FRACTION })) {
+      chosen.push({
+        param_key: entry.param_key,
+        delta,
+        reason:
+          `Past driver feedback at this track (${entry.notes} note${entry.notes === 1 ? "" : "s"}) ` +
+          `asked for ${entry.delta > 0 ? "+" : ""}${Number(entry.delta.toFixed(2))} here`,
+      });
+      used.add(entry.param_key);
+      continue;
+    }
+
+    // Already at its limit: try one other parameter for the same effect.
+    const effect = effectForMove(entry.param_key, entry.delta);
+    if (!effect) continue;
+    const substitute = pickEffectCandidates({
+      base,
+      rangeByKey,
+      overrideByKey,
+      effect,
+      maxMoves: 1,
+      maxDeltaFraction: MAX_TRACK_FEEDBACK_DELTA_FRACTION,
+      deltaScale: TRACK_FEEDBACK_DAMPING,
+      exclude: used,
+      skipProtected: true,
+      reasonPrefix:
+        `Past driver feedback at this track asked to move ${entry.param_key.replace(/_/g, " ")} further, ` +
+        `but it is at its limit; `,
+    })[0];
+    if (!substitute) continue;
+    chosen.push(substitute);
+    used.add(substitute.param_key);
+  }
+
+  if (chosen.length === 0) return base;
+
+  return applyDeltas({
+    base,
+    paramRanges,
+    overrides,
+    adjustments: chosen,
+    origin: "feedback_adjusted",
+    maxDeltaFraction: MAX_TRACK_FEEDBACK_DELTA_FRACTION,
+    modelSuffix: "track-feedback-v1",
+    confidenceMultiplier: 1.0,
+  });
+}
+
+/** Moves a feedback layer actually made: keys whose value changed and whose
+ * rationale now says feedback_adjusted. Used for the one-line insight. */
+export function feedbackMoves(
+  before: Record<string, number>,
+  after: GeneratedRecommendation
+): { param_key: string; from: number; to: number; unit: string }[] {
+  const moves: { param_key: string; from: number; to: number; unit: string }[] = [];
+  for (const [param_key, to] of Object.entries(after.generated_setup)) {
+    const prior = after.rationale[param_key];
+    if (prior?.origin !== "feedback_adjusted") continue;
+    const from = before[param_key];
+    if (typeof from !== "number" || from === to) continue;
+    moves.push({ param_key, from, to, unit: prior.unit ?? "" });
+  }
+  return moves;
 }
 
 // ---------------------------------------------------------------------------
@@ -1056,11 +1692,6 @@ export function applyComparisonBias(params: {
 // from submissionWeight is layered on top so a fast-but-low-confidence lap
 // still doesn't dominate.
 //
-// Gated behind a minimum sample count — below that, telemetry is too thin
-// to trust over the general weighted average, and this layer is a no-op.
-// First-pass thresholds, same caveat as the trait/session coefficients
-// above — expect to tune once this has real data behind it.
-
 // Counted in distinct setups, not laps or submissions. Every telemetry upload
 // is its own setup_submissions row (setups/telemetry-ingest inserts one per
 // lap), so counting per submission meant twenty laps on one setup handed this
@@ -1068,13 +1699,11 @@ export function applyComparisonBias(params: {
 // A setup is identified by its values and enters once, carrying its fastest
 // valid lap.
 //
-// Three, not five: once laps collapse into setups, a track / car class /
-// conditions / session bucket usually holds only a handful of them — drivers
-// in a league often run the same setup — and a five-setup floor left this
-// layer a no-op almost everywhere. At three the fastest setup carries 3x the
-// slowest's weight, enough spread to mean something, and the 20% delta cap
-// below bounds what one bad day can do.
-const MIN_TELEMETRY_SETUPS_FOR_PERFORMANCE_BIAS = 3;
+// One setup is enough to rank: a bucket with a single uploaded setup still
+// pulls its weight from that setup's fastest lap, and the 20% delta cap
+// below bounds what one setup can do. The gate only skips a bucket with no
+// usable setup at all.
+const MIN_TELEMETRY_SETUPS_FOR_PERFORMANCE_BIAS = 1;
 const MAX_TELEMETRY_PERFORMANCE_DELTA_FRACTION = 0.20;
 
 export interface TelemetryPerformanceSample extends SetupSubmissionInput {
@@ -1096,6 +1725,22 @@ function setupSignature(
   return entries.length > 0
     ? entries.map(([key, value]) => `${key}=${value}`).join("|")
     : null;
+}
+
+/**
+ * Number of different setups in a submission list, not the number of rows.
+ * Ten uploads of the same setup count as one. A row with no usable values
+ * counts as its own entry so the count never under-reports.
+ */
+export function countDistinctSetups(submissions: SetupSubmissionInput[]): number {
+  const seen = new Set<string>();
+  let untagged = 0;
+  for (const sub of submissions) {
+    const signature = setupSignature(sub.setup_values);
+    if (signature) seen.add(signature);
+    else untagged += 1;
+  }
+  return seen.size + untagged;
 }
 
 function computeTelemetryPerformanceAdjustments(params: {
@@ -1202,6 +1847,180 @@ export function applyTelemetryPerformanceBias(params: {
 }
 
 // ---------------------------------------------------------------------------
+// Balance target bias (driver's explicit ask: a bit more understeer/oversteer)
+// ---------------------------------------------------------------------------
+//
+// The car feel preference is a general personality; this is a specific ask for
+// this track/session. The driver says the car is too pointy or too lazy and
+// the generator moves the values that change balance, in the direction that
+// fixes it. "neutral" is the default and changes nothing. It makes at most
+// MAX_CORRECTION_MOVES moves (primary + helper); the protected params (brake
+// pressure, camber, toe, tyre pressures) are never part of this layer, and a
+// value already at its limit is replaced by the next fix for the same effect.
+const MAX_BALANCE_DELTA_FRACTION = 0.18;
+
+export type BalanceTarget = "neutral" | "more_front_grip" | "more_rear_grip";
+
+const BALANCE_TARGET_EFFECT: Record<Exclude<BalanceTarget, "neutral">, BalanceEffect> = {
+  more_front_grip: "front_grip",
+  more_rear_grip: "rear_grip",
+};
+
+export function applyBalanceTargetBias(params: {
+  base: GeneratedRecommendation;
+  paramRanges: ParamRange[];
+  overrides: TrackOverride[];
+  balanceTarget?: BalanceTarget | null;
+}): GeneratedRecommendation {
+  const { base, paramRanges, overrides, balanceTarget } = params;
+  if (!balanceTarget || balanceTarget === "neutral") return base;
+  const effect = BALANCE_TARGET_EFFECT[balanceTarget];
+  if (!effect) return base;
+
+  const moves = pickEffectCandidates({
+    base,
+    rangeByKey: new Map(paramRanges.map((r) => [r.param_key, r])),
+    overrideByKey: new Map(overrides.map((o) => [o.param_key, o])),
+    effect,
+    maxMoves: MAX_CORRECTION_MOVES,
+    maxDeltaFraction: MAX_BALANCE_DELTA_FRACTION,
+    skipProtected: true,
+    reasonPrefix: `balance target ${balanceTarget.replace(/_/g, " ")}: `,
+  });
+  if (moves.length === 0) return base;
+
+  return applyDeltas({
+    base,
+    paramRanges,
+    overrides,
+    adjustments: moves,
+    origin: "trait_adjusted",
+    maxDeltaFraction: MAX_BALANCE_DELTA_FRACTION,
+    modelSuffix: "balance-target-v1",
+    confidenceMultiplier: 1.0,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Time-per-change read (measured: how much lap time one slider step is worth)
+// ---------------------------------------------------------------------------
+//
+// The performance layer above only ORDERS setups (fastest gets the most
+// weight). This read answers a different question the driver cares about:
+// "how much time does moving this slider one step gain or lose?" It fits a
+// least-squares line of lap time against each parameter across the telemetry
+// setups in the bucket, and reports the slope in seconds per slider step.
+//
+// Only reported when there are at least 3 different telemetry setups with
+// different values for that parameter AND the setups are not all in one
+// block of the range — with 1 or 2 setups a slope is a guess, not a
+// measurement. The value is shown in the insights; it does not move the setup.
+const MIN_SETUPS_FOR_TIME_PER_CHANGE = 3;
+const MIN_STEP_RANGE_FOR_SLOPE = 3;
+
+export interface TimePerChange {
+  param_key: string;
+  /** Seconds gained per step in the direction the fastest setup leans. */
+  seconds_per_step: number;
+  /** Steps from the current setup value toward the fastest setups' value. */
+  steps_to_best: number;
+  /** Seconds the move to the fastest setups' value is worth, by that slope. */
+  seconds_available: number;
+}
+
+function computeTimePerChange(params: {
+  samples: TelemetryPerformanceSample[];
+  paramRanges: ParamRange[];
+  base: GeneratedRecommendation;
+  requestingLeagueId: string | null;
+}): TimePerChange[] {
+  const { samples, paramRanges, base, requestingLeagueId } = params;
+  // One fastest lap per distinct setup, same identity the performance layer
+  // uses. Without this, 10 laps on one setup would fake 10 data points.
+  const bestBySetup = new Map<string, TelemetryPerformanceSample>();
+  for (const sample of samples) {
+    const lap = sample.lap_time_seconds;
+    if (typeof lap !== "number" || !Number.isFinite(lap) || lap <= 0) continue;
+    const signature = setupSignature(sample.setup_values);
+    if (!signature) continue;
+    const prior = bestBySetup.get(signature);
+    if (!prior || lap < prior.lap_time_seconds) bestBySetup.set(signature, sample);
+  }
+  const setups = Array.from(bestBySetup.values());
+  if (setups.length < MIN_SETUPS_FOR_TIME_PER_CHANGE) return [];
+
+  const out: TimePerChange[] = [];
+  for (const range of paramRanges) {
+    const points: { x: number; y: number }[] = [];
+    for (const s of setups) {
+      const value = s.setup_values?.[range.param_key];
+      if (typeof value !== "number" || !Number.isFinite(value)) continue;
+      points.push({ x: value, y: s.lap_time_seconds });
+    }
+    if (points.length < MIN_SETUPS_FOR_TIME_PER_CHANGE) continue;
+    const xs = points.map((p) => p.x);
+    const spanSteps = (Math.max(...xs) - Math.min(...xs)) / (range.step || 1);
+    if (spanSteps < MIN_STEP_RANGE_FOR_SLOPE) continue;
+
+    const meanX = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const meanY = points.reduce((a, b) => a + b.y, 0) / points.length;
+    let num = 0;
+    let den = 0;
+    for (const p of points) {
+      num += (p.x - meanX) * (p.y - meanY);
+      den += (p.x - meanX) ** 2;
+    }
+    if (den <= 0) continue;
+    const slopePerUnit = num / den; // seconds per 1.0 of this param (negative = more gains time)
+    const slopePerStep = slopePerUnit * (range.step || 1);
+    if (!Number.isFinite(slopePerStep) || Math.abs(slopePerStep) < 1e-4) continue;
+
+    // Target: the weighted value the fastest setups lean toward (the same
+    // value the performance layer aimed for). Current: the generated value.
+    const current = base.generated_setup[range.param_key];
+    if (typeof current !== "number") continue;
+    let wSum = 0;
+    let wTotal = 0;
+    // Rank weight: fastest setup heaviest, same as the performance layer.
+    const ordered = [...setups].sort((a, b) => a.lap_time_seconds - b.lap_time_seconds);
+    ordered.forEach((s, i) => {
+      const v = s.setup_values?.[range.param_key];
+      if (typeof v !== "number" || !Number.isFinite(v)) return;
+      const rank = i + 1;
+      const w = ((setups.length - rank + 1) / setups.length) * submissionWeight(s, requestingLeagueId);
+      wSum += v * w;
+      wTotal += w;
+    });
+    if (wTotal <= 0) continue;
+    const target = wSum / wTotal;
+    const step = range.step || 1;
+    const stepsToBest = (target - current) / step;
+    if (Math.abs(stepsToBest) < 0.5) continue;
+    // Slope of lap time per step toward the target: negative slope in the
+    // direction we move means time is gained, so report the gain (positive).
+    const direction = Math.sign(stepsToBest);
+    const gainPerStep = -(slopePerStep * direction);
+    if (!Number.isFinite(gainPerStep) || gainPerStep <= 0) continue;
+    out.push({
+      param_key: range.param_key,
+      seconds_per_step: Number(gainPerStep.toFixed(3)),
+      steps_to_best: Number(Math.abs(stepsToBest).toFixed(1)),
+      seconds_available: Number((gainPerStep * Math.abs(stepsToBest)).toFixed(3)),
+    });
+  }
+  return out.sort((a, b) => b.seconds_available - a.seconds_available);
+}
+
+export function readTimePerChange(params: {
+  samples: TelemetryPerformanceSample[];
+  paramRanges: ParamRange[];
+  base: GeneratedRecommendation;
+  requestingLeagueId: string | null;
+}): TimePerChange[] {
+  return computeTimePerChange(params);
+}
+
+// ---------------------------------------------------------------------------
 // Telemetry insight bias (deterministic, measured tyre data)
 // ---------------------------------------------------------------------------
 //
@@ -1211,7 +2030,7 @@ export function applyTelemetryPerformanceBias(params: {
 // deltas by deriveTelemetryInsights in setup-engine-telemetry-insights.ts.
 // Those deltas are already sized from each param's own range, so the cap
 // here only bounds bad input: it sits below the performance layer's 20%.
-const MAX_TELEMETRY_INSIGHT_DELTA_FRACTION = 0.10;
+export const MAX_TELEMETRY_INSIGHT_DELTA_FRACTION = 0.10;
 
 export function applyTelemetryInsightBias(params: {
   base: GeneratedRecommendation;

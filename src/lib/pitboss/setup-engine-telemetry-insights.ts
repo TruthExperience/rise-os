@@ -23,13 +23,19 @@
 // The arrays arrive in F1 UDP order [RL, RR, FL, FR] (see lib/telemetry.ts).
 
 import {
+  BALANCE_EFFECT_CANDIDATES,
+  MAX_CORRECTION_MOVES,
+  MAX_TELEMETRY_INSIGHT_DELTA_FRACTION,
   clamp,
+  paramCanMove,
   resolveBounds,
+  type BalanceEffect,
   type DeltaAdjustment,
   type ParamRange,
   type TrackOverride,
 } from "./setup-engine";
 import { setupParamLabel } from "./setup-labels";
+import type { CornerDrivingSummary } from "./setup-engine-telemetry";
 
 export interface TelemetrySummaryInput {
   available?: boolean;
@@ -47,7 +53,22 @@ export interface TelemetrySummaryInput {
 export interface TelemetryInsightResult {
   insights: string[];
   adjustments: DeltaAdjustment[];
+  /**
+   * One-line balance read from the driver's analysed corners. Null when there
+   * is no corner data for this driver at this track.
+   */
+  balanceDiagnosis: string | null;
+  /**
+   * Setup changes the corner data points at, in slider steps. The route turns
+   * these into test-plan steps (from -> to) so the driver knows what to try
+   * on the next run.
+   */
+  cornerMoves: { param_key: string; delta: number; reason: string }[];
 }
+
+// How many slider steps the corner signal is worth at full strength. Small on
+// purpose: this is a test plan, not a replacement for the blend.
+const MAX_CORNER_MOVE_STEPS = 4;
 
 // A left / right temperature gap below this is normal noise (and track
 // direction); 20 °C is where the pressure move reaches its full size.
@@ -97,13 +118,134 @@ export function deriveTelemetryInsights(params: {
   context: TelemetrySummaryInput | null | undefined;
   paramRanges: ParamRange[];
   overrides: TrackOverride[];
+  driving?: CornerDrivingSummary | null;
+  /**
+   * Number of distinct telemetry setups the engine ranked for this bucket.
+   * When it is above the summary's own count (the driver's recent laps ran
+   * one setup, but the pool has several), the "only one setup" line is wrong
+   * and is left out — the ranking line explains the setups instead.
+   */
+  rankedSetupCount?: number;
+  /**
+   * Setup the correction moves start from (the generated values before this
+   * layer). When given, a slider already at its limit is skipped so the next
+   * parameter for the same balance effect takes its place.
+   */
+  currentSetup?: Record<string, number> | null;
 }): TelemetryInsightResult {
-  const { context, paramRanges, overrides } = params;
+  const { context, paramRanges, overrides, driving, rankedSetupCount, currentSetup } = params;
   const insights: string[] = [];
   const adjustments: DeltaAdjustment[] = [];
+  const cornerMoves: { param_key: string; delta: number; reason: string }[] = [];
+  let balanceDiagnosis: string | null = null;
+
+  // Corner + compound signals come from the driver's own analysed laps, so
+  // they apply even when the summary has no tyre arrays yet.
+  const rangeByKeyForDriving = new Map(paramRanges.map((r) => [r.param_key, r]));
+  const overrideByKeyForDriving = new Map(overrides.map((o) => [o.param_key, o]));
+
+  // Corner-driven test-plan moves: at most MAX_CORRECTION_MOVES. A slider
+  // already at its limit (when currentSetup is known) is skipped so the next
+  // parameter for the same effect takes its place.
+  const pushCornerMove = (key: string, sign: number, steps: number, reason: string): boolean => {
+    if (cornerMoves.length >= MAX_CORRECTION_MOVES) return false;
+    if (cornerMoves.some((m) => m.param_key === key)) return false;
+    const range = rangeByKeyForDriving.get(key);
+    if (!range || range.step <= 0 || steps < 1) return false;
+    const delta = sign * steps * range.step;
+    if (currentSetup) {
+      const canMove = paramCanMove({
+        currentValue: currentSetup[key],
+        range,
+        override: overrideByKeyForDriving.get(key) ?? null,
+        delta,
+        maxDeltaFraction: MAX_TELEMETRY_INSIGHT_DELTA_FRACTION,
+      });
+      if (!canMove) return false;
+    }
+    cornerMoves.push({ param_key: key, delta, reason });
+    return true;
+  };
+
+  // Walk the ordered fixes for one balance effect: the first usable ones are
+  // taken; a value at its limit is named in the reason of the substitute.
+  const addEffectCornerMoves = (effect: BalanceEffect, label: string) => {
+    const atLimit: string[] = [];
+    for (const candidate of BALANCE_EFFECT_CANDIDATES[effect]) {
+      if (cornerMoves.length >= MAX_CORRECTION_MOVES) break;
+      const steps = Math.round(MAX_CORNER_MOVE_STEPS * clamp(candidate.strength, 0, 1));
+      const reason =
+        atLimit.length > 0
+          ? `${label}: ${atLimit.join(", ")} at its limit, so ${candidate.reason}`
+          : `${label}: ${candidate.reason}`;
+      if (pushCornerMove(candidate.param_key, candidate.sign, steps, reason)) continue;
+      const range = rangeByKeyForDriving.get(candidate.param_key);
+      const alreadyChosen = cornerMoves.some((m) => m.param_key === candidate.param_key);
+      const blockedByLimit =
+        !alreadyChosen &&
+        range !== undefined &&
+        currentSetup != null &&
+        !paramCanMove({
+          currentValue: currentSetup[candidate.param_key],
+          range,
+          override: overrideByKeyForDriving.get(candidate.param_key) ?? null,
+          delta: candidate.sign * steps * range.step,
+          maxDeltaFraction: MAX_TELEMETRY_INSIGHT_DELTA_FRACTION,
+        });
+      if (blockedByLimit) atLimit.push(setupParamLabel(candidate.param_key));
+    }
+  };
+
+  if (driving && driving.corners.length > 0) {
+    const slowest = [...driving.corners].sort((a, b) => a.avg_min_speed - b.avg_min_speed).slice(0, 3);
+    if (slowest.length > 0) {
+      insights.push(
+        `Slowest corners in your analysed laps: ${slowest
+          .map((c) => `T${c.corner_id + 1} (${c.avg_min_speed.toFixed(0)} km/h average minimum)`)
+          .join(", ")}.`
+      );
+    }
+    if (driving.balance === "understeer") {
+      balanceDiagnosis =
+        `Your telemetry points to understeer: ${driving.understeer_corners} corners had no trail braking and a brake point that moves around. ` +
+        `The setup moves a little front grip forward to help the car turn in.`;
+    } else if (driving.balance === "oversteer") {
+      balanceDiagnosis =
+        `Your telemetry points to oversteer: ${driving.oversteer_corners} corners needed heavy trail braking with a brake point that moves around. ` +
+        `The setup adds a little rear stability.`;
+    } else if (driving.balance === "neutral") {
+      balanceDiagnosis = `Your telemetry looks balanced across ${driving.corners.length} corners.`;
+    }
+    if (driving.balance === "understeer") {
+      addEffectCornerMoves("front_grip", "Understeer in your telemetry");
+    } else if (driving.balance === "oversteer") {
+      addEffectCornerMoves("rear_grip", "Oversteer in your telemetry");
+    }
+    if (driving.compound) {
+      const { name, wear_level } = driving.compound;
+      if (wear_level === "soft") {
+        insights.push(
+          `Your fastest lap ran on ${name} (a soft compound). Soft tyres give more grip, so this setup leans toward qualifying pace. ` +
+          `For a race, soften the wish for grip: more rear wing and lower tyre pressures to protect the tyres.`
+        );
+        pushCornerMove(
+          "rear_wing_aero",
+          1,
+          Math.round(MAX_CORNER_MOVE_STEPS * 0.25),
+          "Soft tyre compound: a little more rear wing protects the tyres over a stint"
+        );
+      } else if (wear_level === "hard") {
+        insights.push(
+          `Your fastest lap ran on ${name} (a hard compound). Hard tyres need heat to work, so this setup leans toward race pace.`
+        );
+      } else if (wear_level === "medium") {
+        insights.push(`Your fastest lap ran on ${name} (a medium compound).`);
+      }
+    }
+  }
 
   if (!context || context.available !== true || context.scope === "none") {
-    return { insights, adjustments };
+    return { insights, adjustments, balanceDiagnosis, cornerMoves };
   }
 
   const own = context.scope === "driver";
@@ -122,11 +264,17 @@ export function deriveTelemetryInsights(params: {
 
   const tried = finiteNumber(context.distinct_setups_tried);
   if (tried !== null && tried > 0) {
-    insights.push(
-      tried === 1
-        ? "All of those laps ran one setup, so the lap times cannot compare setups."
-        : `${tried} different setups were tried across those laps.`
-    );
+    if (tried === 1) {
+      // Only say there is one setup when the generator did not rank several
+      // from the wider pool; otherwise the two lines contradict each other.
+      if (!rankedSetupCount || rankedSetupCount <= 1) {
+        insights.push(
+          "Only one setup was uploaded for these laps, so there are no other setups to compare it with."
+        );
+      }
+    } else {
+      insights.push(`${tried} different setups were tried across those laps.`);
+    }
   }
 
   const trackTemp = finiteNumber(context.conditions?.avg_track_temp_c);
@@ -197,5 +345,5 @@ export function deriveTelemetryInsights(params: {
     }
   }
 
-  return { insights, adjustments };
+  return { insights, adjustments, balanceDiagnosis, cornerMoves };
 }

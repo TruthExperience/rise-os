@@ -15,6 +15,7 @@ import type {
   DriverStats,
   CarFeelPreference,
   ParamWeightMap,
+  TrackFeedbackRecord,
 } from "./setup-engine";
 
 function getSupabase() {
@@ -124,7 +125,7 @@ export async function fetchSubmissions(params: {
   const { data, error } = await supabase
     .schema("pitboss")
     .from("setup_submissions")
-    .select("id, league_id, setup_values, confidence, verified, source_name, source_url")
+    .select("id, league_id, setup_values, confidence, verified, source_name, source_url, source")
     .eq("track_id", params.trackId)
     .eq("car_class_id", params.carClassId)
     .eq("conditions", params.conditions)
@@ -132,7 +133,34 @@ export async function fetchSubmissions(params: {
 
   if (error) throw new Error(`Failed to load setup submissions: ${error.message}`);
 
-  return (data ?? []).map((s) => ({
+  const rows = data ?? [];
+  // Telemetry submissions carry no lap time of their own; the fastest valid
+  // lap for each one is what lets the base blend rank setups by pace and
+  // lets the generator say what a setup change is worth in seconds.
+  const telemetryIds = rows.filter((s) => s.source === "telemetry").map((s) => s.id);
+  const bestLapBySubmission = new Map<string, number>();
+  if (telemetryIds.length > 0) {
+    const { data: laps, error: lapError } = await supabase
+      .schema("pitboss")
+      .from("setup_telemetry_uploads")
+      .select("submission_id, lap_time_seconds")
+      .in("submission_id", telemetryIds)
+      .eq("lap_valid", true)
+      .not("lap_time_seconds", "is", null);
+    if (lapError) {
+      // Ranking is an enhancement; without it the blend still works.
+      console.error("fetchSubmissions: best lap lookup failed:", lapError.message);
+    }
+    for (const lap of (laps ?? []) as { submission_id: string | null; lap_time_seconds: number | string }[]) {
+      if (!lap.submission_id) continue;
+      const seconds = Number(lap.lap_time_seconds);
+      if (!Number.isFinite(seconds) || seconds <= 0) continue;
+      const prior = bestLapBySubmission.get(lap.submission_id);
+      if (prior == null || seconds < prior) bestLapBySubmission.set(lap.submission_id, seconds);
+    }
+  }
+
+  return rows.map((s) => ({
     id: s.id,
     league_id: s.league_id,
     setup_values: s.setup_values as Record<string, number>,
@@ -140,6 +168,120 @@ export async function fetchSubmissions(params: {
     verified: Boolean(s.verified),
     source_name: s.source_name,
     source_url: s.source_url,
+    source: s.source,
+    lap_time_seconds: bestLapBySubmission.get(s.id) ?? null,
+  }));
+}
+
+/**
+ * Public setups (saved from public setup sites) for THIS track and car class
+ * outside the requested session/conditions bucket — for example a race setup
+ * when the driver asks for practice. Same-track data is a closer signal than
+ * another circuit, so it is weighted just under the track's own setups and
+ * above the similar-track fallback. A different tyre/weather condition is
+ * weighted lower still because a dry setup says less about a wet session.
+ *
+ * The exact bucket is excluded: those setups already come from the normal
+ * load, and counting them twice would double their weight.
+ */
+export async function fetchPublicSameTrackSubmissions(params: {
+  trackId: string;
+  carClassId: string;
+  conditions: string;
+  sessionType: string;
+}): Promise<SetupSubmissionInput[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .schema("pitboss")
+    .from("setup_submissions")
+    .select("id, league_id, setup_values, confidence, verified, source_name, source_url, source, conditions, session_type")
+    .eq("track_id", params.trackId)
+    .eq("car_class_id", params.carClassId)
+    .eq("source", "web");
+  if (error) {
+    console.error("fetchPublicSameTrackSubmissions failed:", error.message);
+    return [];
+  }
+
+  const rows = (data ?? []).filter(
+    (s) => !(s.conditions === params.conditions && s.session_type === params.sessionType)
+  );
+  return rows.map((s) => {
+    const sameConditions = s.conditions === params.conditions;
+    return {
+      id: s.id,
+      league_id: s.league_id,
+      setup_values: s.setup_values as Record<string, number>,
+      confidence: Number(s.confidence) * (sameConditions ? 0.8 : 0.4),
+      verified: false,
+      source_name: `${s.source_name ?? "Public setup"} (other session)`,
+      source_url: s.source_url,
+      source: s.source,
+    };
+  });
+}
+
+/**
+ * Public setups for the same car class at OTHER circuits of the same kind
+ * (same track archetype: street circuit, high-downforce, low-downforce, ...).
+ * Only the public "web" rows are used — they were saved from public setup
+ * sites and have no league attached. They are a fallback for a track whose
+ * own pool is thin or empty: a street-circuit setup from Monaco is closer to
+ * a Monaco-like street circuit than no setup at all.
+ *
+ * Returns [] when the bucket already has two or more setups of its own, so a
+ * well-covered track keeps only its own data.
+ */
+export async function fetchPublicArchetypeSubmissions(params: {
+  carClassId: string;
+  archetype: string | null;
+  excludeTrackId: string;
+  /** Track ids already loaded as same-track public setups, so a circuit is never counted twice. */
+  excludeSetupIds?: string[];
+}): Promise<SetupSubmissionInput[]> {
+  if (!params.archetype) return [];
+  const supabase = getSupabase();
+  const { data: peers, error: peerError } = await supabase
+    .schema("pitboss")
+    .from("tracks")
+    .select("id")
+    .eq("archetype", params.archetype)
+    .neq("id", params.excludeTrackId);
+  if (peerError) {
+    console.error("fetchPublicArchetypeSubmissions: track lookup failed:", peerError.message);
+    return [];
+  }
+  const peerIds = (peers ?? []).map((t) => t.id as string);
+  if (peerIds.length === 0) return [];
+  const seen = new Set(params.excludeSetupIds ?? []);
+
+  const { data, error } = await supabase
+    .schema("pitboss")
+    .from("setup_submissions")
+    .select("id, league_id, setup_values, confidence, verified, source_name, source_url, source, track_id")
+    .eq("car_class_id", params.carClassId)
+    .in("track_id", peerIds)
+    .eq("source", "web")
+    .eq("conditions", "dry")
+    .limit(40);
+  if (error) {
+    console.error("fetchPublicArchetypeSubmissions failed:", error.message);
+    return [];
+  }
+
+  // A peer setup is a weaker signal than one from this exact track: scale its
+  // confidence down (never up) so the track's own data always wins where it
+  // exists. Teammates of the same archetype still count; the note says where
+  // it came from.
+  return (data ?? []).filter((s) => !seen.has(s.id as string)).map((s) => ({
+    id: s.id,
+    league_id: s.league_id,
+    setup_values: s.setup_values as Record<string, number>,
+    confidence: Number(s.confidence) * 0.6,
+    verified: false,
+    source_name: `${s.source_name ?? "Public setup"} (similar track)`,
+    source_url: s.source_url,
+    source: s.source,
   }));
 }
 
@@ -247,4 +389,69 @@ export async function fetchDriverStyleProfile(
     assists: (data.assists as Record<string, unknown>) ?? {},
     comparison_bias: comparisonBias,
   };
+}
+
+/**
+ * Past driver feedback for this track and car class, from every driver.
+ * Each row is one feedback note with the adjustments that were applied to the
+ * recommendation it answered (llm_adjustments). Notes with no valid or no
+ * applied adjustments are skipped — they carry no direction.
+ *
+ * Best-effort: any failure returns [] so a feedback lookup can never stop a
+ * recommendation being generated.
+ */
+export async function fetchTrackFeedback(params: {
+  trackId: string;
+  carClassId: string;
+}): Promise<TrackFeedbackRecord[]> {
+  const supabase = getSupabase();
+  const { data: recs, error: recError } = await supabase
+    .schema("pitboss")
+    .from("setup_recommendations")
+    .select("id, conditions, session_type")
+    .eq("track_id", params.trackId)
+    .eq("car_class_id", params.carClassId)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (recError) {
+    console.error("fetchTrackFeedback: recommendation lookup failed:", recError.message);
+    return [];
+  }
+  const recById = new Map(
+    (recs ?? []).map((r) => [
+      r.id as string,
+      { conditions: (r.conditions as string | null) ?? null, session_type: (r.session_type as string | null) ?? null },
+    ])
+  );
+  const recIds = Array.from(recById.keys());
+  if (recIds.length === 0) return [];
+
+  const { data, error } = await supabase
+    .schema("pitboss")
+    .from("setup_feedback")
+    .select("recommendation_id, created_at, llm_adjustments, llm_tags")
+    .in("recommendation_id", recIds)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (error) {
+    console.error("fetchTrackFeedback failed:", error.message);
+    return [];
+  }
+
+  const out: TrackFeedbackRecord[] = [];
+  for (const row of data ?? []) {
+    const tags = (row.llm_tags ?? {}) as Record<string, unknown>;
+    if (tags.no_valid_adjustments === true || tags.no_applied_adjustments === true) continue;
+    const adjustments = row.llm_adjustments;
+    if (!Array.isArray(adjustments) || adjustments.length === 0) continue;
+    const rec = recById.get(row.recommendation_id as string);
+    if (!rec) continue;
+    out.push({
+      created_at: row.created_at as string,
+      conditions: rec.conditions,
+      session_type: rec.session_type,
+      adjustments: adjustments as TrackFeedbackRecord["adjustments"],
+    });
+  }
+  return out;
 }

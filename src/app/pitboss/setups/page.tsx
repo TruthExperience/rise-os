@@ -70,6 +70,9 @@ interface Recommendation {
   saved_at?: string | null
   label?: string | null
   telemetry_insights?: string[] | null
+  balance_diagnosis?: string | null
+  test_plan?: { param_key: string; from: number; to: number; reason: string }[] | null
+  ranked_setups?: { rank: number; best_lap_seconds: number; gap_seconds: number; laps: number; setup_values: Record<string, number> }[] | null
 }
 
 interface SavedSetup extends Recommendation {
@@ -348,6 +351,8 @@ export default function SetupsPage() {
   const [trackId, setTrackId]         = useState('')
   const [conditions, setConditions]   = useState<typeof CONDITIONS[number]>('dry')
   const [sessionType, setSessionType] = useState<typeof SESSION_TYPES[number]>('race')
+  // Explicit balance ask for this setup. Neutral is the default (no change).
+  const [balanceTarget, setBalanceTarget] = useState<'neutral' | 'more_front_grip' | 'more_rear_grip'>('neutral')
 
   // Team picker — independent of driver mode. Team traits nudge the setup
   // regardless of whether the driver is a League Driver or Career Mode Driver.
@@ -696,6 +701,7 @@ export default function SetupsPage() {
           car_driver_name_freetext:
             driverMode === 'league' && !driverId ? (driverFreetext.trim() || null) : null,
           career_driver_id: driverMode === 'career' ? (careerDriverId || null) : null,
+          balance_target: balanceTarget,
         }),
       })
       const data = await res.json()
@@ -1083,6 +1089,32 @@ export default function SetupsPage() {
           </div>
         </div>
 
+        <div>
+          <SectionHeader title="Balance Target" />
+          <div className="flex gap-2">
+            {([
+              ['neutral', 'Neutral'],
+              ['more_front_grip', 'More Front Grip'],
+              ['more_rear_grip', 'More Rear Grip'],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                onClick={() => setBalanceTarget(value)}
+                className={`flex-1 rounded-lg px-2 py-2 text-xs font-semibold border transition-colors ${
+                  balanceTarget === value
+                    ? 'border-[#E8284A] bg-[#E8284A]/10 text-white'
+                    : 'border-gray-800 bg-gray-900 text-gray-500'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="text-gray-500 text-xs mt-1.5">
+            Use this when the car understeers (needs more front grip) or oversteers (needs more rear grip).
+          </p>
+        </div>
+
         <button
           onClick={generateRecommendation}
           disabled={!carClassId || !trackId || generating}
@@ -1154,6 +1186,58 @@ export default function SetupsPage() {
                 )}
               </div>
             </div>
+
+            {(recommendation.balance_diagnosis || (recommendation.test_plan && recommendation.test_plan.length > 0)) && (
+              <div className="space-y-3">
+                <SectionHeader title="What Your Telemetry Says" />
+                {recommendation.balance_diagnosis && (
+                  <div className="rounded-xl border border-[#E8284A]/40 bg-[#E8284A]/5 px-4 py-3 text-sm text-white leading-relaxed">
+                    {recommendation.balance_diagnosis}
+                  </div>
+                )}
+                {recommendation.test_plan && recommendation.test_plan.length > 0 && (
+                  <div>
+                    <p className="text-xs text-gray-500 mb-1.5">Test plan — change these on your next run, one at a time:</p>
+                    <ol className="rounded-xl border border-gray-800 bg-gray-900 divide-y divide-gray-800">
+                      {recommendation.test_plan.map((step, i) => (
+                        <li key={step.param_key} className="px-4 py-2.5 text-xs text-gray-300">
+                          <span className="text-white font-semibold">{i + 1}. {setupParamLabel(step.param_key)}: {step.from} → {step.to}</span>
+                          <span className="block text-gray-500 mt-0.5">{step.reason}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {recommendation.ranked_setups && recommendation.ranked_setups.length > 1 && (
+              <div>
+                <SectionHeader title="Telemetry Setups Ranked" />
+                <table className="w-full rounded-xl border border-gray-800 overflow-hidden text-xs">
+                  <thead className="bg-gray-900 text-gray-400">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-medium">#</th>
+                      <th className="px-3 py-2 text-left font-medium">Best lap</th>
+                      <th className="px-3 py-2 text-left font-medium">Gap</th>
+                      <th className="px-3 py-2 text-left font-medium">Laps</th>
+                      <th className="px-3 py-2 text-left font-medium">Front / rear wing</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-800">
+                    {recommendation.ranked_setups.map((r) => (
+                      <tr key={r.rank}>
+                        <td className="px-3 py-2 text-gray-300">{r.rank}</td>
+                        <td className="px-3 py-2 text-white font-mono">{r.best_lap_seconds.toFixed(3)} s</td>
+                        <td className="px-3 py-2 text-gray-300 font-mono">{r.gap_seconds === 0 ? '—' : `+${r.gap_seconds.toFixed(3)} s`}</td>
+                        <td className="px-3 py-2 text-gray-400">{r.laps}</td>
+                        <td className="px-3 py-2 text-gray-300 font-mono">{r.setup_values.front_wing_aero ?? '—'} / {r.setup_values.rear_wing_aero ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             {recommendation.telemetry_insights && recommendation.telemetry_insights.length > 0 && (
               <div>
