@@ -136,11 +136,12 @@ export async function POST(req: NextRequest) {
 
   const { data: tableRows } = await pb
     .from('league_points_table')
-    .select('position, points, fastest_lap_bonus, pole_bonus, sprint_points')
+    .select('position, points, fastest_lap_bonus, pole_bonus, cleanest_driver_bonus, sprint_points')
     .eq('league_id', leagueId)
   const positions: PointsTableData['positions'] = {}
   let fastest_lap_bonus = 0
   let pole_bonus = 0
+  let cleanest_driver_bonus = 0
   for (const row of tableRows ?? []) {
     positions[String(row.position)] = {
       points: Number(row.points ?? 0),
@@ -148,8 +149,9 @@ export async function POST(req: NextRequest) {
     }
     fastest_lap_bonus = Math.max(fastest_lap_bonus, Number(row.fastest_lap_bonus ?? 0))
     pole_bonus = Math.max(pole_bonus, Number(row.pole_bonus ?? 0))
+    cleanest_driver_bonus = Math.max(cleanest_driver_bonus, Number(row.cleanest_driver_bonus ?? 0))
   }
-  const points_table: PointsTableData = { positions, fastest_lap_bonus, pole_bonus }
+  const points_table: PointsTableData = { positions, fastest_lap_bonus, cleanest_driver_bonus, pole_bonus }
 
   const answer = await readPicture(
     buildScreenshotPrompt(drivers),

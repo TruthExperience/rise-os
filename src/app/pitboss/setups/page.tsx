@@ -79,6 +79,7 @@ interface Recommendation {
   balance_diagnosis?: string | null
   test_plan?: { param_key: string; from: number; to: number; reason: string }[] | null
   ranked_setups?: { rank: number; best_lap_seconds: number; gap_seconds: number; laps: number; setup_values: Record<string, number> }[] | null
+  parc_ferme_held_back?: { param_key: string; from: number; to: number; layer: string }[] | null
 }
 
 interface SavedSetup extends Recommendation {
@@ -356,7 +357,19 @@ export default function SetupsPage() {
   // from the conditions, session type and track.
   const [tyreChoice, setTyreChoice] = useState<typeof TYRE_CHOICES[number]>('auto')
   // Explicit balance ask for this setup. Neutral is the default (no change).
-  const [balanceTarget, setBalanceTarget] = useState<'neutral' | 'more_front_grip' | 'more_rear_grip'>('neutral')
+  const [balanceTarget, setBalanceTarget] = useState<
+    | 'neutral'
+    | 'more_front_grip'
+    | 'more_rear_grip'
+    | 'maximum_downforce'
+    | 'increased_downforce'
+    | 'increased_top_speed'
+    | 'maximum_top_speed'
+  >('neutral')
+  // Race with parc fermé on: after qualifying, only front wing aero, the
+  // on/off-throttle differential, front brake bias and the four tyre
+  // pressures may change. Every other move is held back and listed.
+  const [parcFerme, setParcFerme] = useState(false)
 
   // Team picker — independent of driver mode. Team traits nudge the setup
   // regardless of whether the driver is a League Driver or Career Mode Driver.
@@ -773,6 +786,7 @@ export default function SetupsPage() {
             driverMode === 'league' && !driverId ? (driverFreetext.trim() || null) : null,
           career_driver_id: driverMode === 'career' ? (careerDriverId || null) : null,
           balance_target: balanceTarget,
+          parc_ferme: parcFerme,
           tyre_compound: shownTyreChoice === 'auto' ? null : shownTyreChoice,
           ...(coachValues && Object.keys(coachValues).length > 0
             ? { coach_values: coachValues }
@@ -1215,6 +1229,20 @@ export default function SetupsPage() {
                 <option key={s} value={s}>{s.replace('_', ' ')}</option>
               ))}
             </select>
+            <label className="mt-2 flex items-start gap-2 rounded-lg border border-gray-800 bg-gray-900 px-3 py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={parcFerme}
+                onChange={(e) => setParcFerme(e.target.checked)}
+                className="mt-0.5 accent-[#E8284A]"
+              />
+              <span className="text-xs text-gray-300">
+                Parc fermé is on
+                <span className="block text-gray-500 mt-0.5">
+                  Only front wing aero, on/off-throttle differential, front brake bias and the four tyre pressures can change after the base setup. Other moves are held back and listed.
+                </span>
+              </span>
+            </label>
           </div>
         </div>
 
@@ -1251,16 +1279,20 @@ export default function SetupsPage() {
 
         <div>
           <SectionHeader title="Balance Target" />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {([
               ['neutral', 'Neutral'],
               ['more_front_grip', 'More Front Grip'],
               ['more_rear_grip', 'More Rear Grip'],
+              ['maximum_downforce', 'Maximum Downforce'],
+              ['increased_downforce', 'Increased Downforce'],
+              ['increased_top_speed', 'Increased Top Speed'],
+              ['maximum_top_speed', 'Maximum Top Speed'],
             ] as const).map(([value, label]) => (
               <button
                 key={value}
                 onClick={() => setBalanceTarget(value)}
-                className={`flex-1 rounded-lg px-2 py-2 text-xs font-semibold border transition-colors ${
+                className={`flex-1 basis-[calc(33.333%-0.34rem)] rounded-lg px-2 py-2 text-xs font-semibold border transition-colors ${
                   balanceTarget === value
                     ? 'border-[#E8284A] bg-[#E8284A]/10 text-white'
                     : 'border-gray-800 bg-gray-900 text-gray-500'
@@ -1271,7 +1303,7 @@ export default function SetupsPage() {
             ))}
           </div>
           <p className="text-gray-500 text-xs mt-1.5">
-            Use this when the car understeers (needs more front grip) or oversteers (needs more rear grip).
+            Use the grip targets when the car understeers or oversteers. Use the downforce targets for slow, high-grip tracks and the top speed targets for long straights.
           </p>
         </div>
 
@@ -1367,6 +1399,23 @@ export default function SetupsPage() {
                   {tyreChoiceInfo.reason && (
                     <p className="text-gray-500 text-xs mt-0.5">{tyreChoiceInfo.reason}</p>
                   )}
+                </div>
+              )}
+
+              {recommendation.parc_ferme_held_back && recommendation.parc_ferme_held_back.length > 0 && (
+                <div className="mb-2 rounded-xl border border-yellow-800/60 bg-yellow-950/20 px-4 py-3">
+                  <p className="text-[10px] uppercase tracking-widest text-yellow-500/80">Parc fermé: held back</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {recommendation.parc_ferme_held_back.map((m) => (
+                      <li key={m.param_key} className="text-xs text-gray-300">
+                        <span className="text-white">{setupParamLabel(m.param_key)}</span> {m.from} → {m.to}
+                        {m.layer ? <span className="text-gray-500"> ({m.layer})</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-gray-500 text-xs mt-1">
+                    These sliders keep the base setup value because parc fermé does not allow them to change.
+                  </p>
                 </div>
               )}
 

@@ -41,7 +41,7 @@ interface League {
   slug: string
 }
 
-const LEAGUE_SLUGS = ['trl', 'wsc', 'w11-racing-series', 'vector-racing-championship']
+const LEAGUE_SLUGS = ['trl', 'wsc', 'w11-racing-series', 'vector-racing-championship', 'rush-racing']
 
 // Race and break dates are date-only strings (YYYY-MM-DD). Parse them as
 // local dates, so the shown calendar day does not shift with the timezone.
@@ -116,7 +116,7 @@ function SeasonInner() {
       })
       .catch(() => setError('Failed to load leagues'))
       .finally(() => setLoading(false))
-  }, [status])
+  }, [status, searchParams])
 
   // Divisions that have rounds in the given rounds list, in display order.
   function usedDivisions(list: CalendarRound[], allDivisions: SeasonDivision[]) {

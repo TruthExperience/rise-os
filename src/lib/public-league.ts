@@ -20,6 +20,8 @@ import { isPlaceholderLeague } from "@/lib/leagueFilters";
  * pitboss.rule_books.document_url — that token was baked in at upload time
  * and isn't meant to be handed out on every public page load. Instead we
  * re-sign document_path here, server-side, with a short expiry per request.
+ * When a document has no storage path (for example one served by the rules
+ * PDF route), document_url is a stable public link and is returned as-is.
  */
 
 const DOCUMENT_URL_EXPIRY_SECONDS = 60 * 60; // 1 hour — plenty for a click-through download
@@ -91,6 +93,18 @@ export type PublicLeagueDetail = {
     raceDate: string | null;
     isSprint: boolean;
     status: string;
+    type: "race" | "break" | "testing";
+    divisionId: string | null;
+    breakStart: string | null;
+    breakEnd: string | null;
+    breakLabel: string | null;
+  }[];
+  divisions: {
+    id: string;
+    divisionCode: string | null;
+    divisionName: string | null;
+    seriesLabel: string | null;
+    tierOrder: number | null;
   }[];
   constructorStandings: {
     franchiseId: string;
@@ -130,7 +144,7 @@ export async function getPublicLeagueBySlug(
 
   const today = new Date().toISOString().slice(0, 10);
 
-  const [standingsRes, nextRoundRes, scheduleRes, constructorRes, rulesRes, rulebooksRes] =
+  const [standingsRes, nextRoundRes, scheduleRes, divisionsRes, constructorRes, rulesRes, rulebooksRes] =
     await Promise.all([
       supabase
         .schema("pitboss")
@@ -152,11 +166,18 @@ export async function getPublicLeagueBySlug(
         .schema("rise_os")
         .from("calendar_rounds")
         .select(
-          "season_number, round_number, name, circuit, country, race_date, is_sprint, status",
+          "season_number, round_number, name, circuit, country, race_date, is_sprint, status, type, division_id, break_start, break_end, break_label",
         )
         .eq("league_id", league.id)
         .order("season_number", { ascending: true })
         .order("round_number", { ascending: true, nullsFirst: false }),
+      supabase
+        .schema("rise_os")
+        .from("league_divisions")
+        .select("id, division_code, division_name, series_label, tier_order")
+        .eq("league_id", league.id)
+        .order("tier_order", { ascending: true, nullsFirst: false })
+        .order("division_code", { ascending: true }),
       supabase
         .schema("pitboss")
         .from("constructor_standings")
@@ -176,7 +197,7 @@ export async function getPublicLeagueBySlug(
       supabase
         .schema("pitboss")
         .from("rule_books")
-        .select("id, title, document_code, version, document_path")
+        .select("id, title, document_code, version, document_path, document_url")
         .eq("league_id", league.id)
         .eq("status", "active")
         .order("title"),
@@ -185,6 +206,7 @@ export async function getPublicLeagueBySlug(
   if (standingsRes.error) throw standingsRes.error;
   if (nextRoundRes.error) throw nextRoundRes.error;
   if (scheduleRes.error) throw scheduleRes.error;
+  if (divisionsRes.error) throw divisionsRes.error;
   if (constructorRes.error) throw constructorRes.error;
   if (rulesRes.error) throw rulesRes.error;
   if (rulebooksRes.error) throw rulebooksRes.error;
@@ -201,7 +223,7 @@ export async function getPublicLeagueBySlug(
           title: doc.title,
           documentCode: doc.document_code,
           version: doc.version,
-          url: null,
+          url: (doc as { document_url?: string | null }).document_url ?? null,
         };
       }
 
@@ -259,6 +281,18 @@ export async function getPublicLeagueBySlug(
       raceDate: r.race_date,
       isSprint: r.is_sprint ?? false,
       status: r.status,
+      type: (r.type ?? "race") as "race" | "break" | "testing",
+      divisionId: r.division_id ?? null,
+      breakStart: r.break_start ?? null,
+      breakEnd: r.break_end ?? null,
+      breakLabel: r.break_label ?? null,
+    })),
+    divisions: (divisionsRes.data ?? []).map((d) => ({
+      id: d.id,
+      divisionCode: d.division_code,
+      divisionName: d.division_name,
+      seriesLabel: d.series_label,
+      tierOrder: d.tier_order,
     })),
     constructorStandings: (constructorRes.data ?? []).map((c) => ({
       franchiseId: c.franchise_id,
