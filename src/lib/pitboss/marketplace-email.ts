@@ -18,6 +18,9 @@ type Admin = ReturnType<typeof createAdminClient>
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails'
 const DEFAULT_FROM = 'Rise OS <onboarding@resend.dev>'
+// Stop waiting on Resend after this many milliseconds so a slow email service
+// cannot hold up the Stripe webhook or the checkout confirm route.
+const RESEND_TIMEOUT_MS = 4000
 
 export function isMarketplaceEmailConfigured(): boolean {
   return Boolean((process.env.RESEND_API_KEY || '').trim())
@@ -105,6 +108,7 @@ export async function sendMarketplaceAlertEmail(
       },
       body: JSON.stringify({ from, to: [to], subject, text, html }),
       cache: 'no-store',
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
     })
     if (!res.ok) {
       const data: any = await res.json().catch(() => ({}))
