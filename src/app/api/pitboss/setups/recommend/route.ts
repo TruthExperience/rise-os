@@ -176,9 +176,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Tyre rules for this car class: F2 runs one locked dry compound per round
-  // and has no intermediate. Fetch the class code so an unavailable compound
-  // is refused here and the setup is not tuned for a tyre the game cannot fit.
+  // Tyre rules for this car class: F2 career locks the tyres to the set the
+  // game gives for the round and session, and F2 has no intermediate. Fetch
+  // the class code so an unavailable compound is refused here and the setup
+  // is not tuned for a tyre the game cannot fit.
   let carClassCode: string | null = null;
   let carClassCategory: string | null = null;
   try {
