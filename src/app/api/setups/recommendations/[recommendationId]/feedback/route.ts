@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getAuthedDriver } from '@/lib/getSupabaseUserId';
 import { pbSetupFeedback } from '@/lib/pitboss-llm';
-import { applyFeedbackAdjustments, resolveBounds, type FeedbackAdjustment, type GeneratedRecommendation } from '@/lib/pitboss/setup-engine';
+import { applyFeedbackAdjustments, planComplaintMoves, resolveBounds, type FeedbackAdjustment, type GeneratedRecommendation } from '@/lib/pitboss/setup-engine';
 import { setupParamEffect } from '@/lib/pitboss/setup-labels';
 import { fetchParamRanges, fetchOverrides } from '@/lib/pitboss/setup-engine-data';
 import { fetchTelemetryContext } from '@/lib/pitboss/setup-engine-telemetry';
@@ -283,17 +283,29 @@ export async function POST(
     model:            rec.model,
   };
 
+  // One complaint = at most two moves, and a slider already at its limit is
+  // replaced by the next parameter for the same effect (see planComplaintMoves).
+  // Every check below then uses these effective moves, so the reported and
+  // stored adjustments match the values that actually change.
+  const planned = planComplaintMoves({ base, paramRanges, overrides, adjustments: validated });
+  const effective: ValidatedAdjustment[] = planned.map((plan) => ({
+    param_key: plan.adjustment.param_key,
+    delta: plan.adjustment.delta,
+    reason: plan.adjustment.reason,
+    confidence: plan.source ? plan.source.confidence : 'medium',
+  }));
+
   const adjustedResult = applyFeedbackAdjustments({
     base,
     paramRanges,
     overrides,
-    adjustments: validated,
+    adjustments: effective,
   });
 
   // Params this feedback actually asked to move. The rationale copied from the
   // parent can already carry an adjustment from an earlier layer, and that
   // delta describes that step — only the keys named here get a new one below.
-  const adjustedKeys = new Set(validated.map((a) => a.param_key));
+  const adjustedKeys = new Set(effective.map((a) => a.param_key));
 
   // 6a. Final range/step check in SQL. The engine already clamps, but this is
   //     the same validator the recommend path relies on, and it records what
@@ -360,7 +372,7 @@ export async function POST(
   //     entry is the one kept, since that is the label the table shows.
   const CONFIDENCE_RANK = { low: 0, medium: 1, high: 2 } as const;
   const appliedByKey = new Map<string, ValidatedAdjustment>();
-  for (const adj of validated) {
+  for (const adj of effective) {
     const before = generatedSetup[adj.param_key];
     const after = finalSetup[adj.param_key];
     // formatNumber() in the panel rounds to 2dp for display; round the same

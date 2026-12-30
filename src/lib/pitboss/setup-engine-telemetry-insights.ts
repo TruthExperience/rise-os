@@ -23,8 +23,13 @@
 // The arrays arrive in F1 UDP order [RL, RR, FL, FR] (see lib/telemetry.ts).
 
 import {
+  BALANCE_EFFECT_CANDIDATES,
+  MAX_CORRECTION_MOVES,
+  MAX_TELEMETRY_INSIGHT_DELTA_FRACTION,
   clamp,
+  paramCanMove,
   resolveBounds,
+  type BalanceEffect,
   type DeltaAdjustment,
   type ParamRange,
   type TrackOverride,
@@ -121,8 +126,14 @@ export function deriveTelemetryInsights(params: {
    * and is left out — the ranking line explains the setups instead.
    */
   rankedSetupCount?: number;
+  /**
+   * Setup the correction moves start from (the generated values before this
+   * layer). When given, a slider already at its limit is skipped so the next
+   * parameter for the same balance effect takes its place.
+   */
+  currentSetup?: Record<string, number> | null;
 }): TelemetryInsightResult {
-  const { context, paramRanges, overrides, driving, rankedSetupCount } = params;
+  const { context, paramRanges, overrides, driving, rankedSetupCount, currentSetup } = params;
   const insights: string[] = [];
   const adjustments: DeltaAdjustment[] = [];
   const cornerMoves: { param_key: string; delta: number; reason: string }[] = [];
@@ -132,18 +143,57 @@ export function deriveTelemetryInsights(params: {
   // they apply even when the summary has no tyre arrays yet.
   const rangeByKeyForDriving = new Map(paramRanges.map((r) => [r.param_key, r]));
   const overrideByKeyForDriving = new Map(overrides.map((o) => [o.param_key, o]));
-  const stepFor = (key: string): number | null => {
+
+  // Corner-driven test-plan moves: at most MAX_CORRECTION_MOVES. A slider
+  // already at its limit (when currentSetup is known) is skipped so the next
+  // parameter for the same effect takes its place.
+  const pushCornerMove = (key: string, sign: number, steps: number, reason: string): boolean => {
+    if (cornerMoves.length >= MAX_CORRECTION_MOVES) return false;
+    if (cornerMoves.some((m) => m.param_key === key)) return false;
     const range = rangeByKeyForDriving.get(key);
-    if (!range) return null;
-    const { min, max } = resolveBounds(range, overrideByKeyForDriving.get(key));
-    return range.step > 0 ? range.step : null;
+    if (!range || range.step <= 0 || steps < 1) return false;
+    const delta = sign * steps * range.step;
+    if (currentSetup) {
+      const canMove = paramCanMove({
+        currentValue: currentSetup[key],
+        range,
+        override: overrideByKeyForDriving.get(key) ?? null,
+        delta,
+        maxDeltaFraction: MAX_TELEMETRY_INSIGHT_DELTA_FRACTION,
+      });
+      if (!canMove) return false;
+    }
+    cornerMoves.push({ param_key: key, delta, reason });
+    return true;
   };
-  const pushCornerMove = (key: string, sign: number, strength: number, reason: string) => {
-    const step = stepFor(key);
-    if (!step) return;
-    const steps = Math.round(MAX_CORNER_MOVE_STEPS * clamp(strength, 0, 1));
-    if (steps < 1) return;
-    cornerMoves.push({ param_key: key, delta: sign * steps * step, reason });
+
+  // Walk the ordered fixes for one balance effect: the first usable ones are
+  // taken; a value at its limit is named in the reason of the substitute.
+  const addEffectCornerMoves = (effect: BalanceEffect, label: string) => {
+    const atLimit: string[] = [];
+    for (const candidate of BALANCE_EFFECT_CANDIDATES[effect]) {
+      if (cornerMoves.length >= MAX_CORRECTION_MOVES) break;
+      const steps = Math.round(MAX_CORNER_MOVE_STEPS * clamp(candidate.strength, 0, 1));
+      const reason =
+        atLimit.length > 0
+          ? `${label}: ${atLimit.join(", ")} at its limit, so ${candidate.reason}`
+          : `${label}: ${candidate.reason}`;
+      if (pushCornerMove(candidate.param_key, candidate.sign, steps, reason)) continue;
+      const range = rangeByKeyForDriving.get(candidate.param_key);
+      const alreadyChosen = cornerMoves.some((m) => m.param_key === candidate.param_key);
+      const blockedByLimit =
+        !alreadyChosen &&
+        range !== undefined &&
+        currentSetup != null &&
+        !paramCanMove({
+          currentValue: currentSetup[candidate.param_key],
+          range,
+          override: overrideByKeyForDriving.get(candidate.param_key) ?? null,
+          delta: candidate.sign * steps * range.step,
+          maxDeltaFraction: MAX_TELEMETRY_INSIGHT_DELTA_FRACTION,
+        });
+      if (blockedByLimit) atLimit.push(setupParamLabel(candidate.param_key));
+    }
   };
 
   if (driving && driving.corners.length > 0) {
@@ -167,13 +217,9 @@ export function deriveTelemetryInsights(params: {
       balanceDiagnosis = `Your telemetry looks balanced across ${driving.corners.length} corners.`;
     }
     if (driving.balance === "understeer") {
-      pushCornerMove("front_wing_aero", 1, 0.5, "Understeer in your telemetry: more front wing helps the car turn in");
-      pushCornerMove("front_arb", -1, 0.4, "Understeer in your telemetry: a softer front bar gives the front more grip at turn-in");
-      pushCornerMove("diff_adjustment_on_throttle", -1, 0.3, "Understeer in your telemetry: less locking on throttle helps rotation on exit");
+      addEffectCornerMoves("front_grip", "Understeer in your telemetry");
     } else if (driving.balance === "oversteer") {
-      pushCornerMove("rear_wing_aero", 1, 0.5, "Oversteer in your telemetry: more rear wing adds rear stability");
-      pushCornerMove("rear_arb", -1, 0.4, "Oversteer in your telemetry: a softer rear bar gives the rear more grip");
-      pushCornerMove("diff_adjustment_on_throttle", 1, 0.3, "Oversteer in your telemetry: more locking on throttle calms exit rotation");
+      addEffectCornerMoves("rear_grip", "Oversteer in your telemetry");
     }
     if (driving.compound) {
       const { name, wear_level } = driving.compound;
@@ -182,7 +228,12 @@ export function deriveTelemetryInsights(params: {
           `Your fastest lap ran on ${name} (a soft compound). Soft tyres give more grip, so this setup leans toward qualifying pace. ` +
           `For a race, soften the wish for grip: more rear wing and lower tyre pressures to protect the tyres.`
         );
-        pushCornerMove("rear_wing_aero", 1, 0.25, "Soft tyre compound: a little more rear wing protects the tyres over a stint");
+        pushCornerMove(
+          "rear_wing_aero",
+          1,
+          Math.round(MAX_CORNER_MOVE_STEPS * 0.25),
+          "Soft tyre compound: a little more rear wing protects the tyres over a stint"
+        );
       } else if (wear_level === "hard") {
         insights.push(
           `Your fastest lap ran on ${name} (a hard compound). Hard tyres need heat to work, so this setup leans toward race pace.`
