@@ -52,9 +52,9 @@ const ROLE_RULES: { flag: Flag; match: RegExp; exclude?: RegExp }[] = [
   // Team principals are often named "<Team> TP"; "TP Manager" is staff, not a TP.
   { flag: 'is_team_principal', match: /team\s*principal|\btp\b/i, exclude: /manager/i },
   { flag: 'is_steward', match: /steward|marshal|moderator/i, exclude: /(head|chief|lead)\s*steward|bsac/i },
-  // Full-time seats ("OCE Div 1 FT", "NA & EU Div 1 Full Time") are drivers
-  // too; reserve roles stay unmapped.
-  { flag: 'is_driver', match: /\b(driver|racer)s?\b|\bfull[\s-]?time\b|\bft\b/i, exclude: /reserve|trial|applicant|aspiring|prospect/i },
+  // Full-time seats ("OCE Div 1 FT", "NA & EU Div 1 Full Time"), reserve seats
+  // ("OCE Div 1 Reserve", "F2 (R)", "Reserve Programme") are drivers too.
+  { flag: 'is_driver', match: /\b(driver|racer)s?\b|\bfull[\s-]?time\b|\bft\b|\breserves?\b|\(\s*r\s*\)/i, exclude: /trial|applicant|aspiring|prospect/i },
 ]
 
 export interface ProvisionResult {
@@ -67,7 +67,66 @@ export interface ProvisionResult {
   mappedRoles?: { role: string; flag: string }[]
   channelsSet?: string[]
   divisionChannelsSet?: string[]
+  teamRolesSet?: string[]
   members?: { added: number; flagChanges: number } | { error: string }
+}
+
+// Car classes whose teams a Discord team role can link to: F1 2026 and F2 2026.
+const TEAM_ROLE_CAR_CLASS_IDS = [
+  '3cbbd45c-7a2e-4501-8f51-a6b5f6b33326', // F1_2026
+  '613a8103-c9e6-450d-936c-38b77305767c', // F2_2026
+]
+
+const normTeamRoleName = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+// A role name that is clearly staff, not a team: skip it even if it happens to
+// start with a team name.
+const NOT_TEAM_ROLE = /\b(tp|principal|steward|owner|director|admin|manager|moderator|commentator|commentary|social|media|maintenance|wife|champion|champions|racer|driver|reserves?|programme|program|member|f126|f1|f2|ft)\b/
+
+export interface TeamRoleLink {
+  car_class_team_id: string
+  discord_role_id: string
+  role: string
+  team: string
+}
+
+// Links Discord team roles ("Red Bull", "ART", "Prema") to car-class teams.
+// A role matches a team when its name equals the team name or short name, or
+// is the first word(s) of the team name ("Red Bull" -> "Red Bull Racing").
+// Shortest role name wins when two roles fit one team; existing links are kept.
+// Pure: reads nothing, writes nothing.
+export function planTeamRoleLinks(
+  roles: { id: string; name: string; managed?: boolean }[],
+  teams: { id: string; team_name: string; short_name?: string | null }[],
+  existing: { car_class_team_id: string; discord_role_id: string }[] = []
+): TeamRoleLink[] {
+  const takenTeam = new Set(existing.map((e) => e.car_class_team_id))
+  const takenRole = new Set(existing.map((e) => e.discord_role_id))
+  const ordered = roles
+    .filter((r) => !r.managed && !takenRole.has(r.id))
+    .sort((a, b) => a.name.length - b.name.length)
+  const links: TeamRoleLink[] = []
+  for (const role of ordered) {
+    const n = normTeamRoleName(role.name)
+    if (!n || NOT_TEAM_ROLE.test(n)) continue
+    const matches = teams.filter((t) => {
+      if (takenTeam.has(t.id)) return false
+      const full = normTeamRoleName(t.team_name)
+      const short = normTeamRoleName(t.short_name ?? '')
+      return n === full || (short !== '' && n === short) || full.startsWith(`${n} `)
+    })
+    if (matches.length !== 1) continue
+    const team = matches[0]
+    takenTeam.add(team.id)
+    takenRole.add(role.id)
+    links.push({
+      car_class_team_id: team.id,
+      discord_role_id: role.id,
+      role: role.name,
+      team: team.team_name,
+    })
+  }
+  return links
 }
 
 // Words that do not identify a division: they appear in channel names such
@@ -488,6 +547,40 @@ export async function autoProvisionGuild(opts: {
     }
   }
 
+  // ── 3b. Link Discord team roles to car-class teams ──────────────────
+  const teamRolesSet: string[] = []
+  {
+    const { data: teams } = await pb()
+      .from('car_class_teams')
+      .select('id, team_name, short_name, car_class_id')
+      .in('car_class_id', TEAM_ROLE_CAR_CLASS_IDS)
+    const { data: existingLinks } = await pb()
+      .from('league_team_roles')
+      .select('car_class_team_id, discord_role_id')
+      .eq('league_id', league.id)
+    const links = planTeamRoleLinks(
+      roles,
+      (teams ?? []) as any[],
+      (existingLinks ?? []) as any[]
+    )
+    if (links.length > 0) {
+      const { error } = await pb()
+        .from('league_team_roles')
+        .insert(
+          links.map((l) => ({
+            league_id: league.id,
+            car_class_team_id: l.car_class_team_id,
+            discord_role_id: l.discord_role_id,
+          }))
+        )
+      if (error) {
+        console.error('[autoProvision] team role link failed:', error)
+      } else {
+        for (const l of links) teamRolesSet.push(`${l.team}: ${l.role}`)
+      }
+    }
+  }
+
   // ── 4. Fill division channels / categories, then league channels ─────
   // Divisions live in rise_os.league_divisions and can hold their own
   // category, check-in, report tickets, archive and verdicts channels.
@@ -587,6 +680,7 @@ export async function autoProvisionGuild(opts: {
     mappedRoles,
     channelsSet,
     divisionChannelsSet,
+    teamRolesSet,
     members,
   }
 }
