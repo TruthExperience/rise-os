@@ -95,10 +95,10 @@ export interface CornerCoaching {
   issues: DetectedIssue[];
   /**
    * Time gained (negative) or lost (positive) through this corner versus the
-   * reference lap, from the comparison delta curve at the corner's entry and
-   * exit distance. Null or absent when there is no comparison, or the delta
-   * curve around the corner was unreliable. Older cached reports do not have
-   * this field.
+   * reference lap, from the comparison delta curve at the start of the
+   * corner's braking zone and at the corner exit. Null or absent when there is
+   * no comparison, or the delta curve around the corner was unreliable. Older
+   * cached reports do not have this field.
    */
   deltaVsReferenceSeconds?: number | null;
   /**

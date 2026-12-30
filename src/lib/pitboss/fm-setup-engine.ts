@@ -278,11 +278,22 @@ export function nearestSetup(params: {
   feedbackByBias: FmFeedbackByBias;
   /** Anchor bias vector (ordered per FM_BIAS_ORDER) to rank tied candidates against — typically the driver's current setup's computed bias. */
   anchorBias: number[];
+  /**
+   * Anchor setup raw values (ordered per FM_SETUP_PARAM_ORDER). When given,
+   * fewer slider steps from this setup rank first among setups with the same
+   * rule-break count, with bias distance only as the tie-break — so the car
+   * changes as little as the feedback allows.
+   */
+  anchorSetup?: number[] | null;
 }): NearestSetupResult {
   const { feedbackByBias, anchorBias } = params;
   const rbk = rangesByKey(params.ranges);
   const rangesOrdered = FM_SETUP_PARAM_ORDER.map((key) => rbk[key]);
   const stepsOrdered = rangesOrdered.map(stepsFor);
+  const anchorNormalized =
+    params.anchorSetup && params.anchorSetup.length >= FM_SETUP_PARAM_ORDER.length
+      ? FM_SETUP_PARAM_ORDER.map((_key, j) => rawToNormalized(params.anchorSetup![j], rangesOrdered[j]))
+      : null;
 
   let nearestResult: number[] | null = null;
   // Bias vector of the current nearest candidate, kept so the broken
@@ -376,10 +387,16 @@ export function nearestSetup(params: {
                   }
 
                   const rawSetup = v.map((x, idx) => stepIndexToRaw(si[idx], rangesOrdered[idx]));
-                  const diff = bias.reduce(
+                  const biasDiff = bias.reduce(
                     (sum, x, idx) => sum + Math.min(Math.abs(x - anchorBias[idx]), 0.2) * 100,
                     0,
                   );
+                  // Slider distance from the anchor setup dominates when the
+                  // anchor is known; bias distance stays as the tie-break.
+                  const sliderDiff = anchorNormalized
+                    ? anchorNormalized.reduce((sum, a, j) => sum + Math.abs(v[j] - a), 0) * 1000
+                    : 0;
+                  const diff = sliderDiff + biasDiff;
 
                   if (diff < nearestDiff) {
                     nearestDiff = diff;
@@ -496,6 +513,39 @@ export function optimalRanges(feedbackForBias: FmFeedbackPoint[]): Interval[] {
     if (ranges.length === 0) break;
   }
   return ranges;
+}
+
+export interface NextFeedbackHint {
+  bias: FmBiasKey;
+  /** Combined width (0..1) of this bias's still-allowed interval(s); wider means more room for feedback to narrow the search. */
+  uncertainty: number;
+  /** True when this bias has no usable feedback yet. */
+  unrated: boolean;
+}
+
+/**
+ * Which bias feedback would narrow the search most: the first unrated bias
+ * (its allowed band is still the whole 0-1 range), else the rated bias with
+ * the widest remaining allowed band. Null when every bias is already pinned
+ * to a single point or the feedback contradicts itself.
+ */
+export function nextFeedbackHint(feedbackByBias: FmFeedbackByBias): NextFeedbackHint | null {
+  let best: NextFeedbackHint | null = null;
+  for (const biasKey of FM_BIAS_ORDER) {
+    const points = (feedbackByBias[biasKey] ?? []).filter((p) => p.feedback !== "unknown");
+    const ranges = optimalRanges(feedbackByBias[biasKey] ?? []);
+    const uncertainty = ranges.reduce((sum, [a, b]) => sum + (b - a), 0);
+    if (!(uncertainty > 1e-6)) continue;
+    const unrated = points.length === 0;
+    if (
+      !best ||
+      (unrated && !best.unrated) ||
+      (unrated === best.unrated && uncertainty > best.uncertainty)
+    ) {
+      best = { bias: biasKey, uncertainty, unrated };
+    }
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------------------

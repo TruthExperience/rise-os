@@ -37,6 +37,10 @@ export interface EngineerLap {
   fuelUsedKg: number | null; // burned over the lap
   wearPct: number | null; // average tyre wear (0-100) at the last frame
   wearAddedPct: number | null; // average wear added over the lap
+  /** Sector times in seconds when the lap carries them (uploaded laps). */
+  sector1?: number | null;
+  sector2?: number | null;
+  sector3?: number | null;
 }
 
 export interface EngineerStint {
@@ -58,6 +62,23 @@ export interface RaceEngineerPlan {
   consistency: number | null;
   /** Pit stops found in the session (compound changes between laps). */
   pitStops: number;
+  /** Last recorded lap number, null for an empty session. */
+  lastLapNum: number | null;
+  /** Total race laps set by the driver, null when not given. */
+  raceLaps: number | null;
+  /** Laps in the tank at the last recorded lap, by recent fuel use. Null when unknown. */
+  fuelLaps: number | null;
+  /** Laps left on the current tyres at the last recorded lap, by recent wear. Null when unknown. */
+  tyreLapsLeft: number | null;
+  /** Theoretical best lap: fastest valid time in each sector, added together. Null when sector times are missing. */
+  theoreticalBestLap: number | null;
+  /** Fastest valid sector times used for the theoretical best lap. Null when unavailable. */
+  bestSectorTimes: { sector1: number; sector2: number; sector3: number } | null;
+}
+
+export interface RaceEngineerOptions {
+  /** Total race laps when known (for example 57 in a 57-lap race), to compare tyre life and fuel with the finish. */
+  totalRaceLaps?: number | null;
 }
 
 // ─── Tuning thresholds ───────────────────────────────────────────────────────
@@ -162,22 +183,46 @@ export function engineerLapsFromSession(session: TelemetrySession): EngineerLap[
       fuelUsedKg,
       wearPct,
       wearAddedPct,
+      sector1: lap.sector1 > 0 ? lap.sector1 : null,
+      sector2: lap.sector2 > 0 ? lap.sector2 : null,
+      sector3: lap.sector3 > 0 ? lap.sector3 : null,
     };
   });
 }
 
 // ─── Engineer ────────────────────────────────────────────────────────────────
 
-export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
+export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOptions = {}): RaceEngineerPlan {
   const calls: EngineerCall[] = [];
   const stints: EngineerStint[] = [];
+  const raceLaps =
+    typeof options.totalRaceLaps === "number" && Number.isFinite(options.totalRaceLaps) && options.totalRaceLaps > 0
+      ? Math.floor(options.totalRaceLaps)
+      : null;
 
   let bestLap: number | null = null;
   let bestLapNum: number | null = null;
+  let lastFuelLaps: number | null = null;
+  let lastTyreLapsLeft: number | null = null;
 
   const ordered = [...laps].sort((a, b) => a.lapNum - b.lapNum);
   if (ordered.length === 0) {
-    return { calls, stints, bestLap, bestLapNum, cleanLaps: 0, averageLap: null, consistency: null, pitStops: 0 };
+    return {
+      calls,
+      stints,
+      bestLap,
+      bestLapNum,
+      cleanLaps: 0,
+      averageLap: null,
+      consistency: null,
+      pitStops: 0,
+      lastLapNum: null,
+      raceLaps,
+      fuelLaps: null,
+      tyreLapsLeft: null,
+      theoreticalBestLap: null,
+      bestSectorTimes: null,
+    };
   }
 
   let stintStartLap = ordered[0].lapNum;
@@ -185,6 +230,10 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
   let planWarned = false;
   let boxWarned = false;
   let degCalled = false;
+  let fuelRangeWarned = false;
+  let fuelCoversCalled = false;
+  let tyreRangeWarned = false;
+  let tyreCoversCalled = false;
   const fuelSamples: number[] = [];
   const wearSamples: number[] = [];
 
@@ -212,6 +261,10 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
       planWarned = false;
       boxWarned = false;
       degCalled = false;
+      fuelRangeWarned = false;
+      fuelCoversCalled = false;
+      tyreRangeWarned = false;
+      tyreCoversCalled = false;
       wearSamples.length = 0;
       say(
         lap.lapNum,
@@ -288,7 +341,13 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
     const fuelPerLap = average(fuelSamples);
     if (lap.fuelEndKg != null && fuelPerLap != null && fuelPerLap > 0.05) {
       const lapsInTank = lap.fuelEndKg / fuelPerLap;
-      const lapsRemaining = Math.max(0, ordered[ordered.length - 1].lapNum - lap.lapNum);
+      lastFuelLaps = lapsInTank;
+      // When the race length is known, "laps remaining" means laps to the
+      // finish; otherwise it is laps to the last recorded lap.
+      const lapsRemaining =
+        raceLaps != null
+          ? Math.max(0, raceLaps - lap.lapNum)
+          : Math.max(0, ordered[ordered.length - 1].lapNum - lap.lapNum);
       const targetFuelPerLap = lapsRemaining > 0 ? lap.fuelEndKg / lapsRemaining : null;
       const savePerLap = targetFuelPerLap != null ? Math.max(0, fuelPerLap - targetFuelPerLap) : null;
       if (lapsInTank < FUEL_CRITICAL_LAPS) {
@@ -309,6 +368,26 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
               ? ` You need ${lapsRemaining} lap${lapsRemaining === 1 ? "" : "s"}. Save ${savePerLap.toFixed(2)} kg per lap by lifting earlier on the straights.`
               : " Save a little fuel on the next lap.")
         );
+      } else if (raceLaps != null && lapsRemaining > 0) {
+        // Race length set: say once per stint whether the tank reaches the finish.
+        if (lapsInTank < lapsRemaining - 0.05) {
+          if (!fuelRangeWarned) {
+            fuelRangeWarned = true;
+            const needPerLap = lap.fuelEndKg / lapsRemaining;
+            say(
+              lap.lapNum,
+              lapsInTank < lapsRemaining - 1.5 ? "action" : "advice",
+              `Fuel for the race: ${lap.fuelEndKg.toFixed(2)} kg left, enough for ${lapsInTank.toFixed(1)} laps at ${fuelPerLap.toFixed(2)} kg per lap, but ${lapsRemaining} lap${lapsRemaining === 1 ? "" : "s"} remain in the ${raceLaps}-lap race. Save ${Math.max(0, fuelPerLap - needPerLap).toFixed(2)} kg per lap to reach the finish.`
+            );
+          }
+        } else if (!fuelCoversCalled) {
+          fuelCoversCalled = true;
+          say(
+            lap.lapNum,
+            "info",
+            `Fuel covers the finish: ${lapsInTank.toFixed(1)} laps in the tank at ${fuelPerLap.toFixed(2)} kg per lap, with ${lapsRemaining} lap${lapsRemaining === 1 ? "" : "s"} to go.`
+          );
+        }
       }
     }
 
@@ -321,6 +400,7 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
     if (!stoppedThisLap && lap.wearPct != null && wearPerLap != null && wearPerLap > 0.01) {
       const lapsOnSet = Math.max(0, (TYRE_LIMIT_PCT - lap.wearPct) / wearPerLap);
       const left = Math.max(0, Math.ceil(lapsOnSet));
+      lastTyreLapsLeft = left;
       if (!boxWarned && (lap.wearPct >= TYRE_WORN_PCT || lapsOnSet <= TYRE_BOX_LAPS)) {
         boxWarned = true;
         say(
@@ -343,6 +423,27 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
           "advice",
           `Tyre wear on ${displayCompound(lap.compound)}: ${wearPerLap.toFixed(2)}% per lap. This set has about ${left} laps left and should last about ${setLaps} laps in total.`
         );
+      }
+      // Race length set: say once per stint whether this set reaches the finish.
+      const raceLapsLeft = raceLaps != null ? Math.max(0, raceLaps - lap.lapNum) : 0;
+      if (!boxWarned && raceLaps != null && raceLapsLeft > 0) {
+        if (lapsOnSet < raceLapsLeft - 0.5) {
+          if (!tyreRangeWarned) {
+            tyreRangeWarned = true;
+            say(
+              lap.lapNum,
+              lapsOnSet < raceLapsLeft - 3 ? "action" : "advice",
+              `Tyres vs race distance: ${Math.round(lap.wearPct)}% worn, about ${left} lap${left === 1 ? "" : "s"} left at ${wearPerLap.toFixed(2)}% per lap, with ${raceLapsLeft} lap${raceLapsLeft === 1 ? "" : "s"} still to run in the ${raceLaps}-lap race. Plan a stop or manage the wear.`
+            );
+          }
+        } else if (!tyreCoversCalled) {
+          tyreCoversCalled = true;
+          say(
+            lap.lapNum,
+            "info",
+            `Tyres can reach the finish on this set: about ${left} lap${left === 1 ? "" : "s"} left at ${wearPerLap.toFixed(2)}% per lap, with ${raceLapsLeft} lap${raceLapsLeft === 1 ? "" : "s"} to go.`
+          );
+        }
       }
     }
   }
@@ -368,10 +469,34 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
       : null;
   const pitStops = Math.max(0, stints.length - 1);
 
+  // Theoretical best lap: fastest valid time in each sector, added together.
+  // Shows how much lap time is left in the driver's own best sectors.
+  let bestS1: number | null = null;
+  let bestS2: number | null = null;
+  let bestS3: number | null = null;
+  for (const l of ordered) {
+    if (!l.valid) continue;
+    const s1 = l.sector1 != null && l.sector1 > 0 ? l.sector1 : null;
+    const s2 = l.sector2 != null && l.sector2 > 0 ? l.sector2 : null;
+    const s3 = l.sector3 != null && l.sector3 > 0 ? l.sector3 : null;
+    if (s1 != null && (bestS1 == null || s1 < bestS1)) bestS1 = s1;
+    if (s2 != null && (bestS2 == null || s2 < bestS2)) bestS2 = s2;
+    if (s3 != null && (bestS3 == null || s3 < bestS3)) bestS3 = s3;
+  }
+  const bestSectorTimes =
+    bestS1 != null && bestS2 != null && bestS3 != null
+      ? { sector1: bestS1, sector2: bestS2, sector3: bestS3 }
+      : null;
+  const theoreticalBestLap = bestSectorTimes
+    ? bestSectorTimes.sector1 + bestSectorTimes.sector2 + bestSectorTimes.sector3
+    : null;
+
   // Closing summary call on the last recorded lap: pace, consistency,
   // stops and stints in one radio line.
   const lastLapNum = ordered[ordered.length - 1].lapNum;
-  const summary: string[] = [`${ordered.length} lap${ordered.length === 1 ? "" : "s"} recorded`];
+  const summary: string[] = [
+    `${ordered.length} lap${ordered.length === 1 ? "" : "s"} recorded${raceLaps != null ? ` of ${raceLaps}` : ""}`,
+  ];
   if (bestLap != null) {
     summary.push(`best lap ${bestLapNum != null ? `lap ${bestLapNum} ` : ""}${fmtLapTime(bestLap)}`);
   }
@@ -382,6 +507,13 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
   } else if (averageLap != null) {
     summary.push(`average clean lap ${fmtLapTime(averageLap)} (${cleanLaps} lap${cleanLaps === 1 ? "" : "s"})`);
   }
+  if (theoreticalBestLap != null) {
+    const gap = bestLap != null ? bestLap - theoreticalBestLap : null;
+    summary.push(
+      `theoretical best ${fmtLapTime(theoreticalBestLap)} from best sectors` +
+        (gap != null && gap > 0.0005 ? ` (${gap.toFixed(3)}s faster than your best lap)` : "")
+    );
+  }
   summary.push(`${pitStops} pit stop${pitStops === 1 ? "" : "s"}`);
   summary.push(
     `stints: ${stints
@@ -390,5 +522,20 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
   );
   say(lastLapNum, "info", `Session summary: ${summary.join("; ")}.`);
 
-  return { calls, stints, bestLap, bestLapNum, cleanLaps, averageLap, consistency, pitStops };
+  return {
+    calls,
+    stints,
+    bestLap,
+    bestLapNum,
+    cleanLaps,
+    averageLap,
+    consistency,
+    pitStops,
+    lastLapNum,
+    raceLaps,
+    fuelLaps: lastFuelLaps,
+    tyreLapsLeft: lastTyreLapsLeft,
+    theoreticalBestLap,
+    bestSectorTimes,
+  };
 }

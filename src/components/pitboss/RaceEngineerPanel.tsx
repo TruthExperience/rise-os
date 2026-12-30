@@ -69,9 +69,30 @@ export default function RaceEngineerPanel({
     () => lapAnalyses ?? buildLapAnalyses(session, { speedUnit, tempUnit }),
     [lapAnalyses, session, speedUnit, tempUnit]
   );
+  // Race length in laps, remembered per browser: lets the engineer compare
+  // tyre life and fuel with the finish.
+  const [raceLapsInput, setRaceLapsInput] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return window.localStorage.getItem("pitboss.raceEngineer.raceLaps") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("pitboss.raceEngineer.raceLaps", raceLapsInput);
+    } catch {
+      // Storage can be blocked; keep working without it.
+    }
+  }, [raceLapsInput]);
+  const totalRaceLaps = useMemo(() => {
+    const n = Number(raceLapsInput);
+    return raceLapsInput !== "" && Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+  }, [raceLapsInput]);
   const basePlan = useMemo(
-    () => buildRaceEngineer(engineerLapsFromSession(session)),
-    [session]
+    () => buildRaceEngineer(engineerLapsFromSession(session), { totalRaceLaps }),
+    [session, totalRaceLaps]
   );
   const plan = useMemo(() => {
     const dataCalls: EngineerCall[] = lapDataNotices(analyses).map((n) => ({
@@ -316,6 +337,30 @@ export default function RaceEngineerPanel({
         </div>
         {total > 0 && (
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <label
+              style={{ display: "flex", alignItems: "center", gap: 6, fontFamily: MONO, fontSize: 11, color: "#5B6572" }}
+              title="Total laps in the race, to compare tyre life and fuel with the finish"
+            >
+              Race laps
+              <input
+                type="number"
+                min={1}
+                inputMode="numeric"
+                value={raceLapsInput}
+                onChange={(e) => setRaceLapsInput(e.target.value.replace(/[^0-9]/g, ""))}
+                placeholder="e.g. 57"
+                style={{
+                  width: 58,
+                  background: "#0B0E11",
+                  color: "#E7EAEE",
+                  border: "1px solid #262B33",
+                  borderRadius: 4,
+                  padding: "5px 6px",
+                  fontFamily: MONO,
+                  fontSize: 11,
+                }}
+              />
+            </label>
             <button onClick={startOver} style={buttonStyle} title="Start again from lap 1">
               Start over
             </button>
@@ -480,6 +525,17 @@ export default function RaceEngineerPanel({
                 Best: {plan.bestLapNum != null ? `L${plan.bestLapNum} · ` : ""}
                 {plan.bestLap.toFixed(3)}s
               </span>
+            )}
+            {plan.averageLap != null && (
+              <span>
+                Clean avg: {plan.averageLap.toFixed(3)}s{" "}
+                {plan.consistency != null
+                  ? `(±${plan.consistency.toFixed(3)}s over ${plan.cleanLaps} clean laps)`
+                  : `(${plan.cleanLaps} clean lap${plan.cleanLaps === 1 ? "" : "s"}; consistency needs 2 clean laps)`}
+              </span>
+            )}
+            {plan.theoreticalBestLap != null && (
+              <span>Theoretical: {plan.theoreticalBestLap.toFixed(3)}s (best sectors)</span>
             )}
           </div>
         </>
