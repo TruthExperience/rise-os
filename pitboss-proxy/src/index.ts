@@ -1584,12 +1584,21 @@ DRIVER FEEDBACK: "${feedback_text}"`;
     parsed.adjustments = allAdjustments.filter((a) => isValidAdjustment(a) && allowed(a));
 
     // Parc fermé: moves the model made on a blocked slider, plus moves it
-    // reported in held_back_moves, come back as held_back_moves so the app can
-    // show them. They never enter adjustments.
+    // reported in held_back_moves, come back as parc_ferme_held_back so the
+    // app can show them. They never enter adjustments. With parc fermé on the
+    // prompt only lists the allowed sliders, so validKeys can be narrower than
+    // the allowed list; any adjustment outside the allowed list is a blocked
+    // move and is reported, whether or not its key is in validKeys.
     let heldBackMoves: Array<{ param_key: string; delta: number; reasoning: string }> = [];
     if (parcFermeOn) {
+      const blockedAdjustment = (a: any) =>
+        a &&
+        typeof a.param_key === "string" &&
+        !allowed(a) &&
+        typeof a.delta === "number" &&
+        Number.isFinite(a.delta);
       const fromAdjustments = allAdjustments
-        .filter((a) => isValidAdjustment(a) && !allowed(a))
+        .filter(blockedAdjustment)
         .map((a) => ({ param_key: a.param_key, delta: a.delta, reasoning: String(a.reasoning ?? a.reason ?? "") }));
       const reported: any[] = Array.isArray(parsed.held_back_moves) ? parsed.held_back_moves : [];
       const fromModel = reported
