@@ -7,6 +7,7 @@ import { useSession } from 'next-auth/react'
 import {
   formatMarketplacePrice,
   MARKETPLACE_CONDITIONS,
+  MARKETPLACE_SELLER_COUNTRIES,
   MARKETPLACE_SESSION_TYPES,
   sessionTypeLabel,
 } from '@/lib/pitboss/marketplace'
@@ -78,6 +79,7 @@ export default function MarketplacePage() {
   const [loading, setLoading] = useState(true)
   const [payoutError, setPayoutError] = useState('')
   const [startingPayouts, setStartingPayouts] = useState(false)
+  const [sellerCountry, setSellerCountry] = useState('')
 
   const [search, setSearch] = useState('')
   const [classFilter, setClassFilter] = useState('')
@@ -123,9 +125,17 @@ export default function MarketplacePage() {
 
   async function startPayouts() {
     setPayoutError('')
+    if (payouts && !payouts.connected && !sellerCountry) {
+      setPayoutError('Pick the country where you live first.')
+      return
+    }
     setStartingPayouts(true)
     try {
-      const res = await fetch('/api/pitboss/marketplace/connect', { method: 'POST' })
+      const res = await fetch('/api/pitboss/marketplace/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payouts?.connected ? {} : { country: sellerCountry }),
+      })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'Could not start payout setup')
       window.location.assign(data.url)
@@ -229,6 +239,33 @@ export default function MarketplacePage() {
               </button>
             )}
           </div>
+          {payouts && payouts.stripe_configured && !payouts.charges_enabled && !payouts.connected && (
+            <div className="mt-3">
+              <label
+                htmlFor="seller-country"
+                className="block text-gray-400 text-xs font-semibold uppercase tracking-wide mb-1.5"
+              >
+                Country
+              </label>
+              <select
+                id="seller-country"
+                value={sellerCountry}
+                onChange={(e) => setSellerCountry(e.target.value)}
+                className="w-full rounded-xl bg-[#1A1A1A] border border-gray-800 px-3 py-2 text-white text-xs focus:outline-none focus:border-[#E8284A]"
+              >
+                <option value="">Select the country where you live…</option>
+                {MARKETPLACE_SELLER_COUNTRIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <p className="text-gray-600 text-[11px] mt-1">
+                Stripe uses this to set up your payout account. Sellers can be in any country
+                Stripe supports.
+              </p>
+            </div>
+          )}
           {payoutError && <p className="text-red-400 text-xs mt-2">{payoutError}</p>}
         </div>
 
