@@ -51,6 +51,29 @@ export function answerEngineerQuestion(plan: RaceEngineerPlan, rawQuestion: stri
     if (dataCalls.length > 0) return dataCalls[dataCalls.length - 1].text;
   }
 
+  if (/\b(consistent|consistency|standard deviation|spread|variance)\b/.test(q)) {
+    if (plan.consistency == null || plan.cleanLaps < 2) {
+      return `Not enough clean laps yet to measure consistency (${plan.cleanLaps} clean lap${plan.cleanLaps === 1 ? "" : "s"}).`;
+    }
+    const avg = plan.averageLap != null ? ` Average clean lap ${fmtLapTime(plan.averageLap)}.` : "";
+    return `Consistency across ${plan.cleanLaps} clean laps: ±${plan.consistency.toFixed(3)}s.${avg}`;
+  }
+
+  if (/\b(average|avg|mean)\b.*\b(lap|pace|time)\b/.test(q) || /\bpace\b/.test(q)) {
+    if (plan.averageLap == null) return "No clean timed laps yet for an average pace.";
+    return (
+      `Average clean lap: ${fmtLapTime(plan.averageLap)} over ${plan.cleanLaps} clean lap${plan.cleanLaps === 1 ? "" : "s"}` +
+      `${plan.bestLap != null ? ` (best ${fmtLapTime(plan.bestLap)})` : ""}` +
+      `${plan.consistency != null ? `, consistency ±${plan.consistency.toFixed(3)}s` : ""}.`
+    );
+  }
+
+  if (/\b(how many|number of|count)\b.*\b(stops?|pits?)\b/.test(q) || /\bpit stops?\b/.test(q)) {
+    const stints = fmtStints(plan);
+    if (plan.pitStops === 0) return `No pit stops in this session.${stints ? ` Stints: ${stints}.` : ""}`;
+    return `${plan.pitStops} pit stop${plan.pitStops === 1 ? "" : "s"}.${stints ? ` Stints: ${stints}.` : ""}`;
+  }
+
   if (/\b(fuel|gas|petrol)\b/.test(q)) {
     const call = lastMatching(plan, /fuel/);
     return call
