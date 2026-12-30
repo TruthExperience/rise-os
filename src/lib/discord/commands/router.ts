@@ -88,7 +88,7 @@ export async function routeCommand(interaction: any) {
   // back from Discord as just the attachment's snowflake ID in `options` —
   // the actual CDN url/filename/content type live in
   // interaction.data.resolved.attachments, keyed by that same ID. Resolved
-  // the same way resolvedUsers is above, so handlers can do
+  // the same way resolvedUsers is above, so handlers do
   // ctx.resolvedAttachments[ctx.options.evidence_file as string].
   const resolvedAttachments: Record<string, ResolvedDiscordAttachment> = {};
   const rawResolvedAttachments = interaction.data?.resolved?.attachments ?? {};
@@ -247,6 +247,8 @@ import "./roster";
 import "./kb";
 // Side-effect import: registers the steward_* commands.
 import "./steward";
+// Side-effect import: records the source channel on new steward reports.
+import "./steward-src-channel";
 // Side-effect import: registers the appeal_* commands.
 import "./appeal";
 // Side-effect import: registers the kick/ban/lockdown/endlockdown commands.
@@ -360,5 +362,8 @@ import "./members-sync";
 // Side-effect import: registers the calendar_* commands plus set-result,
 // import-results and set-standings (owner season administration).
 import "./season-admin";
+// Side-effect import: wraps set-result and import-results to save
+// cleanest_driver and award its points-table bonus.
+import "./season-admin-cleanest";
 // roles_* commands (map, unmap, list, sync) are registered by the named
 // import of syncMemberRoles at the top of this file.

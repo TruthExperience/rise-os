@@ -41,14 +41,20 @@ type Flag = 'is_co_owner' | 'is_commissioner' | 'is_head_steward' | 'is_bsac_chi
 
 const ROLE_RULES: { flag: Flag; match: RegExp; exclude?: RegExp }[] = [
   { flag: 'is_co_owner', match: /co[-\s]?owner/i },
-  // "Owner" roles map to co-owner (full admin): is_owner itself is never mappable.
+  // "Owner", "Directors" and league admins map to co-owner (full admin):
+  // is_owner itself is never mappable.
   { flag: 'is_co_owner', match: /^\W*(league\s*|server\s*)?(owner|founder)s?\W*$/i },
+  { flag: 'is_co_owner', match: /\bdirectors?\b/i },
+  { flag: 'is_co_owner', match: /\badmins?\b/i },
   { flag: 'is_commissioner', match: /commissioner|league\s*(manager|director)/i, exclude: /co[-\s]?commissioner/i },
   { flag: 'is_head_steward', match: /(head|chief|lead)\s*steward/i },
   { flag: 'is_bsac_chief', match: /bsac.*(chief|justice|head)|chief.*bsac/i },
-  { flag: 'is_team_principal', match: /team\s*principal/i },
-  { flag: 'is_steward', match: /steward|marshal/i, exclude: /(head|chief|lead)\s*steward|bsac/i },
-  { flag: 'is_driver', match: /\b(driver|racer)s?\b/i, exclude: /reserve|trial|applicant|aspiring|prospect/i },
+  // Team principals are often named "<Team> TP"; "TP Manager" is staff, not a TP.
+  { flag: 'is_team_principal', match: /team\s*principal|\btp\b/i, exclude: /manager/i },
+  { flag: 'is_steward', match: /steward|marshal|moderator/i, exclude: /(head|chief|lead)\s*steward|bsac/i },
+  // Full-time seats ("OCE Div 1 FT", "NA & EU Div 1 Full Time"), reserve seats
+  // ("OCE Div 1 Reserve", "F2 (R)", "Reserve Programme") are drivers too.
+  { flag: 'is_driver', match: /\b(driver|racer)s?\b|\bfull[\s-]?time\b|\bft\b|\breserves?\b|\(\s*r\s*\)/i, exclude: /trial|applicant|aspiring|prospect/i },
 ]
 
 export interface ProvisionResult {
@@ -61,7 +67,66 @@ export interface ProvisionResult {
   mappedRoles?: { role: string; flag: string }[]
   channelsSet?: string[]
   divisionChannelsSet?: string[]
+  teamRolesSet?: string[]
   members?: { added: number; flagChanges: number } | { error: string }
+}
+
+// Car classes whose teams a Discord team role can link to: F1 2026 and F2 2026.
+const TEAM_ROLE_CAR_CLASS_IDS = [
+  '3cbbd45c-7a2e-4501-8f51-a6b5f6b33326', // F1_2026
+  '613a8103-c9e6-450d-936c-38b77305767c', // F2_2026
+]
+
+const normTeamRoleName = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+// A role name that is clearly staff, not a team: skip it even if it happens to
+// start with a team name.
+const NOT_TEAM_ROLE = /\b(tp|principal|steward|owner|director|admin|manager|moderator|commentator|commentary|social|media|maintenance|wife|champion|champions|racer|driver|reserves?|programme|program|member|f126|f1|f2|ft)\b/
+
+export interface TeamRoleLink {
+  car_class_team_id: string
+  discord_role_id: string
+  role: string
+  team: string
+}
+
+// Links Discord team roles ("Red Bull", "ART", "Prema") to car-class teams.
+// A role matches a team when its name equals the team name or short name, or
+// is the first word(s) of the team name ("Red Bull" -> "Red Bull Racing").
+// Shortest role name wins when two roles fit one team; existing links are kept.
+// Pure: reads nothing, writes nothing.
+export function planTeamRoleLinks(
+  roles: { id: string; name: string; managed?: boolean }[],
+  teams: { id: string; team_name: string; short_name?: string | null }[],
+  existing: { car_class_team_id: string; discord_role_id: string }[] = []
+): TeamRoleLink[] {
+  const takenTeam = new Set(existing.map((e) => e.car_class_team_id))
+  const takenRole = new Set(existing.map((e) => e.discord_role_id))
+  const ordered = roles
+    .filter((r) => !r.managed && !takenRole.has(r.id))
+    .sort((a, b) => a.name.length - b.name.length)
+  const links: TeamRoleLink[] = []
+  for (const role of ordered) {
+    const n = normTeamRoleName(role.name)
+    if (!n || NOT_TEAM_ROLE.test(n)) continue
+    const matches = teams.filter((t) => {
+      if (takenTeam.has(t.id)) return false
+      const full = normTeamRoleName(t.team_name)
+      const short = normTeamRoleName(t.short_name ?? '')
+      return n === full || (short !== '' && n === short) || full.startsWith(`${n} `)
+    })
+    if (matches.length !== 1) continue
+    const team = matches[0]
+    takenTeam.add(team.id)
+    takenRole.add(role.id)
+    links.push({
+      car_class_team_id: team.id,
+      discord_role_id: role.id,
+      role: role.name,
+      team: team.team_name,
+    })
+  }
+  return links
 }
 
 // Words that do not identify a division: they appear in channel names such
@@ -199,12 +264,34 @@ export function planDivisionChannelFills(
   // Categories first: a category named after one division is that division's
   // category, and every recognised channel inside it belongs to that division.
   const categoryDivision = new Map<string, string>()
+  const claimed = new Set<string>()
   for (const category of categories) {
     const matches = divisionsMatching(identities, category.name)
     if (matches.length !== 1) continue
     const div = divisionById.get(matches[0].id)
     if (!div) continue
     categoryDivision.set(category.id, div.id)
+    claimed.add(div.id)
+    setField(div, 'discord_category_id', category.id, 'category')
+  }
+
+  // Categories that carry only a division number and no region word, such as
+  // "{ Division 1 info }". A division can only claim one of these when no
+  // region-named category already claimed it, and only one unclaimed division
+  // has that number ("NA/EU Division 1" is claimed above, so "Division 1"
+  // belongs to "Oce Division 1").
+  for (const category of categories) {
+    if (categoryDivision.has(category.id)) continue
+    if (!/\b(division|div|tier)\b/i.test(category.name)) continue
+    const numbers = numbersIn(tokensOf(category.name))
+    if (numbers.size !== 1) continue
+    const [number] = [...numbers]
+    const candidates = identities.filter((d) => d.number === number && !claimed.has(d.id))
+    if (candidates.length !== 1) continue
+    const div = divisionById.get(candidates[0].id)
+    if (!div) continue
+    categoryDivision.set(category.id, div.id)
+    claimed.add(div.id)
     setField(div, 'discord_category_id', category.id, 'category')
   }
 
@@ -229,6 +316,86 @@ export function planDivisionChannelFills(
   }
 
   return [...fills.values()]
+}
+
+export type DivisionChannelRow = {
+  id: string
+  division_code?: string | null
+  division_name?: string | null
+  discord_category_id?: string | null
+  discord_checkin_channel_id?: string | null
+  discord_incident_channel_id?: string | null
+  discord_transcript_channel_id?: string | null
+  discord_verdict_channel_id?: string | null
+}
+
+// Which division does a Discord channel belong to? Used to route a ticket
+// opened in a division's general chat or report channel to that division.
+// Looks at saved channel links first, then the channel's category and name.
+// Returns null when the channel cannot be tied to exactly one division.
+export function divisionForDiscordChannel(
+  divisions: DivisionChannelRow[],
+  channels: NonNullable<GuildSnapshot['channels']>,
+  channelId: string | null | undefined
+): string | null {
+  if (!channelId || divisions.length === 0) return null
+
+  // 1. A saved division channel ID.
+  const direct = divisions.find(
+    (d) =>
+      d.discord_incident_channel_id === channelId ||
+      d.discord_transcript_channel_id === channelId ||
+      d.discord_verdict_channel_id === channelId ||
+      d.discord_checkin_channel_id === channelId
+  )
+  if (direct) return direct.id
+
+  const channel = channels.find((c) => c.id === channelId)
+  if (!channel) return null
+
+  const categories = channels.filter((c) => c.type === 4)
+  const categoryName = new Map(categories.map((c) => [c.id, c.name] as const))
+  const parentName = channel.parent_id ? categoryName.get(channel.parent_id) ?? '' : ''
+  const identities = divisions.map(divisionIdentity)
+  const divisionById = new Map(divisions.map((d) => [d.id, d] as const))
+
+  // 2. A saved category that belongs to only one division.
+  if (channel.parent_id) {
+    const byCategory = divisions.filter((d) => d.discord_category_id === channel.parent_id)
+    if (byCategory.length === 1) return byCategory[0].id
+  }
+
+  // 3. The channel name plus its category names one division
+  // ("div-2-general" or "general" in "Oce Division 2").
+  const matches = divisionsMatching(identities, `${channel.name} ${parentName}`)
+  if (matches.length === 1 && divisionById.has(matches[0].id)) return matches[0].id
+
+  // 4. The category names one division, including number-only categories
+  // such as "{ Division 1 info }" (same rule as planDivisionChannelFills).
+  const categoryDivision = new Map<string, string>()
+  const claimed = new Set<string>()
+  for (const category of categories) {
+    const m = divisionsMatching(identities, category.name)
+    if (m.length !== 1 || !divisionById.has(m[0].id)) continue
+    categoryDivision.set(category.id, m[0].id)
+    claimed.add(m[0].id)
+  }
+  for (const category of categories) {
+    if (categoryDivision.has(category.id)) continue
+    if (!/\b(division|div|tier)\b/i.test(category.name)) continue
+    const numbers = numbersIn(tokensOf(category.name))
+    if (numbers.size !== 1) continue
+    const [number] = [...numbers]
+    const candidates = identities.filter((d) => d.number === number && !claimed.has(d.id))
+    if (candidates.length !== 1 || !divisionById.has(candidates[0].id)) continue
+    categoryDivision.set(category.id, candidates[0].id)
+    claimed.add(candidates[0].id)
+  }
+  if (channel.parent_id && categoryDivision.has(channel.parent_id)) {
+    return categoryDivision.get(channel.parent_id)!
+  }
+
+  return null
 }
 
 // Name patterns for the league's own (not per-division) channels.
@@ -460,6 +627,40 @@ export async function autoProvisionGuild(opts: {
     }
   }
 
+  // ── 3b. Link Discord team roles to car-class teams ──────────────────
+  const teamRolesSet: string[] = []
+  {
+    const { data: teams } = await pb()
+      .from('car_class_teams')
+      .select('id, team_name, short_name, car_class_id')
+      .in('car_class_id', TEAM_ROLE_CAR_CLASS_IDS)
+    const { data: existingLinks } = await pb()
+      .from('league_team_roles')
+      .select('car_class_team_id, discord_role_id')
+      .eq('league_id', league.id)
+    const links = planTeamRoleLinks(
+      roles,
+      (teams ?? []) as any[],
+      (existingLinks ?? []) as any[]
+    )
+    if (links.length > 0) {
+      const { error } = await pb()
+        .from('league_team_roles')
+        .insert(
+          links.map((l) => ({
+            league_id: league.id,
+            car_class_team_id: l.car_class_team_id,
+            discord_role_id: l.discord_role_id,
+          }))
+        )
+      if (error) {
+        console.error('[autoProvision] team role link failed:', error)
+      } else {
+        for (const l of links) teamRolesSet.push(`${l.team}: ${l.role}`)
+      }
+    }
+  }
+
   // ── 4. Fill division channels / categories, then league channels ─────
   // Divisions live in rise_os.league_divisions and can hold their own
   // category, check-in, report tickets, archive and verdicts channels.
@@ -475,13 +676,20 @@ export async function autoProvisionGuild(opts: {
       for (const col of DIVISION_CHANNEL_COLUMNS) if (d[col]) divisionOwned.add(d[col])
     }
     const fills = planDivisionChannelFills((divisionRows ?? []) as any[], channels)
+    const channelById = new Map(channels.map((c) => [c.id, c] as const))
     for (const fill of fills) {
       const { error } = await rise().from('league_divisions').update(fill.patch).eq('id', fill.id)
       if (error) {
         console.error('[autoProvision] division channel update failed:', error)
         continue
       }
-      for (const value of Object.values(fill.patch)) divisionOwned.add(value)
+      for (const value of Object.values(fill.patch)) {
+        divisionOwned.add(value)
+        // A division's channel makes its category division-owned too, so the
+        // league-level fill cannot take that category.
+        const parent = channelById.get(value)?.parent_id
+        if (parent) divisionOwned.add(parent)
+      }
       for (const label of fill.labels) {
         divisionChannelsSet.push(`${fill.divisionCode}: ${label}`)
       }
@@ -552,6 +760,7 @@ export async function autoProvisionGuild(opts: {
     mappedRoles,
     channelsSet,
     divisionChannelsSet,
+    teamRolesSet,
     members,
   }
 }

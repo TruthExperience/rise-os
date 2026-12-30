@@ -3268,6 +3268,118 @@ const RAW: RawWeapon[] = [
       "name": "CODMETAHUB",
       "url": "https://codmetahub.com/game/bo7/siren"
     }
+  },
+  {
+    "id": "bo7-mp-nx-ravager",
+    "name": "NX Ravager",
+    "className": "Special",
+    "rankLabel": "#46 overall",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "TriBolt"
+      }
+    ],
+    "why": [
+      "CODMETAHUB lists it at #46 overall in D tier on the Black Ops 7 Multiplayer board (Dec 29, 2026 sync).",
+      "The recommended build uses 1 attachment. CODMETAHUB publishes no loadout code for this sheet, so apply the attachments by hand."
+    ],
+    "howTo": "Use its tool for the job it is built for and keep a primary that covers your main range.",
+    "pairLabel": "Pair with",
+    "pair": "A primary that covers your main range.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo7/nx-ravager"
+    }
+  },
+  {
+    "id": "bo7-mp-grimhawk",
+    "name": "Grimhawk",
+    "className": "Special",
+    "rankLabel": "#47 overall",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "P.T. Expanse Mag"
+      }
+    ],
+    "why": [
+      "CODMETAHUB lists it at #47 overall in D tier on the Black Ops 7 Multiplayer board (Dec 29, 2026 sync).",
+      "The recommended build uses 1 attachment. CODMETAHUB publishes no loadout code for this sheet, so apply the attachments by hand."
+    ],
+    "howTo": "Use its tool for the job it is built for and keep a primary that covers your main range.",
+    "pairLabel": "Pair with",
+    "pair": "A primary that covers your main range.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo7/grimhawk"
+    }
+  },
+  {
+    "id": "bo7-mp-roc-20mm",
+    "name": "Roc 20mm",
+    "className": "Special",
+    "rankLabel": "#17 overall",
+    "roleLabel": "Sniper",
+    "tier": "C",
+    "tierLabel": "C tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Rear Grip",
+        "item": "Vivax Quick Grip"
+      }
+    ],
+    "why": [
+      "CODMETAHUB lists it at #17 overall in C tier on the Black Ops 7 Multiplayer board (Dec 29, 2026 sync).",
+      "The recommended build uses 1 attachment. CODMETAHUB publishes no loadout code for this sheet, so apply the attachments by hand."
+    ],
+    "howTo": "Use its tool for the job it is built for and keep a primary that covers your main range.",
+    "pairLabel": "Pair with",
+    "pair": "A primary that covers your main range.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo7/roc-20mm"
+    }
+  },
+  {
+    "id": "bo7-mp-gdl-havoc",
+    "name": "GDL Havoc",
+    "className": "Special",
+    "rankLabel": "#50 overall",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [
+      {
+        "slot": "Magazine",
+        "item": "MFS Airstrike Mag"
+      },
+      {
+        "slot": "Rear Grip",
+        "item": "Aberrant Grip"
+      }
+    ],
+    "why": [
+      "CODMETAHUB lists it at #50 overall in D tier on the Black Ops 7 Multiplayer board (Dec 29, 2026 sync).",
+      "The recommended build uses 2 attachments. CODMETAHUB publishes no loadout code for this sheet, so apply the attachments by hand."
+    ],
+    "howTo": "Use its tool for the job it is built for and keep a primary that covers your main range.",
+    "pairLabel": "Pair with",
+    "pair": "A primary that covers your main range.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo7/gdl-havoc"
+    }
   }
 ];
 

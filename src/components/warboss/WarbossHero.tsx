@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import type { GameId } from "@/lib/warboss/types";
 import { BRAND_ACCENT, GAMES, SNAPSHOT_DATE, WEAPONS, weaponsForGame } from "@/lib/warboss/weapons";
 import { GUIDES } from "@/lib/warboss/guides";
+import { CAMPAIGN_GAMES } from "@/lib/warboss/campaign";
 
 const FEATURED_BOARDS: GameId[] = [
   "warzone",
@@ -24,6 +25,7 @@ const HERO_STATS = [
   { value: WEAPONS.length, label: "Build sheets" },
   { value: GAMES.length, label: "Game boards" },
   { value: GUIDES.length, label: "Field guides" },
+  { value: CAMPAIGN_GAMES.length, label: "Campaigns" },
 ];
 
 const GRID_STYLE: CSSProperties = {
@@ -75,7 +77,9 @@ export default function WarbossHero({
             with its full build, tier where published and source. Warzone's
             Legacy guns, CODM's Battle Royale coverage, Black Ops 7 and Black
             Ops 6 Zombies tiers, DMZ: Recon rules and each board's coverage are
-            noted on the boards. Pick a game or mode, copy the build, then get
+            noted on the boards. The campaign section adds full walkthroughs
+            and collectibles for Modern Warfare 4, Black Ops 7, Black Ops 6
+            and Battlefield 6. Pick a game or mode, copy the build, then get
             back to the match.
           </p>
 
@@ -93,13 +97,19 @@ export default function WarbossHero({
             >
               Read the field guides
             </a>
+            <a
+              href="#campaign"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-5 py-3.5 text-sm font-semibold text-white/85 transition hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF43]"
+            >
+              Campaign walkthroughs
+            </a>
           </div>
 
           <p className="mt-3 text-xs text-white/35">
             Free to browse. No sign-in needed.
           </p>
 
-          <dl className="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-white/10 pt-6">
+          <dl className="mt-10 grid max-w-lg grid-cols-2 gap-4 border-t border-white/10 pt-6 sm:grid-cols-4">
             {HERO_STATS.map((stat) => (
               <div key={stat.label}>
                 <dd className="text-2xl font-black leading-none text-white sm:text-3xl">

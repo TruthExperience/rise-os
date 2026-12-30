@@ -9,8 +9,8 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://codmetahub.com/game/warzone",
     host: "codmetahub.com",
     description:
-      "Warzone plus MW4 Multiplayer and DMZ, Black Ops 7, Black Ops 6 and Modern Warfare 3 boards with tiers, attachment builds and loadout codes where published. Tier source for all 49 Black Ops 7 Zombies and 52 Black Ops 6 Zombies sheets from the Dec 21, 2026 sync (Meta, A Tier and D Tier); their builds and codes match CODMunity's build on each weapon. MW3 has 119 weapons: 71 builds come from here and 48 D-tier builds from the WarzoneLoadout.games mirror.",
-    updated: "Read 22-25 Dec 2026; Zombies boards checked Dec 26, 2026",
+      "Warzone plus MW4 Multiplayer and DMZ, Black Ops 7, Black Ops 6 and Modern Warfare 3 boards with tiers, attachment builds and loadout codes where published. Source for all Black Ops 7 and Black Ops 6 Multiplayer sheets and for the 5 Black Ops 7 and 2 Black Ops 6 sheets added Dec 30, 2026. Tier source for the Black Ops 7 and Black Ops 6 Zombies boards: 49 and 52 sheets from the Dec 21, 2026 sync (CODMunity builds) plus the 5 and 2 sheets added from the Dec 29, 2026 sync. MW3 has 119 weapons: 71 builds come from here and 48 D-tier builds from the WarzoneLoadout.games mirror.",
+    updated: "Read 22-29 Dec 2026; Zombies boards checked Dec 26 and Dec 29, 2026",
   },
   {
     id: "cod-legacy-rules",
@@ -42,7 +42,7 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://bestloadout.com/mobile",
     host: "bestloadout.com",
     description:
-      "Call of Duty: Mobile loadout library with tiers, attachment builds and page dates. Source for 28 of the 124 CODM Multiplayer and DMZ: Recon weapons and for 14 CODM Battle Royale weapons; publishes no codes on its standard CODM pages and publishes loadout codes on 12 of its 14 BR pages.",
+      "Call of Duty: Mobile loadout library with tiers, attachment builds and page dates. Source for 28 of the 130 CODM Multiplayer and DMZ: Recon weapons and for 14 CODM Battle Royale weapons; publishes no codes on its standard CODM pages and publishes loadout codes on 12 of its 14 BR pages.",
     updated: "Latest loadout dated Dec 23, 2026",
   },
   {
@@ -53,7 +53,7 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://smithbase.bobbyplays.com/best-cod-mobile-guns",
     host: "smithbase.bobbyplays.com",
     description:
-      "Community Gunsmith library with player-ranked builds, 4-5 attachments, attachment slots and in-game gunsmith codes. Source for 96 of the 124 CODM Multiplayer and DMZ: Recon sheets (the other 28 come from BestLoadout) and for 18 CODM Battle Royale sheets.",
+      "Community Gunsmith library with player-ranked builds, 4-5 attachments, attachment slots and in-game gunsmith codes. Source for 96 CODM Multiplayer and DMZ: Recon sheets and for 18 CODM Battle Royale sheets.",
     updated: "Updated December 2026",
   },
   {
@@ -64,7 +64,7 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://codmunity.gg/",
     host: "codmunity.gg",
     description:
-      "Tier list, pick rate, TTK figures and detailed weapon pages. Source for Warzone stats, for 48 Delta Force Havoc Warfare builds and their tier grades (tier list updated Dec 24, 2026), and for all 49 Black Ops 7 Zombies and 52 Black Ops 6 Zombies builds and their TTK/EaseScore figures (boards checked Dec 26, 2026; tiers on these two boards follow CODMETAHUB's Dec 21, 2026 sync). Its MW3 Multiplayer builds were checked as an independent cross-source for the 48 missing weapons.",
+      "Tier list, pick rate, TTK figures and detailed weapon pages. Source for Warzone stats, for 48 Delta Force Havoc Warfare builds and their tier grades (tier list updated Dec 24, 2026), and for the 49 Black Ops 7 Zombies and 52 Black Ops 6 Zombies builds and TTK/EaseScore figures checked Dec 26, 2026 (tiers on these two boards follow CODMETAHUB's Dec 21, 2026 sync). The 5 Black Ops 7 and 2 Black Ops 6 Zombies sheets added Dec 30, 2026 use CODMETAHUB because CODMunity's pages for them could not be read. Its MW3 Multiplayer builds were checked as an independent cross-source for the 48 missing weapons.",
     updated:
       "Warzone snapshot 16 Dec 2026; Delta Force read Dec 24, 2026; Zombies boards checked Dec 26, 2026",
   },
@@ -108,7 +108,7 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://www.bftactics.com/weapons-database",
     host: "bftactics.com",
     description:
-      "Full 67-weapon database with tier grades, attachment builds and point budgets. Build source for the Battlefield 6 Multiplayer board.",
+      "Full 67-weapon database with tier grades, attachment builds and point budgets. Build source for 67 of the 69 Battlefield 6 Multiplayer sheets; NSW4 and Mk1 Mod 0 come from Battlefinity.",
     updated: "Last updated 11 Nov 2026",
   },
   {
@@ -119,7 +119,7 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://battlefinity.gg/",
     host: "battlefinity.gg",
     description:
-      "REDSEC and Multiplayer boards with tiers, pick rates, TTK and full attachment loadouts. Source for the 69-weapon REDSEC board.",
+      "REDSEC and Multiplayer boards with tiers, pick rates, TTK and full attachment loadouts. Source for the 69-weapon REDSEC board and for two Battlefield 6 Multiplayer sheets (NSW4, Mk1 Mod 0).",
     updated: "Updated 9 Dec 2026",
   },
   {
@@ -227,8 +227,8 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://zilliongamer.com/call-of-duty-mobile/c/weapon-list",
     host: "zilliongamer.com",
     description:
-      "Weapon build guides for Delta Force and Call of Duty: Mobile. Source for the Compound Bow Operations sheet (three attachments from the page because Arenyze could not decode the code) and for 14 CODM Battle Royale sheets, which publish no gunsmith codes. Its CODM weapon lists cross-checked the 124-weapon roster and classes.",
-    updated: "Pages updated Dec 24-25, 2026",
+      "Weapon build guides for Delta Force and Call of Duty: Mobile. Source for the Compound Bow Operations sheet (three attachments from the page because Arenyze could not decode the code), the MX Guardian CODM Multiplayer and DMZ: Recon sheet (5 unlabeled attachments, no gunsmith code) and 14 CODM Battle Royale sheets. Its CODM weapon lists cross-checked the 130-weapon roster and classes.",
+    updated: "Pages updated Dec 24-29, 2026",
   },
   {
     id: "mobilematters",
@@ -273,6 +273,17 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     description:
       "Spanish Call of Duty: Mobile guide site. Its weapon pages have explicit Battle Royale sections for 50 CODM weapons that still lack a current BR build, but the pages are dated 2022-2023, some mix Perks into the attachment list and many lack slot labels, so Warboss keeps them off the current BR board.",
     updated: "Pages dated Jul 2022-Oct 2023",
+  },
+  {
+    id: "pickorban",
+    name: "PickOrBan",
+    platform: "Website",
+    games: "CODM",
+    url: "https://pickorban.com/games/codm/weapons",
+    host: "pickorban.com",
+    description:
+      "Call of Duty: Mobile weapon roster with class, release season and mode notes. Used to confirm the 130-weapon roster and classes, including Dobvra, Nail Gun, JAK-12 and SP-R 208 (no current published build) and MicroMG 9mm (DMZ: Recon only).",
+    updated: "Checked Dec 30, 2026",
   },
   {
     id: "revibyte",
@@ -370,7 +381,7 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     url: "https://ethilos.fr/en/pubg/armes",
     host: "ethilos.fr",
     description:
-      "PUBG: Battlegrounds weapon guide covering 47 firearms (patch 43.2; updated Dec 11, 2026) with per-gun picks for muzzle, grip, magazine, stock and sight slots. Source for all 47 PUBG: Battlegrounds sheets; publishes no tier or share code.",
+      "PUBG: Battlegrounds weapon guide covering 47 firearms (patch 43.2; updated Dec 11, 2026) with per-gun picks for muzzle, grip, magazine, stock and sight slots, plus Update 44.2 notes on the Repeating Crossbow. Source for 47 table-weapon sheets (45 builds and 2 roster entries) and for the Repeating Crossbow sheet (0 attachments; rules only, no published build); publishes no tier or share code.",
     updated: "Updated Dec 11, 2026",
   },
   {
@@ -405,5 +416,38 @@ export const REFERENCE_SITES: ReferenceSite[] = [
     description:
       "ARC Raiders weapon tier list ranking all 26 guns S to C (updated Dec 23, 2026). Source for the ARC Raiders tier grades; mod builds come from coe.gg.",
     updated: "Updated Dec 23, 2026",
+  },
+  {
+    id: "ign",
+    name: "IGN",
+    platform: "Website",
+    games: "Campaign guides",
+    url: "https://www.ign.com/wikis/call-of-duty-modern-warfare-4/Walkthrough",
+    host: "ign.com",
+    description:
+      "Wiki walkthroughs for Modern Warfare 4 (16 missions), Black Ops 7 (11 missions plus Endgame), Black Ops 6 (18 field and Rook chapters) and Battlefield 6 (9 missions), plus the Intel and dog tag location lists. Source for every campaign walkthrough step and mission source link in the campaign section.",
+    updated: "Walkthroughs read Dec 30, 2026",
+  },
+  {
+    id: "powerpyx",
+    name: "PowerPyx",
+    platform: "Website",
+    games: "Campaign collectibles",
+    url: "https://www.powerpyx.com/",
+    host: "powerpyx.com",
+    description:
+      "Campaign collectible and trophy guides: Modern Warfare 4 (64 Notes, 26 Yellow Supply Crates), Black Ops 7 (31 intel), Black Ops 6 (9 safes and the 8 safehouse puzzles) and Battlefield 6 (30 dog tags). Source for collectible locations, fixed codes and puzzle solutions.",
+    updated: "Campaign guides read Dec 30, 2026",
+  },
+  {
+    id: "shacknews",
+    name: "Shacknews",
+    platform: "Website",
+    games: "Battlefield 6 campaign",
+    url: "https://www.shacknews.com/article/146245/battlefield-6-campaign-guide",
+    host: "shacknews.com",
+    description:
+      "Battlefield 6 campaign walkthrough with objectives and tips for all 9 missions (published Oct 11, 2025). Used as a second check for the Battlefield 6 mission steps and tips.",
+    updated: "Published Oct 11, 2025; read Dec 30, 2026",
   },
 ];

@@ -2728,6 +2728,58 @@ const RAW: RawWeapon[] = [
       "name": "CODMunity",
       "url": "https://codmunity.gg/weapon/bo6/hdr"
     }
+  },
+  {
+    "id": "bo6-zombies-x52-resonator",
+    "name": "X52 Resonator",
+    "className": "Special",
+    "rankLabel": "#42 overall",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "CODMETAHUB lists it at #42 overall in D tier on the Black Ops 6 board (Dec 29, 2026 sync); its old Black Ops 6 Zombies URL now points to this board.",
+      "CODMETAHUB's recommended build uses no attachments, so this sheet has no attachment list.",
+      "CODMETAHUB publishes no loadout code for this board."
+    ],
+    "howTo": "Use its special effect and keep a backup gun for raw damage. Aim for headshots and Pack-a-Punch when points allow.",
+    "pairLabel": "Pair with",
+    "pair": "An LMG or assault rifle for the main horde.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo6/x52-resonator"
+    }
+  },
+  {
+    "id": "bo6-zombies-nail-gun",
+    "name": "Nail Gun",
+    "className": "Special",
+    "rankLabel": "#52 overall",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "CODMETAHUB lists it at #52 overall in D tier on the Black Ops 6 board (Dec 29, 2026 sync); its old Black Ops 6 Zombies URL now points to this board.",
+      "CODMETAHUB's recommended build uses no attachments, so this sheet has no attachment list.",
+      "CODMETAHUB publishes no loadout code for this board."
+    ],
+    "howTo": "Use its special effect and keep a backup gun for raw damage. Aim for headshots and Pack-a-Punch when points allow.",
+    "pairLabel": "Pair with",
+    "pair": "An LMG or assault rifle for the main horde.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo6/nail-gun"
+    }
   }
 ]
 
