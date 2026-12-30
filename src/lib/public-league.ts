@@ -20,6 +20,8 @@ import { isPlaceholderLeague } from "@/lib/leagueFilters";
  * pitboss.rule_books.document_url — that token was baked in at upload time
  * and isn't meant to be handed out on every public page load. Instead we
  * re-sign document_path here, server-side, with a short expiry per request.
+ * When a document has no storage path (for example one served by the rules
+ * PDF route), document_url is a stable public link and is returned as-is.
  */
 
 const DOCUMENT_URL_EXPIRY_SECONDS = 60 * 60; // 1 hour — plenty for a click-through download
@@ -176,7 +178,7 @@ export async function getPublicLeagueBySlug(
       supabase
         .schema("pitboss")
         .from("rule_books")
-        .select("id, title, document_code, version, document_path")
+        .select("id, title, document_code, version, document_path, document_url")
         .eq("league_id", league.id)
         .eq("status", "active")
         .order("title"),
@@ -201,7 +203,7 @@ export async function getPublicLeagueBySlug(
           title: doc.title,
           documentCode: doc.document_code,
           version: doc.version,
-          url: null,
+          url: (doc as { document_url?: string | null }).document_url ?? null,
         };
       }
 
