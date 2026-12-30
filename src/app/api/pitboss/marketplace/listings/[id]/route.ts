@@ -6,7 +6,9 @@ import {
   MAX_PRICE_CENTS,
   MAX_TITLE_LENGTH,
   MIN_PRICE_CENTS,
+  MARKETPLACE_CURRENCIES,
   getPlatformFeePercent,
+  isMarketplaceCurrency,
   platformFeeCents,
 } from '@/lib/pitboss/marketplace'
 
@@ -33,6 +35,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
   const isOwner = Boolean(driver && driver.id === listing.seller_driver_id)
   let purchased = false
+  let purchaseStatus: string | null = null
   if (driver && !isOwner) {
     const { data: purchase } = await admin
       .schema('pitboss')
@@ -43,6 +46,20 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       .eq('status', 'paid')
       .maybeSingle()
     purchased = Boolean(purchase)
+    if (purchased) {
+      purchaseStatus = 'paid'
+    } else {
+      const { data: latest } = await admin
+        .schema('pitboss')
+        .from('marketplace_purchases')
+        .select('status')
+        .eq('listing_id', listing.id)
+        .eq('buyer_driver_id', driver.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      purchaseStatus = (latest as { status: string } | null)?.status ?? null
+    }
   }
   if (!listing.is_active && !isOwner && !purchased) {
     return NextResponse.json({ error: 'Listing not found' }, { status: 404 })
@@ -81,6 +98,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     payout_ready: Boolean(payoutRes.data?.charges_enabled),
     is_owner: isOwner,
     purchased,
+    purchase_status: purchaseStatus,
     platform_fee_percent: getPlatformFeePercent(),
     platform_fee_cents: platformFeeCents(listing.price_cents),
   })
@@ -140,6 +158,18 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     }
     updates.price_cents = priceCents
   }
+  if (body.currency !== undefined) {
+    const currency = typeof body.currency === 'string' ? body.currency.trim().toLowerCase() : ''
+    if (!isMarketplaceCurrency(currency)) {
+      return NextResponse.json(
+        {
+          error: `currency must be one of: ${MARKETPLACE_CURRENCIES.map((c) => c.code).join(', ')}`,
+        },
+        { status: 400 }
+      )
+    }
+    updates.currency = currency
+  }
   if (body.is_active !== undefined) {
     if (typeof body.is_active !== 'boolean') {
       return NextResponse.json({ error: 'is_active must be true or false' }, { status: 400 })
@@ -158,7 +188,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     .update(updates)
     .eq('id', params.id)
     .eq('seller_driver_id', driver.id)
-    .select('id, title, description, price_cents, is_active, updated_at')
+    .select('id, title, description, price_cents, currency, is_active, updated_at')
     .maybeSingle()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'Listing not found' }, { status: 404 })

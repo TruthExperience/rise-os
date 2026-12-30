@@ -24,6 +24,7 @@ interface ListingDetail {
   payout_ready: boolean
   is_owner: boolean
   purchased: boolean
+  purchase_status: string | null
   platform_fee_percent: number
   platform_fee_cents: number
 }
@@ -208,7 +209,7 @@ export default function MarketplaceListingPage({ params }: { params: { id: strin
         <div className="flex items-start justify-between gap-3 mt-4">
           <h1 className="text-white font-black text-2xl leading-tight">{listing.title}</h1>
           <span className="shrink-0 text-[#E8284A] text-xl font-black">
-            {formatMarketplacePrice(listing.price_cents)}
+            {formatMarketplacePrice(listing.price_cents, listing.currency)}
           </span>
         </div>
         <p className="text-gray-500 text-sm mt-1">by {listing.seller_name}</p>
@@ -223,6 +224,17 @@ export default function MarketplaceListingPage({ params }: { params: { id: strin
         {notice === 'cancelled' && !listing.purchased && (
           <div className="rounded-xl border border-yellow-900 bg-yellow-950/50 px-4 py-3 text-sm text-yellow-300">
             Checkout was cancelled. You have not been charged.
+          </div>
+        )}
+        {!listing.purchased && !listing.is_owner && listing.purchase_status === 'refunded' && (
+          <div className="rounded-xl border border-gray-700 bg-gray-900 px-4 py-3 text-sm text-gray-300">
+            This purchase was refunded. The setup is locked again.
+          </div>
+        )}
+        {!listing.purchased && !listing.is_owner && listing.purchase_status === 'disputed' && (
+          <div className="rounded-xl border border-yellow-900 bg-yellow-950/50 px-4 py-3 text-sm text-yellow-300">
+            This purchase is under dispute with Stripe. The setup stays locked until Stripe
+            closes the dispute.
           </div>
         )}
 
@@ -270,7 +282,7 @@ export default function MarketplaceListingPage({ params }: { params: { id: strin
             <p className="text-gray-500 text-xs mt-0.5">
               Rise OS keeps {listing.platform_fee_percent}% of each sale. Before Stripe&apos;s
               payment fee, you receive{' '}
-              {formatMarketplacePrice(listing.price_cents - listing.platform_fee_cents)} per sale.
+              {formatMarketplacePrice(listing.price_cents - listing.platform_fee_cents, listing.currency)} per sale.
               Stripe takes its payment fee from your share. Refunds and losses come out of your
               Stripe balance.
             </p>
@@ -304,7 +316,9 @@ export default function MarketplaceListingPage({ params }: { params: { id: strin
               disabled={buying || !listing.is_active}
               className="w-full rounded-xl bg-[#E8284A] py-3 text-sm font-bold text-white disabled:opacity-40"
             >
-              {buying ? 'Opening checkout…' : `Buy for ${formatMarketplacePrice(listing.price_cents)}`}
+              {buying
+                ? 'Opening checkout…'
+                : `Buy for ${formatMarketplacePrice(listing.price_cents, listing.currency)}`}
             </button>
             <p className="text-gray-600 text-xs text-center">
               Secure card payment through Stripe. The setup unlocks here right after payment.

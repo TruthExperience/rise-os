@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { getAuthedDriver } from '@/lib/getSupabaseUserId'
 import { isStripeConfigured } from '@/lib/pitboss/marketplace'
 import { stripeGet } from '@/lib/pitboss/marketplace-stripe'
+import { notifySalePaid } from '@/lib/pitboss/marketplace-alerts'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,7 +39,9 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const { data: purchase, error } = await admin
     .schema('pitboss')
     .from('marketplace_purchases')
-    .select('id, status, listing_id, buyer_driver_id, seller_driver_id')
+    .select(
+      'id, status, listing_id, buyer_driver_id, seller_driver_id, amount_cents, platform_fee_cents, currency'
+    )
     .eq('stripe_checkout_session_id', sessionId)
     .eq('listing_id', params.id)
     .eq('buyer_driver_id', driver.id)
@@ -104,6 +107,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (updateError) {
     return NextResponse.json({ error: updateError.message }, { status: 500 })
   }
+
+  await notifySalePaid(admin, purchase as any)
 
   return NextResponse.json({ purchased: true, status: 'paid' })
 }
