@@ -1,12 +1,14 @@
 // Records the channel where /steward report was run on the new incident, so
 // ticket routing can pick that channel's division first.
 //
-// Wrapping the registered handler keeps this out of the large steward.ts file:
-// the wrapper calls the original report handler, reads the ticket number from
-// its reply, and saves ctx.channelId on that incident.
+// For the first announcement the channel is held in a pending map that
+// resolveIncidentChannel reads while the report runs. After the handler
+// replies, its ticket number is read from the reply and the channel is saved
+// on the incident for later verdicts and transcripts.
 import "./steward";
 import { commandRegistry, registerCommand } from "./registry";
 import { createAdminClient } from "@/lib/supabase/server";
+import { forgetReportChannel, rememberReportChannel } from "../incident-channel";
 
 const original = commandRegistry.get("steward_report");
 
@@ -35,19 +37,48 @@ async function saveReportedChannel(
 
 if (original) {
   registerCommand("steward_report", async (ctx) => {
-    const result = await original(ctx);
+    const { leagueId, discordUserId, channelId } = ctx;
+    const remember = () => {
+      if (leagueId && channelId) rememberReportChannel(leagueId, discordUserId, channelId);
+    };
+    const forget = () => {
+      if (leagueId) forgetReportChannel(leagueId, discordUserId);
+    };
+
+    remember();
+    let result;
+    try {
+      result = await original(ctx);
+    } catch (err) {
+      forget();
+      throw err;
+    }
+
     if ("defer" in result && result.defer) {
+      // Attachment reports do their work in the background, after this
+      // handler returns. Hold the channel again while that work runs.
+      forget();
       const run = result.background;
       return {
         ...result,
         background: async () => {
-          const out = await run();
-          await saveReportedChannel(ctx.leagueId, out.content, ctx.channelId);
-          return out;
+          remember();
+          try {
+            const out = await run();
+            await saveReportedChannel(leagueId, out.content, channelId);
+            return out;
+          } finally {
+            forget();
+          }
         },
       };
     }
-    await saveReportedChannel(ctx.leagueId, result.content ?? "", ctx.channelId);
+
+    try {
+      await saveReportedChannel(leagueId, result.content ?? "", channelId);
+    } finally {
+      forget();
+    }
     return result;
   });
 }
