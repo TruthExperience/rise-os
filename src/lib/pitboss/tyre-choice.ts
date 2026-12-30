@@ -54,7 +54,8 @@ export interface TyreChoiceRule {
 }
 
 // F2 runs super soft, soft, medium and wet tyres (the game's F2 compounds start
-// with "f2", for example "f2SuperSoft"). No intermediate.
+// with "f2", for example "f2SuperSoft"). No intermediate. Hard stays in the
+// list only because some F2 telemetry data uses it.
 const F2_COMPOUNDS: TyreCompound[] = ["supersoft", "soft", "medium", "hard", "wet"];
 const F1_COMPOUNDS: TyreCompound[] = ["soft", "medium", "hard", "intermediate", "wet"];
 
@@ -73,7 +74,7 @@ export function getTyreChoiceRule(params: {
       compounds: F2_COMPOUNDS,
       dryCompoundLocked: true,
       note:
-        "F2 career locks the tyres to the set your game gives you for the round and session, and F2 has no intermediate tyre (dry and wet only). " +
+        "F2 has super soft, soft, medium and wet tyres, with no intermediate. F2 career locks the tyres to the set your game gives you for the round and session. " +
         "Pick the compound your game gives you, or leave Auto so the setup is not tuned for one tyre.",
       lockedDryNote:
         "F2 career locks the tyres to the set your game gives you, so the setup is not tuned for a softer or harder dry tyre. " +
