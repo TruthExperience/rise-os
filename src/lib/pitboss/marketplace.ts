@@ -4,7 +4,31 @@
 // formatting. Server-only Stripe helpers live in marketplace-stripe.ts so
 // client pages never pull in node:crypto.
 
-export const MARKETPLACE_CURRENCY = 'gbp'
+export const MARKETPLACE_DEFAULT_CURRENCY = 'usd'
+
+// Currencies a seller can price a setup in. All use 2 decimal places and are
+// supported by Stripe Checkout.
+export const MARKETPLACE_CURRENCIES = [
+  { code: 'usd', symbol: '$', name: 'US Dollar' },
+  { code: 'gbp', symbol: '£', name: 'British Pound' },
+  { code: 'eur', symbol: '€', name: 'Euro' },
+  { code: 'cad', symbol: 'CA$', name: 'Canadian Dollar' },
+  { code: 'aud', symbol: 'A$', name: 'Australian Dollar' },
+] as const
+
+export type MarketplaceCurrency = (typeof MARKETPLACE_CURRENCIES)[number]['code']
+
+export function isMarketplaceCurrency(value: unknown): value is MarketplaceCurrency {
+  return (
+    typeof value === 'string' &&
+    MARKETPLACE_CURRENCIES.some((c) => c.code === value.toLowerCase())
+  )
+}
+
+export function marketplaceCurrencySymbol(code: string): string {
+  const key = code.toLowerCase()
+  return MARKETPLACE_CURRENCIES.find((c) => c.code === key)?.symbol ?? '$'
+}
 
 export const MARKETPLACE_CONDITIONS = ['dry', 'wet', 'mixed'] as const
 export type MarketplaceCondition = (typeof MARKETPLACE_CONDITIONS)[number]
@@ -52,10 +76,16 @@ export function platformFeeCents(
   return Math.max(0, Math.min(priceCents, fee))
 }
 
-export function formatMarketplacePrice(cents: number): string {
-  return new Intl.NumberFormat('en-GB', {
+export function formatMarketplacePrice(
+  cents: number,
+  currency: string = MARKETPLACE_DEFAULT_CURRENCY
+): string {
+  const code = isMarketplaceCurrency(currency)
+    ? currency.toLowerCase()
+    : MARKETPLACE_DEFAULT_CURRENCY
+  return new Intl.NumberFormat(code === 'usd' ? 'en-US' : 'en-GB', {
     style: 'currency',
-    currency: MARKETPLACE_CURRENCY.toUpperCase(),
+    currency: code.toUpperCase(),
   }).format(cents / 100)
 }
 

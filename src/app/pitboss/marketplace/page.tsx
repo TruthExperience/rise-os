@@ -52,6 +52,44 @@ interface PayoutStatus {
   platform_fee_percent: number
 }
 
+interface MarketplaceAlert {
+  id: string
+  kind: string
+  listing_id: string | null
+  title: string
+  body: string
+  read_at: string | null
+  created_at: string
+}
+
+interface MarketplacePurchase {
+  id: string
+  listing_id: string
+  title: string
+  status: string
+  amount_cents: number
+  currency: string
+  created_at: string
+  paid_at: string | null
+}
+
+function purchaseStatusLabel(status: string): string {
+  switch (status) {
+    case 'pending':
+      return 'Pending'
+    case 'refunded':
+      return 'Refunded'
+    case 'disputed':
+      return 'Disputed'
+    case 'failed':
+      return 'Failed'
+    case 'expired':
+      return 'Expired'
+    default:
+      return status
+  }
+}
+
 function ListingMeta({ listing }: { listing: Listing }) {
   return (
     <p className="text-gray-500 text-xs mt-0.5 truncate">
@@ -81,6 +119,9 @@ export default function MarketplacePage() {
   const [startingPayouts, setStartingPayouts] = useState(false)
   const [openingDashboard, setOpeningDashboard] = useState(false)
   const [sellerCountry, setSellerCountry] = useState('')
+  const [alerts, setAlerts] = useState<MarketplaceAlert[]>([])
+  const [unreadAlerts, setUnreadAlerts] = useState(0)
+  const [purchaseHistory, setPurchaseHistory] = useState<MarketplacePurchase[]>([])
 
   const [search, setSearch] = useState('')
   const [classFilter, setClassFilter] = useState('')
@@ -95,16 +136,20 @@ export default function MarketplacePage() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [browseRes, mineRes, connectRes, optionsRes] = await Promise.all([
+      const [browseRes, mineRes, connectRes, optionsRes, alertsRes, purchasesRes] = await Promise.all([
         fetch('/api/pitboss/marketplace/listings'),
         fetch('/api/pitboss/marketplace/listings?mine=1'),
         fetch('/api/pitboss/marketplace/connect'),
         fetch('/api/pitboss/setups/options'),
+        fetch('/api/pitboss/marketplace/alerts'),
+        fetch('/api/pitboss/marketplace/purchases'),
       ])
       const browseData = await browseRes.json()
       const mineData = await mineRes.json()
       const connectData = await connectRes.json()
       const optionsData = await optionsRes.json()
+      const alertsData = await alertsRes.json()
+      const purchasesData = await purchasesRes.json()
 
       setListings(browseRes.ok ? (browseData.listings ?? []) : [])
       setMyListings(mineRes.ok ? (mineData.listings ?? []) : [])
@@ -113,6 +158,11 @@ export default function MarketplacePage() {
         setCarClasses(optionsData.car_classes ?? [])
         setTracks(optionsData.tracks ?? [])
       }
+      if (alertsRes.ok) {
+        setAlerts(alertsData.alerts ?? [])
+        setUnreadAlerts(alertsData.unread ?? 0)
+      }
+      if (purchasesRes.ok) setPurchaseHistory(purchasesData.purchases ?? [])
     } catch (err) {
       console.error(err)
     } finally {
@@ -178,6 +228,24 @@ export default function MarketplacePage() {
 
   const purchases = useMemo(() => listings.filter((l) => l.purchased), [listings])
 
+  const recentStatuses = useMemo(
+    () => purchaseHistory.filter((p) => p.status !== 'paid'),
+    [purchaseHistory]
+  )
+
+  async function markAlertsRead() {
+    try {
+      const res = await fetch('/api/pitboss/marketplace/alerts', { method: 'POST' })
+      if (!res.ok) return
+      setAlerts((prev) =>
+        prev.map((a) => (a.read_at ? a : { ...a, read_at: new Date().toISOString() }))
+      )
+      setUnreadAlerts(0)
+    } catch {
+      // Keep the unread badge until the next load.
+    }
+  }
+
   if (status === 'loading' || loading) {
     return (
       <div className="min-h-screen bg-[#1A1A1A] flex items-center justify-center">
@@ -209,6 +277,51 @@ export default function MarketplacePage() {
       </div>
 
       <div className="px-4 space-y-6">
+        {/* Alerts */}
+        {alerts.length > 0 && (
+          <div className="rounded-xl border border-gray-800 bg-gray-900 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-white text-sm font-semibold">
+                Alerts{unreadAlerts > 0 ? ` (${unreadAlerts} new)` : ''}
+              </p>
+              {unreadAlerts > 0 && (
+                <button
+                  onClick={markAlertsRead}
+                  className="shrink-0 rounded-lg border border-gray-700 px-3 py-1.5 text-xs font-semibold text-white"
+                >
+                  Mark all read
+                </button>
+              )}
+            </div>
+            <div className="mt-3 space-y-2">
+              {alerts.slice(0, 8).map((a) => (
+                <div
+                  key={a.id}
+                  className={`rounded-lg border px-3 py-2 ${
+                    a.read_at ? 'border-gray-800' : 'border-[#E8284A]/40 bg-[#E8284A]/5'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-white text-xs font-semibold">{a.title}</p>
+                    {!a.read_at && (
+                      <span className="shrink-0 rounded-full bg-[#E8284A]/20 px-2 py-0.5 text-[10px] font-semibold text-[#E8284A]">
+                        New
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-gray-400 text-xs mt-0.5">{a.body}</p>
+                  <p className="text-gray-600 text-[10px] mt-1">
+                    {new Date(a.created_at).toLocaleString()}
+                  </p>
+                </div>
+              ))}
+            </div>
+            {alerts.length > 8 && (
+              <p className="text-gray-600 text-[11px] mt-2">Showing the 8 newest alerts.</p>
+            )}
+          </div>
+        )}
+
         {/* Payouts */}
         <div className="rounded-xl border border-gray-800 bg-gray-900 p-4">
           <div className="flex items-center justify-between gap-3">
@@ -324,6 +437,42 @@ export default function MarketplacePage() {
           </div>
         )}
 
+        {/* Purchase history: refunded, disputed, failed, expired and pending */}
+        {recentStatuses.length > 0 && (
+          <div>
+            <h2 className="text-white font-bold text-base uppercase tracking-widest mb-3">
+              Purchase history
+            </h2>
+            <div className="flex flex-col gap-2">
+              {recentStatuses.map((p) => (
+                <div
+                  key={p.id}
+                  className="rounded-xl border border-gray-800 bg-gray-900 px-4 py-3 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-white text-sm font-semibold truncate">{p.title}</p>
+                    <p className="text-gray-500 text-xs mt-0.5">
+                      {formatMarketplacePrice(p.amount_cents, p.currency)} ·{' '}
+                      {new Date(p.created_at).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold ${
+                      p.status === 'disputed'
+                        ? 'bg-yellow-500/20 text-yellow-300'
+                        : p.status === 'refunded'
+                          ? 'bg-white/10 text-gray-300'
+                          : 'bg-red-500/20 text-red-300'
+                    }`}
+                  >
+                    {purchaseStatusLabel(p.status)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* My listings */}
         {myListings.length > 0 && (
           <div>
@@ -340,7 +489,7 @@ export default function MarketplacePage() {
                   <div className="min-w-0">
                     <p className="text-white text-sm font-semibold truncate">{l.title}</p>
                     <p className="text-gray-500 text-xs mt-0.5 truncate">
-                      {formatMarketplacePrice(l.price_cents)} ·{' '}
+                      {formatMarketplacePrice(l.price_cents, l.currency)} ·{' '}
                       {l.sales === 1 ? '1 sale' : `${l.sales ?? 0} sales`} ·{' '}
                       {[l.track_name, l.car_class_name].filter(Boolean).join(' · ')}
                     </p>
@@ -456,7 +605,7 @@ export default function MarketplacePage() {
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-white text-sm font-bold leading-snug">{l.title}</p>
                     <span className="shrink-0 text-[#E8284A] text-sm font-black">
-                      {formatMarketplacePrice(l.price_cents)}
+                      {formatMarketplacePrice(l.price_cents, l.currency)}
                     </span>
                   </div>
                   <div className="min-w-0">

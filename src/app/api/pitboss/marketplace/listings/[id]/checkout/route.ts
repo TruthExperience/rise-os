@@ -5,6 +5,7 @@ import {
   getAppUrl,
   getPlatformFeePercent,
   isStripeConfigured,
+  MARKETPLACE_DEFAULT_CURRENCY,
   platformFeeCents,
 } from '@/lib/pitboss/marketplace'
 import { stripePost } from '@/lib/pitboss/marketplace-stripe'
@@ -77,6 +78,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
   // takes its payment fee from the seller, and Rise OS takes an application
   // fee. No transfer_data means Rise OS does not take on seller losses.
   const feeCents = platformFeeCents(listing.price_cents, getPlatformFeePercent())
+  const currency = listing.currency || MARKETPLACE_DEFAULT_CURRENCY
 
   let session: { id: string; url: string | null }
   try {
@@ -90,7 +92,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
           {
             quantity: 1,
             price_data: {
-              currency: listing.currency || 'gbp',
+              currency,
               unit_amount: listing.price_cents,
               product_data: { name: listing.title },
             },
@@ -123,7 +125,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
       seller_driver_id: listing.seller_driver_id,
       amount_cents: listing.price_cents,
       platform_fee_cents: feeCents,
-      currency: listing.currency || 'gbp',
+      currency,
       stripe_checkout_session_id: session.id,
       status: 'pending',
     })
