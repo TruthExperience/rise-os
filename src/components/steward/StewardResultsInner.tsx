@@ -26,6 +26,7 @@ interface ResultRow {
   dnf: boolean
   dnf_reason: string
   fastest_lap: boolean
+  cleanest_driver: boolean
   points_earned: number
   penalty_points_added: number
   sprint_qualifying_position: number | null
@@ -49,6 +50,7 @@ interface ExistingResult {
   dnf: boolean
   dnf_reason: string | null
   fastest_lap: boolean
+  cleanest_driver: boolean
   points_earned: number
   penalty_points_added: number
   track: string | null
@@ -77,6 +79,7 @@ export function StewardResultsInner() {
   const [loadingDrivers, setLoadingDrivers] = useState(false)
   const [submitting, setSubmitting]   = useState(false)
   const [saved, setSaved]             = useState(false)
+  const [cleanestBonus, setCleanestBonus] = useState(0)
   const [error, setError]             = useState<string | null>(null)
   const [gridOpen, setGridOpen]       = useState(false)
   const [imageFiles, setImageFiles]   = useState<File[]>([])
@@ -154,6 +157,7 @@ export function StewardResultsInner() {
       )
       const data = await res.json()
       const results: ExistingResult[] = data.results ?? []
+      setCleanestBonus(Number(data.cleanest_driver_bonus ?? 0))
       setExisting(results)
 
       if (results.length > 0) {
@@ -167,6 +171,7 @@ export function StewardResultsInner() {
           dnf:                        r.dnf,
           dnf_reason:                 r.dnf_reason ?? '',
           fastest_lap:                r.fastest_lap,
+          cleanest_driver:            r.cleanest_driver ?? false,
           points_earned:              r.points_earned,
           penalty_points_added:       r.penalty_points_added,
           sprint_qualifying_position: r.sprint_qualifying_position ?? null,
@@ -185,6 +190,7 @@ export function StewardResultsInner() {
           dnf:                        false,
           dnf_reason:                 '',
           fastest_lap:                false,
+          cleanest_driver:            false,
           points_earned:              0,
           penalty_points_added:       0,
           sprint_qualifying_position: null,
@@ -208,7 +214,7 @@ export function StewardResultsInner() {
     setRows(prev => [...prev, {
       driver_id: '', driver: null,
       qualifying_position: null, finish_position: null,
-      dnf: false, dnf_reason: '', fastest_lap: false,
+      dnf: false, dnf_reason: '', fastest_lap: false, cleanest_driver: false,
       points_earned: 0, penalty_points_added: 0,
       sprint_qualifying_position: null, sprint_finish_position: null,
       sprint_dnf: false, sprint_fastest_lap: false, sprint_points_earned: 0,
@@ -272,6 +278,7 @@ export function StewardResultsInner() {
               dnf: false,
               dnf_reason: '',
               fastest_lap: false,
+              cleanest_driver: false,
               points_earned: 0,
               penalty_points_added: 0,
               sprint_qualifying_position: null,
@@ -323,6 +330,7 @@ export function StewardResultsInner() {
       dnf:                        r.dnf,
       dnf_reason:                 r.dnf_reason || null,
       fastest_lap:                r.fastest_lap,
+      cleanest_driver:            r.cleanest_driver,
       points_earned:              r.points_earned,
       penalty_points_added:       r.penalty_points_added,
       sprint_qualifying_position: r.sprint_qualifying_position,
@@ -633,6 +641,24 @@ export function StewardResultsInner() {
                         className="accent-rise-red"
                       />
                       Fastest Lap
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-white/50">
+                      <input
+                        type="checkbox"
+                        checked={row.cleanest_driver}
+                        onChange={e => {
+                          const checked = e.target.checked
+                          const delta = checked ? cleanestBonus : -cleanestBonus
+                          updateRow(idx, {
+                            cleanest_driver: checked,
+                            ...(!row.dnf && cleanestBonus
+                              ? { points_earned: Math.max(0, Math.round((row.points_earned + delta) * 1000) / 1000) }
+                              : {}),
+                          })
+                        }}
+                        className="accent-rise-red"
+                      />
+                      Cleanest Driver
                     </label>
                   </div>
 
