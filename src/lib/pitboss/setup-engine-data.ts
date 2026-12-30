@@ -392,10 +392,37 @@ export async function fetchDriverStyleProfile(
 }
 
 /**
+ * Who is asking for the setup. Used to weight past feedback: the driver's own
+ * notes count more than notes from other drivers, and one other driver can
+ * never take over the average. Every field is optional; with no requester the
+ * notes are treated as before.
+ */
+export interface TrackFeedbackRequester {
+  /** pitboss.drivers id of the signed-in driver. */
+  driverId?: string | null;
+  /** In-game car driver id (car_class_team_drivers). */
+  carDriverId?: string | null;
+  /** Freetext driver name when the team has no roster. */
+  carDriverName?: string | null;
+  /** Career mode driver id. */
+  careerDriverId?: string | null;
+}
+
+function normalizeDriverName(name: string | null | undefined): string | null {
+  if (typeof name !== "string") return null;
+  const trimmed = name.trim().toLowerCase();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/**
  * Past driver feedback for this track and car class, from every driver.
  * Each row is one feedback note with the adjustments that were applied to the
  * recommendation it answered (llm_adjustments). Notes with no valid or no
  * applied adjustments are skipped — they carry no direction.
+ *
+ * Each record carries the driver who wrote it and whether that driver is the
+ * requester, so summarizeTrackFeedback can weight own notes higher and cap
+ * any single other driver's share.
  *
  * Best-effort: any failure returns [] so a feedback lookup can never stop a
  * recommendation being generated.
@@ -403,12 +430,13 @@ export async function fetchDriverStyleProfile(
 export async function fetchTrackFeedback(params: {
   trackId: string;
   carClassId: string;
+  requester?: TrackFeedbackRequester | null;
 }): Promise<TrackFeedbackRecord[]> {
   const supabase = getSupabase();
   const { data: recs, error: recError } = await supabase
     .schema("pitboss")
     .from("setup_recommendations")
-    .select("id, conditions, session_type")
+    .select("id, conditions, session_type, driver_id, car_driver_id, car_driver_name_freetext, career_driver_id")
     .eq("track_id", params.trackId)
     .eq("car_class_id", params.carClassId)
     .order("created_at", { ascending: false })
@@ -417,11 +445,37 @@ export async function fetchTrackFeedback(params: {
     console.error("fetchTrackFeedback: recommendation lookup failed:", recError.message);
     return [];
   }
+  const requester = params.requester ?? null;
+  const requesterName = normalizeDriverName(requester?.carDriverName);
   const recById = new Map(
-    (recs ?? []).map((r) => [
-      r.id as string,
-      { conditions: (r.conditions as string | null) ?? null, session_type: (r.session_type as string | null) ?? null },
-    ])
+    (recs ?? []).map((r) => {
+      const driverId = (r.driver_id as string | null) ?? null;
+      const carDriverId = (r.car_driver_id as string | null) ?? null;
+      const careerDriverId = (r.career_driver_id as string | null) ?? null;
+      const driverName = normalizeDriverName(r.car_driver_name_freetext as string | null);
+      const driverKey =
+        driverId ? `driver:${driverId}` :
+        carDriverId ? `car:${carDriverId}` :
+        careerDriverId ? `career:${careerDriverId}` :
+        driverName ? `name:${driverName}` : null;
+      const sameDriver = requester
+        ? Boolean(
+            (requester.driverId && driverId === requester.driverId) ||
+            (requester.carDriverId && carDriverId === requester.carDriverId) ||
+            (requester.careerDriverId && careerDriverId === requester.careerDriverId) ||
+            (requesterName && driverName && requesterName === driverName)
+          )
+        : undefined;
+      return [
+        r.id as string,
+        {
+          conditions: (r.conditions as string | null) ?? null,
+          session_type: (r.session_type as string | null) ?? null,
+          driver_key: driverKey,
+          same_driver: sameDriver,
+        },
+      ];
+    })
   );
   const recIds = Array.from(recById.keys());
   if (recIds.length === 0) return [];
@@ -451,6 +505,9 @@ export async function fetchTrackFeedback(params: {
       conditions: rec.conditions,
       session_type: rec.session_type,
       adjustments: adjustments as TrackFeedbackRecord["adjustments"],
+      // Only tag the driver when the caller asked for per-driver weighting;
+      // without a requester the notes keep their old, unweighted read.
+      ...(requester ? { driver_key: rec.driver_key, same_driver: rec.same_driver } : {}),
     });
   }
   return out;

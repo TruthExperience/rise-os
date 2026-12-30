@@ -19,12 +19,15 @@ import { cornerAvg, type TelemetrySession } from "@/lib/telemetry-types";
 
 export type EngineerCallLevel = "info" | "advice" | "action";
 
+/** "data" = lap-data reader note; "strategy" = pit loss, undercut, cover or traffic note. */
+export type EngineerCallKind = "data" | "strategy";
+
 export interface EngineerCall {
   lapNum: number;
   level: EngineerCallLevel;
   text: string;
-  /** Present on lap-data reader notes; strategy calls leave this undefined. */
-  kind?: "data";
+  /** Present on lap-data reader notes and strategy notes; plain calls leave this undefined. */
+  kind?: EngineerCallKind;
 }
 
 /** One lap as the engineer sees it. Fuel and wear are null when frames are missing. */
@@ -41,6 +44,19 @@ export interface EngineerLap {
   sector1?: number | null;
   sector2?: number | null;
   sector3?: number | null;
+  /**
+   * Optional rival data for undercut, cover and traffic calls. Recorded
+   * sessions do not carry it today; live laps can fill it in.
+   */
+  gapAheadS?: number | null;
+  gapBehindS?: number | null;
+  /** Positive when the car ahead was this many seconds slower on its last lap. */
+  carAheadLastLapDeltaS?: number | null;
+  carAheadName?: string | null;
+  carBehindName?: string | null;
+  /** Average tyre wear (% wear, same scale as wearPct) of the car ahead and behind. */
+  rivalAheadWearPct?: number | null;
+  rivalBehindWearPct?: number | null;
 }
 
 export interface EngineerStint {
@@ -74,11 +90,19 @@ export interface RaceEngineerPlan {
   theoreticalBestLap: number | null;
   /** Fastest valid sector times used for the theoretical best lap. Null when unavailable. */
   bestSectorTimes: { sector1: number; sector2: number; sector3: number } | null;
+  /** Pit-lane time loss used for the stop cost, seconds per stop. */
+  pitLossSeconds: number;
+  /** Pit-lane time lost over the stops in this session, seconds. Null with no stops. */
+  pitStopCostSeconds: number | null;
+  /** True when a stop plan was made but the laps had no rival gap or tyre data for undercut and cover calls. */
+  rivalDataMissing: boolean;
 }
 
 export interface RaceEngineerOptions {
   /** Total race laps when known (for example 57 in a 57-lap race), to compare tyre life and fuel with the finish. */
   totalRaceLaps?: number | null;
+  /** Pit-lane time loss in seconds per stop. Defaults to 22.0. */
+  pitLossSeconds?: number | null;
 }
 
 // ─── Tuning thresholds ───────────────────────────────────────────────────────
@@ -93,6 +117,16 @@ const TYRE_PLAN_LAPS = 4; // call a stop plan when the set has this many laps le
 const TYRE_BOX_LAPS = 1.5; // box now when the set has this many laps left
 const TYRE_WORN_PCT = 95; // or when wear is already this high
 const SAMPLE_WINDOW = 3; // laps averaged for fuel per lap and wear per lap
+/** Default time lost in the pit lane for a stop, seconds. A common F1 estimate. */
+export const DEFAULT_PIT_LOSS_S = 22;
+/** Rival tyre wear must be this much higher (% wear) before an undercut or cover call. */
+const RIVAL_WEAR_MARGIN_PCT = 5;
+/** Car ahead must be at least this slow per lap for a traffic call. */
+const TRAFFIC_SLOW_S = 0.5;
+/** Only call traffic when the gap closes within this many laps. */
+const TRAFFIC_CATCH_LAPS = 3;
+/** Car behind within this gap gets a defend call. */
+const TRAFFIC_CLOSE_S = 1.0;
 
 // ─── Formatting ──────────────────────────────────────────────────────────────
 
@@ -199,6 +233,10 @@ export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOpti
     typeof options.totalRaceLaps === "number" && Number.isFinite(options.totalRaceLaps) && options.totalRaceLaps > 0
       ? Math.floor(options.totalRaceLaps)
       : null;
+  const pitLossSeconds =
+    typeof options.pitLossSeconds === "number" && Number.isFinite(options.pitLossSeconds) && options.pitLossSeconds > 0
+      ? options.pitLossSeconds
+      : DEFAULT_PIT_LOSS_S;
 
   let bestLap: number | null = null;
   let bestLapNum: number | null = null;
@@ -222,6 +260,9 @@ export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOpti
       tyreLapsLeft: null,
       theoreticalBestLap: null,
       bestSectorTimes: null,
+      pitLossSeconds,
+      pitStopCostSeconds: null,
+      rivalDataMissing: false,
     };
   }
 
@@ -234,11 +275,15 @@ export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOpti
   let fuelCoversCalled = false;
   let tyreRangeWarned = false;
   let tyreCoversCalled = false;
+  let rivalDataMissing = false;
+  let rivalNoteDone = false;
+  let trafficAheadWarned = false;
+  let trafficBehindWarned = false;
   const fuelSamples: number[] = [];
   const wearSamples: number[] = [];
 
-  const say = (lapNum: number, level: EngineerCallLevel, text: string) => {
-    calls.push({ lapNum, level, text });
+  const say = (lapNum: number, level: EngineerCallLevel, text: string, kind?: EngineerCallKind) => {
+    calls.push(kind ? { lapNum, level, text, kind } : { lapNum, level, text });
   };
 
   for (let i = 0; i < ordered.length; i++) {
@@ -265,6 +310,9 @@ export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOpti
       fuelCoversCalled = false;
       tyreRangeWarned = false;
       tyreCoversCalled = false;
+      rivalNoteDone = false;
+      trafficAheadWarned = false;
+      trafficBehindWarned = false;
       wearSamples.length = 0;
       say(
         lap.lapNum,
@@ -415,6 +463,62 @@ export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOpti
           "advice",
           `Tyres: ${Math.round(lap.wearPct)}% worn with about ${left} laps left at ${wearPerLap.toFixed(2)}% wear per lap. Plan to box within the next ${Math.max(1, left - 1)} lap${left - 1 === 1 ? "" : "s"}.`
         );
+        // Stop cost and undercut / cover calls for this stop window.
+        say(
+          lap.lapNum,
+          "info",
+          `Pit loss: a stop costs about ${pitLossSeconds.toFixed(1)}s in the pit lane at your setting.`,
+          "strategy"
+        );
+        const gapAhead = lap.gapAheadS != null && lap.gapAheadS >= 0 ? lap.gapAheadS : null;
+        const gapBehind = lap.gapBehindS != null && lap.gapBehindS >= 0 ? lap.gapBehindS : null;
+        const aheadWear = lap.rivalAheadWearPct ?? null;
+        const behindWear = lap.rivalBehindWearPct ?? null;
+        let rivalCall = false;
+        if (
+          gapAhead != null &&
+          gapAhead <= pitLossSeconds &&
+          aheadWear != null &&
+          aheadWear > lap.wearPct + RIVAL_WEAR_MARGIN_PCT
+        ) {
+          rivalCall = true;
+          say(
+            lap.lapNum,
+            "advice",
+            `Undercut possible: the car ahead${lap.carAheadName ? ` (${lap.carAheadName})` : ""} is ${gapAhead.toFixed(1)}s up the road and its tyres are more worn. Box this lap and use fresh tyres to jump it.`
+          );
+        }
+        if (
+          gapBehind != null &&
+          gapBehind <= pitLossSeconds &&
+          behindWear != null &&
+          behindWear > lap.wearPct + RIVAL_WEAR_MARGIN_PCT
+        ) {
+          rivalCall = true;
+          say(
+            lap.lapNum,
+            "advice",
+            `Cover: the car behind${lap.carBehindName ? ` (${lap.carBehindName})` : ""} is ${gapBehind.toFixed(1)}s back and its tyres are more worn. Stop in the next laps to stay ahead of its stop.`
+          );
+        }
+        if (
+          !rivalCall &&
+          !rivalNoteDone &&
+          (gapAhead == null || gapBehind == null || aheadWear == null || behindWear == null)
+        ) {
+          rivalNoteDone = true;
+          rivalDataMissing = true;
+          const what =
+            gapAhead == null && gapBehind == null
+              ? "gaps to the cars ahead and behind"
+              : "rival tyre wear";
+          say(
+            lap.lapNum,
+            "info",
+            `Undercut and cover calls need ${what}, and this recording does not have it. The stop plan uses a pit loss of ${pitLossSeconds.toFixed(1)}s.`,
+            "strategy"
+          );
+        }
       } else if (!boxWarned && !degCalled && wearSamples.length >= 2) {
         degCalled = true;
         const setLaps = Math.max(1, Math.round(TYRE_LIMIT_PCT / wearPerLap));
@@ -445,6 +549,37 @@ export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOpti
           );
         }
       }
+    }
+
+    // ── Traffic and gaps (only when the lap carries rival data) ──
+    const gapAheadS = lap.gapAheadS != null && lap.gapAheadS >= 0 ? lap.gapAheadS : null;
+    const gapBehindS = lap.gapBehindS != null && lap.gapBehindS >= 0 ? lap.gapBehindS : null;
+    const aheadDelta = lap.carAheadLastLapDeltaS ?? null;
+    if (gapAheadS != null && aheadDelta != null && aheadDelta >= TRAFFIC_SLOW_S && gapAheadS > 0.2) {
+      const lapsToCatch = gapAheadS / aheadDelta;
+      if (lapsToCatch <= TRAFFIC_CATCH_LAPS && !trafficAheadWarned) {
+        trafficAheadWarned = true;
+        const catchLaps = Math.max(1, Math.ceil(lapsToCatch));
+        say(
+          lap.lapNum,
+          "advice",
+          `Traffic: the car ahead${lap.carAheadName ? ` (${lap.carAheadName})` : ""} is ${aheadDelta.toFixed(1)}s slower per lap and ${gapAheadS.toFixed(1)}s up the road. You should catch it in about ${catchLaps} lap${catchLaps === 1 ? "" : "s"}.`
+        );
+      }
+    } else if (gapAheadS == null || aheadDelta == null || aheadDelta < TRAFFIC_SLOW_S) {
+      trafficAheadWarned = false;
+    }
+    if (gapBehindS != null && gapBehindS <= TRAFFIC_CLOSE_S) {
+      if (!trafficBehindWarned) {
+        trafficBehindWarned = true;
+        say(
+          lap.lapNum,
+          "advice",
+          `Car behind${lap.carBehindName ? ` (${lap.carBehindName})` : ""} is ${gapBehindS.toFixed(2)}s back. Defend the inside line on the next straight.`
+        );
+      }
+    } else if (gapBehindS == null || gapBehindS > TRAFFIC_CLOSE_S + 0.5) {
+      trafficBehindWarned = false;
     }
   }
 
@@ -515,6 +650,11 @@ export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOpti
     );
   }
   summary.push(`${pitStops} pit stop${pitStops === 1 ? "" : "s"}`);
+  if (pitStops > 0) {
+    summary.push(
+      `pit-lane time lost about ${(pitStops * pitLossSeconds).toFixed(1)}s at ${pitLossSeconds.toFixed(1)}s per stop`
+    );
+  }
   summary.push(
     `stints: ${stints
       .map((s) => `${displayCompound(s.compound)} laps ${s.startLap}${s.endLap !== s.startLap ? `–${s.endLap}` : ""}`)
@@ -537,5 +677,8 @@ export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOpti
     tyreLapsLeft: lastTyreLapsLeft,
     theoreticalBestLap,
     bestSectorTimes,
+    pitLossSeconds,
+    pitStopCostSeconds: pitStops > 0 ? pitStops * pitLossSeconds : null,
+    rivalDataMissing,
   };
 }

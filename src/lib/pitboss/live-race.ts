@@ -27,6 +27,10 @@ export interface LiveCar {
   currentLapMs: number | null
   lapDistanceM: number | null
   gapToLeaderMs: number | null
+  /** Gap to the car directly ahead in the timing order, milliseconds. Null when unknown or leading. */
+  gapToCarAheadMs: number | null
+  /** Gap to the car directly behind in the timing order, milliseconds. Null when unknown or last. */
+  gapToCarBehindMs: number | null
   pitStatus: number
   driverStatus: number
   resultStatus: number
@@ -212,6 +216,8 @@ export function buildLiveRace(input: {
     const name = String(p.name).replace(/\0/g, '').trim()
     if (!name) continue
     const gap = deltaMs(ld.deltaToRaceLeaderMSPart, ld.deltaToRaceLeaderMinutesPart)
+    const gapAhead = deltaMs(ld.deltaToCarInFrontMSPart, ld.deltaToCarInFrontMinutesPart)
+    const gapBehind = deltaMs(ld.deltaToCarBehindMSPart, ld.deltaToCarBehindMinutesPart)
     cars.push({
       carIndex: i,
       name,
@@ -228,6 +234,8 @@ export function buildLiveRace(input: {
           ? Math.max(0, ld.lapDistance)
           : null,
       gapToLeaderMs: gap,
+      gapToCarAheadMs: gapAhead,
+      gapToCarBehindMs: gapBehind,
       pitStatus: Number(ld.pitStatus ?? 0),
       driverStatus: Number(ld.driverStatus ?? 0),
       resultStatus: Number(ld.resultStatus ?? 0),

@@ -5,6 +5,7 @@ import {
   setupToBiasKeyed,
   neutralAnchorBias,
   startingSetupForLean,
+  wetStartingSetup,
   FM_BIAS_ORDER,
   FM_SETUP_PARAM_ORDER,
   MAX_SETUP_CANDIDATES,
@@ -18,6 +19,7 @@ import {
   updateFmSetupSession,
   logFmFeedback,
   fetchFmSetupMemory,
+  fetchFmWetSetupMemory,
   fetchFmCircuitLean,
   seedFmSetupMemory,
   upsertFmSetupMemory,
@@ -189,6 +191,9 @@ export async function POST(req: NextRequest) {
   // Raw anchor setup in slider order, so the search can prefer the answer
   // that moves the fewest slider steps away from it when rule breaks tie.
   let anchorSetup: number[] | null = null;
+  // Plain note shown to the driver when this call built a wet starting preset
+  // because the circuit has no wet memory yet. Null on the dry path.
+  let startNote: string | null = null;
   if (Object.keys(currentValues).length === FM_SETUP_PARAM_ORDER.length) {
     anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(currentValues, ranges)[k]);
     anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => currentValues[key]);
@@ -213,7 +218,26 @@ export async function POST(req: NextRequest) {
       let seed: Record<FmSetupParamKey, number> | null = null;
       try {
         const lean = await fetchFmCircuitLean(circuit_id);
-        seed = startingSetupForLean(ranges, lean);
+        if (conditions === "wet") {
+          // Wet start: average the wet setups converged at other circuits if
+          // any exist, else the fixed rain-safe wet preset. Dry keeps the
+          // downforce-lean start exactly as before.
+          let wetMemory: Record<FmSetupParamKey, number>[] | null = null;
+          try {
+            wetMemory = await fetchFmWetSetupMemory();
+          } catch (err) {
+            // Non-fatal — falls through to the fixed wet preset.
+            console.error("[fm/setups/calculate] wet setup memory lookup failed", err);
+          }
+          const wet = wetStartingSetup(ranges, lean, wetMemory);
+          seed = wet.setup;
+          startNote =
+            wet.source === "wet_memory"
+              ? "Wet start: built from wet setups already found at other tracks. No wet setup exists for this track yet."
+              : "Wet start: rain-safe preset (more front and rear wing, softer anti-roll bar, less tyre camber and toe-out). No wet setup exists for this track yet.";
+        } else {
+          seed = startingSetupForLean(ranges, lean);
+        }
       } catch (err) {
         console.error("[fm/setups/calculate] fm circuit lean lookup failed", err);
       }
@@ -313,6 +337,8 @@ export async function POST(req: NextRequest) {
         broken_feedback: result.brokenFeedback,
         // Bias whose next rating narrows the search most (null when pinned).
         next_feedback: nextFeedbackHint(currentFeedback),
+        // Plain note when a wet starting preset was built for this call.
+        start_note: startNote,
         current_feedback: currentFeedback,
       },
       { status: 200 },
