@@ -15,6 +15,7 @@ type Admin = ReturnType<typeof createAdminClient>
 
 export type MarketplaceAlertKind =
   | 'sale'
+  | 'receipt'
   | 'payment_failed'
   | 'checkout_expired'
   | 'refund'
@@ -82,7 +83,7 @@ async function listingTitle(admin: Admin, listingId: string): Promise<string> {
   return (data as { title: string } | null)?.title ?? 'your setup'
 }
 
-// Seller notice when a purchase is paid.
+// Seller notice and buyer receipt when a purchase is paid.
 export async function notifySalePaid(admin: Admin, purchase: AlertPurchase) {
   const title = await listingTitle(admin, purchase.listing_id)
   const price = formatMarketplacePrice(purchase.amount_cents, purchase.currency)
@@ -99,6 +100,15 @@ export async function notifySalePaid(admin: Admin, purchase: AlertPurchase) {
     title: 'Your setup sold',
     body: `"${title}" sold for ${price}. Rise OS keeps ${fee}. You get ${net} before Stripe's payment fee.`,
     linkPath: '/pitboss/marketplace/sell',
+  })
+  await createMarketplaceAlert(admin, {
+    driverId: purchase.buyer_driver_id,
+    kind: 'receipt',
+    purchaseId: purchase.id,
+    listingId: purchase.listing_id,
+    title: 'Purchase receipt',
+    body: `Your payment of ${price} for "${title}" went through.`,
+    linkPath: `/pitboss/marketplace/${purchase.listing_id}`,
   })
 }
 
