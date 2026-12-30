@@ -1902,8 +1902,12 @@ export function applyTrackArchetypeBias(params: {
 // because drivers said the profile barely showed in the setup.
 // The cap is a safety ceiling: the weights below set the real move, and
 // STYLE_WEIGHT_SCALE enlarges them so the profile shows clearly in the setup.
+// Signs follow BALANCE_EFFECT_CANDIDATES: its front_grip entries are the
+// direction that gives more rotation/oversteer, and each preference moves
+// toward its stated feel (loose and aggressive toward rotation, planted and
+// stable away from it).
 const MAX_STYLE_DELTA_FRACTION = 0.32;
-const STYLE_WEIGHT_SCALE = 1.5;
+const STYLE_WEIGHT_SCALE = 1.25;
 
 export type CarFeelPreference =
   | "loose_oversteer"
@@ -1915,9 +1919,9 @@ export type CarFeelPreference =
 const CAR_FEEL_PARAM_MAP: Record<CarFeelPreference, ParamWeightMap> = {
   loose_oversteer: {
     rear_wing_aero: -0.10,
-    rear_arb: -0.10,
-    rear_ride_height: -0.07,
-    diff_adjustment_on_throttle: 0.10,
+    rear_arb: 0.10,
+    rear_ride_height: 0.07,
+    diff_adjustment_on_throttle: -0.10,
     // ADDED — higher rear pressure shrinks the rear contact patch (less
     // rear mechanical grip, promotes rotation); lower front pressure grows
     // the front patch (more front bite). Both push toward the requested
@@ -1929,12 +1933,13 @@ const CAR_FEEL_PARAM_MAP: Record<CarFeelPreference, ParamWeightMap> = {
     front_right_tyre_pressure: -0.02,
   },
   planted_understeer: {
-    front_wing_aero: 0.10,
+    front_wing_aero: -0.10,
     front_arb: 0.09,
     rear_wing_aero: 0.06,
-    diff_adjustment_on_throttle: -0.07,
-    // ADDED — mirror of loose_oversteer: firm up the front contact patch,
-    // soften the rear, both favoring a planted, understeer-biased car.
+    diff_adjustment_on_throttle: 0.07,
+    // ADDED — mirror of loose_oversteer: higher front pressure shrinks the
+    // front contact patch, lower rear pressure grows the rear patch. Both
+    // favor a planted, understeer-biased car.
     front_left_tyre_pressure: 0.02,
     front_right_tyre_pressure: 0.02,
     rear_left_tyre_pressure: -0.03,
@@ -1943,9 +1948,9 @@ const CAR_FEEL_PARAM_MAP: Record<CarFeelPreference, ParamWeightMap> = {
   balanced: {},
   aggressive_rotation: {
     rear_wing_aero: -0.15,
-    rear_arb: -0.13,
-    rear_ride_height: -0.09,
-    diff_adjustment_on_throttle: 0.15,
+    rear_arb: 0.13,
+    rear_ride_height: 0.09,
+    diff_adjustment_on_throttle: -0.15,
     rear_toe_in: -0.04,
     // ADDED — largest pressure delta of the five preferences, matching how
     // much further this preference already pushes every other rear param.
@@ -1955,18 +1960,19 @@ const CAR_FEEL_PARAM_MAP: Record<CarFeelPreference, ParamWeightMap> = {
     front_right_tyre_pressure: -0.03,
   },
   stable_predictable: {
-    front_wing_aero: 0.08,
+    front_wing_aero: -0.08,
     rear_wing_aero: 0.09,
-    front_arb: -0.06,
+    front_arb: 0.06,
     rear_arb: -0.06,
-    diff_adjustment_on_throttle: -0.08,
-    // ADDED — small, even pressure bump front and rear (bigger contact
-    // patch all around) favors predictability over outright rotation,
-    // consistent with the rest of this preference's map.
+    diff_adjustment_on_throttle: 0.08,
+    // ADDED — higher front pressure shrinks the front contact patch (less
+    // front bite) and lower rear pressure grows the rear patch (more rear
+    // grip). Both favor stability over outright rotation, consistent with
+    // the rest of this preference's map.
     front_left_tyre_pressure: 0.02,
     front_right_tyre_pressure: 0.02,
-    rear_left_tyre_pressure: 0.02,
-    rear_right_tyre_pressure: 0.02,
+    rear_left_tyre_pressure: -0.02,
+    rear_right_tyre_pressure: -0.02,
   },
 };
 
