@@ -70,7 +70,7 @@ interface RecommendRequestBody {
   // Explicit balance ask for this setup: neutral changes nothing, the other
   // two move the values that change understeer/oversteer in the asked
   // direction.
-  balance_target?: 'neutral' | 'more_front_grip' | 'more_rear_grip' | null;
+  balance_target?: BalanceTarget | null;
   // Values from the fast-lap coach suggestion the driver chose to use
   // (param_key -> target value). A direct request: each named slider moves to
   // its target, clamped to the legal range.
@@ -82,7 +82,16 @@ interface RecommendRequestBody {
 
 const CONDITIONS = ['dry', 'wet', 'mixed'] as const;
 const SESSION_TYPES = ['race', 'qualifying', 'sprint', 'time_trial', 'practice'] as const;
-const BALANCE_TARGETS = ['neutral', 'more_front_grip', 'more_rear_grip'] as const;
+const BALANCE_TARGETS = [
+  'neutral',
+  'more_front_grip',
+  'more_rear_grip',
+  'maximum_downforce',
+  'increased_downforce',
+  'increased_top_speed',
+  'maximum_top_speed',
+] as const;
+type BalanceTarget = (typeof BALANCE_TARGETS)[number];
 
 // Ids in this app are uuids, but the pattern stays permissive about the shape
 // (uuid, slug, numeric string) so a schema change cannot turn into a hard 400
@@ -463,7 +472,7 @@ export async function POST(req: NextRequest) {
       base: engineResult,
       paramRanges,
       overrides,
-      balanceTarget: balance_target as 'more_front_grip' | 'more_rear_grip',
+      balanceTarget: balance_target as BalanceTarget,
     });
   }
 

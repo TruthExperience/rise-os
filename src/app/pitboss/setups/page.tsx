@@ -356,7 +356,15 @@ export default function SetupsPage() {
   // from the conditions, session type and track.
   const [tyreChoice, setTyreChoice] = useState<typeof TYRE_CHOICES[number]>('auto')
   // Explicit balance ask for this setup. Neutral is the default (no change).
-  const [balanceTarget, setBalanceTarget] = useState<'neutral' | 'more_front_grip' | 'more_rear_grip'>('neutral')
+  const [balanceTarget, setBalanceTarget] = useState<
+    | 'neutral'
+    | 'more_front_grip'
+    | 'more_rear_grip'
+    | 'maximum_downforce'
+    | 'increased_downforce'
+    | 'increased_top_speed'
+    | 'maximum_top_speed'
+  >('neutral')
 
   // Team picker — independent of driver mode. Team traits nudge the setup
   // regardless of whether the driver is a League Driver or Career Mode Driver.
@@ -1251,16 +1259,20 @@ export default function SetupsPage() {
 
         <div>
           <SectionHeader title="Balance Target" />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {([
               ['neutral', 'Neutral'],
               ['more_front_grip', 'More Front Grip'],
               ['more_rear_grip', 'More Rear Grip'],
+              ['maximum_downforce', 'Maximum Downforce'],
+              ['increased_downforce', 'Increased Downforce'],
+              ['increased_top_speed', 'Increased Top Speed'],
+              ['maximum_top_speed', 'Maximum Top Speed'],
             ] as const).map(([value, label]) => (
               <button
                 key={value}
                 onClick={() => setBalanceTarget(value)}
-                className={`flex-1 rounded-lg px-2 py-2 text-xs font-semibold border transition-colors ${
+                className={`flex-1 basis-[calc(33.333%-0.34rem)] rounded-lg px-2 py-2 text-xs font-semibold border transition-colors ${
                   balanceTarget === value
                     ? 'border-[#E8284A] bg-[#E8284A]/10 text-white'
                     : 'border-gray-800 bg-gray-900 text-gray-500'
@@ -1271,7 +1283,7 @@ export default function SetupsPage() {
             ))}
           </div>
           <p className="text-gray-500 text-xs mt-1.5">
-            Use this when the car understeers (needs more front grip) or oversteers (needs more rear grip).
+            Use the grip targets when the car understeers or oversteers. Use the downforce targets for slow, high-grip tracks and the top speed targets for long straights.
           </p>
         </div>
 

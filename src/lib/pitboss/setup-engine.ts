@@ -627,7 +627,13 @@ export function isProtectedBackgroundParam(paramKey: string): boolean {
   return PROTECTED_BACKGROUND_PARAMS.has(paramKey);
 }
 
-export type BalanceEffect = "front_grip" | "rear_grip";
+export type BalanceEffect =
+  | "front_grip"
+  | "rear_grip"
+  | "max_downforce"
+  | "more_downforce"
+  | "more_top_speed"
+  | "max_top_speed";
 
 export interface BalanceEffectCandidate {
   param_key: string;
@@ -694,6 +700,33 @@ export const BALANCE_EFFECT_CANDIDATES: Record<BalanceEffect, BalanceEffectCandi
     { param_key: "rear_right_tyre_pressure", sign: -1, fraction: 0.03, strength: 0.25, reason: "lower rear-right tyre pressure gives more rear grip" },
     { param_key: "front_left_tyre_pressure", sign: 1, fraction: 0.03, strength: 0.2, reason: "higher front-left tyre pressure reduces front grip" },
     { param_key: "front_right_tyre_pressure", sign: 1, fraction: 0.03, strength: 0.2, reason: "higher front-right tyre pressure reduces front grip" },
+  ],
+  // Aero targets from the setup generator's Balance Target picker. They only
+  // move wing aero and ride height (never the protected sliders); the front
+  // wing is the primary lever, the rear wing and ride heights add to it.
+  max_downforce: [
+    { param_key: "front_wing_aero", sign: 1, fraction: 0.2, strength: 0.5, reason: "more front wing adds downforce" },
+    { param_key: "rear_wing_aero", sign: 1, fraction: 0.2, strength: 0.5, reason: "more rear wing adds downforce" },
+    { param_key: "front_ride_height", sign: -1, fraction: 0.12, strength: 0.3, reason: "lower front ride height adds downforce" },
+    { param_key: "rear_ride_height", sign: -1, fraction: 0.12, strength: 0.3, reason: "lower rear ride height adds downforce" },
+  ],
+  more_downforce: [
+    { param_key: "front_wing_aero", sign: 1, fraction: 0.1, strength: 0.3, reason: "a little more front wing adds downforce" },
+    { param_key: "rear_wing_aero", sign: 1, fraction: 0.1, strength: 0.3, reason: "a little more rear wing adds downforce" },
+    { param_key: "front_ride_height", sign: -1, fraction: 0.06, strength: 0.2, reason: "a slightly lower front ride height adds downforce" },
+    { param_key: "rear_ride_height", sign: -1, fraction: 0.06, strength: 0.2, reason: "a slightly lower rear ride height adds downforce" },
+  ],
+  more_top_speed: [
+    { param_key: "rear_wing_aero", sign: -1, fraction: 0.1, strength: 0.3, reason: "less rear wing cuts drag for more top speed" },
+    { param_key: "front_wing_aero", sign: -1, fraction: 0.08, strength: 0.3, reason: "less front wing cuts drag for more top speed" },
+    { param_key: "rear_ride_height", sign: 1, fraction: 0.05, strength: 0.2, reason: "a slightly higher rear ride height cuts drag" },
+    { param_key: "front_ride_height", sign: 1, fraction: 0.05, strength: 0.2, reason: "a slightly higher front ride height cuts drag" },
+  ],
+  max_top_speed: [
+    { param_key: "rear_wing_aero", sign: -1, fraction: 0.2, strength: 0.5, reason: "minimum rear wing cuts drag for top speed" },
+    { param_key: "front_wing_aero", sign: -1, fraction: 0.16, strength: 0.45, reason: "less front wing cuts drag for top speed" },
+    { param_key: "rear_ride_height", sign: 1, fraction: 0.1, strength: 0.3, reason: "a higher rear ride height cuts drag" },
+    { param_key: "front_ride_height", sign: 1, fraction: 0.1, strength: 0.3, reason: "a higher front ride height cuts drag" },
   ],
 };
 
@@ -1680,8 +1713,9 @@ export function applyTrackArchetypeBias(params: {
 // CHANGED — was 0.15, tied to the same ceiling as inferred team/driver-stat
 // bias. Car feel preference is a direct driver self-report (higher signal
 // than inferred traits) and is meant to shape the setup meaningfully from
-// the first generation, not just nudge it. Raised to 0.22.
-const MAX_STYLE_DELTA_FRACTION = 0.22;
+// the first generation, not just nudge it. Raised to 0.22, then to 0.32
+// because drivers said the profile barely showed in the setup.
+const MAX_STYLE_DELTA_FRACTION = 0.32;
 
 export type CarFeelPreference =
   | "loose_oversteer"
@@ -1692,10 +1726,10 @@ export type CarFeelPreference =
 
 const CAR_FEEL_PARAM_MAP: Record<CarFeelPreference, ParamWeightMap> = {
   loose_oversteer: {
-    rear_wing_aero: -0.06,
-    rear_arb: -0.06,
-    rear_ride_height: -0.04,
-    diff_adjustment_on_throttle: 0.06,
+    rear_wing_aero: -0.10,
+    rear_arb: -0.10,
+    rear_ride_height: -0.07,
+    diff_adjustment_on_throttle: 0.10,
     // ADDED — higher rear pressure shrinks the rear contact patch (less
     // rear mechanical grip, promotes rotation); lower front pressure grows
     // the front patch (more front bite). Both push toward the requested
@@ -1707,10 +1741,10 @@ const CAR_FEEL_PARAM_MAP: Record<CarFeelPreference, ParamWeightMap> = {
     front_right_tyre_pressure: -0.02,
   },
   planted_understeer: {
-    front_wing_aero: 0.06,
-    front_arb: 0.05,
-    rear_wing_aero: 0.03,
-    diff_adjustment_on_throttle: -0.04,
+    front_wing_aero: 0.10,
+    front_arb: 0.09,
+    rear_wing_aero: 0.06,
+    diff_adjustment_on_throttle: -0.07,
     // ADDED — mirror of loose_oversteer: firm up the front contact patch,
     // soften the rear, both favoring a planted, understeer-biased car.
     front_left_tyre_pressure: 0.02,
@@ -1720,11 +1754,11 @@ const CAR_FEEL_PARAM_MAP: Record<CarFeelPreference, ParamWeightMap> = {
   },
   balanced: {},
   aggressive_rotation: {
-    rear_wing_aero: -0.10,
-    rear_arb: -0.08,
-    rear_ride_height: -0.06,
-    diff_adjustment_on_throttle: 0.10,
-    rear_toe_in: -0.03,
+    rear_wing_aero: -0.15,
+    rear_arb: -0.13,
+    rear_ride_height: -0.09,
+    diff_adjustment_on_throttle: 0.15,
+    rear_toe_in: -0.04,
     // ADDED — largest pressure delta of the five preferences, matching how
     // much further this preference already pushes every other rear param.
     rear_left_tyre_pressure: 0.05,
@@ -1733,11 +1767,11 @@ const CAR_FEEL_PARAM_MAP: Record<CarFeelPreference, ParamWeightMap> = {
     front_right_tyre_pressure: -0.03,
   },
   stable_predictable: {
-    front_wing_aero: 0.05,
-    rear_wing_aero: 0.05,
-    front_arb: -0.03,
-    rear_arb: -0.03,
-    diff_adjustment_on_throttle: -0.05,
+    front_wing_aero: 0.08,
+    rear_wing_aero: 0.09,
+    front_arb: -0.06,
+    rear_arb: -0.06,
+    diff_adjustment_on_throttle: -0.08,
     // ADDED — small, even pressure bump front and rear (bigger contact
     // patch all around) favors predictability over outright rotation,
     // consistent with the rest of this preference's map.
@@ -2044,12 +2078,34 @@ export function applyTelemetryPerformanceBias(params: {
 // pressure, camber, toe, tyre pressures) are never part of this layer, and a
 // value already at its limit is replaced by the next fix for the same effect.
 const MAX_BALANCE_DELTA_FRACTION = 0.18;
+// The maximum aero targets ask for a bigger change than the grip targets.
+const MAX_AERO_TARGET_DELTA_FRACTION = 0.35;
+// The reduced aero targets move only the two wings.
+const AERO_TARGET_MAX_MOVES = 2;
 
-export type BalanceTarget = "neutral" | "more_front_grip" | "more_rear_grip";
+const AERO_TARGETS = new Set<BalanceTarget>([
+  "maximum_downforce",
+  "increased_downforce",
+  "increased_top_speed",
+  "maximum_top_speed",
+]);
+
+export type BalanceTarget =
+  | "neutral"
+  | "more_front_grip"
+  | "more_rear_grip"
+  | "maximum_downforce"
+  | "increased_downforce"
+  | "increased_top_speed"
+  | "maximum_top_speed";
 
 const BALANCE_TARGET_EFFECT: Record<Exclude<BalanceTarget, "neutral">, BalanceEffect> = {
   more_front_grip: "front_grip",
   more_rear_grip: "rear_grip",
+  maximum_downforce: "max_downforce",
+  increased_downforce: "more_downforce",
+  increased_top_speed: "more_top_speed",
+  maximum_top_speed: "max_top_speed",
 };
 
 export function applyBalanceTargetBias(params: {
@@ -2063,13 +2119,15 @@ export function applyBalanceTargetBias(params: {
   const effect = BALANCE_TARGET_EFFECT[balanceTarget];
   if (!effect) return base;
 
+  const isAero = AERO_TARGETS.has(balanceTarget);
+  const maxDeltaFraction = isAero ? MAX_AERO_TARGET_DELTA_FRACTION : MAX_BALANCE_DELTA_FRACTION;
   const moves = pickEffectCandidates({
     base,
     rangeByKey: new Map(paramRanges.map((r) => [r.param_key, r])),
     overrideByKey: new Map(overrides.map((o) => [o.param_key, o])),
     effect,
-    maxMoves: MAX_CORRECTION_MOVES,
-    maxDeltaFraction: MAX_BALANCE_DELTA_FRACTION,
+    maxMoves: isAero && !balanceTarget.startsWith("max") ? AERO_TARGET_MAX_MOVES : MAX_CORRECTION_MOVES,
+    maxDeltaFraction,
     skipProtected: true,
     reasonPrefix: `balance target ${balanceTarget.replace(/_/g, " ")}: `,
   });
@@ -2081,7 +2139,7 @@ export function applyBalanceTargetBias(params: {
     overrides,
     adjustments: moves,
     origin: "trait_adjusted",
-    maxDeltaFraction: MAX_BALANCE_DELTA_FRACTION,
+    maxDeltaFraction,
     modelSuffix: "balance-target-v1",
     confidenceMultiplier: 1.0,
     layer: "balance target",
