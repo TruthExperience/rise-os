@@ -20,6 +20,7 @@ import {
 } from '@/components/setups/SetupDisplay'
 import CopyButton from '@/components/warboss/CopyButton'
 import { setupParamLabel } from '@/lib/pitboss/setup-labels'
+import { getTyreChoiceRule } from '@/lib/pitboss/tyre-choice'
 
 interface CarClass {
   id: string
@@ -807,6 +808,14 @@ export default function SetupsPage() {
     )
   }
 
+  const selectedCarClass = carClasses.find((c) => c.id === carClassId)
+  // Compounds the chosen class can run: F2 has no intermediate and locks the
+  // dry compound to the round; F1 offers every compound.
+  const tyreRule = getTyreChoiceRule({
+    carClassCode: selectedCarClass?.code,
+    category: selectedCarClass?.category,
+  })
+  const tyreButtons: string[] = ['auto', ...tyreRule.compounds]
   const selectedTrack = tracks.find((t) => t.id === trackId)
   const selectedTeam = teams.find((t) => t.id === teamId)
   const selectedTeamDrivers = selectedTeam?.drivers ?? []
@@ -927,6 +936,7 @@ export default function SetupsPage() {
                 key={cc.id}
                 onClick={() => {
                   setCarClassId(cc.id)
+                  setTyreChoice('auto')
                   clearCoachValues()
                 }}
                 className={`rounded-xl px-4 py-3 text-left border transition-colors ${
@@ -1209,11 +1219,11 @@ export default function SetupsPage() {
         <div>
           <SectionHeader title="Tyre Choice" />
           <div className="flex flex-wrap gap-2">
-            {TYRE_CHOICES.map((compound) => (
+            {tyreButtons.map((compound) => (
               <button
                 key={compound}
                 type="button"
-                onClick={() => setTyreChoice(compound)}
+                onClick={() => setTyreChoice(compound as typeof TYRE_CHOICES[number])}
                 className={`rounded-lg px-3 py-2 text-xs font-semibold capitalize border transition-colors ${
                   tyreChoice === compound
                     ? 'border-[#E8284A] bg-[#E8284A]/10 text-white'
@@ -1227,6 +1237,14 @@ export default function SetupsPage() {
           <p className="text-gray-500 text-xs mt-1.5">
             Auto picks a compound from the conditions, session and track. The setup is tuned for the compound you pick.
           </p>
+          {tyreRule.note && (
+            <p className="text-yellow-500/80 text-xs mt-1">{tyreRule.note}</p>
+          )}
+          {driverMode === 'career' && !tyreRule.dryCompoundLocked && (
+            <p className="text-yellow-500/80 text-xs mt-1">
+              Career mode can lock a compound in some sessions. Pick the compound your game gives you, or leave Auto.
+            </p>
+          )}
         </div>
 
         <div>
