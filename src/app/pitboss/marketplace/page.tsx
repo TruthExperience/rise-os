@@ -79,6 +79,7 @@ export default function MarketplacePage() {
   const [loading, setLoading] = useState(true)
   const [payoutError, setPayoutError] = useState('')
   const [startingPayouts, setStartingPayouts] = useState(false)
+  const [openingDashboard, setOpeningDashboard] = useState(false)
   const [sellerCountry, setSellerCountry] = useState('')
 
   const [search, setSearch] = useState('')
@@ -142,6 +143,20 @@ export default function MarketplacePage() {
     } catch (err: any) {
       setPayoutError(err.message)
       setStartingPayouts(false)
+    }
+  }
+
+  async function openDashboard() {
+    setPayoutError('')
+    setOpeningDashboard(true)
+    try {
+      const res = await fetch('/api/pitboss/marketplace/connect/dashboard', { method: 'POST' })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? 'Could not open your Stripe dashboard')
+      window.location.assign(data.url)
+    } catch (err: any) {
+      setPayoutError(err.message)
+      setOpeningDashboard(false)
     }
   }
 
@@ -263,6 +278,20 @@ export default function MarketplacePage() {
               <p className="text-gray-600 text-[11px] mt-1">
                 Stripe uses this to set up your payout account. Sellers can be in any country
                 Stripe supports.
+              </p>
+            </div>
+          )}
+          {payouts?.connected && (
+            <div className="mt-3">
+              <button
+                onClick={openDashboard}
+                disabled={openingDashboard}
+                className="w-full rounded-xl border border-gray-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"
+              >
+                {openingDashboard ? 'Opening…' : 'Open Stripe dashboard'}
+              </button>
+              <p className="text-gray-600 text-[11px] mt-1">
+                See your payouts, refunds and disputes in Stripe.
               </p>
             </div>
           )}
