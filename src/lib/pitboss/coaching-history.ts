@@ -252,9 +252,43 @@ export interface DriverCoachingTrends {
   lapTimeTrend: { lapNum: number; sessionUid: string; lapTimeSeconds: number; generatedAt: string }[];
   corners: CornerTrendPoint[];
   issues: IssueTrendPoint[];
+  stints: StintSummary[];
+  stintSpread: StintSpread;
+}
+
+// One stint = a run of consecutive valid timed laps in one session, split on a
+// compound change (pit stop), a large lap-time outlier (pit or out lap), or a
+// missing lap number. Pit/out laps stay in the stint for its lap count but
+// are left out of its pace and wear numbers.
+export interface StintSummary {
+  sessionUid: string;
+  sessionNumber: number; // 1-based order of first appearance in the window
+  stintInSession: number; // 1-based run number within the session
+  startLap: number;
+  endLap: number;
+  lapCount: number;
+  timedLapCount: number; // laps used for pace (valid, timed, not pit/out)
+  avgPaceSeconds: number | null;
+  bestLapSeconds: number | null;
+  gapToBestStintSeconds: number | null; // 0 for the fastest stint by average pace
+  compound: string | null;
+  wearPerLapPct: number | null; // average wear added per counted lap with wear data
+  totalWearPct: number | null; // wear added across those laps
+  wearLapCount: number;
+}
+
+export interface StintSpread {
+  stintCount: number;
+  paceSpreadSeconds: number | null; // slowest minus fastest stint average pace
+  wearSpreadPerLapPct: number | null; // highest minus lowest stint wear per lap
+  hasWearData: boolean;
 }
 
 const DEFAULT_TREND_LAP_LIMIT = 100;
+// A lap this far slower than the session median is a pit or out lap.
+const PIT_LAP_OVER_MEDIAN_SECONDS = 5;
+// Caps the wear lookup to the sessions in the window.
+const MAX_WEAR_SESSIONS = 50;
 
 /**
  * Aggregates this driver's persisted coaching_reports rows into a
@@ -366,6 +400,15 @@ export async function getDriverCoachingTrends(
       .sort((a, b) => a.cornerId - b.cornerId);
   }
 
+  const { stints, stintSpread } = await buildStintSummaries(
+    supabase,
+    rows.map((r) => ({
+      sessionUid: r.session_uid as string,
+      lapNum: Number(r.lap_num),
+      lapTimeSeconds: r.lap_time_seconds != null ? Number(r.lap_time_seconds) : null,
+    }))
+  );
+
   return {
     driverId,
     trackId,
@@ -373,5 +416,348 @@ export async function getDriverCoachingTrends(
     lapTimeTrend,
     corners,
     issues,
+    stints,
+    stintSpread,
   };
+}
+
+interface WindowLap {
+  sessionUid: string;
+  lapNum: number;
+  lapTimeSeconds: number | null;
+}
+
+interface UploadLapMeta {
+  compound: string | null;
+  wearAddedPct: number | null;
+}
+
+/** Average of a stored 4-wheel wear value: raw UDP array [RL, RR, FL, FR] or corner map. */
+function avgWear(value: unknown): number | null {
+  if (Array.isArray(value)) {
+    const nums = value.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    if (nums.length === 0) return null;
+    return nums.reduce((a, b) => a + b, 0) / nums.length;
+  }
+  if (value && typeof value === 'object') {
+    const nums = Object.values(value as Record<string, unknown>).filter(
+      (v): v is number => typeof v === 'number' && Number.isFinite(v)
+    );
+    if (nums.length === 0) return null;
+    return nums.reduce((a, b) => a + b, 0) / nums.length;
+  }
+  return null;
+}
+
+function medianOf(xs: number[]): number | null {
+  if (xs.length === 0) return null;
+  const sorted = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * Loads compound and wear for the laps in the window from
+ * setup_telemetry_uploads (the same columns telemetry-ingest writes:
+ * tyre_compound, tyre_wear_start, tyre_wear_end). Best-effort: a failed
+ * lookup leaves wear/compound empty and the stints still show pace.
+ */
+async function loadUploadLapMeta(
+  supabase: ReturnType<typeof createAdminClient>,
+  sessionUids: string[]
+): Promise<Map<string, UploadLapMeta>> {
+  const out = new Map<string, UploadLapMeta>();
+  if (sessionUids.length === 0) return out;
+  try {
+    const { data, error } = await supabase
+      .schema('pitboss')
+      .from('setup_telemetry_uploads')
+      .select('session_uid, lap_num, tyre_compound, tyre_wear_start, tyre_wear_end')
+      .in('session_uid', sessionUids.slice(0, MAX_WEAR_SESSIONS));
+    if (error) {
+      console.error('[coaching-history] stint wear lookup failed:', error.message);
+      return out;
+    }
+    for (const row of (data ?? []) as any[]) {
+      const start = avgWear(row.tyre_wear_start);
+      const end = avgWear(row.tyre_wear_end);
+      let wearAddedPct: number | null = null;
+      if (start != null && end != null) {
+        const added = end - start;
+        if (Number.isFinite(added) && added > 0.001) wearAddedPct = added;
+      }
+      out.set(`${row.session_uid}:${row.lap_num}`, {
+        compound: (row.tyre_compound as string | null) ?? null,
+        wearAddedPct,
+      });
+    }
+  } catch (err) {
+    console.error('[coaching-history] stint wear lookup failed:', err);
+  }
+  return out;
+}
+
+async function buildStintSummaries(
+  supabase: ReturnType<typeof createAdminClient>,
+  laps: WindowLap[]
+): Promise<{ stints: StintSummary[]; stintSpread: StintSpread }> {
+  // Group by session, sessions in order of first appearance (rows arrive
+  // ordered by generated_at ascending).
+  const order: string[] = [];
+  const bySession = new Map<string, WindowLap[]>();
+  for (const lap of laps) {
+    if (!bySession.has(lap.sessionUid)) {
+      bySession.set(lap.sessionUid, []);
+      order.push(lap.sessionUid);
+    }
+    bySession.get(lap.sessionUid)!.push(lap);
+  }
+
+  const meta = await loadUploadLapMeta(supabase, order);
+  const stints: StintSummary[] = [];
+
+  order.forEach((sessionUid, sessionIdx) => {
+    const sessionLaps = [...bySession.get(sessionUid)!].sort((a, b) => a.lapNum - b.lapNum);
+    const timed = sessionLaps
+      .map((l) => l.lapTimeSeconds)
+      .filter((t): t is number => t != null && Number.isFinite(t) && t > 0);
+    const sessionMedian = medianOf(timed);
+
+    const isSlowOutlier = (t: number | null) =>
+      t != null && sessionMedian != null && Number.isFinite(t) && t - sessionMedian > PIT_LAP_OVER_MEDIAN_SECONDS;
+
+    type RawLap = WindowLap & { meta: UploadLapMeta | undefined; excluded: boolean };
+    let current: RawLap[] = [];
+    const runs: RawLap[][] = [];
+    const close = () => {
+      if (current.length > 0) runs.push(current);
+      current = [];
+    };
+
+    let prevLapNum: number | null = null;
+    let prevCompound: string | null = null;
+    for (const lap of sessionLaps) {
+      const m = meta.get(`${sessionUid}:${lap.lapNum}`);
+      const compound = (m?.compound ?? '').trim().toLowerCase() || null;
+      const countedSoFar = current.some((l) => !l.excluded && l.lapTimeSeconds != null);
+
+      // Missing lap number ends the run.
+      if (prevLapNum != null && lap.lapNum !== prevLapNum + 1) close();
+
+      const compoundChanged = !!(prevCompound && compound && prevCompound !== compound);
+      const slow = isSlowOutlier(lap.lapTimeSeconds);
+      const isPitLap = compoundChanged || (slow && countedSoFar);
+
+      current.push({ ...lap, meta: m, excluded: isPitLap || slow });
+      if (isPitLap) close();
+
+      prevLapNum = lap.lapNum;
+      prevCompound = compound ?? prevCompound;
+    }
+    close();
+
+    runs.forEach((run, runIdx) => {
+      const counted = run.filter((l) => !l.excluded && l.lapTimeSeconds != null && l.lapTimeSeconds > 0);
+      const times = counted.map((l) => l.lapTimeSeconds as number);
+      const avgPaceSeconds = times.length > 0 ? times.reduce((a, b) => a + b, 0) / times.length : null;
+      const bestLapSeconds = times.length > 0 ? Math.min(...times) : null;
+
+      const wearSamples = run
+        .filter((l) => !l.excluded && l.meta?.wearAddedPct != null)
+        .map((l) => l.meta!.wearAddedPct as number);
+      const totalWearPct = wearSamples.length > 0 ? wearSamples.reduce((a, b) => a + b, 0) : null;
+      const wearPerLapPct = totalWearPct != null ? totalWearPct / wearSamples.length : null;
+
+      const compound = run.map((l) => l.meta?.compound).find((c): c is string => !!c) ?? null;
+
+      stints.push({
+        sessionUid,
+        sessionNumber: sessionIdx + 1,
+        stintInSession: runIdx + 1,
+        startLap: run[0].lapNum,
+        endLap: run[run.length - 1].lapNum,
+        lapCount: run.length,
+        timedLapCount: counted.length,
+        avgPaceSeconds,
+        bestLapSeconds,
+        gapToBestStintSeconds: null,
+        compound,
+        wearPerLapPct,
+        totalWearPct,
+        wearLapCount: wearSamples.length,
+      });
+    });
+  });
+
+  const paces = stints
+    .map((s) => s.avgPaceSeconds)
+    .filter((v): v is number => v != null && Number.isFinite(v));
+  const bestPace = paces.length > 0 ? Math.min(...paces) : null;
+  for (const s of stints) {
+    if (s.avgPaceSeconds != null && bestPace != null) {
+      s.gapToBestStintSeconds = Math.max(0, s.avgPaceSeconds - bestPace);
+    }
+  }
+
+  const wears = stints
+    .map((s) => s.wearPerLapPct)
+    .filter((v): v is number => v != null && Number.isFinite(v));
+
+  return {
+    stints,
+    stintSpread: {
+      stintCount: stints.length,
+      paceSpreadSeconds:
+        paces.length >= 2 ? Math.max(...paces) - Math.min(...paces) : null,
+      wearSpreadPerLapPct:
+        wears.length >= 2 ? Math.max(...wears) - Math.min(...wears) : null,
+      hasWearData: wears.length > 0,
+    },
+  };
+}
+
+// ===========================================================================
+// Coach rating tuning (item: "use coach ratings to tune future notes")
+// ===========================================================================
+//
+// Deterministic rule, no LLM involved:
+//   1. Read the driver's last RATING_WINDOW thumbs ratings at this track from
+//      coach_feedback (all target kinds). Ratings on this same report are
+//      skipped so a report does not change under the driver while they rate
+//      it. A failed query or no rows = no tuning.
+//   2. Classify each rated item's text into a topic (brakes, throttle, line,
+//      gears, DRS, smoothness, general).
+//   3. A topic is "down" when it has at least MIN_RATINGS_FOR_SIGNAL downs and
+//      more downs than ups. It is "up" with the same test on ups.
+//   4. Apply that to the Next Lap tip list (report.suggestions): drop tips
+//      whose topic is down, then put tips whose topic is up first. Safety
+//      tips (lockup, spin, off track) are never dropped. If every tip would
+//      be dropped, the list stays unchanged.
+//   5. The lap summary and the per-corner / per-straight notes describe
+//      measured telemetry and are never removed or reordered.
+//   6. Return null when nothing changed. The caller sets ratingsTuned = true
+//      on the returned copy; the cached report is never rewritten.
+
+const RATING_WINDOW = 200;
+const MIN_RATINGS_FOR_SIGNAL = 2;
+
+type NoteTopic = 'brakes' | 'throttle' | 'line' | 'gears' | 'drs' | 'smoothness' | 'general';
+
+const TOPIC_PATTERNS: Array<{ topic: NoteTopic; re: RegExp }> = [
+  { topic: 'gears', re: /shift|gear|limiter|over-?rev|rpm/i },
+  { topic: 'drs', re: /\bdrs\b/i },
+  { topic: 'brakes', re: /brak|pedal|lock-?up|flat-?spot/i },
+  { topic: 'throttle', re: /throttle|lift\b|flat out|full power|traction|wheelspin|spin|rear step/i },
+  { topic: 'line', re: /apex|line\b|entry|exit|turn-?in|min speed|minimum speed|carry .*speed|racing line/i },
+  { topic: 'smoothness', re: /smooth|consistent|rhythm|steer|snap/i },
+];
+
+function classifyTopic(text: string): NoteTopic {
+  for (const { topic, re } of TOPIC_PATTERNS) {
+    if (re.test(text)) return topic;
+  }
+  return 'general';
+}
+
+/** Safety advice is never dropped, however it was rated. */
+function isSafetyTip(text: string): boolean {
+  return /lock-?up|spin|snap|rear step|off[- ]track|track limits|flat-?spot|crash|wall/i.test(text);
+}
+
+interface RatingRow {
+  report_id?: string | null;
+  target_kind?: string | null;
+  original_text?: string | null;
+  rating?: number | null;
+}
+
+/** Pure rule: returns the tuned copy, or null when nothing changed. */
+export function tuneReportFromRatings(
+  report: CoachingReport,
+  rows: RatingRow[]
+): CoachingReport | null {
+  if (!report.suggestions || report.suggestions.length === 0) return null;
+
+  const totals = new Map<NoteTopic, { up: number; down: number }>();
+  for (const row of rows) {
+    if (row.rating !== 1 && row.rating !== -1) continue;
+    const text = (row.original_text ?? '').trim();
+    if (!text) continue;
+    const topic = classifyTopic(text);
+    const entry = totals.get(topic) ?? { up: 0, down: 0 };
+    if (row.rating === 1) entry.up++;
+    else entry.down++;
+    totals.set(topic, entry);
+  }
+  if (totals.size === 0) return null;
+
+  const topicState = (topic: NoteTopic): 'up' | 'down' | 'neutral' => {
+    const t = totals.get(topic);
+    if (!t) return 'neutral';
+    if (t.down >= MIN_RATINGS_FOR_SIGNAL && t.down > t.up) return 'down';
+    if (t.up >= MIN_RATINGS_FOR_SIGNAL && t.up > t.down) return 'up';
+    return 'neutral';
+  };
+
+  const original = report.suggestions;
+  const kept = original.filter((tip) => {
+    if (isSafetyTip(tip)) return true;
+    return topicState(classifyTopic(tip)) !== 'down';
+  });
+  // Every tip dropped: leave the list as it was.
+  if (kept.length === 0) return null;
+
+  const rank = (tip: string) => {
+    const state = topicState(classifyTopic(tip));
+    return state === 'up' ? 0 : state === 'down' ? 2 : 1;
+  };
+  // Stable sort: up topics first, then neutral, then down (down tips only
+  // survive here when they are safety tips).
+  const ranked = kept
+    .map((tip, i) => ({ tip, i, r: rank(tip) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.tip);
+
+  const changed =
+    ranked.length !== original.length || ranked.some((tip, i) => tip !== original[i]);
+  if (!changed) return null;
+
+  return { ...report, suggestions: ranked, ratingsTuned: true };
+}
+
+/**
+ * Reads this driver's past thumbs ratings at this track and applies
+ * tuneReportFromRatings. Returns null when there is no usable history or
+ * nothing changed. Never throws: a missing table or failed query means no
+ * tuning.
+ */
+export async function applyCoachRatingTuning(
+  report: CoachingReport,
+  driverId: string | null,
+  trackId: string | null
+): Promise<CoachingReport | null> {
+  if (!driverId || !trackId) return null;
+  try {
+    const supabase = createAdminClient();
+    const { data, error } = await supabase
+      .schema('pitboss')
+      .from('coach_feedback')
+      .select('report_id, target_kind, original_text, rating')
+      .eq('driver_id', driverId)
+      .eq('track_id', trackId)
+      .order('created_at', { ascending: false })
+      .limit(RATING_WINDOW);
+    if (error) {
+      console.error('[coaching-history] rating lookup failed:', error.message);
+      return null;
+    }
+    const rows = ((data ?? []) as RatingRow[]).filter(
+      (r) => !report.id || r.report_id !== report.id
+    );
+    if (rows.length < MIN_RATINGS_FOR_SIGNAL) return null;
+    return tuneReportFromRatings(report, rows);
+  } catch (err) {
+    console.error('[coaching-history] rating lookup failed:', err);
+    return null;
+  }
 }

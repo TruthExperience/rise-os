@@ -5,6 +5,19 @@ import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { SetupFeedbackPanel } from '@/components/setups/SetupFeedbackPanel'
 import { SubmitSetupForm } from '@/components/setups/SubmitSetupForm'
+import {
+  COACH_SUGGESTION_KEY,
+  CoachSuggestionBanner,
+  SetupDiffTable,
+  SetupWhyPanel,
+  buildSetupText,
+  downloadSetupText,
+  parseCoachSuggestion,
+  type CoachSuggestion,
+  type Rationale,
+  type SetupSection,
+} from '@/components/setups/SetupDisplay'
+import CopyButton from '@/components/warboss/CopyButton'
 import { setupParamLabel } from '@/lib/pitboss/setup-labels'
 
 interface CarClass {
@@ -49,15 +62,6 @@ interface CareerDriver {
   overall: number
 }
 
-
-interface Rationale {
-  value: number
-  unit: string
-  origin: string
-  override_applied: boolean
-  contributors: { submission_id: string; source_name: string | null; value: number; weight: number }[]
-  adjustment?: { delta: number; reason: string; clamped: boolean }
-}
 
 interface Recommendation {
   id: string
@@ -154,12 +158,6 @@ const SETUP_PARAM_ORDER: Record<string, readonly string[]> = {
 }
 
 const SETUP_SECTION_ORDER = Object.keys(SETUP_PARAM_ORDER)
-
-interface SetupSection {
-  group: string
-  label: string
-  entries: [string, number][]
-}
 
 /**
  * Splits a generated setup into the game's setup-screen sections. param_group
@@ -400,6 +398,11 @@ export default function SetupsPage() {
   const [showSaved, setShowSaved]     = useState(false)
   const [saveLabel, setSaveLabel]     = useState('')
   const [savingSetup, setSavingSetup] = useState(false)
+  // Saved setup the current setup is compared with, and a pending coach
+  // suggestion (with the values that will be sent on the next generate).
+  const [compareSavedId, setCompareSavedId] = useState('')
+  const [coachSuggestion, setCoachSuggestion] = useState<CoachSuggestion | null>(null)
+  const [coachValues, setCoachValues] = useState<Record<string, number> | null>(null)
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/login')
@@ -420,6 +423,21 @@ export default function SetupsPage() {
     if (loadingOptions || carClasses.length === 0 || tracks.length === 0) return
     writeLastChoices({ carClassId, trackId, conditions, sessionType })
   }, [loadingOptions, carClasses.length, tracks.length, carClassId, trackId, conditions, sessionType])
+
+  // Pick up a suggestion left by the coaching panel, now and when the user
+  // comes back to this tab.
+  useEffect(() => {
+    function refresh() {
+      try {
+        setCoachSuggestion(parseCoachSuggestion(window.localStorage.getItem(COACH_SUGGESTION_KEY)))
+      } catch {
+        setCoachSuggestion(null)
+      }
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [])
 
   // Reload teams whenever the car class changes, and reset any picked
   // team/driver since they belong to the previous car class's roster.
@@ -673,8 +691,54 @@ export default function SetupsPage() {
       label: item.label,
       telemetry_insights: item.telemetry_insights ?? null,
     })
+    setCoachValues(null)
+    setCompareSavedId('')
     setShowSaved(false)
     window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })
+  }
+
+  function clearCoachValues() {
+    setCoachValues(null)
+  }
+
+  function applyCoachSuggestion() {
+    if (!coachSuggestion) return
+    if (coachSuggestion.car_class_id && carClasses.some((c) => c.id === coachSuggestion.car_class_id)) {
+      setCarClassId(coachSuggestion.car_class_id)
+    }
+    const trackOk = tracks.some((t) => t.id === coachSuggestion.track_id)
+    if (trackOk) setTrackId(coachSuggestion.track_id)
+    if (
+      coachSuggestion.conditions &&
+      (CONDITIONS as readonly string[]).includes(coachSuggestion.conditions)
+    ) {
+      setConditions(coachSuggestion.conditions as typeof CONDITIONS[number])
+    }
+    if (
+      coachSuggestion.session_type &&
+      (SESSION_TYPES as readonly string[]).includes(coachSuggestion.session_type)
+    ) {
+      setSessionType(coachSuggestion.session_type as typeof SESSION_TYPES[number])
+    }
+    // Only arm the values when the suggestion's track is in the option list,
+    // so a setup for another track is never changed by them.
+    if (trackOk) setCoachValues(coachSuggestion.values)
+    setCoachSuggestion(null)
+    try {
+      window.localStorage.removeItem(COACH_SUGGESTION_KEY)
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  function dismissCoachSuggestion() {
+    setCoachSuggestion(null)
+    setCoachValues(null)
+    try {
+      window.localStorage.removeItem(COACH_SUGGESTION_KEY)
+    } catch {
+      // Ignore storage errors.
+    }
   }
 
   async function generateRecommendation() {
@@ -702,6 +766,9 @@ export default function SetupsPage() {
             driverMode === 'league' && !driverId ? (driverFreetext.trim() || null) : null,
           career_driver_id: driverMode === 'career' ? (careerDriverId || null) : null,
           balance_target: balanceTarget,
+          ...(coachValues && Object.keys(coachValues).length > 0
+            ? { coach_values: coachValues }
+            : {}),
         }),
       })
       const data = await res.json()
@@ -741,6 +808,36 @@ export default function SetupsPage() {
     !!selectedCareerDriver &&
     !!editStats &&
     CAREER_STAT_KEYS.some((k) => editStats[k] !== selectedCareerDriver[k])
+
+  // Grouped setup rows, text for copy/export, diff target and the saved
+  // setups that share this car class and track.
+  const setupSections = recommendation
+    ? groupSetup(Object.entries(recommendation.generated_setup), paramGroups)
+    : []
+  const setupUnits: Record<string, string> = Object.fromEntries(
+    Object.entries(recommendation?.rationale ?? {}).map(([key, r]) => [key, r.unit])
+  )
+  const setupText = recommendation
+    ? buildSetupText(
+        setupSections,
+        setupUnits,
+        [
+          `Setup${selectedTrack ? `: ${selectedTrack.name}` : ''} · ${conditions} · ${sessionType.replace('_', ' ')}`,
+          'Generated by RISE OS',
+        ].join('\n')
+      )
+    : ''
+  const exportFileName = `setup-${(selectedTrack?.name ?? 'track')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')}-${conditions}.txt`
+  const compareCandidates = recommendation
+    ? savedSetups.filter(
+        (s) => s.id !== recommendation.id && s.car_class_id === carClassId && s.track_id === trackId
+      )
+    : []
+  const compareSaved = compareCandidates.find((s) => s.id === compareSavedId) ?? null
+  const coachValueCount = coachValues ? Object.keys(coachValues).length : 0
 
   return (
     <div className="min-h-screen bg-[#1A1A1A] pb-24">
@@ -817,7 +914,10 @@ export default function SetupsPage() {
             {carClasses.map((cc) => (
               <button
                 key={cc.id}
-                onClick={() => setCarClassId(cc.id)}
+                onClick={() => {
+                  setCarClassId(cc.id)
+                  clearCoachValues()
+                }}
                 className={`rounded-xl px-4 py-3 text-left border transition-colors ${
                   carClassId === cc.id
                     ? 'border-[#E8284A] bg-[#E8284A]/10'
@@ -835,7 +935,10 @@ export default function SetupsPage() {
           <SectionHeader title="Track" />
           <select
             value={trackId}
-            onChange={(e) => setTrackId(e.target.value)}
+            onChange={(e) => {
+              setTrackId(e.target.value)
+              clearCoachValues()
+            }}
             className="w-full rounded-xl bg-gray-900 border border-gray-800 px-4 py-3 text-white text-sm focus:outline-none focus:border-[#E8284A]"
           >
             <option value="">Select a track…</option>
@@ -1062,7 +1165,10 @@ export default function SetupsPage() {
               {CONDITIONS.map((c) => (
                 <button
                   key={c}
-                  onClick={() => setConditions(c)}
+                  onClick={() => {
+                    setConditions(c)
+                    clearCoachValues()
+                  }}
                   className={`flex-1 rounded-lg px-2 py-2 text-xs font-semibold capitalize border transition-colors ${
                     conditions === c
                       ? 'border-[#E8284A] bg-[#E8284A]/10 text-white'
@@ -1115,6 +1221,29 @@ export default function SetupsPage() {
           </p>
         </div>
 
+        {coachSuggestion && (
+          <CoachSuggestionBanner
+            suggestion={coachSuggestion}
+            onUse={applyCoachSuggestion}
+            onDismiss={dismissCoachSuggestion}
+          />
+        )}
+
+        {coachValueCount > 0 && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E8284A]/40 bg-[#E8284A]/5 px-4 py-2.5">
+            <p className="text-xs text-gray-300">
+              {coachValueCount} coach values will be applied to the next setup.
+            </p>
+            <button
+              type="button"
+              onClick={clearCoachValues}
+              className="text-xs text-gray-400 hover:text-white shrink-0"
+            >
+              Clear
+            </button>
+          </div>
+        )}
+
         <button
           onClick={generateRecommendation}
           disabled={!carClassId || !trackId || generating}
@@ -1142,8 +1271,25 @@ export default function SetupsPage() {
         {recommendation && (
           <>
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <SectionHeader title="Generated Setup" />
+              <div className="mb-3">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <SectionHeader title="Generated Setup" />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <CopyButton
+                      text={setupText}
+                      label="Copy setup"
+                      copiedLabel="Copied"
+                      className="!rounded-lg !px-3 !py-2"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => downloadSetupText(exportFileName, setupText)}
+                      className="rounded-lg border border-gray-800 bg-gray-900 px-3 py-2 text-[11px] font-semibold text-gray-300 hover:border-[#E8284A]/60 hover:text-white"
+                    >
+                      Export
+                    </button>
+                  </div>
+                </div>
                 <div className="text-right">
                   <p className="text-xs text-gray-500">
                     {recommendation.baseline_used
@@ -1152,11 +1298,16 @@ export default function SetupsPage() {
                         : 'Class default'
                       : `${Math.round(recommendation.confidence * 100)}% confidence`}
                   </p>
+                  <p className="text-[11px] text-gray-600 mt-0.5">
+                    {recommendation.baseline_used
+                      ? 'This is a default baseline; there are not enough of your own setups on file yet.'
+                      : 'Based on the community setups on file and how close they agree.'}
+                  </p>
                 </div>
               </div>
 
               <div className="rounded-xl border border-gray-800 overflow-hidden">
-                {groupSetup(Object.entries(recommendation.generated_setup), paramGroups).map(
+                {setupSections.map(
                   (section) => (
                     <div key={section.group}>
                       {section.label && (
@@ -1185,6 +1336,32 @@ export default function SetupsPage() {
                   )
                 )}
               </div>
+
+              {compareCandidates.length > 0 && (
+                <select
+                  value={compareSavedId}
+                  onChange={(e) => setCompareSavedId(e.target.value)}
+                  className="mt-2 w-full rounded-lg bg-gray-900 border border-gray-800 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#E8284A]"
+                >
+                  <option value="">Compare with saved setup…</option>
+                  {compareCandidates.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label || `${s.track_name ?? 'Saved setup'} · ${s.conditions} · ${s.session_type.replace('_', ' ')}`}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {compareSaved && (
+                <SetupDiffTable
+                  current={recommendation.generated_setup}
+                  saved={compareSaved.generated_setup}
+                  units={setupUnits}
+                  savedLabel={compareSaved.label || compareSaved.track_name || 'Saved setup'}
+                />
+              )}
+
+              <SetupWhyPanel rationale={recommendation.rationale ?? {}} sections={setupSections} />
             </div>
 
             {(recommendation.balance_diagnosis || (recommendation.test_plan && recommendation.test_plan.length > 0)) && (

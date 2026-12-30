@@ -188,4 +188,11 @@ export interface CoachingReport {
    * always operate in km/h regardless of this field.
    */
   speedUnit: 'kph' | 'mph';
+  /**
+   * True when the Next Lap tip list was reordered or trimmed from the driver's
+   * past thumbs ratings at this track (see applyCoachRatingTuning in
+   * coaching-history.ts). Applied per response, never stored in the cached
+   * report. Older cached reports do not have this field.
+   */
+  ratingsTuned?: boolean;
 }

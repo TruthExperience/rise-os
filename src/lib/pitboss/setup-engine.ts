@@ -81,14 +81,34 @@ export interface ParamRationale {
     | "track_archetype"
     | "performance_adjusted"
     | "telemetry_adjusted"
-    | "time_gain_adjusted";
+    | "time_gain_adjusted"
+    | "weather_adjusted"
+    | "coach_adjusted";
   override_applied: boolean;
   contributors: ParamContributor[];
+  /**
+   * Value the blend produced before any adjustment layer ran. Set the first
+   * time a layer moves this param.
+   */
+  baseline_value?: number;
+  /**
+   * Every layer that moved this value, in the order they ran. `adjustment`
+   * below is kept equal to the last entry so existing readers still work.
+   */
+  adjustments?: ParamAdjustment[];
   adjustment?: {
     delta: number;
     reason: string;
     clamped: boolean;
   };
+}
+
+export interface ParamAdjustment {
+  /** Short human name of the layer that moved the value. */
+  layer: string;
+  delta: number;
+  reason: string;
+  clamped: boolean;
 }
 
 export interface GeneratedRecommendation {
@@ -466,6 +486,8 @@ function applyDeltas(params: {
   maxDeltaFraction: number;
   modelSuffix: string;
   confidenceMultiplier: number;
+  /** Short human name of this layer, stored on every move it makes. */
+  layer: string;
 }): GeneratedRecommendation {
   const {
     base,
@@ -476,6 +498,7 @@ function applyDeltas(params: {
     maxDeltaFraction,
     modelSuffix,
     confidenceMultiplier,
+    layer,
   } = params;
 
   const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
@@ -518,14 +541,22 @@ function applyDeltas(params: {
     const clampedOverall = wasCapped || clampedToRange !== proposed;
 
     generated_setup[key] = finalValue;
+    const entry: ParamAdjustment = {
+      layer,
+      delta: Number((finalValue - currentValue).toFixed(decimalsFor(range.step))),
+      reason: reasons.join("; "),
+      clamped: clampedOverall,
+    };
     rationale[key] = {
       ...priorRationale,
       value: finalValue,
       origin,
+      baseline_value: priorRationale.baseline_value ?? currentValue,
+      adjustments: [...(priorRationale.adjustments ?? []), entry],
       adjustment: {
-        delta: Number((finalValue - currentValue).toFixed(decimalsFor(range.step))),
-        reason: reasons.join("; "),
-        clamped: clampedOverall,
+        delta: entry.delta,
+        reason: entry.reason,
+        clamped: entry.clamped,
       },
     };
   }
@@ -878,6 +909,7 @@ export function applyFeedbackAdjustments(params: {
     maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION,
     modelSuffix: "feedback",
     confidenceMultiplier: 0.95,
+    layer: "driver feedback",
   });
 }
 
@@ -909,6 +941,10 @@ export interface TrackFeedbackRecord {
   conditions: string | null;
   session_type: string | null;
   adjustments: TrackFeedbackNote[];
+  /** Which driver wrote the note, when the caller could resolve it. */
+  driver_key?: string | null;
+  /** True when the note comes from the driver this setup is for. */
+  same_driver?: boolean;
 }
 
 export interface TrackFeedbackAdjustment {
@@ -931,13 +967,27 @@ const FEEDBACK_HALF_LIFE_DAYS = 60;
 const TRACK_FEEDBACK_DAMPING = 0.5;
 const MAX_TRACK_FEEDBACK_DELTA_FRACTION = 0.15;
 const DAY_MS = 24 * 60 * 60 * 1000;
+// Per-driver weighting: the driver's own notes count more than notes from
+// other drivers, and one other driver can never take over the average.
+const FEEDBACK_SAME_DRIVER_WEIGHT = 2;
+const FEEDBACK_OTHER_DRIVER_WEIGHT = 0.6;
+// One other driver's total weight is capped at this share of the own notes'
+// weight (when the driver has notes here).
+const FEEDBACK_OTHER_DRIVER_MAX_SHARE_OF_OWN = 0.75;
+// With no own notes, one other driver is capped at this share of all other
+// drivers' weight when more than one other driver wrote notes.
+const FEEDBACK_OTHER_DRIVER_MAX_SHARE = 0.5;
+
+const OWN_DRIVER_GROUP = "__own__";
+const UNKNOWN_DRIVER_GROUP = "__unknown__";
 
 export function summarizeTrackFeedback(
   records: TrackFeedbackRecord[],
   params: { conditions: string; sessionType: string; now?: number }
 ): TrackFeedbackSummary {
   const now = params.now ?? Date.now();
-  const perParam = new Map<string, { weighted: number; weight: number; notes: number }>();
+  // Per param, per driver: keeps one driver's notes from outweighing another.
+  const perParam = new Map<string, Map<string, { weighted: number; weight: number; notes: number }>>();
   let notesUsed = 0;
 
   for (const record of records) {
@@ -948,6 +998,16 @@ export function summarizeTrackFeedback(
     const recency = Math.pow(0.5, ageDays / FEEDBACK_HALF_LIFE_DAYS);
     const sessionFactor =
       record.session_type === params.sessionType ? 1 : FEEDBACK_OTHER_SESSION_WEIGHT;
+    const driverWeight =
+      record.same_driver === true
+        ? FEEDBACK_SAME_DRIVER_WEIGHT
+        : record.same_driver === false
+          ? FEEDBACK_OTHER_DRIVER_WEIGHT
+          : 1;
+    const driverGroup =
+      record.same_driver === true
+        ? OWN_DRIVER_GROUP
+        : record.driver_key ?? UNKNOWN_DRIVER_GROUP;
     let used = false;
 
     for (const entry of record.adjustments) {
@@ -958,24 +1018,48 @@ export function summarizeTrackFeedback(
         typeof entry.confidence === "string" && entry.confidence in FEEDBACK_CONFIDENCE_WEIGHT
           ? FEEDBACK_CONFIDENCE_WEIGHT[entry.confidence]
           : 0.5;
-      const weight = confidence * recency * sessionFactor;
+      const weight = confidence * recency * sessionFactor * driverWeight;
       if (weight <= 0) continue;
-      const agg = perParam.get(key) ?? { weighted: 0, weight: 0, notes: 0 };
+      const groups = perParam.get(key) ?? new Map<string, { weighted: number; weight: number; notes: number }>();
+      const agg = groups.get(driverGroup) ?? { weighted: 0, weight: 0, notes: 0 };
       agg.weighted += delta * weight;
       agg.weight += weight;
       agg.notes += 1;
-      perParam.set(key, agg);
+      groups.set(driverGroup, agg);
+      perParam.set(key, groups);
       used = true;
     }
     if (used) notesUsed += 1;
   }
 
   const adjustments: TrackFeedbackAdjustment[] = [];
-  for (const [param_key, agg] of perParam) {
-    if (agg.weight <= 0) continue;
-    const delta = agg.weighted / agg.weight;
+  for (const [param_key, groups] of perParam) {
+    const own = groups.get(OWN_DRIVER_GROUP);
+    const ownWeight = own?.weight ?? 0;
+    const others = Array.from(groups.entries()).filter(([key]) => key !== OWN_DRIVER_GROUP);
+    const otherTotalWeight = others.reduce((sum, [, g]) => sum + g.weight, 0);
+
+    let weighted = own?.weighted ?? 0;
+    let weight = ownWeight;
+    let notes = own?.notes ?? 0;
+    for (const [, group] of others) {
+      let factor = 1;
+      if (ownWeight > 0) {
+        const cap = ownWeight * FEEDBACK_OTHER_DRIVER_MAX_SHARE_OF_OWN;
+        if (group.weight > cap) factor = cap / group.weight;
+      } else if (others.length > 1) {
+        const cap = otherTotalWeight * FEEDBACK_OTHER_DRIVER_MAX_SHARE;
+        if (group.weight > cap) factor = cap / group.weight;
+      }
+      weighted += group.weighted * factor;
+      weight += group.weight * factor;
+      notes += group.notes;
+    }
+
+    if (weight <= 0) continue;
+    const delta = weighted / weight;
     if (Math.abs(delta) < 0.05) continue;
-    adjustments.push({ param_key, delta, notes: agg.notes });
+    adjustments.push({ param_key, delta, notes });
   }
   return { notes: notesUsed, adjustments };
 }
@@ -1059,6 +1143,7 @@ export function applyTrackFeedbackBias(params: {
     maxDeltaFraction: MAX_TRACK_FEEDBACK_DELTA_FRACTION,
     modelSuffix: "track-feedback-v1",
     confidenceMultiplier: 1.0,
+    layer: "past feedback",
   });
 }
 
@@ -1248,6 +1333,7 @@ export function applyTeamAndDriverBias(params: {
     maxDeltaFraction: MAX_TRAIT_DELTA_FRACTION,
     modelSuffix: "trait-bias-v1",
     confidenceMultiplier: 1.0,
+    layer: "team and driver bias",
   });
 }
 
@@ -1347,6 +1433,7 @@ export function applySessionBias(params: {
     maxDeltaFraction: MAX_SESSION_DELTA_FRACTION,
     modelSuffix: "session-bias-v1",
     confidenceMultiplier: 1.0,
+    layer: "session",
   });
 }
 
@@ -1517,6 +1604,7 @@ export function applyTrackArchetypeBias(params: {
     maxDeltaFraction: MAX_ARCHETYPE_DELTA_FRACTION,
     modelSuffix: "track-archetype-v1",
     confidenceMultiplier: 1.0,
+    layer: "track-type bias",
   });
 }
 
@@ -1638,6 +1726,7 @@ export function applyDriverStyleBias(params: {
     maxDeltaFraction: MAX_STYLE_DELTA_FRACTION,
     modelSuffix: "style-bias-v1",
     confidenceMultiplier: 1.0,
+    layer: "driver style",
   });
 }
 
@@ -1706,6 +1795,7 @@ export function applyComparisonBias(params: {
     maxDeltaFraction: MAX_COMPARISON_DELTA_FRACTION,
     modelSuffix: "comparison-bias-v1",
     confidenceMultiplier: 1.0,
+    layer: "comparison",
   });
 }
 
@@ -1882,6 +1972,7 @@ export function applyTelemetryPerformanceBias(params: {
     maxDeltaFraction: MAX_TELEMETRY_PERFORMANCE_DELTA_FRACTION,
     modelSuffix: "telemetry-performance-v1",
     confidenceMultiplier,
+    layer: "telemetry performance",
   });
 }
 
@@ -1937,6 +2028,7 @@ export function applyBalanceTargetBias(params: {
     maxDeltaFraction: MAX_BALANCE_DELTA_FRACTION,
     modelSuffix: "balance-target-v1",
     confidenceMultiplier: 1.0,
+    layer: "balance target",
   });
 }
 
@@ -2089,5 +2181,151 @@ export function applyTelemetryInsightBias(params: {
     maxDeltaFraction: MAX_TELEMETRY_INSIGHT_DELTA_FRACTION,
     modelSuffix: "telemetry-insights-v1",
     confidenceMultiplier: 1.0,
+    layer: "telemetry insights",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Weather layer (wet / mixed): deterministic
+// ---------------------------------------------------------------------------
+//
+// Until now `conditions` only filtered which setups were blended; no layer
+// changed the values for rain, so a wet request could hand back a dry setup.
+// This layer makes the rain moves every race engineer makes: more downforce,
+// softer anti-roll bars, a slightly higher car and less locking on throttle.
+// Mixed conditions get half the wet move (rounded toward zero at the slider
+// step; a move that rounds to zero is skipped).
+//
+// Brake pressure, camber, toe and the four tyre pressures stay untouched:
+// background layers do not move them without a direct complaint or a measured
+// tyre signal.
+
+export type WeatherCondition = "dry" | "wet" | "mixed";
+
+interface WeatherMove {
+  param_key: string;
+  /** Share of the legal span moved in full wet conditions. */
+  fraction: number;
+  reason: string;
+}
+
+const WET_WEATHER_MOVES: WeatherMove[] = [
+  { param_key: "front_wing_aero", fraction: 0.08, reason: "more front wing adds downforce for the rain" },
+  { param_key: "rear_wing_aero", fraction: 0.1, reason: "more rear wing adds downforce for the rain" },
+  { param_key: "front_arb", fraction: -0.07, reason: "a softer front anti-roll bar helps the front grip in the wet" },
+  { param_key: "rear_arb", fraction: -0.07, reason: "a softer rear anti-roll bar helps the rear grip in the wet" },
+  { param_key: "front_ride_height", fraction: 0.06, reason: "a higher front ride height clears standing water" },
+  { param_key: "rear_ride_height", fraction: 0.06, reason: "a higher rear ride height clears standing water" },
+  { param_key: "diff_adjustment_on_throttle", fraction: -0.06, reason: "less locking on throttle gives smoother traction in the wet" },
+];
+
+// Sits above the largest wet fraction (0.10) so a wet move is never capped.
+const MAX_WEATHER_DELTA_FRACTION = 0.12;
+
+export function applyWeatherBias(params: {
+  base: GeneratedRecommendation;
+  paramRanges: ParamRange[];
+  overrides: TrackOverride[];
+  conditions?: WeatherCondition | string | null;
+}): GeneratedRecommendation {
+  const { base, paramRanges, overrides, conditions } = params;
+  if (conditions !== "wet" && conditions !== "mixed") return base;
+
+  const scale = conditions === "wet" ? 1 : 0.5;
+  const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
+  const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
+  const prefix = conditions === "wet" ? "Wet conditions: " : "Mixed conditions: ";
+  const adjustments: DeltaAdjustment[] = [];
+
+  for (const move of WET_WEATHER_MOVES) {
+    const range = rangeByKey.get(move.param_key);
+    if (!range || !base.rationale[move.param_key]) continue;
+    const override = overrideByKey.get(move.param_key) ?? null;
+    const { min, max } = resolveBounds(range, override);
+    const span = max - min;
+    if (!(span > 0)) continue;
+    const step = range.step > 0 ? range.step : 1;
+
+    let delta = move.fraction * span * scale;
+    if (scale !== 1) {
+      // Half the wet move, rounded toward zero on the slider grid.
+      const steps = Math.trunc(delta / step);
+      delta = Number((steps * step).toFixed(decimalsFor(step)));
+    }
+    if (!Number.isFinite(delta) || delta === 0) continue;
+    if (!moveCanApply({ base, rangeByKey, overrideByKey, paramKey: move.param_key, delta, maxDeltaFraction: MAX_WEATHER_DELTA_FRACTION })) {
+      continue;
+    }
+    adjustments.push({ param_key: move.param_key, delta, reason: `${prefix}${move.reason}.` });
+  }
+
+  if (adjustments.length === 0) return base;
+
+  return applyDeltas({
+    base,
+    paramRanges,
+    overrides,
+    adjustments,
+    origin: "weather_adjusted",
+    maxDeltaFraction: MAX_WEATHER_DELTA_FRACTION,
+    modelSuffix: `weather-${conditions}-v1`,
+    confidenceMultiplier: 1.0,
+    layer: "weather",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Coach suggestion layer (direct driver request)
+// ---------------------------------------------------------------------------
+//
+// Values the fast-lap coach found on the driver's faster laps. The driver
+// asked to use them, so this is a direct request: it is not capped by
+// MAX_CORRECTION_MOVES, every target slider moves to its suggested value
+// (clamped to the legal range).
+
+const MAX_COACH_DELTA_FRACTION = 1.0;
+
+export function applyCoachValuesBias(params: {
+  base: GeneratedRecommendation;
+  paramRanges: ParamRange[];
+  overrides: TrackOverride[];
+  values?: Record<string, number> | null;
+}): GeneratedRecommendation {
+  const { base, paramRanges, overrides, values } = params;
+  if (!values) return base;
+  const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
+  const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
+  const adjustments: DeltaAdjustment[] = [];
+
+  for (const [key, raw] of Object.entries(values)) {
+    if (typeof raw !== "number" || !Number.isFinite(raw)) continue;
+    const range = rangeByKey.get(key);
+    if (!range || !base.rationale[key]) continue;
+    const { min, max } = resolveBounds(range, overrideByKey.get(key));
+    const target = roundToStep(clamp(raw, min, max), min, range.step, max);
+    const current = base.generated_setup[key];
+    if (typeof current !== "number") continue;
+    const delta = target - current;
+    if (Math.abs(delta) < (range.step > 0 ? range.step : 1) / 2) continue;
+    const unit = range.unit ? ` ${range.unit}` : "";
+    adjustments.push({
+      param_key: key,
+      delta,
+      reason: `Coach: faster laps used ${key.replace(/_/g, " ")} at ${target}${unit}.`,
+    });
+  }
+
+  if (adjustments.length === 0) return base;
+
+  return applyDeltas({
+    base,
+    paramRanges,
+    overrides,
+    adjustments,
+    origin: "coach_adjusted",
+    maxDeltaFraction: MAX_COACH_DELTA_FRACTION,
+    modelSuffix: "coach-values-v1",
+    confidenceMultiplier: 1.0,
+    layer: "coach suggestion",
   });
 }
