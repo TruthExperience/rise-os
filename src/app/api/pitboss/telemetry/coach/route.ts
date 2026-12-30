@@ -7,7 +7,12 @@ import {
   type TrackComparisonCandidate,
 } from "@/lib/telemetry";
 import { buildCoachingReport, type ReferenceLapSource } from "@/lib/pitboss/telemetry-coach";
-import { getCachedCoachingReport, persistCoachingReport } from "@/lib/pitboss/coaching-history";
+import type { CoachingReport } from "@/lib/pitboss/telemetry-coach-types";
+import {
+  applyCoachRatingTuning,
+  getCachedCoachingReport,
+  persistCoachingReport,
+} from "@/lib/pitboss/coaching-history";
 import { getAuthedDriver } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -177,8 +182,22 @@ export async function GET(req: NextRequest) {
           expectedReferenceLapNum,
           expectedReferenceSessionUid
         );
+
+    // Past thumbs ratings at this track can reorder or trim the Next Lap tip
+    // list. Applied on the response only, never written back to the cached
+    // report, and never throws (no history = no change).
+    const finalizeReport = async (rep: CoachingReport): Promise<CoachingReport> => {
+      if (isLive || !session.driverId) return rep;
+      try {
+        const tuned = await applyCoachRatingTuning(rep, session.driverId, uploadRow?.track_id ?? null);
+        return tuned ?? rep;
+      } catch {
+        return rep;
+      }
+    };
+
     if (cached) {
-      return NextResponse.json(cached);
+      return NextResponse.json(await finalizeReport(cached));
     }
 
     // On a cache miss, load the track comparison lap's frames (only now —
@@ -227,7 +246,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json(savedId ? { ...report, id: savedId } : report);
+    return NextResponse.json(await finalizeReport(savedId ? { ...report, id: savedId } : report));
   } catch (err) {
     // buildCoachingReport throws a plain Error (not a DB/auth failure) when
     // the requested lap number doesn't exist in this session — surface that

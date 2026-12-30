@@ -49,6 +49,27 @@ interface Suggestion {
   benchmarkCount: number;
 }
 
+// Context the coach panel needs to hand the suggestions to the Setup Generator
+// (localStorage key rise-os.pitboss.setups.coach-suggestion). Any field not
+// stored for this lap is null, never invented.
+interface SuggestionContext {
+  track_id: string | null;
+  track_name: string | null;
+  car_class_id: string | null;
+  conditions: string | null;
+  session_type: string | null;
+  source_session_id: string | null;
+}
+
+const EMPTY_CONTEXT: SuggestionContext = {
+  track_id: null,
+  track_name: null,
+  car_class_id: null,
+  conditions: null,
+  session_type: null,
+  source_session_id: null,
+};
+
 const TOKEN_LABELS: Record<string, string> = {
   arb: "ARB", drs: "DRS", ers: "ERS", ddv: "DDV",
 };
@@ -122,13 +143,18 @@ function buildSuggestions(
   return out.slice(0, MAX_SUGGESTIONS).map(({ agreement: _a, score: _s, ...s }) => s);
 }
 
-function respond(status: Status, extra: Partial<{ benchmarkLaps: number; medianGapSeconds: number | null; suggestions: Suggestion[] }> = {}) {
+function respond(
+  status: Status,
+  extra: Partial<{ benchmarkLaps: number; medianGapSeconds: number | null; suggestions: Suggestion[] }> = {},
+  context: SuggestionContext = EMPTY_CONTEXT,
+) {
   return NextResponse.json({
     status,
     minRequired: MIN_BENCHMARK_LAPS,
     benchmarkLaps: extra.benchmarkLaps ?? 0,
     medianGapSeconds: extra.medianGapSeconds ?? null,
     suggestions: extra.suggestions ?? [],
+    context,
   });
 }
 
@@ -188,7 +214,33 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  if (!row.lap_valid) return respond("lap_invalid");
+  // Track name for the Setup Generator banner. Best-effort: a lookup failure
+  // leaves it null and never blocks the suggestions.
+  let trackName: string | null = null;
+  if (row.track_id) {
+    try {
+      const { data: track } = await admin
+        .schema("pitboss")
+        .from("tracks")
+        .select("name")
+        .eq("id", row.track_id)
+        .maybeSingle();
+      trackName = (track?.name as string | undefined) ?? null;
+    } catch {
+      trackName = null;
+    }
+  }
+
+  const context: SuggestionContext = {
+    track_id: row.track_id ?? null,
+    track_name: trackName,
+    car_class_id: row.car_class_id ?? null,
+    conditions: (submission?.conditions as string | undefined) ?? null,
+    session_type: row.session_type ?? null,
+    source_session_id: sessionUid,
+  };
+
+  if (!row.lap_valid) return respond("lap_invalid", {}, context);
 
   const lapTime = Number(row.lap_time_seconds);
   const current = submission?.setup_values as Record<string, number> | undefined;
@@ -200,7 +252,7 @@ export async function GET(req: NextRequest) {
     !row.session_type ||
     !Number.isFinite(lapTime)
   ) {
-    return respond("no_setup");
+    return respond("no_setup", {}, context);
   }
 
   const { data: poolData, error: poolErr } = await admin
@@ -223,14 +275,14 @@ export async function GET(req: NextRequest) {
 
   const pool = ((poolData ?? []) as any[]).filter((r) => r.setup_submissions?.setup_values);
   if (pool.length < MIN_BENCHMARK_LAPS) {
-    return respond("insufficient_data", { benchmarkLaps: pool.length });
+    return respond("insufficient_data", { benchmarkLaps: pool.length }, context);
   }
 
   // A benchmark made only of one other driver's laps would hand back that
   // driver's setup. Allow it only when it is the requester's own laps.
   const drivers = new Set(pool.map((r) => r.driver_id as string));
   if (drivers.size === 1 && !drivers.has(row.driver_id)) {
-    return respond("insufficient_data", { benchmarkLaps: pool.length });
+    return respond("insufficient_data", { benchmarkLaps: pool.length }, context);
   }
 
   const { data: rangeRows, error: rangeErr } = await admin
@@ -269,9 +321,13 @@ export async function GET(req: NextRequest) {
   );
 
   const gaps = pool.map((r) => lapTime - Number(r.lap_time_seconds)).filter((g) => Number.isFinite(g));
-  return respond("ok", {
-    benchmarkLaps: pool.length,
-    medianGapSeconds: gaps.length ? Number(median(gaps).toFixed(3)) : null,
-    suggestions,
-  });
+  return respond(
+    "ok",
+    {
+      benchmarkLaps: pool.length,
+      medianGapSeconds: gaps.length ? Number(median(gaps).toFixed(3)) : null,
+      suggestions,
+    },
+    context,
+  );
 }

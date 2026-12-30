@@ -12,6 +12,8 @@ import {
   applyTrackArchetypeBias,
   applyBalanceTargetBias,
   applyTrackFeedbackBias,
+  applyWeatherBias,
+  applyCoachValuesBias,
   summarizeTrackFeedback,
   feedbackMoves,
   resolveBounds,
@@ -66,6 +68,10 @@ interface RecommendRequestBody {
   // two move the values that change understeer/oversteer in the asked
   // direction.
   balance_target?: 'neutral' | 'more_front_grip' | 'more_rear_grip' | null;
+  // Values from the fast-lap coach suggestion the driver chose to use
+  // (param_key -> target value). A direct request: each named slider moves to
+  // its target, clamped to the legal range.
+  coach_values?: Record<string, number> | null;
 }
 
 const CONDITIONS = ['dry', 'wet', 'mixed'] as const;
@@ -110,6 +116,7 @@ export async function POST(req: NextRequest) {
     car_driver_name_freetext = null,
     career_driver_id = null,
     balance_target = null,
+    coach_values = null,
   } = body;
 
   if (balance_target != null && !BALANCE_TARGETS.includes(balance_target as (typeof BALANCE_TARGETS)[number])) {
@@ -139,6 +146,15 @@ export async function POST(req: NextRequest) {
   if (!SESSION_TYPES.includes(session_type)) {
     return NextResponse.json(
       { error: `session_type must be one of: ${SESSION_TYPES.join(', ')}` },
+      { status: 400 }
+    );
+  }
+  if (
+    coach_values != null &&
+    (typeof coach_values !== 'object' || Array.isArray(coach_values))
+  ) {
+    return NextResponse.json(
+      { error: 'coach_values must be an object of param_key -> number or null' },
       { status: 400 }
     );
   }
@@ -228,9 +244,18 @@ export async function POST(req: NextRequest) {
           trackId: track_id,
           carClassId: car_class_id,
         }),
-        // Past feedback notes for this track and class (all drivers): the
-        // directions drivers kept asking for shape the next recommendation.
-        fetchTrackFeedback({ trackId: track_id, carClassId: car_class_id }),
+        // Past feedback notes for this track and class (all drivers). The
+        // driver's own notes count more, and one other driver cannot dominate.
+        fetchTrackFeedback({
+          trackId: track_id,
+          carClassId: car_class_id,
+          requester: {
+            driverId: driver_id,
+            carDriverId: car_driver_id,
+            carDriverName: car_driver_name_freetext,
+            careerDriverId: career_driver_id,
+          },
+        }),
       ]);
   } catch (err) {
     return NextResponse.json(
@@ -297,6 +322,18 @@ export async function POST(req: NextRequest) {
       paramRanges,
       overrides,
       archetype: trackArchetype,
+    });
+  }
+
+  // Weather layer for rain: more downforce, softer bars, higher ride height,
+  // less locking on throttle. Wet gets the full move, mixed gets half. It runs
+  // even when baseline_used, so a wet ask never returns a dry default.
+  if (conditions === 'wet' || conditions === 'mixed') {
+    engineResult = applyWeatherBias({
+      base: engineResult,
+      paramRanges,
+      overrides,
+      conditions,
     });
   }
 
@@ -427,6 +464,31 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // Coach suggestion layer — runs last. The driver chose the values the
+  // fast-lap coach found on their faster laps, so each named slider moves to
+  // its target (clamped to the legal range). Unknown keys are dropped.
+  const coachValues: Record<string, number> = {};
+  if (coach_values) {
+    const coachRangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
+    const coachOverrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
+    for (const [key, raw] of Object.entries(coach_values)) {
+      if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
+      const range = coachRangeByKey.get(key);
+      if (!range) continue;
+      const { min, max } = resolveBounds(range, coachOverrideByKey.get(key));
+      coachValues[key] = Math.min(max, Math.max(min, raw));
+    }
+  }
+  const preCoachSetup = { ...engineResult.generated_setup };
+  if (Object.keys(coachValues).length > 0) {
+    engineResult = applyCoachValuesBias({
+      base: engineResult,
+      paramRanges,
+      overrides,
+      values: coachValues,
+    });
+  }
+
   // Test plan: the corner-driven moves as from -> to values on the generated
   // setup, capped at three steps so the driver tests a few things, not ten.
   const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
@@ -445,6 +507,17 @@ export async function POST(req: NextRequest) {
     .filter((s): s is TestPlanStep => s !== null)
     .slice(0, 3);
   const telemetryInsights: string[] = [...telemetryFacts.insights];
+  const coachMoves: string[] = [];
+  for (const key of Object.keys(coachValues)) {
+    const from = preCoachSetup[key];
+    const to = engineResult.generated_setup[key];
+    if (typeof from !== 'number' || typeof to !== 'number' || from === to) continue;
+    const unit = engineResult.rationale[key]?.unit ? ` ${engineResult.rationale[key].unit}` : '';
+    coachMoves.push(`${setupParamLabel(key)} ${from}${unit} → ${to}${unit}`);
+  }
+  if (coachMoves.length > 0) {
+    telemetryInsights.unshift(`Coach suggestion applied: ${coachMoves.join('; ')}.`);
+  }
   if (trackFeedbackApplied.length > 0) {
     const moves = trackFeedbackApplied
       .slice(0, 5)

@@ -27,6 +27,30 @@ interface IssueTrendPoint {
   earlierHalfCount: number;
 }
 
+interface StintSummary {
+  sessionUid: string;
+  sessionNumber: number;
+  stintInSession: number;
+  startLap: number;
+  endLap: number;
+  lapCount: number;
+  timedLapCount: number;
+  avgPaceSeconds: number | null;
+  bestLapSeconds: number | null;
+  gapToBestStintSeconds: number | null;
+  compound: string | null;
+  wearPerLapPct: number | null;
+  totalWearPct: number | null;
+  wearLapCount: number;
+}
+
+interface StintSpread {
+  stintCount: number;
+  paceSpreadSeconds: number | null;
+  wearSpreadPerLapPct: number | null;
+  hasWearData: boolean;
+}
+
 interface DriverCoachingTrends {
   driverId: string;
   trackId: string | null;
@@ -34,6 +58,8 @@ interface DriverCoachingTrends {
   lapTimeTrend: { lapNum: number; sessionUid: string; lapTimeSeconds: number; generatedAt: string }[];
   corners: CornerTrendPoint[];
   issues: IssueTrendPoint[];
+  stints?: StintSummary[];
+  stintSpread?: StintSpread;
 }
 
 function Panel({ title, subtitle, children, style }: { title: string; subtitle?: string; children: React.ReactNode; style?: React.CSSProperties }) {
@@ -107,6 +133,89 @@ function CornerTrendRow({ point }: { point: CornerTrendPoint }) {
       <span style={{ color: deltaColor, textAlign: "right" }} title="Most recent lap's min speed vs. this driver's own prior average here">
         {deltaLabel}
       </span>
+    </div>
+  );
+}
+
+function StintRow({ stint: s }: { stint: StintSummary }) {
+  const lapRange = s.startLap === s.endLap ? `L${s.startLap}` : `L${s.startLap}\u2013${s.endLap}`;
+  const gap = s.gapToBestStintSeconds;
+  const gapLabel =
+    s.avgPaceSeconds == null
+      ? "\u2014"
+      : gap == null
+        ? "\u2014"
+        : gap < 0.0005
+          ? "best"
+          : `+${gap.toFixed(3)}s`;
+  return (
+    <div style={{ padding: "7px 0", borderBottom: "1px solid #1D2229" }}>
+      <div style={{
+        display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10,
+        fontFamily: "'JetBrains Mono', monospace", fontSize: 11.5, color: "#E7EAEE",
+      }}>
+        <span>
+          S{s.sessionNumber} \u00b7 Stint {s.stintInSession}
+          <span style={{ color: "#5B6572" }}> {lapRange}</span>
+        </span>
+        <span style={{ color: "#5B6572" }}>
+          {s.lapCount} lap{s.lapCount === 1 ? "" : "s"}
+          {s.timedLapCount !== s.lapCount ? ` (${s.timedLapCount} timed)` : ""}
+          {s.compound ? ` \u00b7 ${s.compound}` : ""}
+        </span>
+      </div>
+      <div style={{
+        display: "flex", flexWrap: "wrap", gap: "2px 14px",
+        fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: "#B7BFC9", marginTop: 2,
+      }}>
+        <span>Avg {s.avgPaceSeconds != null ? `${s.avgPaceSeconds.toFixed(3)}s` : "\u2014"}</span>
+        <span>Best {s.bestLapSeconds != null ? `${s.bestLapSeconds.toFixed(3)}s` : "\u2014"}</span>
+        <span>Gap {gapLabel}</span>
+        <span>
+          Wear {" "}
+          {s.wearPerLapPct != null
+            ? `${s.wearPerLapPct.toFixed(2)}%/lap${s.totalWearPct != null ? ` (${s.totalWearPct.toFixed(2)}% total)` : ""}`
+            : "no data"}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function StintsSection({ stints, spread }: { stints: StintSummary[]; spread?: StintSpread }) {
+  if (stints.length === 0) return null;
+  const heading: React.CSSProperties = {
+    fontFamily: "'Titillium Web', sans-serif", fontWeight: 700, fontSize: 11,
+    letterSpacing: "0.06em", textTransform: "uppercase", color: "#5B6572", marginBottom: 6,
+  };
+  const notes: string[] = [];
+  if (stints.length === 1) {
+    notes.push("Only one stint in this window \u2014 stint-to-stint pace and wear spread need two or more.");
+  } else {
+    if (spread?.paceSpreadSeconds != null) {
+      notes.push(`Pace spread between stints: ${spread.paceSpreadSeconds.toFixed(3)}s.`);
+    }
+    if (spread?.wearSpreadPerLapPct != null) {
+      notes.push(`Wear spread between stints: ${spread.wearSpreadPerLapPct.toFixed(2)}%/lap.`);
+    }
+  }
+  if (!spread?.hasWearData) {
+    notes.push("Tyre wear data is missing from these laps \u2014 pace only.");
+  }
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div style={heading}>Stints</div>
+      {stints.map((s) => (
+        <StintRow key={`${s.sessionUid}-${s.stintInSession}`} stint={s} />
+      ))}
+      {notes.length > 0 && (
+        <div style={{
+          fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: "#5B6572",
+          marginTop: 8, lineHeight: 1.5,
+        }}>
+          {notes.join(" ")}
+        </div>
+      )}
     </div>
   );
 }
@@ -222,6 +331,8 @@ export default function CoachingTrendsPanel({ driverId, trackId, limit }: Coachi
           Per-corner trends need a specific track — pass trackId to see corner-by-corner consistency.
         </div>
       )}
+
+      <StintsSection stints={trends.stints ?? []} spread={trends.stintSpread} />
     </Panel>
   );
 }

@@ -600,3 +600,70 @@ export function startingSetupForLean(
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Wet starting preset
+// ---------------------------------------------------------------------------
+//
+// fm_setup_memory is keyed by circuit + conditions, so wet memory exists per
+// circuit once a wet session converges. A circuit with no wet memory yet used
+// to fall back to the dry downforce-lean start, which is built for a dry track.
+// The wet start instead:
+//   1. averages the wet setups already converged at other circuits, when any
+//      exist (snapped back to each slider's step grid and clamped to its range),
+//   2. otherwise shifts the dry start toward a rain-safe shape: more front and
+//      rear wing (downforce) and a softer anti-roll bar, each by a small
+//      fraction of its span, snapped to the slider's step grid.
+// Tyre camber and toe-out are left alone: automatic changes keep camber and
+// toe out of the setup unless a direct driver complaint or a measured tyre
+// signal asks for them.
+
+const WET_PRESET_SPAN_SHIFT: Partial<Record<FmSetupParamKey, number>> = {
+  front_wing_angle: 0.08,
+  rear_wing_angle: 0.08,
+  anti_roll_bar: -0.08,
+};
+
+export type WetStartSource = "wet_memory" | "wet_preset";
+
+/**
+ * Starting setup for a wet session at a circuit with no wet memory yet.
+ * `wetMemory` is the list of converged wet setups from other circuits, or null
+ * when none exist. The returned `source` tells the caller which path was used,
+ * so the UI can say plainly that this is a wet start.
+ */
+export function wetStartingSetup(
+  ranges: FmParamRange[],
+  lean: TrackDownforceLean,
+  wetMemory: Record<FmSetupParamKey, number>[] | null | undefined,
+): { setup: Record<FmSetupParamKey, number>; source: WetStartSource } {
+  const rbk = rangesByKey(ranges);
+  const base = startingSetupForLean(ranges, lean);
+  const out = { ...base } as Record<FmSetupParamKey, number>;
+
+  const rows = (wetMemory ?? []).filter(
+    (r): r is Record<FmSetupParamKey, number> => !!r && typeof r === "object",
+  );
+
+  if (rows.length > 0) {
+    for (const key of FM_SETUP_PARAM_ORDER) {
+      const range = rbk[key];
+      const vals = rows.map((r) => Number(r[key])).filter((v) => Number.isFinite(v));
+      if (vals.length === 0) continue;
+      const avg = vals.reduce((sum, v) => sum + v, 0) / vals.length;
+      const stepIndex = rawToStepIndex(avg, range);
+      out[key] = Number(stepIndexToRaw(stepIndex, range).toFixed(4));
+    }
+    return { setup: out, source: "wet_memory" };
+  }
+
+  for (const key of FM_SETUP_PARAM_ORDER) {
+    const fraction = WET_PRESET_SPAN_SHIFT[key];
+    if (!fraction) continue;
+    const range = rbk[key];
+    const span = range.max_value - range.min_value;
+    const stepIndex = rawToStepIndex(base[key] + span * fraction, range);
+    out[key] = Number(stepIndexToRaw(stepIndex, range).toFixed(4));
+  }
+  return { setup: out, source: "wet_preset" };
+}

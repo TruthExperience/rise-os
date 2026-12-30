@@ -300,6 +300,25 @@ export async function fetchFmSetupMemory(
 }
 
 /**
+ * Reads every converged wet setup in the memory bank, across all circuits.
+ * Used by the wet starting preset when the current circuit has no wet memory
+ * yet (see wetStartingSetup in fm-setup-engine.ts).
+ */
+export async function fetchFmWetSetupMemory(): Promise<Record<FmSetupParamKey, number>[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .schema("pitboss")
+    .from("fm_setup_memory")
+    .select("setup_values")
+    .eq("conditions", "wet");
+
+  if (error) throw new Error(`Failed to fetch wet fm setup memory: ${error.message}`);
+  return ((data ?? []) as { setup_values: Record<FmSetupParamKey, number> | null }[])
+    .map((row) => row.setup_values)
+    .filter((v): v is Record<FmSetupParamKey, number> => !!v && typeof v === "object");
+}
+
+/**
  * Records a converged setup for a circuit + conditions when it is a better
  * answer than the stored one:
  *   - a driver-confirmed (verified) setup is never replaced by a search
