@@ -611,17 +611,18 @@ export function startingSetupForLean(
 // The wet start instead:
 //   1. averages the wet setups already converged at other circuits, when any
 //      exist (snapped back to each slider's step grid and clamped to its range),
-//   2. otherwise shifts the dry start toward a rain-safe shape: more front and
-//      rear wing (downforce) and a softer anti-roll bar, each by a small
-//      fraction of its span, snapped to the slider's step grid.
-// Tyre camber and toe-out are left alone: automatic changes keep camber and
-// toe out of the setup unless a direct driver complaint or a measured tyre
-// signal asks for them.
+//   2. otherwise shifts the dry start toward a rain-safe shape on every one
+//      of the five sliders, each by a small fraction of its span, snapped to
+//      the slider's step grid: more front and rear wing (downforce), a softer
+//      anti-roll bar, less tyre camber and less toe-out for a wider contact
+//      patch and a calmer car in the wet.
 
-const WET_PRESET_SPAN_SHIFT: Partial<Record<FmSetupParamKey, number>> = {
+const WET_PRESET_SPAN_SHIFT: Record<FmSetupParamKey, number> = {
   front_wing_angle: 0.08,
   rear_wing_angle: 0.08,
   anti_roll_bar: -0.08,
+  tyre_camber: -0.05,
+  toe_out: -0.06,
 };
 
 export type WetStartSource = "wet_memory" | "wet_preset";
