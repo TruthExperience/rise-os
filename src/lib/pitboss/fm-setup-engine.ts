@@ -675,9 +675,10 @@ export function wetStartingSetup(
 //
 // F1 Manager gives each driver a slightly different ideal balance, so the
 // same starting setup can be good for one driver and bad for the other. This
-// table holds small bias shifts for every F1, F2 and F3 driver on the F1
-// Manager 2024 roster plus newer F1 drivers. F1 summaries follow each
-// driver's usual real-world preference; F2/F3 summaries follow their in-game
+// table holds small bias shifts for every named driver on the F1 Manager 2024
+// roster (F1, F2, F3, non-racing F1 affiliates and real-life free agents)
+// plus newer F1 drivers. F1 summaries follow each driver's usual real-world
+// preference; F2, F3 and affiliate summaries follow their in-game
 // driving-style ratings. It only moves the starting point for a new session:
 // once the driver reports feedback on a setup, that feedback and the current
 // setup own the anchor as before.
@@ -918,7 +919,7 @@ const FM_DRIVER_PREFERENCES: FmDriverPreference[] = [
   },
   {
     name: "Enzo Fittipaldi",
-    aliases: ["enzo fittipaldi", "fittipaldi"],
+    aliases: ["enzo fittipaldi"],
     summary: "smooth with a stable rear and strong braking",
     biasShift: { oversteer: -0.006, braking: 0.008, cornering: 0.004, traction: 0.008 },
   },
@@ -1145,6 +1146,182 @@ const FM_DRIVER_PREFERENCES: FmDriverPreference[] = [
     aliases: ["joseph loake", "loake"],
     summary: "strong braking with a stable rear",
     biasShift: { oversteer: -0.002, braking: 0.01, cornering: 0.004, traction: 0.006 },
+  },
+
+  // Non-racing F1 affiliates and real-life free agents
+  {
+    name: "Abbi Pulling",
+    aliases: ["abbi pulling", "pulling"],
+    summary: "smooth and consistent with a stable rear",
+    biasShift: { oversteer: -0.006, braking: 0.004, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Antonio Giovinazzi",
+    aliases: ["antonio giovinazzi", "giovinazzi"],
+    summary: "consistent and smooth with strong braking",
+    biasShift: { oversteer: -0.004, braking: 0.01, cornering: 0.006, traction: 0.006 },
+  },
+  {
+    name: "Aurelia Nobels",
+    aliases: ["aurelia nobels", "nobels"],
+    summary: "stable and smooth under braking",
+    biasShift: { oversteer: -0.002, braking: 0.006, cornering: 0.004, traction: 0.004 },
+  },
+  {
+    name: "Ayumu Iwasa",
+    aliases: ["ayumu iwasa", "iwasa"],
+    summary: "smooth and consistent with strong cornering",
+    biasShift: { oversteer: -0.004, braking: 0.008, cornering: 0.01, traction: 0.006 },
+  },
+  {
+    name: "Bianca Bustamante",
+    aliases: ["bianca bustamante", "bustamante"],
+    summary: "smooth with strong braking",
+    biasShift: { oversteer: 0, braking: 0.008, cornering: 0.004, traction: 0.004 },
+  },
+  {
+    name: "Carrie Schreiner",
+    aliases: ["carrie schreiner", "schreiner"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.004, cornering: 0.002, traction: 0.002 },
+  },
+  {
+    name: "Chloe Chambers",
+    aliases: ["chloe chambers", "chambers"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.004, cornering: 0.002, traction: 0.004 },
+  },
+  {
+    name: "Felipe Drugovich",
+    aliases: ["felipe drugovich", "drugovich"],
+    summary: "strong cornering and entry with late braking",
+    biasShift: { oversteer: 0.008, braking: 0.01, cornering: 0.008, traction: 0.004 },
+  },
+  {
+    name: "Frederik Vesti",
+    aliases: ["frederik vesti", "vesti"],
+    summary: "late braking, strong cornering and traction",
+    biasShift: { oversteer: 0.004, braking: 0.014, cornering: 0.008, traction: 0.008 },
+  },
+  {
+    name: "Jessica Hawkins",
+    aliases: ["jessica hawkins", "hawkins"],
+    summary: "quick reactions with a stable rear",
+    biasShift: { oversteer: 0, braking: 0.004, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Kabir Anurag",
+    aliases: ["kabir anurag", "anurag"],
+    summary: "aggressive with a stable rear",
+    biasShift: { oversteer: 0.002, braking: 0.002, cornering: 0.002, traction: 0.004 },
+  },
+  {
+    name: "Kean Nakamura-Berta",
+    aliases: ["kean nakamura berta", "kean nakamura-berta", "nakamura berta"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.002, cornering: 0.002, traction: 0.004 },
+  },
+  {
+    name: "Lena Buhler",
+    aliases: ["lena buhler", "lena bühler", "buhler"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.002, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Maya Weug",
+    aliases: ["maya weug", "weug"],
+    summary: "smooth with strong braking and cornering",
+    biasShift: { oversteer: 0.002, braking: 0.008, cornering: 0.006, traction: 0.004 },
+  },
+  {
+    name: "Mick Schumacher",
+    aliases: ["mick schumacher", "schumacher"],
+    summary: "strong reactions and braking with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.01, cornering: 0.006, traction: 0.006 },
+  },
+  {
+    name: "Nicola Lacorte",
+    aliases: ["nicola lacorte", "lacorte"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.002, cornering: 0.002, traction: 0.004 },
+  },
+  {
+    name: "Pato O'Ward",
+    aliases: ["pato o ward", "pato o'ward", "o ward", "oward"],
+    summary: "strong cornering, accuracy and defending",
+    biasShift: { oversteer: 0.002, braking: 0.006, cornering: 0.01, traction: 0.004 },
+  },
+  {
+    name: "Pietro Fittipaldi",
+    aliases: ["pietro fittipaldi", "fittipaldi"],
+    summary: "accurate with strong cornering",
+    biasShift: { oversteer: 0, braking: 0.006, cornering: 0.008, traction: 0.006 },
+  },
+  {
+    name: "Robert Shwartzman",
+    aliases: ["robert shwartzman", "shwartzman"],
+    summary: "late braking, strong reactions and confident cornering",
+    biasShift: { oversteer: 0.004, braking: 0.012, cornering: 0.008, traction: 0.006 },
+  },
+  {
+    name: "Ryo Hirakawa",
+    aliases: ["ryo hirakawa", "hirakawa"],
+    summary: "late braking, smooth inputs and strong cornering",
+    biasShift: { oversteer: 0.002, braking: 0.012, cornering: 0.006, traction: 0.006 },
+  },
+  {
+    name: "Stoffel Vandoorne",
+    aliases: ["stoffel vandoorne", "vandoorne"],
+    summary: "accurate and smooth with strong cornering",
+    biasShift: { oversteer: -0.002, braking: 0.006, cornering: 0.008, traction: 0.004 },
+  },
+  {
+    name: "Theo Pourchaire",
+    aliases: ["theo pourchaire", "théo pourchaire", "pourchaire"],
+    summary: "strong cornering and braking with confident entry",
+    biasShift: { oversteer: 0.006, braking: 0.01, cornering: 0.008, traction: 0.004 },
+  },
+  {
+    name: "Tina Hausmann",
+    aliases: ["tina hausmann", "hausmann"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.002, cornering: 0.004, traction: 0.004 },
+  },
+  {
+    name: "Ugo Ugochukwu",
+    aliases: ["ugo ugochukwu", "ugochukwu"],
+    summary: "quick reactions with a stable rear",
+    biasShift: { oversteer: 0, braking: 0.002, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Hamda Al Qubaisi",
+    aliases: ["hamda al qubaisi", "hamda alqubaisi", "hamda"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.004, cornering: 0.004, traction: 0.006 },
+  },
+  {
+    name: "Amna Al Qubaisi",
+    aliases: ["amna al qubaisi", "amna alqubaisi", "amna"],
+    summary: "quick reactions with a stable rear",
+    biasShift: { oversteer: 0, braking: 0.002, cornering: 0.002, traction: 0.006 },
+  },
+  {
+    name: "Emely de Heus",
+    aliases: ["emely de heus", "emely deheus", "de heus", "deheus"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.004, cornering: 0.002, traction: 0.006 },
+  },
+  {
+    name: "James Hedley",
+    aliases: ["james hedley", "hedley"],
+    summary: "smooth with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.004, cornering: 0.004, traction: 0.004 },
+  },
+  {
+    name: "Tuukka Taponen",
+    aliases: ["tuukka taponen", "taponen"],
+    summary: "clean and strong through cornering",
+    biasShift: { oversteer: 0.002, braking: 0.006, cornering: 0.008, traction: 0.004 },
   },
 ];
 
