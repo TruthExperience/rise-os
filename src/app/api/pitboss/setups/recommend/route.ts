@@ -16,6 +16,7 @@ import {
   applyTyreChoiceBias,
   resolveTyreChoice,
   applyCoachValuesBias,
+  applyParcFerme,
   summarizeTrackFeedback,
   feedbackMoves,
   resolveBounds,
@@ -78,6 +79,10 @@ interface RecommendRequestBody {
   // Tyre compound the setup is tuned for. "auto" or null lets the generator
   // pick one from the conditions, session type and track archetype.
   tyre_compound?: 'auto' | 'supersoft' | 'soft' | 'medium' | 'hard' | 'intermediate' | 'wet' | null;
+  // Race with parc fermé on: only front wing aero, the on/off-throttle
+  // differential, front brake bias and the four tyre pressures may change
+  // after the base setup.
+  parc_ferme?: boolean | null;
 }
 
 const CONDITIONS = ['dry', 'wet', 'mixed'] as const;
@@ -133,7 +138,12 @@ export async function POST(req: NextRequest) {
     balance_target = null,
     coach_values = null,
     tyre_compound = null,
+    parc_ferme = null,
   } = body;
+
+  if (parc_ferme != null && typeof parc_ferme !== 'boolean') {
+    return NextResponse.json({ error: 'parc_ferme must be true or false' }, { status: 400 });
+  }
 
   if (balance_target != null && !BALANCE_TARGETS.includes(balance_target as (typeof BALANCE_TARGETS)[number])) {
     return NextResponse.json(
@@ -368,6 +378,9 @@ export async function POST(req: NextRequest) {
     submissions: allSubmissions,
     requestingLeagueId: league_id,
   });
+  // The base setup before any layer moves it. Parc fermé puts the sliders it
+  // does not allow back to these values.
+  const baseSetup = engineResult;
 
   // Track-archetype starter — only when this track has no community
   // submissions of its own (baseline_used). Otherwise the submissions already
@@ -466,6 +479,17 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // Parc fermé: the base setup layers above ran as usual. A race with parc
+  // fermé on may only change the allowed sliders, so every other move goes
+  // back to the base setup value and is reported as held back. The balance
+  // target and coach values below are direct requests and still apply.
+  let parcFermeHeldBack: ReturnType<typeof applyParcFerme>['held_back'] = [];
+  if (parc_ferme === true) {
+    const parcFerme = applyParcFerme({ baseSetup, current: engineResult });
+    engineResult = parcFerme.setup;
+    parcFermeHeldBack = parcFerme.held_back;
+  }
+
   // Explicit balance ask for this setup (neutral = no change).
   if (balance_target && balance_target !== 'neutral') {
     engineResult = applyBalanceTargetBias({
@@ -506,6 +530,13 @@ export async function POST(req: NextRequest) {
       overrides,
       feedback: trackFeedback,
     });
+    if (parc_ferme === true) {
+      // Parc fermé: a past-feedback move on a slider outside the allowed list
+      // goes back to the value it had before the feedback layer ran.
+      const parcFerme = applyParcFerme({ baseSetup, current: engineResult });
+      engineResult = parcFerme.setup;
+      parcFermeHeldBack.push(...parcFerme.held_back);
+    }
     trackFeedbackApplied = feedbackMoves(preFeedbackSetup, engineResult);
   }
 
@@ -538,6 +569,13 @@ export async function POST(req: NextRequest) {
       overrides,
       adjustments: insightAdjustments,
     });
+    if (parc_ferme === true) {
+      // Parc fermé: a telemetry insight move on a slider outside the allowed
+      // list goes back to the value it had before the insight layer ran.
+      const parcFerme = applyParcFerme({ baseSetup, current: engineResult });
+      engineResult = parcFerme.setup;
+      parcFermeHeldBack.push(...parcFerme.held_back);
+    }
   }
 
   // Coach suggestion layer — runs last. The driver chose the values the
@@ -620,6 +658,21 @@ export async function POST(req: NextRequest) {
       `This track has little setup data of its own, so ${publicArchetypeSubmissions.length} public setup${publicArchetypeSubmissions.length === 1 ? '' : 's'} from circuits of the same kind were added at a lower weight.`
     );
   }
+  if (parc_ferme === true) {
+    const allowed = 'front wing aero, on/off-throttle differential, front brake bias and the four tyre pressures';
+    if (parcFermeHeldBack.length > 0) {
+      const held = parcFermeHeldBack
+        .slice(0, 8)
+        .map((m) => `${setupParamLabel(m.param_key)} ${m.from} → ${m.to}`);
+      telemetryInsights.push(
+        `Parc fermé is on: only ${allowed} can change. Held back ${held.join('; ')}${parcFermeHeldBack.length > 8 ? ' and more' : ''}, kept at the base setup value.`
+      );
+    } else {
+      telemetryInsights.push(
+        `Parc fermé is on: only ${allowed} can change. No held-back moves.`
+      );
+    }
+  }
   // Ranked telemetry setups with the time gap to the best one: the clearest
   // answer to "what is a change worth in seconds".
   const ranked = engineResult.ranked_setups ?? [];
@@ -684,6 +737,10 @@ export async function POST(req: NextRequest) {
       telemetry_context:    telemetryContext.available ? telemetryContext : null,
       telemetry_upload_ids: telemetryContext.available ? telemetryContext.upload_ids : null,
       telemetry_insights:   telemetryInsights.length > 0 ? telemetryInsights : null,
+      // Rows without the column keep the held-back list on the response only.
+      ...(parc_ferme === true && parcFermeHeldBack.length > 0
+        ? { parc_ferme_held_back: parcFermeHeldBack }
+        : {}),
       balance_diagnosis:    telemetryFacts.balanceDiagnosis,
       test_plan:            testPlan.length > 0 ? testPlan : null,
       ranked_setups:        engineResult.ranked_setups && engineResult.ranked_setups.length > 0 ? engineResult.ranked_setups : null,
@@ -702,5 +759,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  return NextResponse.json(newRec, { status: 200 });
+  return NextResponse.json(
+    parc_ferme === true ? { ...newRec, parc_ferme_held_back: parcFermeHeldBack } : newRec,
+    { status: 200 }
+  );
 }

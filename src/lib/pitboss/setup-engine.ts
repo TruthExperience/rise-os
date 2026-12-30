@@ -129,6 +129,12 @@ export interface GeneratedRecommendation {
   baseline_used: boolean;
   model: string;
   /**
+   * Moves a base setup layer wanted to make on a slider parc fermé does not
+   * allow. Those sliders keep the base setup value. Only set when parc fermé
+   * is on.
+   */
+  parc_ferme_held_back?: ParcFermeHeldBackMove[];
+  /**
    * One-line balance read from the driver's own uploaded telemetry (for
    * example "Your car pushes on corner entry in 3 corners"). Null when there
    * is no corner data to read.
@@ -625,6 +631,106 @@ const PROTECTED_BACKGROUND_PARAMS = new Set([
 
 export function isProtectedBackgroundParam(paramKey: string): boolean {
   return PROTECTED_BACKGROUND_PARAMS.has(paramKey);
+}
+
+// ---------------------------------------------------------------------------
+// Parc fermé (race with parc fermé rules on)
+// ---------------------------------------------------------------------------
+//
+// After qualifying the car is in parc fermé: only the front wing aero, the
+// on/off-throttle differential, the front brake bias and the four tyre
+// pressures may change. Every change the base setup layers would make on any
+// other slider is held back, and the held-back moves are reported so the
+// driver can see what the setup would have changed.
+
+export const PARC_FERME_ALLOWED_PARAMS = new Set([
+  "front_wing_aero",
+  "diff_adjustment_on_throttle",
+  "diff_adjustment_off_throttle",
+  "front_brake_bias",
+  "front_left_tyre_pressure",
+  "front_right_tyre_pressure",
+  "rear_left_tyre_pressure",
+  "rear_right_tyre_pressure",
+]);
+
+export function isParcFermeAllowedParam(paramKey: string): boolean {
+  return PARC_FERME_ALLOWED_PARAMS.has(paramKey);
+}
+
+export interface ParcFermeHeldBackMove {
+  param_key: string;
+  /** Value of the slider before the base setup layers moved it. */
+  from: number;
+  /** Value the base setup layers would have set. */
+  to: number;
+  layer: string;
+}
+
+export interface ParcFermeResult {
+  setup: GeneratedRecommendation;
+  /** Moves a base layer made on a slider parc fermé does not allow. */
+  held_back: ParcFermeHeldBackMove[];
+}
+
+/**
+ * Apply parc fermé to a setup that already has the base layers on top. A
+ * slider outside the allowed list goes back to the value it had before the
+ * base layers. The held-back moves are also written to parc_ferme_held_back
+ * on the setup, so every call adds to the same list.
+ */
+export function applyParcFerme(params: {
+  baseSetup: GeneratedRecommendation;
+  current: GeneratedRecommendation;
+}): ParcFermeResult {
+  const { baseSetup, current } = params;
+  const generated_setup: Record<string, number> = { ...current.generated_setup };
+  const rationale: Record<string, ParamRationale> = { ...current.rationale };
+  const held_back: ParcFermeHeldBackMove[] = [];
+
+  const keys = new Set([
+    ...Object.keys(generated_setup),
+    ...Object.keys(baseSetup.generated_setup),
+  ]);
+  for (const key of keys) {
+    if (isParcFermeAllowedParam(key)) continue;
+    const original = baseSetup.generated_setup[key];
+    const now = generated_setup[key];
+    if (typeof original !== "number" || typeof now !== "number" || original === now) continue;
+
+    const baseRationale = baseSetup.rationale[key];
+    const priorAdjustments = current.rationale[key]?.adjustments ?? [];
+    held_back.push({
+      param_key: key,
+      from: original,
+      to: now,
+      layer: priorAdjustments[priorAdjustments.length - 1]?.layer ?? "",
+    });
+    generated_setup[key] = original;
+    if (rationale[key]) {
+      rationale[key] = {
+        ...rationale[key],
+        value: original,
+        origin: baseRationale?.origin ?? rationale[key].origin,
+        baseline_value: baseRationale?.baseline_value ?? original,
+        adjustments: undefined,
+        adjustment: undefined,
+      };
+    }
+  }
+
+  if (held_back.length === 0) return { setup: current, held_back };
+
+  return {
+    setup: {
+      ...current,
+      generated_setup,
+      rationale,
+      model: `${current.model}+parc-ferme-v1`,
+      parc_ferme_held_back: [...(current.parc_ferme_held_back ?? []), ...held_back],
+    },
+    held_back,
+  };
 }
 
 export type BalanceEffect =
