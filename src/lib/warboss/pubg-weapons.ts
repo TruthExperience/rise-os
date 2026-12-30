@@ -2,6 +2,8 @@
 // Source: Ethilos, guide to every PUBG weapon, updated Dec 11, 2026 (patch 43.2;
 // Update 44.2 items read Dec 11, 2026). 47 table weapons: 45 recommended builds
 // (1-5 slots) and 2 roster entries (P90 built-in sight only, Sawed-off no slots).
+// The Repeating Crossbow (Update 44.2) is a third 0-attachment roster entry:
+// Ethilos gives its rules only, not one recommended build. 48 weapons in all.
 // Ethilos publishes no tier or share code. Attachments are looted in a match.
 import type { GameId, Weapon } from "./types";
 
@@ -2321,6 +2323,49 @@ const RAW: Omit<Weapon, "game">[] = [
     "howTo": "Use it as a backup or a fast close-range sidearm; keep your primary for open ground.",
     "pairLabel": "Pair with",
     "pair": "An AR, DMR or sniper as your primary.",
+    "source": {
+      "name": "Ethilos",
+      "url": "https://ethilos.fr/en/pubg/armes"
+    }
+  },
+  {
+    "id": "pubg-repeating-crossbow",
+    "name": "Repeating Crossbow",
+    "className": "Crossbow",
+    "rankLabel": "No published build",
+    "roleLabel": "Battle Royale roster",
+    "tier": "U",
+    "tierLabel": "No build published",
+    "stats": [
+      {
+        "label": "Damage",
+        "value": "71"
+      },
+      {
+        "label": "Fire rate",
+        "value": "80 rpm"
+      },
+      {
+        "label": "Bullet speed",
+        "value": "160 m/s"
+      },
+      {
+        "label": "Bolts loaded",
+        "value": "7"
+      }
+    ],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. Ethilos gives attachment rules only for the Repeating Crossbow, not one recommended build."
+    ],
+    "why": [
+      "Ethilos's Update 44.2 note (read Dec 11, 2026) lists the Repeating Crossbow as a new weapon that is not yet in its 47-firearm table, so Ethilos publishes no recommended build for it.",
+      "The same note gives its rules: only the Tactical Stock and scopes up to 6x, with no magazine attachments and no Heavy Stock. It loads 7 bolts and spawns on all maps.",
+      "This sheet is a roster entry with 0 attachments, so Warboss does not invent a build."
+    ],
+    "howTo": "Use it at close to mid range. Add a scope up to 6x and the Tactical Stock when you find them; it takes no magazine or Heavy Stock.",
+    "pairLabel": "Pair with",
+    "pair": "An AR or DMR for fights past its bolt range.",
     "source": {
       "name": "Ethilos",
       "url": "https://ethilos.fr/en/pubg/armes"

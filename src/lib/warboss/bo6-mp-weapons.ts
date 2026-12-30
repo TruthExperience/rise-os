@@ -2428,6 +2428,58 @@ const RAW: RawWeapon[] = [
       "name": "CODMETAHUB",
       "url": "https://codmetahub.com/game/bo6/gs45"
     }
+  },
+  {
+    "id": "bo6-mp-x52-resonator",
+    "name": "X52 Resonator",
+    "className": "Special",
+    "rankLabel": "#42 overall",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "CODMETAHUB lists it at #42 overall in D tier on the Black Ops 6 Multiplayer board (Dec 29, 2026 sync).",
+      "CODMETAHUB's recommended build uses no attachments, so this sheet has no attachment list.",
+      "CODMETAHUB publishes no loadout code for this board."
+    ],
+    "howTo": "Use its tool for the job it is built for and keep a primary that covers your main range.",
+    "pairLabel": "Pair with",
+    "pair": "A primary that covers your main range.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo6/x52-resonator"
+    }
+  },
+  {
+    "id": "bo6-mp-nail-gun",
+    "name": "Nail Gun",
+    "className": "Special",
+    "rankLabel": "#52 overall",
+    "roleLabel": "Versatile",
+    "tier": "D",
+    "tierLabel": "D tier",
+    "stats": [],
+    "build": [],
+    "copyExtras": [
+      "No attachments fitted. This sheet is a roster entry, not a build."
+    ],
+    "why": [
+      "CODMETAHUB lists it at #52 overall in D tier on the Black Ops 6 Multiplayer board (Dec 29, 2026 sync).",
+      "CODMETAHUB's recommended build uses no attachments, so this sheet has no attachment list.",
+      "CODMETAHUB publishes no loadout code for this board."
+    ],
+    "howTo": "Use its tool for the job it is built for and keep a primary that covers your main range.",
+    "pairLabel": "Pair with",
+    "pair": "A primary that covers your main range.",
+    "source": {
+      "name": "CODMETAHUB",
+      "url": "https://codmetahub.com/game/bo6/nail-gun"
+    }
   }
 ];
 
