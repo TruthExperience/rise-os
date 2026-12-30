@@ -362,5 +362,8 @@ import "./members-sync";
 // Side-effect import: registers the calendar_* commands plus set-result,
 // import-results and set-standings (owner season administration).
 import "./season-admin";
+// Side-effect import: wraps set-result and import-results to save
+// cleanest_driver and award its points-table bonus.
+import "./season-admin-cleanest";
 // roles_* commands (map, unmap, list, sync) are registered by the named
 // import of syncMemberRoles at the top of this file.

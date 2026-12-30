@@ -40,6 +40,7 @@ export type ScreenshotParseResult =
 export interface PointsTableData {
   positions: Record<string, { points: number; sprint: number }>;
   fastest_lap_bonus: number;
+  cleanest_driver_bonus: number;
   pole_bonus: number;
 }
 
@@ -48,6 +49,7 @@ export interface ResultFields {
   finish_position: number | null;
   dnf: boolean;
   fastest_lap: boolean;
+  cleanest_driver: boolean;
   points_earned: number;
   sprint_qualifying_position: number | null;
   sprint_finish_position: number | null;
@@ -164,12 +166,14 @@ export function racePointsFor(
   dnf: boolean,
   fastestLap: boolean,
   pole: boolean,
-  table: PointsTableData
+  table: PointsTableData,
+  cleanestDriver = false
 ): number {
   if (dnf || finish == null) return 0;
   const row = table.positions[String(finish)];
   let points = row?.points ?? 0;
   if (fastestLap) points += Number(table.fastest_lap_bonus ?? 0);
+  if (cleanestDriver) points += Number(table.cleanest_driver_bonus ?? 0);
   if (pole) points += Number(table.pole_bonus ?? 0);
   return points;
 }
@@ -206,7 +210,8 @@ export function applyScreenshotFill<T extends ResultFields>(
         false,
         next.fastest_lap,
         qualifying === 1,
-        table
+        table,
+        next.cleanest_driver
       );
     }
     return next as T;
@@ -237,7 +242,7 @@ export function applyScreenshotFill<T extends ResultFields>(
     dnf,
     fastest_lap: fastestLap,
     points_earned: hasTable
-      ? racePointsFor(finish, dnf, fastestLap, row.qualifying_position === 1, table)
+      ? racePointsFor(finish, dnf, fastestLap, row.qualifying_position === 1, table, row.cleanest_driver)
       : dnf
         ? 0
         : row.points_earned,
