@@ -52,7 +52,9 @@ const ROLE_RULES: { flag: Flag; match: RegExp; exclude?: RegExp }[] = [
   // Team principals are often named "<Team> TP"; "TP Manager" is staff, not a TP.
   { flag: 'is_team_principal', match: /team\s*principal|\btp\b/i, exclude: /manager/i },
   { flag: 'is_steward', match: /steward|marshal|moderator/i, exclude: /(head|chief|lead)\s*steward|bsac/i },
-  { flag: 'is_driver', match: /\b(driver|racer)s?\b/i, exclude: /reserve|trial|applicant|aspiring|prospect/i },
+  // Full-time seats ("OCE Div 1 FT", "NA & EU Div 1 Full Time") are drivers
+  // too; reserve roles stay unmapped.
+  { flag: 'is_driver', match: /\b(driver|racer)s?\b|\bfull[\s-]?time\b|\bft\b/i, exclude: /reserve|trial|applicant|aspiring|prospect/i },
 ]
 
 export interface ProvisionResult {
