@@ -3,6 +3,11 @@ import SectionTag from "./SectionTag";
 
 const METHOD = [
   {
+    label: "Campaign walkthroughs + collectibles",
+    value:
+      "IGN wiki walkthroughs cover every chapter of Modern Warfare 4 (16), Black Ops 7 (11 plus Endgame), Black Ops 6 (18 field and Rook chapters) and Battlefield 6 (9). PowerPyx supplies every collectible location: 64 Notes and 26 Yellow Supply Crates in MW4, 31 intel in BO7, 9 safes and 8 safehouse puzzles in BO6, and 30 dog tags in BF6. Shacknews is a second check for Battlefield 6. Text is a short rewrite in simple English; each chapter links its IGN source and each game lists its collectible sources. Read Dec 30, 2026.",
+  },
+  {
     label: "Warzone builds + import codes",
     value:
       "CODMETAHUB, all 30 ranked Modern Warfare 4 Warzone weapons, synced Dec 22, 2026.",
@@ -95,7 +100,7 @@ export default function SourcesSection() {
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="grid gap-10 lg:grid-cols-[0.78fr_1.22fr] lg:gap-14">
           <div>
-            <SectionTag number="03">Sources & method</SectionTag>
+            <SectionTag number="04">Sources & method</SectionTag>
             <h2 className="mt-4 text-3xl font-black tracking-tight text-white sm:text-4xl">
               Built from sites players already use.
             </h2>
