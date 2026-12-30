@@ -1463,10 +1463,15 @@ async function handleSetupFeedback(request: Request, env: Env): Promise<Response
     ? new Set<string>(context.parc_ferme_allowed.filter((k: unknown) => typeof k === "string"))
     : null;
 
-  const paramKeysBlock = known_param_keys.map((k: string) => `- ${k}`).join("\n");
   // Parc fermé: the prompt only offers the allowed sliders, and the model may
   // report moves it would have made on blocked sliders in held_back_moves.
+  // known_param_keys, param_ranges and param_effects can arrive unfiltered, so
+  // every block below keeps only the allowed sliders.
   const allowedList = parcFermeAllowed ? [...parcFermeAllowed] : known_param_keys;
+  const allowedKey = (k: unknown): k is string =>
+    typeof k === "string" && (!parcFermeOn || !parcFermeAllowed || parcFermeAllowed.has(k));
+  const knownKeys = parcFermeOn ? known_param_keys.filter(allowedKey) : known_param_keys;
+  const paramKeysBlock = knownKeys.map((k: string) => `- ${k}`).join("\n");
   const parcFermeBlock = parcFermeOn
     ? `\nPARC FERMÉ: the car is in parc fermé. ONLY these sliders may change: ${allowedList.join(", ")}. Never return an adjustment for any other slider. If the complaint needs a slider outside this list, report it in held_back_moves as { "param_key": string, "delta": number, "reasoning": string } and still return every move on the allowed sliders.\n`
     : "";
@@ -1478,9 +1483,17 @@ async function handleSetupFeedback(request: Request, env: Env): Promise<Response
   // the first version answered "lacks straight-line speed" with +5 rear wing
   // aero, i.e. more drag.
   const ranges: Array<{ param_key: string; min: number; max: number; step: number; current?: number }> | null =
-    Array.isArray(context?.param_ranges) ? context.param_ranges : null;
+    Array.isArray(context?.param_ranges)
+      ? context.param_ranges.filter((r: any) => !parcFermeOn || allowedKey(r?.param_key))
+      : null;
   const effects: Record<string, string> | null =
-    context?.param_effects && typeof context.param_effects === "object" ? context.param_effects : null;
+    context?.param_effects && typeof context.param_effects === "object"
+      ? Object.fromEntries(
+          Object.entries(context.param_effects as Record<string, string>).filter(
+            ([k]) => !parcFermeOn || allowedKey(k)
+          )
+        )
+      : null;
 
   const rangesBlock = ranges?.length
     ? ranges
@@ -1504,6 +1517,9 @@ async function handleSetupFeedback(request: Request, env: Env): Promise<Response
   delete promptContext.param_effects;
   delete promptContext.parc_ferme;
   delete promptContext.parc_ferme_allowed;
+  if (parcFermeOn && Array.isArray(promptContext.known_param_keys)) {
+    promptContext.known_param_keys = (promptContext.known_param_keys as unknown[]).filter(allowedKey);
+  }
   const parcFermeSchemaField = parcFermeOn ? ', "held_back_moves": [ { "param_key": string, "delta": number, "reasoning": string } ]' : "";
   const system = `You are a race engineering assistant for ${league} that converts driver setup feedback into structured parameter adjustments.
 Return ONLY valid JSON \u2014 no markdown, no preamble.
