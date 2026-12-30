@@ -187,7 +187,7 @@ export default async function LeaguePage({ params }: Props) {
                 <div className="flex flex-col gap-4">
                   {season.divisions.map((division) => (
                     <div key={division.divisionId ?? "league"}>
-                      {season.divisions.length > 1 && (
+                      {divisions.length > 1 && (
                         <p className="mb-2 text-xs uppercase tracking-wide text-white/40">
                           {division.label}
                         </p>
