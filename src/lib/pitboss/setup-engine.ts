@@ -83,6 +83,7 @@ export interface ParamRationale {
     | "telemetry_adjusted"
     | "time_gain_adjusted"
     | "weather_adjusted"
+    | "tyre_choice_adjusted"
     | "coach_adjusted";
   override_applied: boolean;
   contributors: ParamContributor[];
@@ -830,8 +831,22 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
   overrides: TrackOverride[];
   adjustments: T[];
   maxMoves?: number;
+  /**
+   * Balance problems the driver's complaint names (one at a time). Every
+   * usable slider for each effect is added after the model's own moves, so a
+   * complaint about understeer or oversteer moves every slider that helps it
+   * even when the model names only a few.
+   */
+  fillEffects?: BalanceEffect[];
 }): PlannedComplaintMove<T>[] {
-  const { base, paramRanges, overrides, adjustments, maxMoves = Number.POSITIVE_INFINITY } = params;
+  const {
+    base,
+    paramRanges,
+    overrides,
+    adjustments,
+    maxMoves = Number.POSITIVE_INFINITY,
+    fillEffects = [],
+  } = params;
   const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
   const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
 
@@ -887,6 +902,33 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
     if (!substitute) continue;
     chosen.push({ adjustment: substitute, source: null, substituted_for: paramKey });
     used.add(substitute.param_key);
+  }
+
+  // Fill in every other slider that fixes a balance problem the driver named,
+  // skipping sliders the model already moved or that have no room left.
+  for (const effect of fillEffects) {
+    for (const candidate of BALANCE_EFFECT_CANDIDATES[effect]) {
+      if (chosen.length >= maxMoves) break;
+      if (used.has(candidate.param_key)) continue;
+      const range = rangeByKey.get(candidate.param_key);
+      if (!range) continue;
+      const override = overrideByKey.get(candidate.param_key) ?? null;
+      const { min, max } = resolveBounds(range, override);
+      const delta = candidate.sign * candidate.fraction * (max - min);
+      if (!moveCanApply({ base, rangeByKey, overrideByKey, paramKey: candidate.param_key, delta, maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION })) {
+        continue;
+      }
+      chosen.push({
+        adjustment: {
+          param_key: candidate.param_key,
+          delta,
+          reason: `${effect === "front_grip" ? "Understeer" : "Oversteer"}: ${candidate.reason}`,
+        },
+        source: null,
+        substituted_for: null,
+      });
+      used.add(candidate.param_key);
+    }
   }
 
   return chosen;
@@ -2290,6 +2332,219 @@ export function applyWeatherBias(params: {
     modelSuffix: `weather-${conditions}-v1`,
     confidenceMultiplier: 1.0,
     layer: "weather",
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Tyre choice (compound) recommendation + setup bias
+// ---------------------------------------------------------------------------
+//
+// The setup generator also picks which tyre compound the setup is for. "auto"
+// takes a compound from the conditions, session type and track archetype; any
+// other value is the driver's own pick. The setup is then tuned for that
+// compound: soft tyres get a lower, stiffer peak-grip setup, hard tyres get a
+// softer, cooler setup that protects them and adds heat, and intermediate or
+// wet tyres get the rain moves the weather layer did not already apply.
+// Medium is the neutral compound: the base setup already suits it.
+
+export type TyreChoiceInput = "auto" | "soft" | "medium" | "hard" | "intermediate" | "wet";
+export type TyreCompound = Exclude<TyreChoiceInput, "auto">;
+
+export interface TyreChoiceResult {
+  /** Compound the setup is tuned for. */
+  compound: TyreCompound;
+  /** Display name, for example "Medium". */
+  label: string;
+  /** One sentence saying why this compound was picked. */
+  reason: string;
+  /** True when the driver picked the compound, false when the generator picked it. */
+  chosen_by_driver: boolean;
+}
+
+export const TYRE_CHOICE_LABELS: Record<TyreCompound, string> = {
+  soft: "Soft",
+  medium: "Medium",
+  hard: "Hard",
+  intermediate: "Intermediate",
+  wet: "Wet",
+};
+
+export function isTyreCompound(value: unknown): value is TyreCompound {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(TYRE_CHOICE_LABELS, value);
+}
+
+export function resolveTyreChoice(params: {
+  conditions?: WeatherCondition | string | null;
+  sessionType?: SessionType | string | null;
+  archetype?: TrackArchetype | string | null;
+  requested?: string | null;
+}): TyreChoiceResult {
+  const { conditions, sessionType, archetype, requested } = params;
+
+  if (isTyreCompound(requested)) {
+    const label = TYRE_CHOICE_LABELS[requested];
+    return {
+      compound: requested,
+      label,
+      reason: `You chose ${label.toLowerCase()} tyres, so the setup is tuned for them.`,
+      chosen_by_driver: true,
+    };
+  }
+
+  if (conditions === "wet") {
+    return {
+      compound: "wet",
+      label: TYRE_CHOICE_LABELS.wet,
+      reason: "Wet conditions: full wet tyres clear standing water and give the most grip.",
+      chosen_by_driver: false,
+    };
+  }
+  if (conditions === "mixed") {
+    return {
+      compound: "intermediate",
+      label: TYRE_CHOICE_LABELS.intermediate,
+      reason: "Mixed conditions: intermediate tyres work on a damp or drying track.",
+      chosen_by_driver: false,
+    };
+  }
+  if (sessionType === "race" || sessionType === "sprint") {
+    if (archetype === "street_circuit" || archetype === "high_kerb") {
+      return {
+        compound: "hard",
+        label: TYRE_CHOICE_LABELS.hard,
+        reason: "Dry race at a high-wear circuit: hard tyres last longer over a stint.",
+        chosen_by_driver: false,
+      };
+    }
+    return {
+      compound: "medium",
+      label: TYRE_CHOICE_LABELS.medium,
+      reason: "Dry race: medium tyres balance grip and tyre life.",
+      chosen_by_driver: false,
+    };
+  }
+  return {
+    compound: "soft",
+    label: TYRE_CHOICE_LABELS.soft,
+    reason: "Dry short run: soft tyres give the most grip for a fast lap.",
+    chosen_by_driver: false,
+  };
+}
+
+interface TyreChoiceMove {
+  param_key: string;
+  /** Share of the legal span moved. */
+  fraction: number;
+  reason: string;
+}
+
+// First-pass tuning, not measured telemetry: expect to adjust these
+// coefficients once they have been driven.
+const SOFT_TYRE_MOVES: TyreChoiceMove[] = [
+  { param_key: "front_wing_aero", fraction: 0.03, reason: "a little more front wing uses the soft tyre's peak grip" },
+  { param_key: "rear_wing_aero", fraction: 0.03, reason: "a little more rear wing uses the soft tyre's peak grip" },
+  { param_key: "front_ride_height", fraction: -0.05, reason: "a lower front ride height adds downforce for peak grip on softs" },
+  { param_key: "rear_ride_height", fraction: -0.05, reason: "a lower rear ride height adds downforce for peak grip on softs" },
+  { param_key: "front_suspension", fraction: -0.04, reason: "stiffer front springs sharpen response on softs" },
+  { param_key: "rear_suspension", fraction: -0.04, reason: "stiffer rear springs sharpen response on softs" },
+  { param_key: "front_arb", fraction: 0.03, reason: "a stiffer front anti-roll bar sharpens turn-in on softs" },
+  { param_key: "rear_arb", fraction: 0.03, reason: "a stiffer rear anti-roll bar sharpens rotation on softs" },
+];
+
+const HARD_TYRE_MOVES: TyreChoiceMove[] = [
+  { param_key: "front_wing_aero", fraction: 0.02, reason: "a little more front wing protects the harder tyre over a stint" },
+  { param_key: "rear_wing_aero", fraction: 0.04, reason: "more rear wing protects the harder tyre over a long run" },
+  { param_key: "front_arb", fraction: -0.05, reason: "a softer front anti-roll bar adds mechanical grip on hard tyres" },
+  { param_key: "rear_arb", fraction: -0.05, reason: "a softer rear anti-roll bar adds mechanical grip on hard tyres" },
+  { param_key: "front_suspension", fraction: 0.03, reason: "softer front springs help the hard tyre work over bumps and kerbs" },
+  { param_key: "rear_suspension", fraction: 0.03, reason: "softer rear springs help the hard tyre work over bumps and kerbs" },
+  { param_key: "front_left_tyre_pressure", fraction: -0.03, reason: "lower front-left pressure adds heat to the hard tyre and grows the contact patch" },
+  { param_key: "front_right_tyre_pressure", fraction: -0.03, reason: "lower front-right pressure adds heat to the hard tyre and grows the contact patch" },
+  { param_key: "rear_left_tyre_pressure", fraction: -0.03, reason: "lower rear-left pressure adds heat to the hard tyre and grows the contact patch" },
+  { param_key: "rear_right_tyre_pressure", fraction: -0.03, reason: "lower rear-right pressure adds heat to the hard tyre and grows the contact patch" },
+];
+
+// Sits above the largest tyre-choice fraction (0.10) so no move is capped.
+const MAX_TYRE_CHOICE_DELTA_FRACTION = 0.12;
+
+export function applyTyreChoiceBias(params: {
+  base: GeneratedRecommendation;
+  paramRanges: ParamRange[];
+  overrides: TrackOverride[];
+  choice: TyreChoiceResult;
+  conditions?: WeatherCondition | string | null;
+}): GeneratedRecommendation {
+  const { base, paramRanges, overrides, choice, conditions } = params;
+  const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
+  const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
+  const adjustments: DeltaAdjustment[] = [];
+
+  if (choice.compound === "soft" || choice.compound === "hard") {
+    const moves = choice.compound === "soft" ? SOFT_TYRE_MOVES : HARD_TYRE_MOVES;
+    for (const move of moves) {
+      const range = rangeByKey.get(move.param_key);
+      if (!range || !base.rationale[move.param_key]) continue;
+      const override = overrideByKey.get(move.param_key) ?? null;
+      const { min, max } = resolveBounds(range, override);
+      const span = max - min;
+      if (!(span > 0)) continue;
+      const delta = move.fraction * span;
+      if (!moveCanApply({ base, rangeByKey, overrideByKey, paramKey: move.param_key, delta, maxDeltaFraction: MAX_TYRE_CHOICE_DELTA_FRACTION })) {
+        continue;
+      }
+      adjustments.push({
+        param_key: move.param_key,
+        delta,
+        reason: `${choice.label} tyres: ${move.reason}.`,
+      });
+    }
+  }
+
+  if (choice.compound === "intermediate" || choice.compound === "wet") {
+    // Rain moves the weather layer has not applied yet: wet conditions already
+    // ran them at full scale, mixed conditions at half scale.
+    const weatherScale = conditions === "wet" ? 1 : conditions === "mixed" ? 0.5 : 0;
+    const tyreScale = choice.compound === "wet" ? 1 : 0.5;
+    const extraScale = tyreScale - weatherScale;
+    if (extraScale > 0) {
+      for (const move of WET_WEATHER_MOVES) {
+        const range = rangeByKey.get(move.param_key);
+        if (!range || !base.rationale[move.param_key]) continue;
+        const override = overrideByKey.get(move.param_key) ?? null;
+        const { min, max } = resolveBounds(range, override);
+        const span = max - min;
+        if (!(span > 0)) continue;
+        const step = range.step > 0 ? range.step : 1;
+        let delta = move.fraction * span * extraScale;
+        if (extraScale !== 1) {
+          const steps = Math.trunc(delta / step);
+          delta = Number((steps * step).toFixed(decimalsFor(step)));
+        }
+        if (!Number.isFinite(delta) || delta === 0) continue;
+        if (!moveCanApply({ base, rangeByKey, overrideByKey, paramKey: move.param_key, delta, maxDeltaFraction: MAX_TYRE_CHOICE_DELTA_FRACTION })) {
+          continue;
+        }
+        adjustments.push({
+          param_key: move.param_key,
+          delta,
+          reason: `${choice.label} tyres: ${move.reason}.`,
+        });
+      }
+    }
+  }
+
+  if (adjustments.length === 0) return base;
+
+  return applyDeltas({
+    base,
+    paramRanges,
+    overrides,
+    adjustments,
+    origin: "tyre_choice_adjusted",
+    maxDeltaFraction: MAX_TYRE_CHOICE_DELTA_FRACTION,
+    modelSuffix: `tyre-choice-${choice.compound}-v1`,
+    confidenceMultiplier: 1.0,
+    layer: "tyre choice",
   });
 }
 

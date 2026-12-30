@@ -13,6 +13,9 @@ import {
   applyBalanceTargetBias,
   applyTrackFeedbackBias,
   applyWeatherBias,
+  applyTyreChoiceBias,
+  resolveTyreChoice,
+  isTyreCompound,
   applyCoachValuesBias,
   summarizeTrackFeedback,
   feedbackMoves,
@@ -72,6 +75,9 @@ interface RecommendRequestBody {
   // (param_key -> target value). A direct request: each named slider moves to
   // its target, clamped to the legal range.
   coach_values?: Record<string, number> | null;
+  // Tyre compound the setup is tuned for. "auto" or null lets the generator
+  // pick one from the conditions, session type and track archetype.
+  tyre_compound?: 'auto' | 'soft' | 'medium' | 'hard' | 'intermediate' | 'wet' | null;
 }
 
 const CONDITIONS = ['dry', 'wet', 'mixed'] as const;
@@ -117,6 +123,7 @@ export async function POST(req: NextRequest) {
     career_driver_id = null,
     balance_target = null,
     coach_values = null,
+    tyre_compound = null,
   } = body;
 
   if (balance_target != null && !BALANCE_TARGETS.includes(balance_target as (typeof BALANCE_TARGETS)[number])) {
@@ -155,6 +162,16 @@ export async function POST(req: NextRequest) {
   ) {
     return NextResponse.json(
       { error: 'coach_values must be an object of param_key -> number or null' },
+      { status: 400 }
+    );
+  }
+  if (
+    tyre_compound != null &&
+    tyre_compound !== 'auto' &&
+    !isTyreCompound(tyre_compound)
+  ) {
+    return NextResponse.json(
+      { error: 'tyre_compound must be one of: auto, soft, medium, hard, intermediate, wet' },
       { status: 400 }
     );
   }
@@ -337,6 +354,24 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // Tyre choice: "auto" (or null) picks a compound from conditions, session
+  // type and track archetype; a driver pick is used as given. The setup is
+  // tuned for that compound, after the weather layer so rain moves are not
+  // applied twice.
+  const tyreChoice = resolveTyreChoice({
+    conditions,
+    sessionType: session_type,
+    archetype: trackArchetype,
+    requested: tyre_compound === 'auto' ? null : tyre_compound,
+  });
+  engineResult = applyTyreChoiceBias({
+    base: engineResult,
+    paramRanges,
+    overrides,
+    choice: tyreChoice,
+    conditions,
+  });
+
   // Layer the deterministic team/driver bias on top, only if either source
   // was actually requested and resolved to a real row.
   if (teamTraits || careerDriverStats) {
@@ -506,7 +541,12 @@ export async function POST(req: NextRequest) {
     })
     .filter((s): s is TestPlanStep => s !== null)
     .slice(0, 3);
-  const telemetryInsights: string[] = [...telemetryFacts.insights];
+  // The tyre choice is the first insight line so the page can read it back
+  // from a saved setup (no extra database column is needed).
+  const telemetryInsights: string[] = [
+    `Tyre choice: ${tyreChoice.label}. ${tyreChoice.reason}`,
+    ...telemetryFacts.insights,
+  ];
   const coachMoves: string[] = [];
   for (const key of Object.keys(coachValues)) {
     const from = preCoachSetup[key];
