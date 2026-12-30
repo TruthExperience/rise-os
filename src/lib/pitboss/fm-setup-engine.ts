@@ -515,6 +515,39 @@ export function optimalRanges(feedbackForBias: FmFeedbackPoint[]): Interval[] {
   return ranges;
 }
 
+export interface NextFeedbackHint {
+  bias: FmBiasKey;
+  /** Combined width (0..1) of this bias's still-allowed interval(s); wider means more room for feedback to narrow the search. */
+  uncertainty: number;
+  /** True when this bias has no usable feedback yet. */
+  unrated: boolean;
+}
+
+/**
+ * Which bias feedback would narrow the search most: the first unrated bias
+ * (its allowed band is still the whole 0-1 range), else the rated bias with
+ * the widest remaining allowed band. Null when every bias is already pinned
+ * to a single point or the feedback contradicts itself.
+ */
+export function nextFeedbackHint(feedbackByBias: FmFeedbackByBias): NextFeedbackHint | null {
+  let best: NextFeedbackHint | null = null;
+  for (const biasKey of FM_BIAS_ORDER) {
+    const points = (feedbackByBias[biasKey] ?? []).filter((p) => p.feedback !== "unknown");
+    const ranges = optimalRanges(feedbackByBias[biasKey] ?? []);
+    const uncertainty = ranges.reduce((sum, [a, b]) => sum + (b - a), 0);
+    if (!(uncertainty > 1e-6)) continue;
+    const unrated = points.length === 0;
+    if (
+      !best ||
+      (unrated && !best.unrated) ||
+      (unrated === best.unrated && uncertainty > best.uncertainty)
+    ) {
+      best = { bias: biasKey, uncertainty, unrated };
+    }
+  }
+  return best;
+}
+
 // ---------------------------------------------------------------------------
 // Per-circuit starting preset — downforce lean
 // ---------------------------------------------------------------------------

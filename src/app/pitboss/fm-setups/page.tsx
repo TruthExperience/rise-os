@@ -41,6 +41,7 @@ interface CalculateResponse {
   best_setup: Record<FmSetupParamKey, number> | null
   candidates: { setup: Record<FmSetupParamKey, number>; diff: number }[]
   broken_feedback?: { bias: FmBiasKey; value: number; feedback: FmFeedbackValue }[]
+  next_feedback?: { bias: FmBiasKey; uncertainty: number; unrated: boolean } | null
   current_feedback: Record<FmBiasKey, { value: number; feedback: FmFeedbackValue }[]>
 }
 
@@ -647,6 +648,15 @@ export default function FmSetupsPage() {
                             .map((b) => `${BIAS_LABELS[b.bias] ?? b.bias} ${FEEDBACK_LABELS[b.feedback] ?? b.feedback}`)
                             .join(', ')}
                           . If a rating was wrong or is out of date, use Reset Feedback.
+                        </p>
+                      )}
+                      {lane.result.next_feedback && (
+                        <p className="text-white/40 text-[11px] mt-3 leading-relaxed">
+                          Next rating that narrows the search most:{' '}
+                          <span className="text-white/70">
+                            {BIAS_LABELS[lane.result.next_feedback.bias] ?? lane.result.next_feedback.bias}
+                          </span>
+                          {lane.result.next_feedback.unrated ? ' (not rated yet).' : ' (still has the widest allowed range).'}
                         </p>
                       )}
                       {lane.markOptimalError && (

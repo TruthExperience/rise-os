@@ -534,6 +534,9 @@ export default function RaceEngineerPanel({
                   : `(${plan.cleanLaps} clean lap${plan.cleanLaps === 1 ? "" : "s"}; consistency needs 2 clean laps)`}
               </span>
             )}
+            {plan.theoreticalBestLap != null && (
+              <span>Theoretical: {plan.theoreticalBestLap.toFixed(3)}s (best sectors)</span>
+            )}
           </div>
         </>
       )}

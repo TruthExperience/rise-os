@@ -37,6 +37,10 @@ export interface EngineerLap {
   fuelUsedKg: number | null; // burned over the lap
   wearPct: number | null; // average tyre wear (0-100) at the last frame
   wearAddedPct: number | null; // average wear added over the lap
+  /** Sector times in seconds when the lap carries them (uploaded laps). */
+  sector1?: number | null;
+  sector2?: number | null;
+  sector3?: number | null;
 }
 
 export interface EngineerStint {
@@ -66,6 +70,10 @@ export interface RaceEngineerPlan {
   fuelLaps: number | null;
   /** Laps left on the current tyres at the last recorded lap, by recent wear. Null when unknown. */
   tyreLapsLeft: number | null;
+  /** Theoretical best lap: fastest valid time in each sector, added together. Null when sector times are missing. */
+  theoreticalBestLap: number | null;
+  /** Fastest valid sector times used for the theoretical best lap. Null when unavailable. */
+  bestSectorTimes: { sector1: number; sector2: number; sector3: number } | null;
 }
 
 export interface RaceEngineerOptions {
@@ -175,6 +183,9 @@ export function engineerLapsFromSession(session: TelemetrySession): EngineerLap[
       fuelUsedKg,
       wearPct,
       wearAddedPct,
+      sector1: lap.sector1 > 0 ? lap.sector1 : null,
+      sector2: lap.sector2 > 0 ? lap.sector2 : null,
+      sector3: lap.sector3 > 0 ? lap.sector3 : null,
     };
   });
 }
@@ -209,6 +220,8 @@ export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOpti
       raceLaps,
       fuelLaps: null,
       tyreLapsLeft: null,
+      theoreticalBestLap: null,
+      bestSectorTimes: null,
     };
   }
 
@@ -456,6 +469,28 @@ export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOpti
       : null;
   const pitStops = Math.max(0, stints.length - 1);
 
+  // Theoretical best lap: fastest valid time in each sector, added together.
+  // Shows how much lap time is left in the driver's own best sectors.
+  let bestS1: number | null = null;
+  let bestS2: number | null = null;
+  let bestS3: number | null = null;
+  for (const l of ordered) {
+    if (!l.valid) continue;
+    const s1 = l.sector1 != null && l.sector1 > 0 ? l.sector1 : null;
+    const s2 = l.sector2 != null && l.sector2 > 0 ? l.sector2 : null;
+    const s3 = l.sector3 != null && l.sector3 > 0 ? l.sector3 : null;
+    if (s1 != null && (bestS1 == null || s1 < bestS1)) bestS1 = s1;
+    if (s2 != null && (bestS2 == null || s2 < bestS2)) bestS2 = s2;
+    if (s3 != null && (bestS3 == null || s3 < bestS3)) bestS3 = s3;
+  }
+  const bestSectorTimes =
+    bestS1 != null && bestS2 != null && bestS3 != null
+      ? { sector1: bestS1, sector2: bestS2, sector3: bestS3 }
+      : null;
+  const theoreticalBestLap = bestSectorTimes
+    ? bestSectorTimes.sector1 + bestSectorTimes.sector2 + bestSectorTimes.sector3
+    : null;
+
   // Closing summary call on the last recorded lap: pace, consistency,
   // stops and stints in one radio line.
   const lastLapNum = ordered[ordered.length - 1].lapNum;
@@ -471,6 +506,13 @@ export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOpti
     );
   } else if (averageLap != null) {
     summary.push(`average clean lap ${fmtLapTime(averageLap)} (${cleanLaps} lap${cleanLaps === 1 ? "" : "s"})`);
+  }
+  if (theoreticalBestLap != null) {
+    const gap = bestLap != null ? bestLap - theoreticalBestLap : null;
+    summary.push(
+      `theoretical best ${fmtLapTime(theoreticalBestLap)} from best sectors` +
+        (gap != null && gap > 0.0005 ? ` (${gap.toFixed(3)}s faster than your best lap)` : "")
+    );
   }
   summary.push(`${pitStops} pit stop${pitStops === 1 ? "" : "s"}`);
   summary.push(
@@ -493,5 +535,7 @@ export function buildRaceEngineer(laps: EngineerLap[], options: RaceEngineerOpti
     raceLaps,
     fuelLaps: lastFuelLaps,
     tyreLapsLeft: lastTyreLapsLeft,
+    theoreticalBestLap,
+    bestSectorTimes,
   };
 }
