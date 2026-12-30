@@ -668,3 +668,166 @@ export function wetStartingSetup(
   }
   return { setup: out, source: "wet_preset" };
 }
+
+// ---------------------------------------------------------------------------
+// Known driver preferences — per-driver starting point
+// ---------------------------------------------------------------------------
+//
+// F1 Manager gives each driver a slightly different ideal balance, so the
+// same starting setup can be good for one driver and bad for the other. This
+// table holds small bias shifts for well-known drivers based on their usual
+// real-world preference. It only moves the starting point for a new session:
+// once the driver reports feedback on a setup, that feedback and the current
+// setup own the anchor as before.
+//
+// biasShift is in normalized bias units (0-1 scale, neutral is 0.5). The
+// precomputed inverse matrix CAR_SETUP_EFFECT converts it to a normalized
+// slider shift, which is capped per slider, clamped to the slider range and
+// snapped to its step grid. Unknown names return no match and keep the same
+// start as before.
+
+export interface FmDriverPreference {
+  name: string;
+  aliases: string[];
+  summary: string;
+  biasShift: Partial<Record<FmBiasKey, number>>;
+}
+
+const MAX_DRIVER_PREFERENCE_SHIFT = 0.12;
+
+const FM_DRIVER_PREFERENCES: FmDriverPreference[] = [
+  {
+    name: "Max Verstappen",
+    aliases: ["max verstappen", "verstappen"],
+    summary: "sharp front end, strong rotation and confident entry",
+    biasShift: { oversteer: 0.012, braking: 0.006, cornering: 0.01, traction: 0.004, straights: 0.002 },
+  },
+  {
+    name: "Sergio Perez",
+    aliases: ["sergio perez", "checo perez", "checo", "perez"],
+    summary: "stable rear, late braking and strong traction",
+    biasShift: { oversteer: -0.012, braking: 0.012, cornering: 0.002, traction: 0.012 },
+  },
+  {
+    name: "Valtteri Bottas",
+    aliases: ["valtteri bottas", "bottas"],
+    summary: "sharp front end and rotation for qualifying",
+    biasShift: { oversteer: 0.02, braking: 0.002, cornering: 0.012, straights: 0.004 },
+  },
+  {
+    name: "Lewis Hamilton",
+    aliases: ["lewis hamilton", "hamilton"],
+    summary: "late braking, smooth inputs and strong traction",
+    biasShift: { oversteer: -0.004, braking: 0.014, cornering: 0.004, traction: 0.01 },
+  },
+  {
+    name: "Charles Leclerc",
+    aliases: ["charles leclerc", "leclerc"],
+    summary: "sharp front end and aggressive rotation on entry",
+    biasShift: { oversteer: 0.012, braking: 0.006, cornering: 0.01, straights: 0.004 },
+  },
+  {
+    name: "Carlos Sainz",
+    aliases: ["carlos sainz", "sainz"],
+    summary: "stable rear, smooth inputs and strong traction",
+    biasShift: { oversteer: -0.008, braking: 0.004, cornering: 0.004, traction: 0.012 },
+  },
+  {
+    name: "Lando Norris",
+    aliases: ["lando norris", "norris"],
+    summary: "smooth cornering with a stable rear",
+    biasShift: { oversteer: -0.002, braking: 0.008, cornering: 0.012, traction: 0.006, straights: 0.002 },
+  },
+  {
+    name: "Oscar Piastri",
+    aliases: ["oscar piastri", "piastri"],
+    summary: "smooth, strong cornering and stable entry",
+    biasShift: { oversteer: 0.004, braking: 0.006, cornering: 0.01, traction: 0.006 },
+  },
+  {
+    name: "Fernando Alonso",
+    aliases: ["fernando alonso", "alonso"],
+    summary: "sharp front end, late braking and rotation",
+    biasShift: { oversteer: 0.01, braking: 0.012, cornering: 0.006, traction: 0.004 },
+  },
+  {
+    name: "George Russell",
+    aliases: ["george russell", "russell"],
+    summary: "sharp qualifying front end",
+    biasShift: { oversteer: 0.008, braking: 0.004, cornering: 0.01, straights: 0.004 },
+  },
+  {
+    name: "Pierre Gasly",
+    aliases: ["pierre gasly", "gasly"],
+    summary: "sharp front end and rotation on entry",
+    biasShift: { oversteer: 0.01, braking: 0.006, cornering: 0.008, straights: 0.002 },
+  },
+  {
+    name: "Alexander Albon",
+    aliases: ["alexander albon", "alex albon", "albon"],
+    summary: "stable rear and strong traction",
+    biasShift: { oversteer: -0.008, braking: 0.006, cornering: 0.004, traction: 0.01 },
+  },
+];
+
+function normalizeDriverName(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+export function knownDriverPreferenceFor(
+  driverName: string | null | undefined,
+): FmDriverPreference | null {
+  const normalized = normalizeDriverName(driverName ?? "");
+  if (!normalized) return null;
+  const tokens = normalized.split(" ");
+  for (const pref of FM_DRIVER_PREFERENCES) {
+    for (const alias of pref.aliases) {
+      const aliasTokens = alias.split(" ");
+      if (aliasTokens.length === 1) {
+        if (tokens.includes(alias)) return pref;
+      } else if (normalized === alias || normalized.includes(alias)) {
+        return pref;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Applies a known driver's preference to a starting setup. Returns the base
+ * setup unchanged and preference null when the name is not in the table.
+ */
+export function startingSetupForDriver(params: {
+  ranges: FmParamRange[];
+  baseSetup: Record<FmSetupParamKey, number>;
+  driverName?: string | null;
+}): { setup: Record<FmSetupParamKey, number>; preference: FmDriverPreference | null } {
+  const { ranges, baseSetup, driverName } = params;
+  const preference = knownDriverPreferenceFor(driverName);
+  if (!preference) return { setup: baseSetup, preference: null };
+
+  const rbk = rangesByKey(ranges);
+  const out = {} as Record<FmSetupParamKey, number>;
+  for (const key of FM_SETUP_PARAM_ORDER) {
+    const range = rbk[key];
+    const baseNorm = rawToNormalized(baseSetup[key], range);
+    const inverseRow = CAR_SETUP_EFFECT[key];
+    const rawShift = FM_BIAS_ORDER.reduce(
+      (sum, biasKey, idx) => sum + inverseRow[idx] * (preference.biasShift[biasKey] ?? 0),
+      0,
+    );
+    const shift = Math.max(
+      -MAX_DRIVER_PREFERENCE_SHIFT,
+      Math.min(MAX_DRIVER_PREFERENCE_SHIFT, rawShift),
+    );
+    const targetNorm = Math.max(0, Math.min(1, baseNorm + shift));
+    const stepIndex = Math.round(targetNorm * stepsFor(range));
+    out[key] = Number(stepIndexToRaw(stepIndex, range).toFixed(4));
+  }
+  return { setup: out, preference };
+}

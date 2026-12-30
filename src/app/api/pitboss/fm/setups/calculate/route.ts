@@ -5,6 +5,7 @@ import {
   setupToBiasKeyed,
   neutralAnchorBias,
   startingSetupForLean,
+  startingSetupForDriver,
   wetStartingSetup,
   FM_BIAS_ORDER,
   FM_SETUP_PARAM_ORDER,
@@ -194,7 +195,11 @@ export async function POST(req: NextRequest) {
   // Plain note shown to the driver when this call built a wet starting preset
   // because the circuit has no wet memory yet. Null on the dry path.
   let startNote: string | null = null;
-  if (Object.keys(currentValues).length === FM_SETUP_PARAM_ORDER.length) {
+  // Plain note shown when this lane's starting setup was tuned to a known
+  // driver preference (Sergio Perez, Valtteri Bottas, etc.).
+  let driverPreferenceNote: string | null = null;
+  const hasCurrentSetup = Object.keys(currentValues).length === FM_SETUP_PARAM_ORDER.length;
+  if (hasCurrentSetup) {
     anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(currentValues, ranges)[k]);
     anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => currentValues[key]);
   } else {
@@ -254,6 +259,26 @@ export async function POST(req: NextRequest) {
       } else {
         anchorBias = neutralAnchorBias();
       }
+    }
+  }
+
+  // Starting point for a new lane: move the base anchor slightly toward a
+  // known driver's preferred balance. Skipped once the driver has a current
+  // setup, so tie-breaking stays close to what they actually ran.
+  if (!hasCurrentSetup && anchorSetup && anchorSetup.length === FM_SETUP_PARAM_ORDER.length) {
+    const baseSetup = Object.fromEntries(
+      FM_SETUP_PARAM_ORDER.map((key, i) => [key, anchorSetup![i]]),
+    ) as Record<FmSetupParamKey, number>;
+    const preferred = startingSetupForDriver({
+      ranges,
+      baseSetup,
+      driverName: driver_slot_name ?? session.driver_slot_name,
+    });
+    if (preferred.preference) {
+      const preferredBias = setupToBiasKeyed(preferred.setup, ranges);
+      anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => preferred.setup[key]);
+      anchorBias = FM_BIAS_ORDER.map((key) => preferredBias[key]);
+      driverPreferenceNote = `Start tuned for ${preferred.preference.name}: ${preferred.preference.summary}.`;
     }
   }
 
@@ -339,6 +364,8 @@ export async function POST(req: NextRequest) {
         next_feedback: nextFeedbackHint(currentFeedback),
         // Plain note when a wet starting preset was built for this call.
         start_note: startNote,
+        // Plain note when the starting setup used a known driver preference.
+        driver_preference_note: driverPreferenceNote,
         current_feedback: currentFeedback,
       },
       { status: 200 },
