@@ -1900,7 +1900,10 @@ export function applyTrackArchetypeBias(params: {
 // than inferred traits) and is meant to shape the setup meaningfully from
 // the first generation, not just nudge it. Raised to 0.22, then to 0.32
 // because drivers said the profile barely showed in the setup.
+// The cap is a safety ceiling: the weights below set the real move, and
+// STYLE_WEIGHT_SCALE enlarges them so the profile shows clearly in the setup.
 const MAX_STYLE_DELTA_FRACTION = 0.32;
+const STYLE_WEIGHT_SCALE = 1.5;
 
 export type CarFeelPreference =
   | "loose_oversteer"
@@ -1979,6 +1982,9 @@ export function applyDriverStyleBias(params: {
   const map = CAR_FEEL_PARAM_MAP[carFeelPreference];
   if (!map || Object.keys(map).length === 0) return base;
 
+  const scaledMap: ParamWeightMap = Object.fromEntries(
+    Object.entries(map).map(([key, weight]) => [key, (weight ?? 0) * STYLE_WEIGHT_SCALE])
+  );
   const adjustments = accumulateWeightedDeltas({
     paramRanges,
     overrides,
@@ -1986,7 +1992,7 @@ export function applyDriverStyleBias(params: {
       {
         label: `driver style ${carFeelPreference.replace(/_/g, " ")}`,
         normalizedValue: 1,
-        map,
+        map: scaledMap,
       },
     ],
   });

@@ -4,9 +4,10 @@
 // names. Kept in its own small module so the setup generator page (client)
 // and the setup engine (server) read the same rules.
 //
-// F2 rules differ from F1. F2 has super soft, soft, medium and wet tyres, and
-// no intermediate (F1 25 patch 1.13 updated the F2 compounds for the 2025
-// season). In F2 career the game gives the tyres for
+// F2 rules differ from F1. F2 has hard, medium, soft, super soft and wet tyres,
+// and no intermediate (F1 25 patch 1.13 updated the F2 compounds for the 2025
+// season; Pirelli nominates two dry compounds per round, and hard is one of
+// them at some rounds, for example Bahrain, Silverstone and Qatar in 2025). In F2 career the game gives the tyres for
 // each round and session and does not let the driver pick freely (EA forum
 // reports: F1 23 feature-race tyres forced, F1 25 F2 driver career FP at
 // Monaco forced wet tyres in the dry). So the generator does not offer an
@@ -53,9 +54,10 @@ export interface TyreChoiceRule {
   lockedDryNote?: string;
 }
 
-// F2 runs super soft, soft, medium and wet tyres (the game's F2 compounds start
-// with "f2", for example "f2SuperSoft"). No intermediate. Hard stays in the
-// list only because some F2 telemetry data uses it.
+// F2 runs hard, medium, soft, super soft and wet tyres across the season (the
+// game's F2 compounds start with "f2", for example "f2SuperSoft"). No
+// intermediate. Pirelli picks two dry compounds for each round, so not every
+// round has a hard, but F2 does have hard tyres.
 const F2_COMPOUNDS: TyreCompound[] = ["supersoft", "soft", "medium", "hard", "wet"];
 const F1_COMPOUNDS: TyreCompound[] = ["soft", "medium", "hard", "intermediate", "wet"];
 
@@ -74,7 +76,7 @@ export function getTyreChoiceRule(params: {
       compounds: F2_COMPOUNDS,
       dryCompoundLocked: true,
       note:
-        "F2 has super soft, soft, medium and wet tyres, with no intermediate. F2 career locks the tyres to the set your game gives you for the round and session. " +
+        "F2 has hard, medium, soft, super soft and wet tyres, with no intermediate. The dry compounds change by round, so the hard tyre only appears at some rounds. F2 career locks the tyres to the set your game gives you for the round and session. " +
         "Pick the compound your game gives you, or leave Auto so the setup is not tuned for one tyre.",
       lockedDryNote:
         "F2 career locks the tyres to the set your game gives you, so the setup is not tuned for a softer or harder dry tyre. " +

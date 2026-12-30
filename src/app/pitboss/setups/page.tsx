@@ -1281,7 +1281,7 @@ export default function SetupsPage() {
           <SectionHeader title="Balance Target" />
           <div className="flex flex-wrap gap-2">
             {([
-              ['neutral', 'Neutral'],
+              ['neutral', 'Balanced'],
               ['more_front_grip', 'More Front Grip'],
               ['more_rear_grip', 'More Rear Grip'],
               ['maximum_downforce', 'Maximum Downforce'],
