@@ -197,6 +197,11 @@ export type PbSetupFeedbackResult = {
   summary:      string;
   raw?:         string;
   parse_error?: boolean;
+  /**
+   * Parc fermé only: moves the worker dropped or the model reported on
+   * sliders parc fermé does not allow. They never enter `adjustments`.
+   */
+  parc_ferme_held_back?: Array<{ param_key: string; delta: number; reasoning?: string }>;
   model:        string;
   provider:     string;
   league:       string;

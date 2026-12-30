@@ -364,7 +364,36 @@ export async function POST(
     : null;
   // Substitutes for an at-limit move on a blocked slider never run in parc
   // fermé, so these plans hold only moves the model made on a blocked slider.
-  const parcFermeBlocked: ParcFermeBlockedMove[] = parcFermePlan?.blocked ?? [];
+  // The worker also drops moves on blocked sliders (and the model can report
+  // them in held_back_moves); it returns those as parc_ferme_held_back. Use
+  // that list for parc_ferme_blocked, and add any plan-level blocked move the
+  // worker list does not already name. One entry per slider, summed if both
+  // lists name the same slider.
+  const parcFermeBlockedByKey = new Map<string, ParcFermeBlockedMove>();
+  const addBlocked = (move: { param_key: string; delta: number; reason?: string; reasoning?: string }) => {
+    if (typeof move.param_key !== 'string' || !move.param_key) return;
+    if (typeof move.delta !== 'number' || !Number.isFinite(move.delta)) return;
+    if (parcFermeAllowed(move.param_key)) return;
+    const reason = move.reason ?? move.reasoning ?? '';
+    const prior = parcFermeBlockedByKey.get(move.param_key);
+    if (prior) {
+      prior.delta = Number((prior.delta + move.delta).toFixed(2));
+      if (reason && !prior.reason.includes(reason)) {
+        prior.reason = prior.reason ? `${prior.reason}; ${reason}` : reason;
+      }
+      return;
+    }
+    parcFermeBlockedByKey.set(move.param_key, {
+      param_key: move.param_key,
+      delta: Number(move.delta.toFixed(2)),
+      reason,
+    });
+  };
+  if (parcFermeOn) {
+    for (const move of llmResult.parc_ferme_held_back ?? []) addBlocked(move);
+    for (const move of parcFermePlan?.blocked ?? []) addBlocked(move);
+  }
+  const parcFermeBlocked: ParcFermeBlockedMove[] = Array.from(parcFermeBlockedByKey.values());
   type EffectiveAdjustment = ValidatedAdjustment & { reason: string };
   const effective: EffectiveAdjustment[] = parcFermePlan
     ? parcFermePlan.adjustments.map((a) => {
