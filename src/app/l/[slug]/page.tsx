@@ -32,7 +32,60 @@ export default async function LeaguePage({ params }: Props) {
   const data = await getPublicLeagueBySlug(params.slug);
   if (!data) notFound();
 
-  const { league, standings, nextRound, schedule, rules, documents } = data;
+  const { league, standings, nextRound, schedule, divisions, rules, documents } = data;
+  type ScheduleRow = (typeof schedule)[number];
+
+  const divisionMeta = new Map(divisions.map((d) => [d.id, d]));
+  function divisionLabel(id: string | null) {
+    if (!id) return "League";
+    const d = divisionMeta.get(id);
+    return (
+      d?.seriesLabel?.trim() ||
+      d?.divisionCode?.trim() ||
+      d?.divisionName?.trim() ||
+      "Division"
+    );
+  }
+  function divisionOrder(id: string | null) {
+    const d = id ? divisionMeta.get(id) : undefined;
+    return d?.tierOrder ?? Number.MAX_SAFE_INTEGER;
+  }
+
+  const scheduleBySeason = new Map<number, Map<string | null, ScheduleRow[]>>();
+  for (const row of schedule) {
+    let divisionRows = scheduleBySeason.get(row.seasonNumber);
+    if (!divisionRows) {
+      divisionRows = new Map();
+      scheduleBySeason.set(row.seasonNumber, divisionRows);
+    }
+    const list = divisionRows.get(row.divisionId) ?? [];
+    list.push(row);
+    divisionRows.set(row.divisionId, list);
+  }
+
+  const groupedSchedule = [...scheduleBySeason.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([seasonNumber, divisionRows]) => ({
+      seasonNumber,
+      divisions: [...divisionRows.entries()]
+        .sort(
+          ([a], [b]) =>
+            divisionOrder(a) - divisionOrder(b) ||
+            divisionLabel(a).localeCompare(divisionLabel(b)),
+        )
+        .map(([divisionId, rows]) => ({
+          divisionId,
+          label: divisionLabel(divisionId),
+          rows: [...rows].sort((a, b) => {
+            const aNum = a.roundNumber ?? Number.MAX_SAFE_INTEGER;
+            const bNum = b.roundNumber ?? Number.MAX_SAFE_INTEGER;
+            if (aNum !== bNum) return aNum - bNum;
+            const aBreak = a.type === "break" ? 1 : 0;
+            const bBreak = b.type === "break" ? 1 : 0;
+            return aBreak - bBreak;
+          }),
+        })),
+    }));
 
   return (
     <main className="min-h-screen bg-rise-black px-4 py-8">
@@ -123,28 +176,60 @@ export default async function LeaguePage({ params }: Props) {
           Schedule
         </p>
         {schedule.length > 0 ? (
-          <div className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/5">
-            {schedule.map((r, i) => (
-              <div
-                key={`${r.seasonNumber}-${r.roundNumber ?? "break"}-${i}`}
-                className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3"
-              >
-                <span className="w-8 text-sm text-white/30">{r.roundNumber ?? "—"}</span>
-                <span className="flex-1 text-white/80">
-                  {r.name ?? "TBD"}
-                  {r.isSprint && (
-                    <span className="ml-2 rounded-full border border-white/10 px-2 py-0.5 text-xs text-white/40">
-                      Sprint
-                    </span>
-                  )}
-                </span>
-                <span className="text-sm text-white/30">
-                  {[r.circuit, r.country].filter(Boolean).join(" · ")}
-                </span>
-                <span className="text-sm text-white/30">
-                  {r.raceDate ? formatRaceDate(r.raceDate) : "TBD"}
-                </span>
-              </div>
+          <div className="flex flex-col gap-6">
+            {groupedSchedule.map((season) => (
+              <section key={season.seasonNumber}>
+                {groupedSchedule.length > 1 && (
+                  <p className="mb-3 text-xs font-bold uppercase tracking-widest text-rise-red">
+                    Season {season.seasonNumber}
+                  </p>
+                )}
+                <div className="flex flex-col gap-4">
+                  {season.divisions.map((division) => (
+                    <div key={division.divisionId ?? "league"}>
+                      {season.divisions.length > 1 && (
+                        <p className="mb-2 text-xs uppercase tracking-wide text-white/40">
+                          {division.label}
+                        </p>
+                      )}
+                      <div className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/5">
+                        {division.rows.map((r, i) => {
+                          const isBreak = r.type === "break";
+                          const rowDate = isBreak
+                            ? r.breakStart
+                            : r.raceDate;
+                          return (
+                            <div
+                              key={`${r.seasonNumber}-${r.divisionId ?? "league"}-${r.roundNumber ?? "break"}-${i}`}
+                              className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3"
+                            >
+                              <span className="w-8 text-sm text-white/30">
+                                {isBreak ? "—" : (r.roundNumber ?? "—")}
+                              </span>
+                              <span className="flex-1 text-white/80">
+                                {isBreak ? (r.breakLabel ?? r.name ?? "Break") : (r.name ?? "TBD")}
+                                {!isBreak && r.isSprint && (
+                                  <span className="ml-2 rounded-full border border-white/10 px-2 py-0.5 text-xs text-white/40">
+                                    Sprint
+                                  </span>
+                                )}
+                              </span>
+                              {!isBreak && (
+                                <span className="text-sm text-white/30">
+                                  {[r.circuit, r.country].filter(Boolean).join(" · ")}
+                                </span>
+                              )}
+                              <span className="text-sm text-white/30">
+                                {rowDate ? formatRaceDate(rowDate) : "TBD"}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
         ) : (
