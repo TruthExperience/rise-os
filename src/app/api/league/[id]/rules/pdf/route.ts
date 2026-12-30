@@ -29,7 +29,7 @@ const BYLAW_NOTE =
 function pitboss() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { db: { schema: 'pitboss' }, global: { fetch: (url, options = {}) => fetch(url, { ...options, cache: 'no-store' }) } },
   )
 }
@@ -37,7 +37,7 @@ function pitboss() {
 function riseOs() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
     { db: { schema: 'rise_os' }, global: { fetch: (url, options = {}) => fetch(url, { ...options, cache: 'no-store' }) } },
   )
 }
