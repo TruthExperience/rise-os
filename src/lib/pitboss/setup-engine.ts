@@ -5,6 +5,16 @@
 // LLM-driven delta layers on top. No Supabase calls in here — routes fetch
 // rows and pass them in, which keeps this testable and reusable.
 
+import {
+  TYRE_CHOICE_LABELS,
+  isTyreCompound,
+  type TyreChoiceRule,
+  type TyreCompound,
+} from "./tyre-choice";
+
+export { TYRE_CHOICE_LABELS, getTyreChoiceRule, isTyreCompound } from "./tyre-choice";
+export type { TyreChoiceRule, TyreCompound } from "./tyre-choice";
+
 export type SessionType = "race" | "qualifying" | "sprint" | "time_trial" | "practice";
 
 export interface ParamRange {
@@ -2351,12 +2361,15 @@ export function applyWeatherBias(params: {
 // wet tyres get the rain moves the weather layer did not already apply.
 // Medium is the neutral compound: the base setup already suits it.
 
-export type TyreChoiceInput = "auto" | "soft" | "medium" | "hard" | "intermediate" | "wet";
-export type TyreCompound = Exclude<TyreChoiceInput, "auto">;
+export type TyreChoiceInput = "auto" | TyreCompound;
 
 export interface TyreChoiceResult {
-  /** Compound the setup is tuned for. */
-  compound: TyreCompound;
+  /**
+   * Compound the setup is tuned for. Null when the class locks the dry
+   * compound (F2) and the driver did not pick one: the setup is left neutral
+   * for tyres instead of being tuned for a compound the game may not give.
+   */
+  compound: TyreCompound | null;
   /** Display name, for example "Medium". */
   label: string;
   /** One sentence saying why this compound was picked. */
@@ -2365,25 +2378,14 @@ export interface TyreChoiceResult {
   chosen_by_driver: boolean;
 }
 
-export const TYRE_CHOICE_LABELS: Record<TyreCompound, string> = {
-  soft: "Soft",
-  medium: "Medium",
-  hard: "Hard",
-  intermediate: "Intermediate",
-  wet: "Wet",
-};
-
-export function isTyreCompound(value: unknown): value is TyreCompound {
-  return typeof value === "string" && Object.prototype.hasOwnProperty.call(TYRE_CHOICE_LABELS, value);
-}
-
 export function resolveTyreChoice(params: {
   conditions?: WeatherCondition | string | null;
   sessionType?: SessionType | string | null;
   archetype?: TrackArchetype | string | null;
   requested?: string | null;
+  rule?: TyreChoiceRule | null;
 }): TyreChoiceResult {
-  const { conditions, sessionType, archetype, requested } = params;
+  const { conditions, sessionType, archetype, requested, rule } = params;
 
   if (isTyreCompound(requested)) {
     const label = TYRE_CHOICE_LABELS[requested];
@@ -2404,10 +2406,30 @@ export function resolveTyreChoice(params: {
     };
   }
   if (conditions === "mixed") {
+    if (rule && !rule.compounds.includes("intermediate")) {
+      return {
+        compound: "wet",
+        label: TYRE_CHOICE_LABELS.wet,
+        reason: "Mixed conditions: this class has no intermediate tyre, so it runs wet tyres on a damp or drying track.",
+        chosen_by_driver: false,
+      };
+    }
     return {
       compound: "intermediate",
       label: TYRE_CHOICE_LABELS.intermediate,
       reason: "Mixed conditions: intermediate tyres work on a damp or drying track.",
+      chosen_by_driver: false,
+    };
+  }
+  if (rule?.dryCompoundLocked) {
+    // F2 gives one dry compound per round and the generator does not know
+    // which one this round uses. Stay neutral until the driver picks it.
+    return {
+      compound: null,
+      label: "Locked compound",
+      reason:
+        rule.lockedDryNote ??
+        "This class locks the dry compound, so the setup is not tuned for one tyre. Pick the compound your game gives you.",
       chosen_by_driver: false,
     };
   }
@@ -2479,12 +2501,16 @@ export function applyTyreChoiceBias(params: {
   conditions?: WeatherCondition | string | null;
 }): GeneratedRecommendation {
   const { base, paramRanges, overrides, choice, conditions } = params;
+  // A locked compound (F2, Auto) applies no tyre tuning so the setup stays
+  // usable with whatever dry compound the game gives.
+  const compound = choice.compound;
+  if (!compound) return base;
   const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
   const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
   const adjustments: DeltaAdjustment[] = [];
 
-  if (choice.compound === "soft" || choice.compound === "hard") {
-    const moves = choice.compound === "soft" ? SOFT_TYRE_MOVES : HARD_TYRE_MOVES;
+  if (compound === "soft" || compound === "hard") {
+    const moves = compound === "soft" ? SOFT_TYRE_MOVES : HARD_TYRE_MOVES;
     for (const move of moves) {
       const range = rangeByKey.get(move.param_key);
       if (!range || !base.rationale[move.param_key]) continue;
@@ -2504,11 +2530,11 @@ export function applyTyreChoiceBias(params: {
     }
   }
 
-  if (choice.compound === "intermediate" || choice.compound === "wet") {
+  if (compound === "intermediate" || compound === "wet") {
     // Rain moves the weather layer has not applied yet: wet conditions already
     // ran them at full scale, mixed conditions at half scale.
     const weatherScale = conditions === "wet" ? 1 : conditions === "mixed" ? 0.5 : 0;
-    const tyreScale = choice.compound === "wet" ? 1 : 0.5;
+    const tyreScale = compound === "wet" ? 1 : 0.5;
     const extraScale = tyreScale - weatherScale;
     if (extraScale > 0) {
       for (const move of WET_WEATHER_MOVES) {
@@ -2546,7 +2572,7 @@ export function applyTyreChoiceBias(params: {
     adjustments,
     origin: "tyre_choice_adjusted",
     maxDeltaFraction: MAX_TYRE_CHOICE_DELTA_FRACTION,
-    modelSuffix: `tyre-choice-${choice.compound}-v1`,
+    modelSuffix: `tyre-choice-${compound}-v1`,
     confidenceMultiplier: 1.0,
     layer: "tyre choice",
   });

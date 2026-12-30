@@ -15,7 +15,6 @@ import {
   applyWeatherBias,
   applyTyreChoiceBias,
   resolveTyreChoice,
-  isTyreCompound,
   applyCoachValuesBias,
   summarizeTrackFeedback,
   feedbackMoves,
@@ -26,6 +25,7 @@ import {
 } from '@/lib/pitboss/setup-engine';
 import { deriveTelemetryInsights } from '@/lib/pitboss/setup-engine-telemetry-insights';
 import { setupParamLabel } from '@/lib/pitboss/setup-labels';
+import { getTyreChoiceRule, isTyreCompound } from '@/lib/pitboss/tyre-choice';
 import {
   fetchParamRanges,
   fetchOverrides,
@@ -172,6 +172,36 @@ export async function POST(req: NextRequest) {
   ) {
     return NextResponse.json(
       { error: 'tyre_compound must be one of: auto, soft, medium, hard, intermediate, wet' },
+      { status: 400 }
+    );
+  }
+
+  // Tyre rules for this car class: F2 runs one locked dry compound per round
+  // and has no intermediate. Fetch the class code so an unavailable compound
+  // is refused here and the setup is not tuned for a tyre the game cannot fit.
+  let carClassCode: string | null = null;
+  let carClassCategory: string | null = null;
+  try {
+    const { data: classRow } = await supabaseAdmin
+      .schema('pitboss')
+      .from('car_classes')
+      .select('code, category')
+      .eq('id', car_class_id)
+      .maybeSingle();
+    if (classRow) {
+      const row = classRow as { code?: string | null; category?: string | null };
+      carClassCode = row.code ?? null;
+      carClassCategory = row.category ?? null;
+    }
+  } catch {
+    // Best effort: with no class row the full F1 compound set is allowed.
+  }
+  const tyreRule = getTyreChoiceRule({ carClassCode, category: carClassCategory });
+  if (isTyreCompound(tyre_compound) && !tyreRule.compounds.includes(tyre_compound)) {
+    return NextResponse.json(
+      {
+        error: `tyre_compound ${tyre_compound} is not available for this car class (allowed: ${tyreRule.compounds.join(', ')})`,
+      },
       { status: 400 }
     );
   }
@@ -363,6 +393,7 @@ export async function POST(req: NextRequest) {
     sessionType: session_type,
     archetype: trackArchetype,
     requested: tyre_compound === 'auto' ? null : tyre_compound,
+    rule: tyreRule,
   });
   engineResult = applyTyreChoiceBias({
     base: engineResult,
