@@ -41,13 +41,17 @@ type Flag = 'is_co_owner' | 'is_commissioner' | 'is_head_steward' | 'is_bsac_chi
 
 const ROLE_RULES: { flag: Flag; match: RegExp; exclude?: RegExp }[] = [
   { flag: 'is_co_owner', match: /co[-\s]?owner/i },
-  // "Owner" roles map to co-owner (full admin): is_owner itself is never mappable.
+  // "Owner", "Directors" and league admins map to co-owner (full admin):
+  // is_owner itself is never mappable.
   { flag: 'is_co_owner', match: /^\W*(league\s*|server\s*)?(owner|founder)s?\W*$/i },
+  { flag: 'is_co_owner', match: /\bdirectors?\b/i },
+  { flag: 'is_co_owner', match: /\badmins?\b/i },
   { flag: 'is_commissioner', match: /commissioner|league\s*(manager|director)/i, exclude: /co[-\s]?commissioner/i },
   { flag: 'is_head_steward', match: /(head|chief|lead)\s*steward/i },
   { flag: 'is_bsac_chief', match: /bsac.*(chief|justice|head)|chief.*bsac/i },
-  { flag: 'is_team_principal', match: /team\s*principal/i },
-  { flag: 'is_steward', match: /steward|marshal/i, exclude: /(head|chief|lead)\s*steward|bsac/i },
+  // Team principals are often named "<Team> TP"; "TP Manager" is staff, not a TP.
+  { flag: 'is_team_principal', match: /team\s*principal|\btp\b/i, exclude: /manager/i },
+  { flag: 'is_steward', match: /steward|marshal|moderator/i, exclude: /(head|chief|lead)\s*steward|bsac/i },
   { flag: 'is_driver', match: /\b(driver|racer)s?\b/i, exclude: /reserve|trial|applicant|aspiring|prospect/i },
 ]
 
