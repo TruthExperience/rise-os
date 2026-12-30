@@ -318,6 +318,86 @@ export function planDivisionChannelFills(
   return [...fills.values()]
 }
 
+export type DivisionChannelRow = {
+  id: string
+  division_code?: string | null
+  division_name?: string | null
+  discord_category_id?: string | null
+  discord_checkin_channel_id?: string | null
+  discord_incident_channel_id?: string | null
+  discord_transcript_channel_id?: string | null
+  discord_verdict_channel_id?: string | null
+}
+
+// Which division does a Discord channel belong to? Used to route a ticket
+// opened in a division's general chat or report channel to that division.
+// Looks at saved channel links first, then the channel's category and name.
+// Returns null when the channel cannot be tied to exactly one division.
+export function divisionForDiscordChannel(
+  divisions: DivisionChannelRow[],
+  channels: NonNullable<GuildSnapshot['channels']>,
+  channelId: string | null | undefined
+): string | null {
+  if (!channelId || divisions.length === 0) return null
+
+  // 1. A saved division channel ID.
+  const direct = divisions.find(
+    (d) =>
+      d.discord_incident_channel_id === channelId ||
+      d.discord_transcript_channel_id === channelId ||
+      d.discord_verdict_channel_id === channelId ||
+      d.discord_checkin_channel_id === channelId
+  )
+  if (direct) return direct.id
+
+  const channel = channels.find((c) => c.id === channelId)
+  if (!channel) return null
+
+  const categories = channels.filter((c) => c.type === 4)
+  const categoryName = new Map(categories.map((c) => [c.id, c.name] as const))
+  const parentName = channel.parent_id ? categoryName.get(channel.parent_id) ?? '' : ''
+  const identities = divisions.map(divisionIdentity)
+  const divisionById = new Map(divisions.map((d) => [d.id, d] as const))
+
+  // 2. A saved category that belongs to only one division.
+  if (channel.parent_id) {
+    const byCategory = divisions.filter((d) => d.discord_category_id === channel.parent_id)
+    if (byCategory.length === 1) return byCategory[0].id
+  }
+
+  // 3. The channel name plus its category names one division
+  // ("div-2-general" or "general" in "Oce Division 2").
+  const matches = divisionsMatching(identities, `${channel.name} ${parentName}`)
+  if (matches.length === 1 && divisionById.has(matches[0].id)) return matches[0].id
+
+  // 4. The category names one division, including number-only categories
+  // such as "{ Division 1 info }" (same rule as planDivisionChannelFills).
+  const categoryDivision = new Map<string, string>()
+  const claimed = new Set<string>()
+  for (const category of categories) {
+    const m = divisionsMatching(identities, category.name)
+    if (m.length !== 1 || !divisionById.has(m[0].id)) continue
+    categoryDivision.set(category.id, m[0].id)
+    claimed.add(m[0].id)
+  }
+  for (const category of categories) {
+    if (categoryDivision.has(category.id)) continue
+    if (!/\b(division|div|tier)\b/i.test(category.name)) continue
+    const numbers = numbersIn(tokensOf(category.name))
+    if (numbers.size !== 1) continue
+    const [number] = [...numbers]
+    const candidates = identities.filter((d) => d.number === number && !claimed.has(d.id))
+    if (candidates.length !== 1 || !divisionById.has(candidates[0].id)) continue
+    categoryDivision.set(category.id, candidates[0].id)
+    claimed.add(candidates[0].id)
+  }
+  if (channel.parent_id && categoryDivision.has(channel.parent_id)) {
+    return categoryDivision.get(channel.parent_id)!
+  }
+
+  return null
+}
+
 // Name patterns for the league's own (not per-division) channels.
 const LEAGUE_NAME_PATTERNS = {
   ticketCategory: /ticket|support|steward|incident|fia/i,
