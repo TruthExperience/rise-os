@@ -278,12 +278,13 @@ export async function fetchFmSetupMemory(
   lowest_rule_break: number;
   possible_setups: number;
   sample_count: number;
+  verified: boolean;
 } | null> {
   const supabase = getSupabase();
   const { data, error } = await supabase
     .schema("pitboss")
     .from("fm_setup_memory")
-    .select("setup_values, lowest_rule_break, possible_setups, sample_count")
+    .select("setup_values, lowest_rule_break, possible_setups, sample_count, verified")
     .eq("circuit_id", circuitId)
     .eq("conditions", conditions)
     .maybeSingle();
@@ -294,27 +295,23 @@ export async function fetchFmSetupMemory(
     lowest_rule_break: number;
     possible_setups: number;
     sample_count: number;
+    verified: boolean;
   } | null;
 }
 
 /**
- * Records a converged setup for a circuit + conditions, but only if it's
- * *strictly* better (lowest_rule_break < what's stored) than the current
- * best — the memory bank should monotonically improve, never churn between
- * differently-anchored setups that happen to tie on rule-break count.
+ * Records a converged setup for a circuit + conditions when it is a better
+ * answer than the stored one:
+ *   - a driver-confirmed (verified) setup is never replaced by a search
+ *     result;
+ *   - fewer rule breaks wins;
+ *   - on the same rule-break count, the tighter fit wins (fewer possible
+ *     setups), so the memory keeps improving after the first 0-break hit
+ *     instead of freezing there forever;
+ *   - anything else is a lateral move (another setup nearest to a different
+ *     driver's anchor) and is ignored.
  *
- * FIX: this previously allowed the write through on a tie
- * (`existing.lowest_rule_break < params.lowestRuleBreak` only blocks
- * strictly-worse results, not equal ones). Many setups can tie at the same
- * rule-break count — including 0 — and each one is the search's "nearest"
- * setup only relative to *that specific driver's* anchor bias (their
- * current slider position, see the anchor logic in calculate/route.ts).
- * So every tied write was overwriting the community memory with whatever
- * setup happened to be closest to whoever last submitted feedback, even
- * though no actual improvement occurred. That's what made the recommended
- * setup appear to "revert" to something no better than what was already on
- * the sliders — it was a lateral move that overwrote a perfectly good
- * memory-bank entry. Sample_count still only increments on a real write.
+ * Sample_count still only increments on a real write.
  */
 export async function upsertFmSetupMemory(params: {
   circuitId: string;
@@ -328,15 +325,20 @@ export async function upsertFmSetupMemory(params: {
   const { data: existing, error: fetchErr } = await supabase
     .schema("pitboss")
     .from("fm_setup_memory")
-    .select("id, lowest_rule_break, sample_count")
+    .select("id, lowest_rule_break, possible_setups, sample_count, verified")
     .eq("circuit_id", params.circuitId)
     .eq("conditions", params.conditions)
     .maybeSingle();
 
   if (fetchErr) throw new Error(`Failed to check fm setup memory: ${fetchErr.message}`);
 
-  if (existing && existing.lowest_rule_break <= params.lowestRuleBreak) {
-    return;
+  if (existing) {
+    if (existing.verified) return;
+    const worse = existing.lowest_rule_break < params.lowestRuleBreak;
+    const looserTie =
+      existing.lowest_rule_break === params.lowestRuleBreak &&
+      existing.possible_setups <= params.possibleSetups;
+    if (worse || looserTie) return;
   }
 
   const { error: upsertErr } = await supabase

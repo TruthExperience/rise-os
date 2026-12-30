@@ -40,6 +40,7 @@ interface CalculateResponse {
   possible_setups: number
   best_setup: Record<FmSetupParamKey, number> | null
   candidates: { setup: Record<FmSetupParamKey, number>; diff: number }[]
+  broken_feedback?: { bias: FmBiasKey; value: number; feedback: FmFeedbackValue }[]
   current_feedback: Record<FmBiasKey, { value: number; feedback: FmFeedbackValue }[]>
 }
 
@@ -638,6 +639,16 @@ export default function FmSetupsPage() {
                           </div>
                         ))}
                       </div>
+                      {lane.result.broken_feedback && lane.result.broken_feedback.length > 0 && (
+                        <p className="text-amber-300/80 text-[11px] mt-3 leading-relaxed">
+                          This setup conflicts with {lane.result.broken_feedback.length} past rating
+                          {lane.result.broken_feedback.length === 1 ? '' : 's'}:{' '}
+                          {lane.result.broken_feedback
+                            .map((b) => `${BIAS_LABELS[b.bias] ?? b.bias} ${FEEDBACK_LABELS[b.feedback] ?? b.feedback}`)
+                            .join(', ')}
+                          . If a rating was wrong or is out of date, use Reset Feedback.
+                        </p>
+                      )}
                       {lane.markOptimalError && (
                         <p className="text-red-400 text-[11px] mt-2">{lane.markOptimalError}</p>
                       )}

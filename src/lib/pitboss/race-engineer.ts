@@ -50,6 +50,14 @@ export interface RaceEngineerPlan {
   stints: EngineerStint[];
   bestLap: number | null;
   bestLapNum: number | null;
+  /** Valid timed laps that are not the first lap of a stint (out laps excluded). */
+  cleanLaps: number;
+  /** Mean time of the clean laps, seconds. Null when there are none. */
+  averageLap: number | null;
+  /** Standard deviation of the clean lap times, seconds. Null with fewer than 2 clean laps. */
+  consistency: number | null;
+  /** Pit stops found in the session (compound changes between laps). */
+  pitStops: number;
 }
 
 // ─── Tuning thresholds ───────────────────────────────────────────────────────
@@ -168,7 +176,9 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
   let bestLapNum: number | null = null;
 
   const ordered = [...laps].sort((a, b) => a.lapNum - b.lapNum);
-  if (ordered.length === 0) return { calls, stints, bestLap, bestLapNum };
+  if (ordered.length === 0) {
+    return { calls, stints, bestLap, bestLapNum, cleanLaps: 0, averageLap: null, consistency: null, pitStops: 0 };
+  }
 
   let stintStartLap = ordered[0].lapNum;
   let stintCompound: string | null = ordered[0].compound;
@@ -343,5 +353,42 @@ export function buildRaceEngineer(laps: EngineerLap[]): RaceEngineerPlan {
     compound: stintCompound,
   });
 
-  return { calls, stints, bestLap, bestLapNum };
+  // Clean-lap pace: valid timed laps that are not the first lap of a stint
+  // (out laps after a stop carry pit-lane time, and the first lap of the
+  // session carries the standing start).
+  const stintStartLaps = new Set(stints.map((s) => s.startLap));
+  const cleanTimes = ordered
+    .filter((l) => l.valid && l.lapTime > 0 && !stintStartLaps.has(l.lapNum))
+    .map((l) => l.lapTime);
+  const cleanLaps = cleanTimes.length;
+  const averageLap = average(cleanTimes);
+  const consistency =
+    cleanLaps >= 2 && averageLap != null
+      ? Math.sqrt(cleanTimes.reduce((sum, t) => sum + (t - averageLap) ** 2, 0) / cleanLaps)
+      : null;
+  const pitStops = Math.max(0, stints.length - 1);
+
+  // Closing summary call on the last recorded lap: pace, consistency,
+  // stops and stints in one radio line.
+  const lastLapNum = ordered[ordered.length - 1].lapNum;
+  const summary: string[] = [`${ordered.length} lap${ordered.length === 1 ? "" : "s"} recorded`];
+  if (bestLap != null) {
+    summary.push(`best lap ${bestLapNum != null ? `lap ${bestLapNum} ` : ""}${fmtLapTime(bestLap)}`);
+  }
+  if (averageLap != null && consistency != null) {
+    summary.push(
+      `average clean lap ${fmtLapTime(averageLap)} over ${cleanLaps} laps, consistency ±${consistency.toFixed(3)}s`
+    );
+  } else if (averageLap != null) {
+    summary.push(`average clean lap ${fmtLapTime(averageLap)} (${cleanLaps} lap${cleanLaps === 1 ? "" : "s"})`);
+  }
+  summary.push(`${pitStops} pit stop${pitStops === 1 ? "" : "s"}`);
+  summary.push(
+    `stints: ${stints
+      .map((s) => `${displayCompound(s.compound)} laps ${s.startLap}${s.endLap !== s.startLap ? `–${s.endLap}` : ""}`)
+      .join(", ")}`
+  );
+  say(lastLapNum, "info", `Session summary: ${summary.join("; ")}.`);
+
+  return { calls, stints, bestLap, bestLapNum, cleanLaps, averageLap, consistency, pitStops };
 }

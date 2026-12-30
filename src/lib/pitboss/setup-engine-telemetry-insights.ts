@@ -27,6 +27,7 @@ import {
   MAX_CORRECTION_MOVES,
   MAX_TELEMETRY_INSIGHT_DELTA_FRACTION,
   clamp,
+  isProtectedBackgroundParam,
   paramCanMove,
   resolveBounds,
   type BalanceEffect,
@@ -173,6 +174,10 @@ export function deriveTelemetryInsights(params: {
     const atLimit: string[] = [];
     for (const candidate of BALANCE_EFFECT_CANDIDATES[effect]) {
       if (cornerMoves.length >= MAX_CORRECTION_MOVES) break;
+      // Corner balance moves never touch the protected sliders (brake
+      // pressure, camber, toe, tyre pressures): only a direct complaint or the
+      // measured tyre-split signal below may move them.
+      if (isProtectedBackgroundParam(candidate.param_key)) continue;
       const steps = Math.round(MAX_CORNER_MOVE_STEPS * clamp(candidate.strength, 0, 1));
       const reason =
         atLimit.length > 0

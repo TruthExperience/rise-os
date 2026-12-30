@@ -191,6 +191,45 @@ export function setupToBiasKeyed(
 // claims. Short-circuits as soon as maxBreaks is exceeded.
 // ---------------------------------------------------------------------------
 
+/** True when a candidate bias value x falls outside the band one feedback point claims. */
+function pointBreaks(x: number, fb: FmFeedbackPoint): boolean {
+  if (fb.feedback === "unknown") return false;
+  const dx = Math.abs(x - fb.value);
+  const f = fb.feedback;
+  return (
+    (f === "bad" && dx < GOOD_BREAKPOINT) ||
+    (f === "good" && (dx > GOOD_BREAKPOINT || dx < GREAT_BREAKPOINT)) ||
+    (f === "great" && (dx > GREAT_BREAKPOINT || dx < OPTIMAL_BREAKPOINT)) ||
+    (f === "optimal" && dx >= OPTIMAL_BREAKPOINT)
+  );
+}
+
+export interface BrokenFeedbackPoint {
+  bias: FmBiasKey;
+  /** Bias value at the moment the feedback was given. */
+  value: number;
+  feedback: FmFeedbackValue;
+}
+
+/**
+ * Every recorded feedback point the given bias vector violates. When the
+ * search cannot reach zero rule breaks, this names the old ratings that
+ * conflict with the answer, so the driver knows which one to reset.
+ */
+export function brokenFeedbackFor(
+  biasVector: number[], // ordered per FM_BIAS_ORDER
+  feedbackByBias: FmFeedbackByBias,
+): BrokenFeedbackPoint[] {
+  const out: BrokenFeedbackPoint[] = [];
+  FM_BIAS_ORDER.forEach((biasKey, idx) => {
+    const x = biasVector[idx];
+    for (const fb of feedbackByBias[biasKey] ?? []) {
+      if (pointBreaks(x, fb)) out.push({ bias: biasKey, value: fb.value, feedback: fb.feedback });
+    }
+  });
+  return out;
+}
+
 export function validateFeedbackBreaks(
   biasVector: number[], // ordered per FM_BIAS_ORDER
   feedbackByBias: FmFeedbackByBias,
@@ -202,15 +241,7 @@ export function validateFeedbackBreaks(
     const x = biasVector[idx];
     const biasKey = FM_BIAS_ORDER[idx];
     for (const fb of feedbackByBias[biasKey] ?? []) {
-      const dx = Math.abs(x - fb.value);
-      const f = fb.feedback;
-      if (f === "unknown") continue;
-      const breaks =
-        (f === "bad" && dx < GOOD_BREAKPOINT) ||
-        (f === "good" && (dx > GOOD_BREAKPOINT || dx < GREAT_BREAKPOINT)) ||
-        (f === "great" && (dx > GREAT_BREAKPOINT || dx < OPTIMAL_BREAKPOINT)) ||
-        (f === "optimal" && dx >= OPTIMAL_BREAKPOINT);
-      if (breaks) {
+      if (pointBreaks(x, fb)) {
         ruleBreaks += 1;
         if (ruleBreaks > maxBreaks) return ruleBreaks;
       }
@@ -238,6 +269,8 @@ export interface NearestSetupResult {
   possibleSetups: number;
   lowestRuleBreak: number;
   candidates: NearestSetupCandidate[]; // top MAX_SETUP_CANDIDATES, sorted by diff
+  /** Feedback points the returned best setup still violates (empty when fully consistent). */
+  brokenFeedback: BrokenFeedbackPoint[];
 }
 
 export function nearestSetup(params: {
@@ -252,6 +285,9 @@ export function nearestSetup(params: {
   const stepsOrdered = rangesOrdered.map(stepsFor);
 
   let nearestResult: number[] | null = null;
+  // Bias vector of the current nearest candidate, kept so the broken
+  // feedback points can be named once the search ends.
+  let nearestBias: number[] | null = null;
   let nearestDiff = ERROR_CONST;
   // FIX: this used to start at a fixed 15. That value doubles as both the
   // pruning threshold and the "no result at all" ceiling — once accumulated
@@ -335,6 +371,7 @@ export function nearestSetup(params: {
                     possibleSetups = 0;
                     nearestDiff = ERROR_CONST;
                     nearestResult = null;
+                    nearestBias = null;
                     candidateList = [];
                   }
 
@@ -347,6 +384,7 @@ export function nearestSetup(params: {
                   if (diff < nearestDiff) {
                     nearestDiff = diff;
                     nearestResult = rawSetup;
+                    nearestBias = [...bias];
                   }
                   possibleSetups++;
 
@@ -379,6 +417,7 @@ export function nearestSetup(params: {
     possibleSetups,
     lowestRuleBreak,
     candidates: candidateList.sort((a, b) => a.diff - b.diff).slice(0, MAX_SETUP_CANDIDATES),
+    brokenFeedback: nearestBias ? brokenFeedbackFor(nearestBias, feedbackByBias) : [],
   };
 }
 
