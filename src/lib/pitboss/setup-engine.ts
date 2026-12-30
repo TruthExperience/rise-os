@@ -251,29 +251,56 @@ function rankTelemetrySetups(submissions: SetupSubmissionInput[]): RankedTelemet
   }));
 }
 
-function collapseTelemetrySubmissions(
+/**
+ * One vote per distinct setup, from every source. Uploads of the same setup
+ * (same param values) become one submission, so ten uploads of one setup
+ * cannot outweigh one upload of another. Within a group the telemetry
+ * submission with the fastest valid lap wins; otherwise the strongest
+ * submission (highest weight) wins. Rows with no usable values are kept as
+ * they are, each on its own.
+ */
+function collapseSubmissionsBySetup(
   submissions: SetupSubmissionInput[],
   requestingLeagueId: string | null
 ): SetupSubmissionInput[] {
-  const bestTelemetryBySetup = new Map<string, SetupSubmissionInput>();
+  const groups = new Map<string, SetupSubmissionInput[]>();
   const rest: SetupSubmissionInput[] = [];
   for (const sub of submissions) {
-    if (sub.source !== "telemetry") {
-      rest.push(sub);
-      continue;
-    }
     const signature = setupSignature(sub.setup_values);
-    const lap = sub.lap_time_seconds;
-    if (!signature || typeof lap !== "number" || !Number.isFinite(lap) || lap <= 0) {
+    if (!signature) {
       rest.push(sub);
       continue;
     }
-    const prior = bestTelemetryBySetup.get(signature);
-    const priorLap = prior?.lap_time_seconds ?? Number.MAX_SAFE_INTEGER;
-    if (!prior || lap < priorLap) bestTelemetryBySetup.set(signature, sub);
+    const group = groups.get(signature);
+    if (group) group.push(sub);
+    else groups.set(signature, [sub]);
   }
 
-  const telemetry = Array.from(bestTelemetryBySetup.values());
+  const telemetry: SetupSubmissionInput[] = [];
+  for (const members of groups.values()) {
+    const telemetryWithLap = members.filter(
+      (s) =>
+        s.source === "telemetry" &&
+        typeof s.lap_time_seconds === "number" &&
+        Number.isFinite(s.lap_time_seconds) &&
+        s.lap_time_seconds > 0
+    );
+    if (telemetryWithLap.length > 0) {
+      // Telemetry reps are set aside here and pushed below with their lap-time
+      // speed boost; pushing them here too would give the setup two votes.
+      telemetry.push(
+        telemetryWithLap.reduce((best, s) =>
+          (s.lap_time_seconds as number) < (best.lap_time_seconds as number) ? s : best
+        )
+      );
+      continue;
+    }
+    rest.push(
+      members.reduce((best, s) =>
+        submissionWeight(s, requestingLeagueId) > submissionWeight(best, requestingLeagueId) ? s : best
+      )
+    );
+  }
   // Rank by lap time only when there is more than one setup to compare, and
   // only when the setups actually produced different lap times. With a single
   // setup there is nothing to rank against, so it enters with its own weight.
@@ -305,10 +332,11 @@ export function buildRecommendation(params: {
 }): GeneratedRecommendation {
   const { paramRanges, overrides, submissions, requestingLeagueId } = params;
 
-  // Telemetry laps arrive as one submission per lap. Collapse them to one
-  // vote per distinct setup, weighted by how fast its best lap was, so a slow
-  // setup run for many laps cannot outvote a fast setup run for two.
-  const effectiveSubmissions = collapseTelemetrySubmissions(submissions, requestingLeagueId);
+  // Telemetry laps arrive as one submission per lap, and the public sites are
+  // saved one row per upload. Collapse every source to one vote per distinct
+  // setup, weighted by how fast its best lap was, so duplicate uploads of one
+  // setup cannot outvote another setup.
+  const effectiveSubmissions = collapseSubmissionsBySetup(submissions, requestingLeagueId);
 
   const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
   const generated_setup: Record<string, number> = {};
