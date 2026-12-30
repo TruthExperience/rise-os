@@ -1124,8 +1124,19 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
 // Parc fermé on the feedback path. The feedback step reaches the same rule as
 // the generator: only the allowed sliders (front wing aero, the on/off-throttle
 // differential, front brake bias and the four tyre pressures) may change.
-// Every other move is held back: the slider keeps its value and the move is
-// reported as {param_key, from, to, layer: "feedback"}.
+// A move the model asked for on any other slider is dropped: the slider keeps
+// its value. It is NOT listed as held back, because the setup never held that
+// move back: the call asked only about the allowed sliders. The dropped sliders
+// are returned as `blocked` ({param_key, delta, reason}) so the route can say
+// that parc fermé blocked them. The understeer/oversteer fill-in still runs on
+// the allowed sliders, which is what `adjustments` holds.
+export interface ParcFermeBlockedMove {
+  param_key: string;
+  /** Delta the model asked for, in the slider's units. */
+  delta: number;
+  reason: string;
+}
+
 export function applyParcFermeToFeedbackMoves(params: {
   base: GeneratedRecommendation;
   paramRanges: ParamRange[];
@@ -1134,7 +1145,7 @@ export function applyParcFermeToFeedbackMoves(params: {
   fillEffects?: BalanceEffect[];
 }): {
   adjustments: FeedbackAdjustment[];
-  held_back: ParcFermeHeldBackMove[];
+  blocked: ParcFermeBlockedMove[];
 } {
   const dropped: Array<{ param_key: string; delta: number; reason: string }> = [];
   const planned = planComplaintMoves({
@@ -1146,32 +1157,29 @@ export function applyParcFermeToFeedbackMoves(params: {
     allowParam: isParcFermeAllowedParam,
     heldBack: dropped,
   });
-  const held_by_key = new Map<string, { from: number; to: number }>();
+  // One entry per slider, summed the same way planComplaintMoves sums the
+  // model's deltas, in the order the model sent them.
+  const by_key = new Map<string, { delta: number; reasons: string[] }>();
   for (const move of dropped) {
-    const from = params.base.generated_setup[move.param_key];
-    if (typeof from !== "number" || !Number.isFinite(from)) continue;
-    const prior = held_by_key.get(move.param_key);
-    const next = (prior ? prior.to : from) + move.delta;
-    held_by_key.set(move.param_key, { from: prior ? prior.from : from, to: next });
+    const prior = by_key.get(move.param_key);
+    if (prior) {
+      prior.delta += move.delta;
+      if (move.reason) prior.reasons.push(move.reason);
+    } else {
+      by_key.set(move.param_key, { delta: move.delta, reasons: move.reason ? [move.reason] : [] });
+    }
   }
-  // Same order as the model sent them, one entry per slider.
-  const seen = new Set<string>();
-  const held_back: ParcFermeHeldBackMove[] = [];
-  for (const move of dropped) {
-    if (seen.has(move.param_key)) continue;
-    seen.add(move.param_key);
-    const held = held_by_key.get(move.param_key);
-    if (!held) continue;
-    held_back.push({
-      param_key: move.param_key,
-      from: held.from,
-      to: Number(held.to.toFixed(2)),
-      layer: "feedback",
+  const blocked: ParcFermeBlockedMove[] = [];
+  for (const [param_key, entry] of by_key) {
+    blocked.push({
+      param_key,
+      delta: Number(entry.delta.toFixed(2)),
+      reason: entry.reasons.join("; "),
     });
   }
   return {
     adjustments: planned.map((p) => p.adjustment),
-    held_back,
+    blocked,
   };
 }
 

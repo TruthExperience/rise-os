@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getAuthedDriver } from '@/lib/getSupabaseUserId';
 import { pbSetupFeedback } from '@/lib/pitboss-llm';
-import { applyFeedbackAdjustments, applyParcFermeToFeedbackMoves, isParcFermeAllowedParam, planComplaintMoves, resolveBounds, type BalanceEffect, type FeedbackAdjustment, type GeneratedRecommendation, type ParcFermeHeldBackMove } from '@/lib/pitboss/setup-engine';
+import { applyFeedbackAdjustments, applyParcFermeToFeedbackMoves, isParcFermeAllowedParam, planComplaintMoves, resolveBounds, type BalanceEffect, type FeedbackAdjustment, type GeneratedRecommendation, type ParcFermeBlockedMove } from '@/lib/pitboss/setup-engine';
 import { setupParamEffect, setupParamLabel } from '@/lib/pitboss/setup-labels';
 import { fetchParamRanges, fetchOverrides } from '@/lib/pitboss/setup-engine-data';
 import { fetchTelemetryContext } from '@/lib/pitboss/setup-engine-telemetry';
@@ -52,12 +52,23 @@ interface FeedbackRequestBody {
   parc_ferme?:   boolean;
 }
 
-function summaryForHeldBackParcFerme(held_back: ParcFermeHeldBackMove[]): string {
+// Parc fermé, feedback step: the model was only given the allowed sliders, so
+// a move it made on a blocked slider was never part of the plan. Say that parc
+// fermé blocked those sliders and that they keep the current setup value. Do
+// not list them under "held back" with from → to: the setup never held them.
+function summaryForBlockedParcFerme(
+  blocked: ParcFermeBlockedMove[],
+  allowedChanges: number
+): string {
   const allowed = 'front wing aero, on/off-throttle differential, front brake bias and the four tyre pressures';
-  const list = held_back
+  const names = blocked
     .slice(0, 8)
-    .map((m) => `${setupParamLabel(m.param_key)} ${m.from} → ${m.to}`);
-  return `Parc fermé is on: only ${allowed} can change. Held back ${list.join('; ')}${held_back.length > 8 ? ' and more' : ''}, kept at the current setup value.`;
+    .map((m) => setupParamLabel(m.param_key));
+  const rest = blocked.length > 8 ? ' and more' : '';
+  const allowedNote = allowedChanges > 0
+    ? `The moves below use only the sliders parc fermé allows.`
+    : `No allowed slider could make a move for this feedback.`;
+  return `Parc fermé is on: only ${allowed} can change. Parc fermé blocked ${names.join(', ')}${rest}; ${blocked.length === 1 ? 'this slider keeps' : 'these sliders keep'} the current setup value. ${allowedNote}`;
 }
 
 export async function POST(
@@ -338,8 +349,9 @@ export async function POST(
   //    uses these effective moves, so the reported and stored adjustments
   //    match the values that actually change.
   //    With parc fermé on, only the allowed sliders may move (param_ranges and
-  //    movableKeys already hold just those). A move on any other slider the
-  //    model still returned is dropped and reported as held back.
+  //    movableKeys already hold just those). A move the model still returned
+  //    on any other slider is dropped and reported as blocked by parc fermé.
+  //    The understeer/oversteer fill-in still runs on the allowed sliders.
   const balanceEffects = detectBalanceEffects(feedback_text);
   const parcFermePlan = parcFermeOn
     ? applyParcFermeToFeedbackMoves({
@@ -350,7 +362,9 @@ export async function POST(
         fillEffects: balanceEffects,
       })
     : null;
-  const parcFermeHeldBack: ParcFermeHeldBackMove[] = parcFermePlan?.held_back ?? [];
+  // Substitutes for an at-limit move on a blocked slider never run in parc
+  // fermé, so these plans hold only moves the model made on a blocked slider.
+  const parcFermeBlocked: ParcFermeBlockedMove[] = parcFermePlan?.blocked ?? [];
   type EffectiveAdjustment = ValidatedAdjustment & { reason: string };
   const effective: EffectiveAdjustment[] = parcFermePlan
     ? parcFermePlan.adjustments.map((a) => {
@@ -375,11 +389,15 @@ export async function POST(
         confidence: plan.source ? plan.source.confidence : 'medium',
       }));
   const planned = effective;
+  const blockedSummary = parcFermeOn && parcFermeBlocked.length > 0
+    ? summaryForBlockedParcFerme(parcFermeBlocked, planned.length)
+    : '';
 
-  // A move the model made on a slider parc fermé does not allow leaves the
-  // setup unchanged; the driver still sees which sliders were held back.
-  if (parcFermeOn && validated.length > 0 && parcFermeHeldBack.length > 0 && planned.length === 0) {
-    const summary = summaryForHeldBackParcFerme(parcFermeHeldBack);
+  // Parc fermé blocked every move: the model only asked for blocked sliders
+  // and the allowed fill-in found nothing that can move. The setup does not
+  // change; the driver sees which sliders parc fermé blocked.
+  if (parcFermeOn && parcFermeBlocked.length > 0 && planned.length === 0) {
+    const summary = summaryForBlockedParcFerme(parcFermeBlocked, 0);
     const { error: logErr } = await supabaseAdmin
       .schema('pitboss')
       .from('setup_feedback')
@@ -389,7 +407,7 @@ export async function POST(
         feedback_text,
         llm_adjustments:    validated,
         llm_summary:        summary,
-        llm_tags:           { model: llmResult.model, parc_ferme_held_back: true },
+        llm_tags:           { model: llmResult.model, parc_ferme_blocked: true },
       });
 
     if (logErr) {
@@ -400,7 +418,7 @@ export async function POST(
       {
         adjustments: [],
         summary,
-        parc_ferme_held_back: parcFermeHeldBack,
+        parc_ferme_blocked: parcFermeBlocked,
         parse_error: false,
         resulting_recommendation_id: null,
       },
@@ -428,8 +446,10 @@ export async function POST(
     return NextResponse.json(
       {
         adjustments: [],
-        summary: llmResult.summary || 'No valid adjustments could be derived from this feedback.',
-        ...(parcFermeOn ? { parc_ferme_held_back: parcFermeHeldBack } : {}),
+        summary: blockedSummary
+          ? `${llmResult.summary || 'No valid adjustments could be derived from this feedback.'} ${blockedSummary}`.trim()
+          : llmResult.summary || 'No valid adjustments could be derived from this feedback.',
+        ...(parcFermeOn ? { parc_ferme_blocked: parcFermeBlocked } : {}),
         parse_error: false,
         resulting_recommendation_id: null,
       },
@@ -555,8 +575,10 @@ export async function POST(
     return NextResponse.json(
       {
         adjustments: [],
-        summary: llmResult.summary || 'Nothing in that feedback could move the setup inside its legal range.',
-        ...(parcFermeOn ? { parc_ferme_held_back: parcFermeHeldBack } : {}),
+        summary: blockedSummary
+          ? `${llmResult.summary || 'Nothing in that feedback could move the setup inside its legal range.'} ${blockedSummary}`.trim()
+          : llmResult.summary || 'Nothing in that feedback could move the setup inside its legal range.',
+        ...(parcFermeOn ? { parc_ferme_blocked: parcFermeBlocked } : {}),
         parse_error: false,
         resulting_recommendation_id: null,
       },
@@ -565,8 +587,8 @@ export async function POST(
   }
 
   const feedbackTags = applied.map((a) => a.param_key);
-  if (parcFermeOn && parcFermeHeldBack.length > 0) {
-    llmResult.summary = `${llmResult.summary} ${summaryForHeldBackParcFerme(parcFermeHeldBack)}`.trim();
+  if (blockedSummary) {
+    llmResult.summary = `${llmResult.summary} ${blockedSummary}`.trim();
   }
 
   // 7. Insert the adjusted recommendation, chained via parent_recommendation_id
@@ -635,7 +657,7 @@ export async function POST(
       adjusted_setup:               finalSetup,
       summary:                      llmResult.summary,
       disclaimer:                   llmResult.disclaimer,
-      ...(parcFermeOn ? { parc_ferme_held_back: parcFermeHeldBack } : {}),
+      ...(parcFermeOn ? { parc_ferme_blocked: parcFermeBlocked } : {}),
       parse_error:                  false,
     },
     { status: 200 }

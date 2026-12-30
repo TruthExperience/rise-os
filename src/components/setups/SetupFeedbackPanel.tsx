@@ -20,8 +20,9 @@ interface FeedbackResponse {
   summary:                       string;
   disclaimer?:                   string;
   parse_error:                   boolean;
-  // Sliders parc fermé did not allow the feedback to move.
-  parc_ferme_held_back?:         { param_key: string; from: number; to: number; layer: string }[];
+  // Moves the model asked for on sliders parc fermé does not allow. They were
+  // dropped before the plan was made, so the sliders keep their value.
+  parc_ferme_blocked?:           { param_key: string; delta: number; reason: string }[];
 }
 
 interface SetupFeedbackPanelProps {
@@ -207,7 +208,7 @@ function SetupFeedbackResult({
   result:       FeedbackResponse;
   currentSetup: Record<string, number>;
 }) {
-  const heldBack = result.parc_ferme_held_back ?? [];
+  const blocked = result.parc_ferme_blocked ?? [];
 
   if (result.adjustments.length === 0) {
     return (
@@ -215,7 +216,7 @@ function SetupFeedbackResult({
         <div className="rounded-xl border border-gray-800 bg-black/20 px-4 py-3 text-sm text-gray-500">
           {result.summary || 'No adjustments could be derived from that feedback — try being more specific.'}
         </div>
-        {heldBack.length > 0 && <ParcFermeHeldBackList moves={heldBack} />}
+        {blocked.length > 0 && <ParcFermeBlockedList moves={blocked} />}
       </div>
     );
   }
@@ -267,7 +268,7 @@ function SetupFeedbackResult({
         </table>
       </div>
 
-      {heldBack.length > 0 && <ParcFermeHeldBackList moves={heldBack} />}
+      {blocked.length > 0 && <ParcFermeBlockedList moves={blocked} />}
 
       {result.disclaimer && (
         <p className="text-xs text-gray-600 italic">{result.disclaimer}</p>
@@ -276,23 +277,24 @@ function SetupFeedbackResult({
   );
 }
 
-function ParcFermeHeldBackList({
+function ParcFermeBlockedList({
   moves,
 }: {
-  moves: { param_key: string; from: number; to: number }[];
+  moves: { param_key: string; delta: number; reason: string }[];
 }) {
   return (
     <div className="rounded-xl border border-yellow-800/60 bg-yellow-950/20 px-4 py-3">
-      <p className="text-[10px] uppercase tracking-widest text-yellow-500/80">Parc fermé: held back</p>
+      <p className="text-[10px] uppercase tracking-widest text-yellow-500/80">Parc fermé: blocked</p>
       <ul className="mt-1 space-y-0.5">
         {moves.map((m) => (
           <li key={m.param_key} className="text-xs text-gray-300">
-            <span className="text-white">{setupParamLabel(m.param_key)}</span> {m.from} → {m.to}
+            <span className="text-white">{setupParamLabel(m.param_key)}</span>
+            <span className="text-gray-500"> asked {m.delta > 0 ? '+' : ''}{m.delta}</span>
           </li>
         ))}
       </ul>
       <p className="text-gray-500 text-xs mt-1">
-        These sliders keep their value because parc fermé does not allow them to change.
+        Parc fermé blocks these sliders. They keep their value. The moves above use only the sliders parc fermé allows.
       </p>
     </div>
   );
