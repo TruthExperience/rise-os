@@ -1582,41 +1582,35 @@ DRIVER FEEDBACK: "${feedback_text}"`;
       ["low", "medium", "high"].includes(a.confidence);
     const allowed = (a: any) => !parcFermeOn || !parcFermeAllowed || parcFermeAllowed.has(a.param_key);
     parsed.adjustments = allAdjustments.filter((a) => isValidAdjustment(a) && allowed(a));
+    const isBlockedMove = (m: any) =>
+      m &&
+      typeof m.param_key === "string" &&
+      typeof m.delta === "number" &&
+      Number.isFinite(m.delta) &&
+      (!parcFermeAllowed || !parcFermeAllowed.has(m.param_key));
 
     // Parc fermé: moves the model made on a blocked slider, plus moves it
     // reported in held_back_moves, come back as parc_ferme_held_back so the
-    // app can show them. They never enter adjustments. With parc fermé on the
-    // prompt only lists the allowed sliders, so validKeys can be narrower than
-    // the allowed list; any adjustment outside the allowed list is a blocked
-    // move and is reported, whether or not its key is in validKeys.
+    // app can show them. They never enter adjustments. Any adjustment outside
+    // the allowed list counts as blocked, whether or not its key is in
+    // validKeys: with parc fermé on the prompt lists only allowed sliders.
+    // One entry per slider: the first move on a slider wins.
     let heldBackMoves: Array<{ param_key: string; delta: number; reasoning: string }> = [];
     if (parcFermeOn) {
-      const blockedAdjustment = (a: any) =>
-        a &&
-        typeof a.param_key === "string" &&
-        !allowed(a) &&
-        typeof a.delta === "number" &&
-        Number.isFinite(a.delta);
-      const fromAdjustments = allAdjustments
-        .filter(blockedAdjustment)
-        .map((a) => ({ param_key: a.param_key, delta: a.delta, reasoning: String(a.reasoning ?? a.reason ?? "") }));
-      const reported: any[] = Array.isArray(parsed.held_back_moves) ? parsed.held_back_moves : [];
-      const fromModel = reported
-        .filter(
-          (m) =>
-            m &&
-            typeof m.param_key === "string" &&
-            (!parcFermeAllowed || !parcFermeAllowed.has(m.param_key)) &&
-            typeof m.delta === "number" &&
-            Number.isFinite(m.delta)
-        )
-        .map((m) => ({ param_key: m.param_key, delta: m.delta, reasoning: String(m.reasoning ?? m.reason ?? "") }));
       const seen = new Set<string>();
-      heldBackMoves = [...fromAdjustments, ...fromModel].filter((m) => {
-        if (seen.has(m.param_key)) return false;
+      const sources = [
+        ...allAdjustments.filter((a) => isBlockedMove(a) && !allowed(a)),
+        ...(Array.isArray(parsed.held_back_moves) ? parsed.held_back_moves : []),
+      ];
+      for (const m of sources) {
+        if (!isBlockedMove(m) || seen.has(m.param_key)) continue;
         seen.add(m.param_key);
-        return true;
-      });
+        heldBackMoves.push({
+          param_key: m.param_key,
+          delta: m.delta,
+          reasoning: String(m.reasoning ?? m.reason ?? ""),
+        });
+      }
     }
     return jsonResponse({
       ...data,

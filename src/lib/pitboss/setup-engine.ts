@@ -1147,7 +1147,10 @@ export function applyParcFermeToFeedbackMoves(params: {
   adjustments: FeedbackAdjustment[];
   blocked: ParcFermeBlockedMove[];
 } {
-  const dropped: Array<{ param_key: string; delta: number; reason: string }> = [];
+  // Same steps as the route's non-parc-fermé path (planComplaintMoves), but
+  // only allowed sliders may move. Dropped model moves are reported as
+  // blocked; the understeer/oversteer fill-in still runs on allowed sliders.
+  const blocked: ParcFermeBlockedMove[] = [];
   const planned = planComplaintMoves({
     base: params.base,
     paramRanges: params.paramRanges,
@@ -1155,28 +1158,8 @@ export function applyParcFermeToFeedbackMoves(params: {
     adjustments: params.adjustments,
     fillEffects: params.fillEffects,
     allowParam: isParcFermeAllowedParam,
-    heldBack: dropped,
+    heldBack: blocked,
   });
-  // One entry per slider, summed the same way planComplaintMoves sums the
-  // model's deltas, in the order the model sent them.
-  const by_key = new Map<string, { delta: number; reasons: string[] }>();
-  for (const move of dropped) {
-    const prior = by_key.get(move.param_key);
-    if (prior) {
-      prior.delta += move.delta;
-      if (move.reason) prior.reasons.push(move.reason);
-    } else {
-      by_key.set(move.param_key, { delta: move.delta, reasons: move.reason ? [move.reason] : [] });
-    }
-  }
-  const blocked: ParcFermeBlockedMove[] = [];
-  for (const [param_key, entry] of by_key) {
-    blocked.push({
-      param_key,
-      delta: Number(entry.delta.toFixed(2)),
-      reason: entry.reasons.join("; "),
-    });
-  }
   return {
     adjustments: planned.map((p) => p.adjustment),
     blocked,
