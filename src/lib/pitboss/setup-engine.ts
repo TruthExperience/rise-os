@@ -2490,7 +2490,7 @@ const HARD_TYRE_MOVES: TyreChoiceMove[] = [
   { param_key: "rear_right_tyre_pressure", fraction: -0.03, reason: "lower rear-right pressure adds heat to the hard tyre and grows the contact patch" },
 ];
 
-// Sits above the largest tyre-choice fraction (0.10) so no move is capped.
+// Sits above the largest tyre-choice fraction (0.10, or 0.15 for super soft) so no move is capped.
 const MAX_TYRE_CHOICE_DELTA_FRACTION = 0.12;
 
 export function applyTyreChoiceBias(params: {
@@ -2509,8 +2509,10 @@ export function applyTyreChoiceBias(params: {
   const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
   const adjustments: DeltaAdjustment[] = [];
 
-  if (compound === "soft" || compound === "hard") {
-    const moves = compound === "soft" ? SOFT_TYRE_MOVES : HARD_TYRE_MOVES;
+  if (compound === "supersoft" || compound === "soft" || compound === "hard") {
+    // Super soft is the softest dry tyre: same moves as soft, at a larger scale.
+    const softScale = compound === "supersoft" ? 1.5 : 1;
+    const moves = compound === "hard" ? HARD_TYRE_MOVES : SOFT_TYRE_MOVES;
     for (const move of moves) {
       const range = rangeByKey.get(move.param_key);
       if (!range || !base.rationale[move.param_key]) continue;
@@ -2518,7 +2520,7 @@ export function applyTyreChoiceBias(params: {
       const { min, max } = resolveBounds(range, override);
       const span = max - min;
       if (!(span > 0)) continue;
-      const delta = move.fraction * span;
+      const delta = move.fraction * span * softScale;
       if (!moveCanApply({ base, rangeByKey, overrideByKey, paramKey: move.param_key, delta, maxDeltaFraction: MAX_TYRE_CHOICE_DELTA_FRACTION })) {
         continue;
       }

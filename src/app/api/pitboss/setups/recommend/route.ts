@@ -77,7 +77,7 @@ interface RecommendRequestBody {
   coach_values?: Record<string, number> | null;
   // Tyre compound the setup is tuned for. "auto" or null lets the generator
   // pick one from the conditions, session type and track archetype.
-  tyre_compound?: 'auto' | 'soft' | 'medium' | 'hard' | 'intermediate' | 'wet' | null;
+  tyre_compound?: 'auto' | 'supersoft' | 'soft' | 'medium' | 'hard' | 'intermediate' | 'wet' | null;
 }
 
 const CONDITIONS = ['dry', 'wet', 'mixed'] as const;
@@ -171,7 +171,7 @@ export async function POST(req: NextRequest) {
     !isTyreCompound(tyre_compound)
   ) {
     return NextResponse.json(
-      { error: 'tyre_compound must be one of: auto, soft, medium, hard, intermediate, wet' },
+      { error: 'tyre_compound must be one of: auto, supersoft, soft, medium, hard, intermediate, wet' },
       { status: 400 }
     );
   }

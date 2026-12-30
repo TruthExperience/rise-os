@@ -20,7 +20,7 @@ import {
 } from '@/components/setups/SetupDisplay'
 import CopyButton from '@/components/warboss/CopyButton'
 import { setupParamLabel } from '@/lib/pitboss/setup-labels'
-import { getTyreChoiceRule } from '@/lib/pitboss/tyre-choice'
+import { getTyreChoiceRule, TYRE_CHOICE_LABELS } from '@/lib/pitboss/tyre-choice'
 
 interface CarClass {
   id: string
@@ -91,7 +91,7 @@ interface SavedSetup extends Recommendation {
 }
 
 const CONDITIONS = ['dry', 'wet', 'mixed'] as const
-const TYRE_CHOICES = ['auto', 'soft', 'medium', 'hard', 'intermediate', 'wet'] as const
+const TYRE_CHOICES = ['auto', 'supersoft', 'soft', 'medium', 'hard', 'intermediate', 'wet'] as const
 const SESSION_TYPES = ['race', 'qualifying', 'sprint', 'time_trial', 'practice'] as const
 const DRIVER_MODES = ['league', 'career'] as const
 
@@ -773,7 +773,7 @@ export default function SetupsPage() {
             driverMode === 'league' && !driverId ? (driverFreetext.trim() || null) : null,
           career_driver_id: driverMode === 'career' ? (careerDriverId || null) : null,
           balance_target: balanceTarget,
-          tyre_compound: tyreChoice === 'auto' ? null : tyreChoice,
+          tyre_compound: shownTyreChoice === 'auto' ? null : shownTyreChoice,
           ...(coachValues && Object.keys(coachValues).length > 0
             ? { coach_values: coachValues }
             : {}),
@@ -816,6 +816,8 @@ export default function SetupsPage() {
     category: selectedCarClass?.category,
   })
   const tyreButtons: string[] = ['auto', ...tyreRule.compounds]
+  // A saved car class can hide the picked tyre when the class changes.
+  const shownTyreChoice = tyreButtons.includes(tyreChoice) ? tyreChoice : 'auto'
   const selectedTrack = tracks.find((t) => t.id === trackId)
   const selectedTeam = teams.find((t) => t.id === teamId)
   const selectedTeamDrivers = selectedTeam?.drivers ?? []
@@ -1224,13 +1226,13 @@ export default function SetupsPage() {
                 key={compound}
                 type="button"
                 onClick={() => setTyreChoice(compound as typeof TYRE_CHOICES[number])}
-                className={`rounded-lg px-3 py-2 text-xs font-semibold capitalize border transition-colors ${
-                  tyreChoice === compound
+                className={`rounded-lg px-3 py-2 text-xs font-semibold border transition-colors ${
+                  shownTyreChoice === compound
                     ? 'border-[#E8284A] bg-[#E8284A]/10 text-white'
                     : 'border-gray-800 bg-gray-900 text-gray-500'
                 }`}
               >
-                {compound === 'auto' ? 'Auto' : compound}
+                {compound === 'auto' ? 'Auto' : TYRE_CHOICE_LABELS[compound as keyof typeof TYRE_CHOICE_LABELS]}
               </button>
             ))}
           </div>
