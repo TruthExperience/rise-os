@@ -2192,13 +2192,18 @@ export function applyTelemetryInsightBias(params: {
 // Until now `conditions` only filtered which setups were blended; no layer
 // changed the values for rain, so a wet request could hand back a dry setup.
 // This layer makes the rain moves every race engineer makes: more downforce,
-// softer anti-roll bars, a slightly higher car and less locking on throttle.
-// Mixed conditions get half the wet move (rounded toward zero at the slider
-// step; a move that rounds to zero is skipped).
+// softer anti-roll bars and springs, a slightly higher car, less braking
+// force and less front brake bias, less locking on and off throttle, less
+// engine braking, less camber and toe, and slightly lower tyre pressures to
+// grow the contact patch and add heat. Mixed conditions get half the wet move
+// (rounded toward zero at the slider step; a move that rounds to zero is
+// skipped). Every slider a driver can change for rain gets a move; a slider
+// the car class does not have (engine braking on the 2025 cars) is skipped.
+// Ballast and fuel load are left alone: they do not change with weather.
 //
-// Brake pressure, camber, toe and the four tyre pressures stay untouched:
-// background layers do not move them without a direct complaint or a measured
-// tyre signal.
+// The driver picked wet or mixed conditions, so this is a direct request and
+// is not held back by the background-layer guard on brake pressure, camber,
+// toe and tyre pressures.
 
 export type WeatherCondition = "dry" | "wet" | "mixed";
 
@@ -2214,9 +2219,23 @@ const WET_WEATHER_MOVES: WeatherMove[] = [
   { param_key: "rear_wing_aero", fraction: 0.1, reason: "more rear wing adds downforce for the rain" },
   { param_key: "front_arb", fraction: -0.07, reason: "a softer front anti-roll bar helps the front grip in the wet" },
   { param_key: "rear_arb", fraction: -0.07, reason: "a softer rear anti-roll bar helps the rear grip in the wet" },
+  { param_key: "front_suspension", fraction: 0.07, reason: "softer front springs give the front more grip in the wet" },
+  { param_key: "rear_suspension", fraction: 0.07, reason: "softer rear springs give the rear more traction in the wet" },
   { param_key: "front_ride_height", fraction: 0.06, reason: "a higher front ride height clears standing water" },
   { param_key: "rear_ride_height", fraction: 0.06, reason: "a higher rear ride height clears standing water" },
+  { param_key: "brake_pressure", fraction: -0.05, reason: "lower brake pressure makes lock-up less likely in the wet" },
+  { param_key: "front_brake_bias", fraction: -0.04, reason: "less front brake bias reduces front lock-up in the wet" },
   { param_key: "diff_adjustment_on_throttle", fraction: -0.06, reason: "less locking on throttle gives smoother traction in the wet" },
+  { param_key: "diff_adjustment_off_throttle", fraction: -0.05, reason: "less locking off throttle smooths turn-in in the wet" },
+  { param_key: "engine_braking", fraction: -0.05, reason: "less engine braking reduces rear lock-up under braking in the wet" },
+  { param_key: "front_camber", fraction: 0.04, reason: "less negative front camber widens the front contact patch in the wet" },
+  { param_key: "rear_camber", fraction: 0.04, reason: "less negative rear camber widens the rear contact patch in the wet" },
+  { param_key: "front_toe_out", fraction: -0.04, reason: "less front toe-out calms turn-in and adds straight-line stability in the wet" },
+  { param_key: "rear_toe_in", fraction: 0.03, reason: "more rear toe-in adds rear stability in the wet" },
+  { param_key: "front_left_tyre_pressure", fraction: -0.04, reason: "lower front-left tyre pressure grows the contact patch and adds heat in the wet" },
+  { param_key: "front_right_tyre_pressure", fraction: -0.04, reason: "lower front-right tyre pressure grows the contact patch and adds heat in the wet" },
+  { param_key: "rear_left_tyre_pressure", fraction: -0.04, reason: "lower rear-left tyre pressure grows the contact patch and adds heat in the wet" },
+  { param_key: "rear_right_tyre_pressure", fraction: -0.04, reason: "lower rear-right tyre pressure grows the contact patch and adds heat in the wet" },
 ];
 
 // Sits above the largest wet fraction (0.10) so a wet move is never capped.

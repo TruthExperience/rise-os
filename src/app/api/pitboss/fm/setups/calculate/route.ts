@@ -234,7 +234,7 @@ export async function POST(req: NextRequest) {
           startNote =
             wet.source === "wet_memory"
               ? "Wet start: built from wet setups already found at other tracks. No wet setup exists for this track yet."
-              : "Wet start: rain-safe preset (more front and rear wing, softer anti-roll bar). No wet setup exists for this track yet.";
+              : "Wet start: rain-safe preset (more front and rear wing, softer anti-roll bar, less tyre camber and toe-out). No wet setup exists for this track yet.";
         } else {
           seed = startingSetupForLean(ranges, lean);
         }
