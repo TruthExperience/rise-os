@@ -1,10 +1,10 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getAuthedDriver } from '@/lib/getSupabaseUserId'
 import {
   getAppUrl,
   getPlatformFeePercent,
-  getSellerCountry,
+  isMarketplaceSellerCountry,
   isStripeConfigured,
 } from '@/lib/pitboss/marketplace'
 import { stripeGet, stripeGetV2, stripePostV2 } from '@/lib/pitboss/marketplace-stripe'
@@ -123,13 +123,21 @@ export async function GET() {
 
 // POST /api/pitboss/marketplace/connect — creates (or reuses) the driver's
 // Stripe Express account and returns a hosted onboarding link.
-export async function POST() {
+export async function POST(req: NextRequest) {
   const driver = await getAuthedDriver()
   if (!driver) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   if (!isStripeConfigured()) {
     return NextResponse.json({ error: 'Payments are not set up yet.' }, { status: 503 })
   }
+
+  let body: { country?: unknown } = {}
+  try {
+    body = await req.json()
+  } catch {
+    body = {}
+  }
+  const country = typeof body.country === 'string' ? body.country.trim().toUpperCase() : ''
 
   const admin = createAdminClient()
   const { data: row } = await admin
@@ -142,6 +150,14 @@ export async function POST() {
   let accountId: string | null = (row as { stripe_account_id: string } | null)?.stripe_account_id ?? null
 
   if (!accountId) {
+    // Sellers can be anywhere Stripe supports. The country is needed once,
+    // when the payout account is created.
+    if (!isMarketplaceSellerCountry(country)) {
+      return NextResponse.json(
+        { error: 'Pick the country where you live to set up payouts.' },
+        { status: 400 }
+      )
+    }
     try {
       // Accounts v2 with Stripe Managed Risk: the seller is a merchant with
       // direct charges. Stripe collects payment fees from the seller's sales
@@ -149,7 +165,7 @@ export async function POST() {
       // the seller's losses.
       const account = await stripePostV2<{ id: string }>('v2/core/accounts', {
         dashboard: 'express',
-        identity: { country: getSellerCountry() },
+        identity: { country },
         defaults: {
           responsibilities: {
             fees_collector: 'stripe',
