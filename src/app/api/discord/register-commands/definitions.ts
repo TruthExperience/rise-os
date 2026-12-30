@@ -1206,6 +1206,12 @@ const SIGN_DRIVER_COMMAND = {
       description: "Sign this as a rookie contract (rookie pricing band; new signings only)",
       required: false,
     },
+    {
+      type: 5,
+      name: "reserve",
+      description: "Sign as a reserve: filed under T2, added to the T1 reserve list (new signings only)",
+      required: false,
+    },
   ],
 };
 
