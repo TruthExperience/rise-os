@@ -2365,8 +2365,8 @@ export type TyreChoiceInput = "auto" | TyreCompound;
 
 export interface TyreChoiceResult {
   /**
-   * Compound the setup is tuned for. Null when the class locks the dry
-   * compound (F2) and the driver did not pick one: the setup is left neutral
+   * Compound the setup is tuned for. Null when the class locks the tyres
+   * (F2 career) and the driver did not pick one: the setup is left neutral
    * for tyres instead of being tuned for a compound the game may not give.
    */
   compound: TyreCompound | null;
@@ -2422,14 +2422,14 @@ export function resolveTyreChoice(params: {
     };
   }
   if (rule?.dryCompoundLocked) {
-    // F2 gives one dry compound per round and the generator does not know
-    // which one this round uses. Stay neutral until the driver picks it.
+    // F2 career gives the tyres for the round and session and the generator
+    // does not know which ones the game gives. Stay neutral until the driver picks it.
     return {
       compound: null,
       label: "Locked compound",
       reason:
         rule.lockedDryNote ??
-        "This class locks the dry compound, so the setup is not tuned for one tyre. Pick the compound your game gives you.",
+        "This class locks the tyres to the ones the game gives you, so the setup is not tuned for one tyre. Pick the compound your game gives you.",
       chosen_by_driver: false,
     };
   }

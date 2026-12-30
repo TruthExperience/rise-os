@@ -809,8 +809,8 @@ export default function SetupsPage() {
   }
 
   const selectedCarClass = carClasses.find((c) => c.id === carClassId)
-  // Compounds the chosen class can run: F2 has no intermediate and locks the
-  // dry compound to the round; F1 offers every compound.
+  // Compounds the chosen class can run: F2 has no intermediate and career mode
+  // locks the tyres to the set the game gives; F1 offers every compound.
   const tyreRule = getTyreChoiceRule({
     carClassCode: selectedCarClass?.code,
     category: selectedCarClass?.category,
@@ -1242,7 +1242,7 @@ export default function SetupsPage() {
           )}
           {driverMode === 'career' && !tyreRule.dryCompoundLocked && (
             <p className="text-yellow-500/80 text-xs mt-1">
-              Career mode can lock a compound in some sessions. Pick the compound your game gives you, or leave Auto.
+              In career mode you pick a weekend tyre allocation (Softer, Balanced or Harder). The allocation sets how many sets of each compound you get, not which compounds exist. Pick the compound you are running, or leave Auto.
             </p>
           )}
         </div>
