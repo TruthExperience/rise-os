@@ -261,12 +261,20 @@ export function StewardInner() {
           <p className="text-white/30 text-xs uppercase tracking-widest">Incident Review</p>
         </div>
         {league_id && !showNewTicket && (
-          <button
-            onClick={() => setShowNewTicket(true)}
-            className="bg-rise-red text-white text-xs font-bold uppercase tracking-widest px-4 py-2.5 rounded-full"
-          >
-            + New Ticket
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => router.push(`/pitboss/steward/results?league_id=${league_id}`)}
+              className="border border-white/20 text-white/70 text-xs font-bold uppercase tracking-widest px-4 py-2.5 rounded-full"
+            >
+              Results
+            </button>
+            <button
+              onClick={() => setShowNewTicket(true)}
+              className="bg-rise-red text-white text-xs font-bold uppercase tracking-widest px-4 py-2.5 rounded-full"
+            >
+              + New Ticket
+            </button>
+          </div>
         )}
       </div>
 

@@ -1,14 +1,12 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import { postTicketMessage } from "./tickets";
-import { resolveIncidentChannel } from "./incident-channel";
+import { resolveIncidentChannel, resolveVerdictChannel } from "./incident-channel";
 
-// Posts a resolved verdict to the incident's division channel
-// (rise_os.league_divisions.discord_incident_channel_id, e.g. T1 26) the
-// moment the ruling is saved.
-//
-// Channel: the accused driver's division incident channel, falling back to
-// the league-wide incident channel (rise_os.leagues.discord_incident_channel_id)
-// when the driver has no division or the division has no channel set.
+// Posts a resolved verdict to the incident's division verdicts channel
+// (rise_os.league_divisions.discord_verdict_channel_id) when one is linked.
+// Without one, it uses the division incident channel
+// (rise_os.league_divisions.discord_incident_channel_id, e.g. T1 26), then
+// the league-wide incident channel (rise_os.leagues.discord_incident_channel_id).
 //
 // Never throws and never blocks or fails the ruling itself.
 export async function announceVerdict(
@@ -35,11 +33,13 @@ export async function announceVerdict(
       .eq("id", incident.league_id)
       .maybeSingle();
 
-    const channelId = await resolveIncidentChannel(
-      incident.league_id,
-      incident.id,
-      league?.discord_incident_channel_id ?? null
-    );
+    const channelId =
+      (await resolveVerdictChannel(incident.league_id, incident.id, null)) ??
+      (await resolveIncidentChannel(
+        incident.league_id,
+        incident.id,
+        league?.discord_incident_channel_id ?? null
+      ));
     if (!channelId || channelId === opts.skipChannelId) return;
 
     let accused = "";

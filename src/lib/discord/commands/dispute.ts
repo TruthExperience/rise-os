@@ -54,6 +54,7 @@ import {
 import type { GovernanceActor } from '@/lib/sportsboss/data'
 import { getDynasty } from '@/lib/dynasty/store'
 import { readRulesText } from '@/lib/dynasty/team-tools'
+import { logNotification } from '@/lib/dynasty/notification-log'
 
 const DISCORD_MAX = 2000
 const DEFAULT_LIMIT = 10
@@ -456,6 +457,20 @@ registerCommand('dispute_decide', async (ctx) => {
           actor,
           dm.ok ? { status: 'sent' } : { status: 'failed', error: dm.error }
         )
+        if (ctx.leagueId) {
+          await logNotification({
+            leagueId: ctx.leagueId,
+            kind: 'dm',
+            category: 'dispute_dm',
+            target: dispute.filed_by_discord_id,
+            status: dm.ok ? 'sent' : 'failed',
+            error: dm.ok ? null : dm.error,
+            summary: `${disputeNumberLabel(dispute.dispute_number)} ruling DM for ${dispute.title}`,
+            relatedKind: 'dispute',
+            relatedId: String(dispute.dispute_number),
+            createdByDiscordId: ctx.discordUserId,
+          })
+        }
         lines.push(
           dm.ok
             ? `DM sent to <@${dispute.filed_by_discord_id}>.`

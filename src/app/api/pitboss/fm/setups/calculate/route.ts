@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   nearestSetup,
+  nextFeedbackHint,
   setupToBiasKeyed,
   neutralAnchorBias,
   startingSetupForLean,
+  wetStartingSetup,
   FM_BIAS_ORDER,
   FM_SETUP_PARAM_ORDER,
   MAX_SETUP_CANDIDATES,
@@ -17,6 +19,7 @@ import {
   updateFmSetupSession,
   logFmFeedback,
   fetchFmSetupMemory,
+  fetchFmWetSetupMemory,
   fetchFmCircuitLean,
   seedFmSetupMemory,
   upsertFmSetupMemory,
@@ -185,8 +188,15 @@ export async function POST(req: NextRequest) {
   // only the last resort for a circuit whose lean lookup failed — it is the
   // same at every track, which is exactly what the lean preset replaces.
   let anchorBias: number[];
+  // Raw anchor setup in slider order, so the search can prefer the answer
+  // that moves the fewest slider steps away from it when rule breaks tie.
+  let anchorSetup: number[] | null = null;
+  // Plain note shown to the driver when this call built a wet starting preset
+  // because the circuit has no wet memory yet. Null on the dry path.
+  let startNote: string | null = null;
   if (Object.keys(currentValues).length === FM_SETUP_PARAM_ORDER.length) {
     anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(currentValues, ranges)[k]);
+    anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => currentValues[key]);
   } else {
     let memory;
     try {
@@ -200,6 +210,7 @@ export async function POST(req: NextRequest) {
 
     if (memory) {
       anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(memory.setup_values, ranges)[k]);
+      anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => memory.setup_values[key]);
     } else {
       // A brand-new circuit: derive its starting preset from downforce_lean
       // (fm_circuits) rather than anchoring every track to the same neutral
@@ -207,13 +218,33 @@ export async function POST(req: NextRequest) {
       let seed: Record<FmSetupParamKey, number> | null = null;
       try {
         const lean = await fetchFmCircuitLean(circuit_id);
-        seed = startingSetupForLean(ranges, lean);
+        if (conditions === "wet") {
+          // Wet start: average the wet setups converged at other circuits if
+          // any exist, else the fixed rain-safe wet preset. Dry keeps the
+          // downforce-lean start exactly as before.
+          let wetMemory: Record<FmSetupParamKey, number>[] | null = null;
+          try {
+            wetMemory = await fetchFmWetSetupMemory();
+          } catch (err) {
+            // Non-fatal — falls through to the fixed wet preset.
+            console.error("[fm/setups/calculate] wet setup memory lookup failed", err);
+          }
+          const wet = wetStartingSetup(ranges, lean, wetMemory);
+          seed = wet.setup;
+          startNote =
+            wet.source === "wet_memory"
+              ? "Wet start: built from wet setups already found at other tracks. No wet setup exists for this track yet."
+              : "Wet start: rain-safe preset (more front and rear wing, softer anti-roll bar, less tyre camber and toe-out). No wet setup exists for this track yet.";
+        } else {
+          seed = startingSetupForLean(ranges, lean);
+        }
       } catch (err) {
         console.error("[fm/setups/calculate] fm circuit lean lookup failed", err);
       }
 
       if (seed) {
         anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(seed!, ranges)[k]);
+        anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => seed![key]);
         try {
           await seedFmSetupMemory({ circuitId: circuit_id, conditions, setupValues: seed });
         } catch (err) {
@@ -226,7 +257,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const result = nearestSetup({ ranges, feedbackByBias: currentFeedback, anchorBias });
+  const result = nearestSetup({ ranges, feedbackByBias: currentFeedback, anchorBias, anchorSetup });
 
   try {
     const updated = await updateFmSetupSession(session.id, {
@@ -258,6 +289,7 @@ export async function POST(req: NextRequest) {
           lowestRuleBreak: result.lowestRuleBreak,
           possibleSetups: result.possibleSetups,
           bestSetup: result.best,
+          brokenFeedback: result.brokenFeedback.length,
         },
       });
     }
@@ -300,6 +332,13 @@ export async function POST(req: NextRequest) {
           setup: Object.fromEntries(FM_SETUP_PARAM_ORDER.map((key, i) => [key, c.setup[i]])),
           diff: c.diff,
         })),
+        // Recorded feedback points the best setup still violates (empty when
+        // it satisfies every rating). Names the old ratings to review/reset.
+        broken_feedback: result.brokenFeedback,
+        // Bias whose next rating narrows the search most (null when pinned).
+        next_feedback: nextFeedbackHint(currentFeedback),
+        // Plain note when a wet starting preset was built for this call.
+        start_note: startNote,
         current_feedback: currentFeedback,
       },
       { status: 200 },

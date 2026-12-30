@@ -49,6 +49,7 @@ export default async function TelemetryListPage() {
         </div>
       </div>
 
+      {/* Port assignment stays hidden until the telemetry VM exists. */}
       <TelemetryConnectionPanel
         host={process.env.TELEMETRY_UDP_HOST?.trim() || null}
         stewardLeagues={stewardLeagues}

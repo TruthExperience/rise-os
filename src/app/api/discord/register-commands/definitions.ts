@@ -1110,10 +1110,13 @@ const STANDINGS_COMMAND = {
 // command, and an option missing here simply never reaches the handler. It had
 // dropped out of this file entirely, which is why seasons/signing_bonus and the
 // bonus schedule could be read by the handler but never sent by Discord.
+// Re-running it for a driver already on the same team's roster changes the
+// active contract (total seasons, value, conditions, bonus schedule) through
+// pitboss.edit_driver_contract instead of refusing.
 // Option types: 3 = STRING, 4 = INTEGER, 6 = USER, 10 = NUMBER
 const SIGN_DRIVER_COMMAND = {
   name: "sign-driver",
-  description: "Sign a driver to a franchise (employment — contracts/cap, not the EA car-class roster)",
+  description: "Sign a driver to a franchise or change a contract (contracts/cap, not the EA car-class roster)",
   options: [
     // Discord requires every required option before the optional ones (error
     // 50035, "Required options must be placed before non-required options"),
@@ -1128,7 +1131,7 @@ const SIGN_DRIVER_COMMAND = {
     {
       type: 3,
       name: "season",
-      description: "Season (e.g. 2026)",
+      description: "Season the deal starts in (season number, e.g. 2)",
       required: true,
     },
     {
@@ -1146,20 +1149,20 @@ const SIGN_DRIVER_COMMAND = {
     {
       type: 3,
       name: "tier",
-      description: "Contract/pricing tier (e.g. T1, T2, D1, Reserve) — league-specific",
+      description: "Contract/pricing tier (e.g. T1, T2, D1, Reserve) — league-specific, new signings only",
       required: false,
     },
     {
       type: 10,
       name: "value",
-      description: "Contract value per season; defaults to this driver's DDV floor",
+      description: "Contract value per season; default is the DDV floor. Blank keeps the current value on a change",
       required: false,
       min_value: 1,
     },
     {
       type: 4,
       name: "seasons",
-      description: "Deal length in seasons (default 1)",
+      description: "Deal length in seasons (default 1). On an existing contract: new total length; blank keeps it",
       required: false,
       min_value: 1,
       max_value: 10,
@@ -1167,43 +1170,52 @@ const SIGN_DRIVER_COMMAND = {
     {
       type: 10,
       name: "signing_bonus",
-      description: "Signing bonus, paid once and debited from the wallet (default 0)",
+      description: "Signing bonus, paid once and debited from the wallet (default 0; new signings only)",
       required: false,
       min_value: 0,
     },
     {
       type: 3,
       name: "bonus_schedule",
-      description: 'Keyed bonuses as JSON, e.g. [{"key":"race_win","amount":30000}]',
+      description: 'Keyed bonuses as JSON, e.g. [{"key":"race_win","amount":30000}] (replaces on a change)',
       required: false,
     },
     {
       type: 3,
       name: "bonus_template",
-      description: "Saved bonus template name, instead of bonus_schedule",
+      description: "Saved bonus template name, instead of bonus_schedule (replaces on a change)",
       required: false,
     },
     {
       type: 10,
       name: "performance_bonus",
-      description: "Performance bonus pool for the deal, on top of the base (default 0)",
+      description: "Performance bonus pool for the deal, on top of the base (default 0; new signings only)",
       required: false,
       min_value: 0,
     },
     {
       type: 3,
       name: "conditions",
-      description: "Extra clauses written onto the deal, e.g. option to extend, conduct terms",
+      description: "Clauses on the deal, e.g. option to extend, conduct terms. On a change, replaces the note",
       required: false,
       max_length: 400,
     },
     {
       type: 5,
       name: "rookie",
-      description: "Sign this as a rookie contract (rookie pricing band)",
+      description: "Sign this as a rookie contract (rookie pricing band; new signings only)",
       required: false,
     },
   ],
+};
+
+// /sign-guide. Posts the short signing explainer so a Team Principal can read
+// it and an admin can pin it, like /ddv guide and /cap guide. The guide is
+// universal across divisions: one message lists every division's figures, so
+// there is no division option.
+const SIGN_GUIDE_COMMAND = {
+  name: "sign-guide",
+  description: "Post the short guide on how to sign a driver so it can be pinned",
 };
 
 // /release-driver. The counterpart of /sign-driver (src/lib/discord/commands/
@@ -1274,6 +1286,7 @@ export const PITBOSS_COMMANDS: DiscordCommandDefinition[] = [
   SIGNUPS_COMMAND,
   SIGNUP_COMMAND,
   SIGN_DRIVER_COMMAND,
+  SIGN_GUIDE_COMMAND,
   RELEASE_DRIVER_COMMAND,
   DM_COMMAND,
   TIMETRIAL_COMMAND,

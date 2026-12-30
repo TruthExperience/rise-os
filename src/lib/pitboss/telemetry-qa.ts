@@ -33,6 +33,22 @@ export function answerEngineerQuestion(plan: RaceEngineerPlan, rawQuestion: stri
   if (!q) return "Ask me about your best lap, pace, tyres, fuel or pit plan.";
   if (plan.calls.length === 0) return "No engineer calls in this session yet.";
 
+  if (/\b(theoretical|ideal|potential|perfect|best sectors|combined sectors)\b/.test(q)) {
+    if (plan.theoreticalBestLap == null || plan.bestSectorTimes == null) {
+      return "No valid sector times to build a theoretical lap.";
+    }
+    const sectors = `${plan.bestSectorTimes.sector1.toFixed(3)}s + ${plan.bestSectorTimes.sector2.toFixed(3)}s + ${plan.bestSectorTimes.sector3.toFixed(3)}s`;
+    const gap = plan.bestLap != null ? plan.bestLap - plan.theoreticalBestLap : null;
+    return (
+      `Theoretical best lap: ${fmtLapTime(plan.theoreticalBestLap)} from your best sectors (${sectors}).` +
+      (gap != null && gap > 0.0005
+        ? ` Your best lap is ${gap.toFixed(3)}s slower than that.`
+        : plan.bestLap != null
+          ? " Your best lap matches it."
+          : "")
+    );
+  }
+
   if (/\b(best|fastest|purple)\b/.test(q)) {
     if (plan.bestLap == null) return "No valid lap time in this session yet.";
     return `Best lap: ${plan.bestLapNum != null ? `lap ${plan.bestLapNum}, ` : ""}${fmtLapTime(plan.bestLap)}.`;
@@ -49,6 +65,53 @@ export function answerEngineerQuestion(plan: RaceEngineerPlan, rawQuestion: stri
   if (/\b(data|analysis|readout|reader|notice|notices|observed|observe|sector|sectors|top speed|full throttle|braking|coasting|average speed|tyre temp|tyre temps|tire temp|tire temps)\b/.test(q)) {
     const dataCalls = plan.calls.filter((c) => c.kind === "data");
     if (dataCalls.length > 0) return dataCalls[dataCalls.length - 1].text;
+  }
+
+  if (/\b(consistent|consistency|standard deviation|spread|variance)\b/.test(q)) {
+    if (plan.consistency == null || plan.cleanLaps < 2) {
+      return `Not enough clean laps yet to measure consistency (${plan.cleanLaps} clean lap${plan.cleanLaps === 1 ? "" : "s"}).`;
+    }
+    const avg = plan.averageLap != null ? ` Average clean lap ${fmtLapTime(plan.averageLap)}.` : "";
+    return `Consistency across ${plan.cleanLaps} clean laps: ±${plan.consistency.toFixed(3)}s.${avg}`;
+  }
+
+  if (/\b(average|avg|mean)\b.*\b(lap|pace|time)\b/.test(q) || /\bpace\b/.test(q)) {
+    if (plan.averageLap == null) return "No clean timed laps yet for an average pace.";
+    return (
+      `Average clean lap: ${fmtLapTime(plan.averageLap)} over ${plan.cleanLaps} clean lap${plan.cleanLaps === 1 ? "" : "s"}` +
+      `${plan.bestLap != null ? ` (best ${fmtLapTime(plan.bestLap)})` : ""}` +
+      `${plan.consistency != null ? `, consistency ±${plan.consistency.toFixed(3)}s` : ""}.`
+    );
+  }
+
+  if (/\b(how many|number of|count)\b.*\b(stops?|pits?)\b/.test(q) || /\bpit stops?\b/.test(q)) {
+    const stints = fmtStints(plan);
+    if (plan.pitStops === 0) return `No pit stops in this session.${stints ? ` Stints: ${stints}.` : ""}`;
+    return `${plan.pitStops} pit stop${plan.pitStops === 1 ? "" : "s"}.${stints ? ` Stints: ${stints}.` : ""}`;
+  }
+
+  const raceDistanceWord = /\b(last|finish|end|whole race|race distance|to the end|make it|short|enough)\b/.test(q);
+  if (raceDistanceWord && /\b(tyre|tyres|tire|tires)\b/.test(q)) {
+    if (plan.raceLaps == null || plan.lastLapNum == null) {
+      return "Set the race length in laps first, then I can check the tyres against the finish.";
+    }
+    if (plan.tyreLapsLeft == null) return "No tyre wear data yet to predict tyre life.";
+    const toGo = Math.max(0, plan.raceLaps - plan.lastLapNum);
+    if (plan.tyreLapsLeft >= toGo) {
+      return `Yes: about ${plan.tyreLapsLeft} lap${plan.tyreLapsLeft === 1 ? "" : "s"} left on this set, with ${toGo} lap${toGo === 1 ? "" : "s"} to go in the ${plan.raceLaps}-lap race.`;
+    }
+    return `No: about ${plan.tyreLapsLeft} lap${plan.tyreLapsLeft === 1 ? "" : "s"} left on this set, with ${toGo} lap${toGo === 1 ? "" : "s"} still to run in the ${plan.raceLaps}-lap race. Plan a stop or manage the wear.`;
+  }
+  if (raceDistanceWord && /\b(fuel|gas|petrol)\b/.test(q)) {
+    if (plan.raceLaps == null || plan.lastLapNum == null) {
+      return "Set the race length in laps first, then I can check the fuel against the finish.";
+    }
+    if (plan.fuelLaps == null) return "No fuel data yet to predict fuel range.";
+    const toGo = Math.max(0, plan.raceLaps - plan.lastLapNum);
+    if (plan.fuelLaps >= toGo) {
+      return `Yes: fuel for about ${plan.fuelLaps.toFixed(1)} laps, with ${toGo} lap${toGo === 1 ? "" : "s"} to go in the ${plan.raceLaps}-lap race.`;
+    }
+    return `No: fuel for about ${plan.fuelLaps.toFixed(1)} laps, with ${toGo} lap${toGo === 1 ? "" : "s"} still to run in the ${plan.raceLaps}-lap race. Lift and coast to reach the finish.`;
   }
 
   if (/\b(fuel|gas|petrol)\b/.test(q)) {
@@ -116,6 +179,31 @@ export function answerCoachQuestion(
     return `Corner ${n} was not detected on this lap.`;
   }
 
+  if (
+    /\b(corner|turn)\b/.test(q) &&
+    /\b(worst|weakest|slowest|biggest|most|cost|costing|lose|lost|losing|loss|time)\b/.test(q) &&
+    report.corners.some((c) => c.deltaVsReferenceSeconds != null)
+  ) {
+    const ranked = report.corners
+      .filter((c) => c.deltaVsReferenceSeconds != null)
+      .sort((a, b) => (b.deltaVsReferenceSeconds as number) - (a.deltaVsReferenceSeconds as number))
+      .slice(0, 3);
+    const first = ranked[0];
+    const top = ranked
+      .map(
+        (c) =>
+          `Corner ${c.corner.id + 1} (${
+            (c.deltaVsReferenceSeconds as number) >= 0 ? "+" : ""
+          }${(c.deltaVsReferenceSeconds as number).toFixed(2)}s)`
+      )
+      .join(", ");
+    const lead =
+      (first.deltaVsReferenceSeconds as number) > 0.05
+        ? `Biggest corner losses vs lap ${report.referenceLapNum}: ${top}.`
+        : `No corner lost time vs lap ${report.referenceLapNum}: ${top}.`;
+    return [lead, first.coachingNote, first.suggestion].filter(Boolean).join(" ");
+  }
+
   if (/\b(issue|issues|lockup|lock up|lockups|snap|spin|rev|limiter|mistake|off track)\b/.test(q)) {
     const all = [...report.issues, ...report.corners.flatMap((c) => c.issues)];
     if (all.length === 0) return "No issues were detected on this lap.";
@@ -146,6 +234,11 @@ export function answerCoachQuestion(
     const parts = [
       `Total delta ${cmp.totalDeltaSeconds >= 0 ? "+" : ""}${cmp.totalDeltaSeconds.toFixed(3)}s vs lap ${report.referenceLapNum}.`,
     ];
+    const sd = cmp.sectorDeltas;
+    if (sd && [sd.sector1, sd.sector2, sd.sector3].every((v) => Number.isFinite(v))) {
+      const fmtDelta = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}s`;
+      parts.push(`Sectors: S1 ${fmtDelta(sd.sector1)}, S2 ${fmtDelta(sd.sector2)}, S3 ${fmtDelta(sd.sector3)}.`);
+    }
     if (cmp.biggestLossZone) {
       parts.push(
         `Biggest loss ${cmp.biggestLossZone.lostSeconds.toFixed(2)}s between ${Math.round(cmp.biggestLossZone.startDist)}m and ${Math.round(cmp.biggestLossZone.endDist)}m.`
@@ -154,6 +247,17 @@ export function answerCoachQuestion(
     if (cmp.biggestGainZone) {
       parts.push(
         `Best gain ${cmp.biggestGainZone.gainedSeconds.toFixed(2)}s between ${Math.round(cmp.biggestGainZone.startDist)}m and ${Math.round(cmp.biggestGainZone.endDist)}m.`
+      );
+    }
+    const cornerLosses = report.corners
+      .filter((c) => c.deltaVsReferenceSeconds != null && (c.deltaVsReferenceSeconds as number) > 0.05)
+      .sort((a, b) => (b.deltaVsReferenceSeconds as number) - (a.deltaVsReferenceSeconds as number))
+      .slice(0, 3);
+    if (cornerLosses.length > 0) {
+      parts.push(
+        `Worst corners: ${cornerLosses
+          .map((c) => `Corner ${c.corner.id + 1} (${(c.deltaVsReferenceSeconds as number).toFixed(2)}s)`)
+          .join(", ")}.`
       );
     }
     return parts.join(" ");

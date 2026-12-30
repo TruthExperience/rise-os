@@ -1,4 +1,4 @@
-import { registerCommand } from "./registry";
+import { registerCommand, type CommandContext } from "./registry";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getLeagueMembership, hasAnyFlag } from "../permissions";
 import { resolveFranchiseForLeague } from "../franchise-resolve";
@@ -7,6 +7,9 @@ import {
   LeagueNotConfiguredError,
   type LeagueFinancialConfig,
 } from "@/lib/pitboss/financial-engine";
+import { formatLeagueMoney } from "@/lib/currency";
+import { buildSignGuide } from "../sign-guide";
+import { listGuideFinancialConfigs } from "../financial-guide-config";
 
 // Same editor gate roster_assign/roster_remove use. Duplicated here rather
 // than imported because roster.ts doesn't export it — worth centralizing
@@ -103,9 +106,22 @@ function divisionConfigAliases(division: string): string[] {
 async function resolveFinancialConfig(
   supabase: ReturnType<typeof createAdminClient>,
   leagueId: string,
-  franchiseDivision: string | null
+  franchiseDivision: string | null,
+  tierHint?: string | null
 ): Promise<LeagueFinancialConfig | null> {
   if (franchiseDivision) {
+    // A signing's tier can name its own config division (W11: T2 shares the
+    // F1 cap group with T1). Prefer that exact config over the franchise's
+    // car-class alias, so a T2 deal is filed under T2 instead of T1. A tier
+    // with no config row (e.g. Reserve) falls through to the normal lookup.
+    const hint = String(tierHint ?? "").trim().toUpperCase();
+    if (hint && hint !== franchiseDivision.trim().toUpperCase()) {
+      try {
+        return await getLeagueCapConfig(supabase, leagueId, hint);
+      } catch (err) {
+        if (!(err instanceof LeagueNotConfiguredError)) throw err;
+      }
+    }
     const candidates = [
       franchiseDivision,
       ...divisionConfigAliases(franchiseDivision).filter((d) => d !== franchiseDivision.trim().toUpperCase()),
@@ -178,6 +194,31 @@ type ContractRpcResult = {
   floor?: number | string | null;
   ceiling?: number | string | null;
   flags?: unknown;
+};
+
+type ContractEditRpcResult = {
+  ok?: boolean;
+  errors?: unknown;
+  flags?: unknown;
+  contract_id?: string | null;
+  old_value?: number | string | null;
+  new_value?: number | string | null;
+  old_season_end?: string | null;
+  new_season_end?: string | null;
+  bonus_total?: number | string | null;
+};
+
+type ActiveContractRow = {
+  id: string;
+  contract_class: string | null;
+  division: string | null;
+  season_start: string | null;
+  season_end: string | null;
+  contract_value: number | string | null;
+  contract_floor: number | string | null;
+  contract_ceiling: number | string | null;
+  special_conditions: string | null;
+  franchise_id: string;
 };
 
 // A cap-model signing prepared by create_driver_contract's dry run, ready to
@@ -260,6 +301,252 @@ async function deductSigningFromWallet(params: {
   }
 
   return { newBalance };
+}
+
+// Re-running /sign-driver for a driver already on the same team changes the
+// active contract through pitboss.edit_driver_contract. Blank fields keep the
+// current value: value = salary per season, seasons = total deal length,
+// conditions = full replacement note, bonus_schedule/bonus_template = new
+// schedule. The same DDV band, hard apron and rookie checks apply.
+async function editExistingContract(params: {
+  supabase: ReturnType<typeof createAdminClient>;
+  ctx: CommandContext;
+  leagueId: string;
+  franchise: { id: string; name: string; division: string | null };
+  driver: { id: string };
+  driverLabel: string;
+  season: string;
+  tierInput: string;
+  existingRosterSeason: string | null;
+}): Promise<{ content: string; ephemeral: boolean }> {
+  const {
+    supabase,
+    ctx,
+    leagueId,
+    franchise,
+    driver,
+    driverLabel,
+    season,
+    tierInput,
+    existingRosterSeason,
+  } = params;
+
+  // Event-economy leagues (no financial config) get no driver_contracts row
+  // from /sign-driver, so there is no contract to change: keep the old answer.
+  let config: LeagueFinancialConfig | null;
+  try {
+    config = await resolveFinancialConfig(supabase, leagueId, franchise.division, tierInput);
+  } catch (err) {
+    return {
+      content: err instanceof Error ? err.message : "Couldn't load this league's financial config.",
+      ephemeral: true,
+    };
+  }
+  if (!config) {
+    return {
+      content: `${driverLabel} is already signed to ${franchise.name} (season ${existingRosterSeason ?? season}).`,
+      ephemeral: true,
+    };
+  }
+
+  const { data: activeContract, error: contractLookupError } = await supabase
+    .schema("pitboss")
+    .from("driver_contracts")
+    .select(
+      "id, contract_class, division, season_start, season_end, contract_value, contract_floor, contract_ceiling, special_conditions, franchise_id"
+    )
+    .eq("driver_id", driver.id)
+    .eq("league_id", leagueId)
+    .eq("status", "active")
+    .maybeSingle();
+
+  if (contractLookupError) {
+    console.error("[sign-driver] active contract lookup failed:", contractLookupError);
+    return {
+      content: `Something went wrong checking the current contract: ${contractLookupError.message}`,
+      ephemeral: true,
+    };
+  }
+  if (!activeContract) {
+    return {
+      content: `${driverLabel} is already signed to ${franchise.name} (season ${existingRosterSeason ?? season}), but has no active contract to change.`,
+      ephemeral: true,
+    };
+  }
+  const active = activeContract as ActiveContractRow;
+  if (active.franchise_id !== franchise.id) {
+    return {
+      content: `${driverLabel} is already signed to another franchise (season ${existingRosterSeason ?? season}). Release them first.`,
+      ephemeral: true,
+    };
+  }
+
+  const rawValue = ctx.options.value ?? ctx.options.contract_value;
+  const hasValue = rawValue !== undefined && rawValue !== null && rawValue !== "";
+  const suppliedValue = hasValue ? parseAmountOption(rawValue) : null;
+  if (hasValue && suppliedValue === null) {
+    return {
+      content: "That contract value isn't a usable amount — give a number greater than zero.",
+      ephemeral: true,
+    };
+  }
+
+  const rawSeasons = ctx.options.seasons ?? ctx.options.contract_seasons;
+  const hasSeasons = rawSeasons !== undefined && rawSeasons !== null && rawSeasons !== "";
+  const suppliedSeasons = hasSeasons ? parseAmountOption(rawSeasons) : null;
+  if (hasSeasons && (suppliedSeasons === null || suppliedSeasons < 1)) {
+    return { content: "Seasons must be a number of 1 or more.", ephemeral: true };
+  }
+
+  const specialConditions = ((ctx.options.conditions as string) ?? "").trim() || null;
+
+  const rawSigningBonus = ctx.options.signing_bonus;
+  const signingBonus = parseAmountOption(rawSigningBonus) ?? 0;
+  if (
+    rawSigningBonus !== undefined &&
+    rawSigningBonus !== null &&
+    rawSigningBonus !== "" &&
+    signingBonus > 0
+  ) {
+    return {
+      content: "A signing bonus is only set on a new signing. It can't be changed on an existing contract.",
+      ephemeral: true,
+    };
+  }
+
+  const rawPerformanceBonus = ctx.options.performance_bonus;
+  const performanceBonus = parseAmountOption(rawPerformanceBonus) ?? 0;
+  if (
+    rawPerformanceBonus !== undefined &&
+    rawPerformanceBonus !== null &&
+    rawPerformanceBonus !== "" &&
+    performanceBonus > 0
+  ) {
+    return {
+      content: "A performance-bonus pool isn't accepted. Use bonus_schedule or bonus_template.",
+      ephemeral: true,
+    };
+  }
+  if (ctx.options.rookie) {
+    return {
+      content: "The rookie flag is only set on a new signing. It can't be changed on an existing contract.",
+      ephemeral: true,
+    };
+  }
+
+  const schedule = parseScheduleOption(ctx.options.bonus_schedule);
+  if (schedule.error) {
+    return { content: schedule.error, ephemeral: true };
+  }
+
+  let bonusSchedule: unknown = schedule.schedule ?? null;
+  const templateName =
+    typeof ctx.options.bonus_template === "string" ? ctx.options.bonus_template.trim() : "";
+  if (bonusSchedule === null && templateName) {
+    const templateDivision = active.division ?? config.division;
+    const { data: template, error: templateError } = await supabase
+      .schema("pitboss")
+      .from("contract_templates")
+      .select("bonus_schedule")
+      .eq("league_id", leagueId)
+      .eq("division", templateDivision)
+      .eq("name", templateName)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (templateError) {
+      return { content: `Couldn't read that bonus template: ${templateError.message}`, ephemeral: true };
+    }
+    if (!template) {
+      return {
+        content: `No bonus template named "${templateName}" for division ${templateDivision}.`,
+        ephemeral: true,
+      };
+    }
+    bonusSchedule = template.bonus_schedule;
+  }
+
+  if (
+    suppliedValue === null &&
+    suppliedSeasons === null &&
+    specialConditions === null &&
+    bonusSchedule === null
+  ) {
+    return {
+      content:
+        "Nothing to change. Give a new value, seasons, conditions or bonus schedule. Leave a field blank to keep it as it is.",
+      ephemeral: true,
+    };
+  }
+
+  const editArgs: Record<string, unknown> = {
+    p_contract: active.id,
+    p_actor: ctx.discordUserId,
+    p_reason: "Contract changed via /sign-driver",
+    p_value: suppliedValue,
+    p_seasons: suppliedSeasons === null ? null : Math.floor(suppliedSeasons),
+    p_special_conditions: specialConditions,
+    p_bonus_schedule: bonusSchedule,
+  };
+
+  const { data: dryData, error: dryError } = await supabase
+    .schema("pitboss")
+    .rpc("edit_driver_contract", { ...editArgs, p_dry_run: true });
+  if (dryError) {
+    console.error("[sign-driver] edit_driver_contract dry run failed:", dryError);
+    return { content: `Couldn't check the contract change: ${dryError.message}`, ephemeral: true };
+  }
+  const dry = (dryData ?? {}) as ContractEditRpcResult;
+  if (!dry.ok) {
+    const errors = Array.isArray(dry.errors)
+      ? dry.errors.join(" ")
+      : "The contract change was refused.";
+    return { content: `Contract change blocked. ${errors}`, ephemeral: true };
+  }
+
+  const { data: editedData, error: editError } = await supabase
+    .schema("pitboss")
+    .rpc("edit_driver_contract", { ...editArgs, p_dry_run: false });
+  if (editError) {
+    console.error("[sign-driver] edit_driver_contract failed:", editError);
+    return {
+      content: `Something went wrong changing the contract: ${editError.message}`,
+      ephemeral: true,
+    };
+  }
+  const edited = (editedData ?? {}) as ContractEditRpcResult;
+  if (!edited.ok) {
+    const errors = Array.isArray(edited.errors) ? edited.errors.join(" ") : "unknown refusal";
+    console.error("[sign-driver] edit_driver_contract refused after a passing dry run:", errors);
+    return { content: `The contract change was refused: ${errors}`, ephemeral: true };
+  }
+
+  const flags = Array.isArray(edited.flags)
+    ? edited.flags.filter((f): f is string => typeof f === "string")
+    : [];
+  const oldValue = Number(edited.old_value ?? active.contract_value ?? 0);
+  const newValue = Number(edited.new_value ?? oldValue);
+  const start = active.season_start ?? season;
+  const newEnd = edited.new_season_end ?? active.season_end ?? start;
+  const seasonLabel = newEnd && newEnd !== start ? `seasons ${start}–${newEnd}` : `season ${start}`;
+  const changes: string[] = [];
+  if (suppliedValue !== null) {
+    changes.push(`value ${oldValue.toLocaleString()} to ${newValue.toLocaleString()}`);
+  }
+  if (suppliedSeasons !== null) {
+    changes.push(`length ${Math.floor(suppliedSeasons)} season(s) (${seasonLabel})`);
+  }
+  if (specialConditions !== null) changes.push("conditions updated");
+  if (bonusSchedule !== null) changes.push("bonus schedule updated");
+
+  let note = `Contract updated for ${driverLabel} at **${franchise.name}**: ${changes.join("; ")}. Now ${newValue.toLocaleString()} per season, ${seasonLabel}.`;
+  if (flags.includes("bonus_schedule_exceeds_25pct_ceiling")) {
+    note += " Bonus schedule is over 25% of the contract value.";
+  }
+  if (season !== start) {
+    note += ` The contract starts in season ${start}; the season field does not move the start.`;
+  }
+  return { content: note, ephemeral: false };
 }
 
 registerCommand("sign-driver", async (ctx) => {
@@ -366,13 +653,24 @@ registerCommand("sign-driver", async (ctx) => {
     return { content: `Something went wrong checking the current roster: ${existingErr.message}`, ephemeral: true };
   }
   if (existingActive) {
-    return {
-      content:
-        existingActive.franchise_id === franchise.id
-          ? `${driverLabel} is already signed to ${franchise.name} (season ${existingActive.season}).`
-          : `${driverLabel} is already signed to another franchise (season ${existingActive.season}). Release them first.`,
-      ephemeral: true,
-    };
+    if (existingActive.franchise_id !== franchise.id) {
+      return {
+        content: `${driverLabel} is already signed to another franchise (season ${existingActive.season}). Release them first.`,
+        ephemeral: true,
+      };
+    }
+    // Same team: a re-run is a contract change, not a second signing.
+    return editExistingContract({
+      supabase,
+      ctx,
+      leagueId,
+      franchise,
+      driver,
+      driverLabel,
+      season,
+      tierInput,
+      existingRosterSeason: existingActive.season,
+    });
   }
 
   // Resolve the financial model before anything is written. A cap-model league
@@ -382,7 +680,7 @@ registerCommand("sign-driver", async (ctx) => {
   // refused deal leaves no half-signed roster row behind.
   let config: LeagueFinancialConfig | null;
   try {
-    config = await resolveFinancialConfig(supabase, leagueId, franchise.division);
+    config = await resolveFinancialConfig(supabase, leagueId, franchise.division, tierInput);
   } catch (err) {
     return {
       content: err instanceof Error ? err.message : "Couldn't load this league's financial config.",
@@ -831,4 +1129,43 @@ registerCommand("release-driver", async (ctx) => {
     content: `Released <@${targetDiscordId}> from season ${activeRoster.season}${reason ? ` (${reason})` : ""}.${mismatchNote}`,
     ephemeral: false,
   };
+});
+
+// The pinnable signing explainer behind /sign-guide: how a Team Principal
+// signs a driver through the bot. One guide covers every division in the
+// league, with each division's own floor, ceiling and cap figures listed.
+// Posted in the channel (not ephemeral) so an admin can pin it, like
+// /ddv guide and /cap guide. Open to everyone in the league: it is nobody's
+// private figures.
+registerCommand("sign-guide", async (ctx) => {
+  const leagueId = ctx.leagueId;
+  if (!leagueId) {
+    return { content: "This command must be used in a league channel.", ephemeral: true };
+  }
+
+  const leagueSlug = ctx.leagueSlug;
+  if (!leagueSlug) {
+    return { content: "This command must be used in a league channel.", ephemeral: true };
+  }
+
+  const supabase = createAdminClient();
+  const listed = await listGuideFinancialConfigs(supabase, leagueId);
+  if ("error" in listed) {
+    return { content: listed.error, ephemeral: true };
+  }
+
+  const content = buildSignGuide({
+    money: (n) => formatLeagueMoney(n, leagueSlug, { withLabel: false }),
+    divisions: listed.configs.map((config) => ({
+      division: String(config.division ?? "—"),
+      ddvStarting: Number(config.ddv_starting ?? 0),
+      floorPct: Number(config.contract_floor_pct ?? 1),
+      ceilingPct: Number(config.contract_ceiling_pct ?? 1.1),
+      softCap: Number(config.soft_cap ?? 0),
+      apron: Number(config.hard_apron ?? 0),
+      capGroup: config.cap_group ? String(config.cap_group) : null,
+    })),
+  });
+
+  return { content, ephemeral: false };
 });

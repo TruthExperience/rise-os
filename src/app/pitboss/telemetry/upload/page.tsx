@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import BulkTelemetryImport, { type BulkTelemetryImportHandle } from "./BulkTelemetryImport";
 import CsvTelemetryImport from "./CsvTelemetryImport";
 import { extractTelemetryLaps, getSingleRawLap } from "@/lib/pitboss/telemetry-session-file";
+import { inferCarClassCode } from "@/lib/pitboss/telemetry-car-class";
 
 const CAR_CLASSES = [
   { value: "F1_2023", label: "F1 2023" },
@@ -23,66 +24,6 @@ const CAR_CLASSES = [
 ];
 
 type Status = "idle" | "submitting" | "success" | "error";
-
-// Infers the car class from real signals in the payload, so the driver
-// doesn't have to know/select it manually most of the time. Returns the
-// current dropdown value unchanged if nothing matches — this pre-fills
-// the dropdown rather than hiding it, since F1 season (2023 vs 2024 vs
-// 2025 vs 2026) can't be determined with confidence from the payload alone (see notes
-// below), so the driver can still correct a low-confidence guess.
-//
-// Confirmed signals (from comparing two real F1 25 captures — one a base
-// F1 career race, one an F2 2024 career race):
-//   - tyres.tyreCompound: F2 compounds are explicitly prefixed "f2"
-//     (e.g. "f2SuperSoft"); F1 compounds are plain codes (c1-c5, i, w).
-//     This reliably distinguishes F1 vs F2.
-//   - team.name: F2 team names carry an explicit season year suffix
-//     (e.g. "Prema Racing 2024"). Extracted via regex when present.
-// `game` is NOT a usable signal — both samples came from the same actual
-// game (F1 25) but reported different values ("f123" vs "f126"), so it
-// doesn't reliably track game version, season, or content pack. Matches
-// the upload route's existing warning that this field can't be trusted.
-// F1 season (2023 vs 2024 vs 2025 vs 2026) has no confirmed discriminating
-// field yet — the team-name year suffix is F2-only, and `game` is unreliable —
-// so an F1 lap keeps whatever class is selected in the dropdown. Pick F1 2023 /
-// F1 2024 / F1 2025 / F1 2026 yourself before uploading.
-//
-// FIXED — this used to return the bare string "F2_2024", which does not
-// exist in pitboss.car_classes (the real code is "F2_2024_F125" — F2
-// classes that ship in more than one game carry a game suffix, e.g.
-// F2_2023_F123 / F2_2024_F124; "F2_2025" doesn't). Every
-// F2-2024 upload was silently guessing an unknown car_class_code and
-// failing server-side with "Unknown car_class_code: F2_2024". Fixed to
-// the real code; see matching fix in CAR_CLASSES above.
-function inferCarClassCode(lap: any, current: string): string {
-  const tyreCompound: string = lap?.tyres?.tyreCompound ?? "";
-  const teamName: string = lap?.team?.name ?? "";
-
-  if (tyreCompound.toLowerCase().startsWith("f2")) {
-    const yearMatch = teamName.match(/\b(20\d{2})\b/);
-    const year = yearMatch?.[1];
-
-    // The same F2 season ships in two games with identical team names and no
-    // reliable game-version signal in the payload (see the `game` note above).
-    // Keep an explicitly selected older-game class; otherwise assume the newer
-    // game, which is the one most uploads come from.
-    if (year === "2023") {
-      return current === "F2_2023_F123" ? "F2_2023_F123" : "F2_2023_F124";
-    }
-    if (year === "2024") {
-      return current === "F2_2024_F124" ? "F2_2024_F124" : "F2_2024_F125";
-    }
-    if (year === "2025") return "F2_2025";
-    if (year === "2026") return "F2_2026";
-    // F2 confirmed but no season year found in the team name. Older games'
-    // payloads may not carry the year suffix, so keep an already-selected F2
-    // class and only fall back to the newest class from an F1 selection.
-    return current.startsWith("F2_") ? current : "F2_2026";
-  }
-
-  // Not F2 — likely F1, but season isn't reliably determinable yet.
-  return current;
-}
 
 export default function TelemetryUploadPage() {
   const [raw, setRaw] = useState("");

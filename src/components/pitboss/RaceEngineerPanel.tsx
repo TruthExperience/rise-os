@@ -12,9 +12,12 @@ import type { TelemetrySession } from "@/lib/telemetry-types";
 import {
   buildRaceEngineer,
   engineerLapsFromSession,
+  DEFAULT_PIT_LOSS_S,
   type EngineerCall,
   type EngineerCallLevel,
 } from "@/lib/pitboss/race-engineer";
+import { buildLiveEngineer, type LiveEngineerResult } from "@/lib/pitboss/race-engineer-live";
+import type { LiveCar, LiveRace } from "@/lib/pitboss/live-race";
 import {
   buildLapAnalyses,
   lapDataNotices,
@@ -39,6 +42,32 @@ const LEVEL_LABEL: Record<EngineerCallLevel, string> = {
   info: "Info",
   advice: "Advice",
   action: "Action",
+};
+
+const STRATEGY_COLOR = "#9B5DE5";
+const DATA_COLOR = "#00B8D9";
+
+function callColor(call: EngineerCall): string {
+  if (call.kind === "data") return DATA_COLOR;
+  if (call.kind === "strategy") return STRATEGY_COLOR;
+  return LEVEL_COLOR[call.level];
+}
+
+function callLabel(call: EngineerCall): string {
+  if (call.kind === "data") return "Data";
+  if (call.kind === "strategy") return "Strategy";
+  return LEVEL_LABEL[call.level];
+}
+
+const inputStyle: React.CSSProperties = {
+  width: 62,
+  background: "#0B0E11",
+  color: "#E7EAEE",
+  border: "1px solid #262B33",
+  borderRadius: 4,
+  padding: "5px 6px",
+  fontFamily: MONO,
+  fontSize: 11,
 };
 
 const buttonStyle: React.CSSProperties = {
@@ -69,9 +98,77 @@ export default function RaceEngineerPanel({
     () => lapAnalyses ?? buildLapAnalyses(session, { speedUnit, tempUnit }),
     [lapAnalyses, session, speedUnit, tempUnit]
   );
+  // Race length in laps, remembered per browser: lets the engineer compare
+  // tyre life and fuel with the finish.
+  const [raceLapsInput, setRaceLapsInput] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return window.localStorage.getItem("pitboss.raceEngineer.raceLaps") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("pitboss.raceEngineer.raceLaps", raceLapsInput);
+    } catch {
+      // Storage can be blocked; keep working without it.
+    }
+  }, [raceLapsInput]);
+  const totalRaceLaps = useMemo(() => {
+    const n = Number(raceLapsInput);
+    return raceLapsInput !== "" && Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+  }, [raceLapsInput]);
+
+  // Mode: "recorded" steps through this session's laps; "live" reads the live
+  // UDP feed the Live Race Director uses.
+  const [mode, setMode] = useState<"recorded" | "live">("recorded");
+
+  // Pit-lane time loss per stop, remembered per browser. The default is 22.0s.
+  const [pitLossInput, setPitLossInput] = useState<string>(() => {
+    if (typeof window === "undefined") return String(DEFAULT_PIT_LOSS_S);
+    try {
+      return window.localStorage.getItem("pitboss.raceEngineer.pitLoss") ?? String(DEFAULT_PIT_LOSS_S);
+    } catch {
+      return String(DEFAULT_PIT_LOSS_S);
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("pitboss.raceEngineer.pitLoss", pitLossInput);
+    } catch {
+      // Storage can be blocked; keep working without it.
+    }
+  }, [pitLossInput]);
+  const pitLossSeconds = useMemo(() => {
+    const n = Number(pitLossInput);
+    return pitLossInput !== "" && Number.isFinite(n) && n > 0 ? n : DEFAULT_PIT_LOSS_S;
+  }, [pitLossInput]);
+
+  // Fuel burned per lap for the live fuel call, remembered per browser.
+  const [liveFuelInput, setLiveFuelInput] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return window.localStorage.getItem("pitboss.raceEngineer.fuelPerLap") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("pitboss.raceEngineer.fuelPerLap", liveFuelInput);
+    } catch {
+      // Storage can be blocked; keep working without it.
+    }
+  }, [liveFuelInput]);
+  const liveFuelPerLap = useMemo(() => {
+    const n = Number(liveFuelInput);
+    return liveFuelInput !== "" && Number.isFinite(n) && n > 0 ? n : null;
+  }, [liveFuelInput]);
+
   const basePlan = useMemo(
-    () => buildRaceEngineer(engineerLapsFromSession(session)),
-    [session]
+    () => buildRaceEngineer(engineerLapsFromSession(session), { totalRaceLaps, pitLossSeconds }),
+    [session, totalRaceLaps, pitLossSeconds]
   );
   const plan = useMemo(() => {
     const dataCalls: EngineerCall[] = lapDataNotices(analyses).map((n) => ({
@@ -311,11 +408,72 @@ export default function RaceEngineerPanel({
             Race Engineer
           </div>
           <div style={{ fontFamily: MONO, fontSize: 11, color: "#5B6572", marginTop: 2 }}>
-            radio calls lap by lap · pace, lap data, tyres, fuel and stops
+            {mode === "recorded"
+              ? "radio calls lap by lap · pace, lap data, tyres, fuel and stops"
+              : "live UDP calls · fuel, gaps, tyres, stops, safety car, weather"}
           </div>
         </div>
-        {total > 0 && (
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          {(["recorded", "live"] as const).map((m) => (
+            <button
+              key={m}
+              onClick={() => setMode(m)}
+              aria-pressed={mode === m}
+              title={
+                m === "recorded"
+                  ? "Radio calls for this recorded session"
+                  : "Live calls from the live UDP feed (same feed as the Live Race Director)"
+              }
+              style={{
+                ...buttonStyle,
+                borderColor: mode === m ? "#00B8D9" : "#262B33",
+                color: mode === m ? "#00B8D9" : "#9AA3AF",
+                fontWeight: mode === m ? 700 : 400,
+              }}
+            >
+              {m === "recorded" ? "Recorded" : "Live"}
+            </button>
+          ))}
+          <label
+            style={{ display: "flex", alignItems: "center", gap: 6, fontFamily: MONO, fontSize: 11, color: "#5B6572" }}
+            title="Time lost in the pit lane per stop. Default 22.0s; change it to your league's pit loss."
+          >
+            Pit loss (s)
+            <input
+              inputMode="decimal"
+              value={pitLossInput}
+              onChange={(e) => setPitLossInput(e.target.value.replace(/[^0-9.]/g, ""))}
+              placeholder="22"
+              style={{ ...inputStyle, width: 50 }}
+            />
+          </label>
+        </div>
+        {mode === "recorded" && total > 0 && (
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", width: "100%" }}>
+            <label
+              style={{ display: "flex", alignItems: "center", gap: 6, fontFamily: MONO, fontSize: 11, color: "#5B6572" }}
+              title="Total laps in the race, to compare tyre life and fuel with the finish"
+            >
+              Race laps
+              <input
+                type="number"
+                min={1}
+                inputMode="numeric"
+                value={raceLapsInput}
+                onChange={(e) => setRaceLapsInput(e.target.value.replace(/[^0-9]/g, ""))}
+                placeholder="e.g. 57"
+                style={{
+                  width: 58,
+                  background: "#0B0E11",
+                  color: "#E7EAEE",
+                  border: "1px solid #262B33",
+                  borderRadius: 4,
+                  padding: "5px 6px",
+                  fontFamily: MONO,
+                  fontSize: 11,
+                }}
+              />
+            </label>
             <button onClick={startOver} style={buttonStyle} title="Start again from lap 1">
               Start over
             </button>
@@ -373,6 +531,15 @@ export default function RaceEngineerPanel({
         )}
       </div>
 
+      {mode === "live" ? (
+        <LiveEngineerView
+          pitLossSeconds={pitLossSeconds}
+          fuelPerLapKg={liveFuelPerLap}
+          fuelInput={liveFuelInput}
+          onFuelInput={setLiveFuelInput}
+        />
+      ) : (
+        <>
       {exchange && (
         <div
           style={{
@@ -409,9 +576,7 @@ export default function RaceEngineerPanel({
             }}
           >
             {visibleCalls.map((call, i) => {
-              const isData = call.kind === "data";
-              const callColor = isData ? "#00B8D9" : LEVEL_COLOR[call.level];
-              const callLabel = isData ? "Data" : LEVEL_LABEL[call.level];
+              const color = callColor(call);
               return (
               <div
                 key={`${call.lapNum}-${i}`}
@@ -420,7 +585,7 @@ export default function RaceEngineerPanel({
                   gap: 10,
                   alignItems: "baseline",
                   background: "#0B0E11",
-                  borderLeft: `3px solid ${callColor}`,
+                  borderLeft: `3px solid ${color}`,
                   borderRadius: 4,
                   padding: "7px 10px",
                 }}
@@ -439,13 +604,13 @@ export default function RaceEngineerPanel({
                   style={{
                     fontFamily: MONO,
                     fontSize: 10,
-                    color: callColor,
+                    color,
                     minWidth: 48,
                     textTransform: "uppercase",
                     letterSpacing: "0.05em",
                   }}
                 >
-                  {callLabel}
+                  {callLabel(call)}
                 </span>
                 <span style={{ fontFamily: MONO, fontSize: 12, color: "#E7EAEE", lineHeight: 1.5 }}>
                   {call.text}
@@ -481,9 +646,321 @@ export default function RaceEngineerPanel({
                 {plan.bestLap.toFixed(3)}s
               </span>
             )}
+            {plan.averageLap != null && (
+              <span>
+                Clean avg: {plan.averageLap.toFixed(3)}s{" "}
+                {plan.consistency != null
+                  ? `(±${plan.consistency.toFixed(3)}s over ${plan.cleanLaps} clean laps)`
+                  : `(${plan.cleanLaps} clean lap${plan.cleanLaps === 1 ? "" : "s"}; consistency needs 2 clean laps)`}
+              </span>
+            )}
+            {plan.theoreticalBestLap != null && (
+              <span>Theoretical: {plan.theoreticalBestLap.toFixed(3)}s (best sectors)</span>
+            )}
+            <span>
+              Pit loss: {plan.pitLossSeconds.toFixed(1)}s per stop
+              {plan.pitStopCostSeconds != null
+                ? ` · ${plan.pitStops} stop${plan.pitStops === 1 ? "" : "s"} ≈ ${plan.pitStopCostSeconds.toFixed(1)}s lost`
+                : ""}
+            </span>
+            {plan.rivalDataMissing && (
+              <span>
+                Undercut and cover calls need gap and rival tyre data, which this recording does not have.
+              </span>
+            )}
           </div>
         </>
       )}
+        </>
+      )}
+    </div>
+  );
+}
+
+interface LiveResponse {
+  leagues: Array<{ id: string; name: string }>;
+  races: LiveRace[];
+  serverTime: string;
+}
+
+const selectStyle: React.CSSProperties = {
+  background: "#0B0E11",
+  color: "#E7EAEE",
+  border: "1px solid #262B33",
+  borderRadius: 4,
+  padding: "5px 6px",
+  fontFamily: MONO,
+  fontSize: 11,
+  maxWidth: 220,
+};
+
+/**
+ * Live mode: polls the same live UDP endpoint the Live Race Director uses
+ * (/api/pitboss/telemetry/live) and shows your car's calls from the latest
+ * snapshot. No new feed, no stored state.
+ */
+function LiveEngineerView({
+  pitLossSeconds,
+  fuelPerLapKg,
+  fuelInput,
+  onFuelInput,
+}: {
+  pitLossSeconds: number;
+  fuelPerLapKg: number | null;
+  fuelInput: string;
+  onFuelInput: (v: string) => void;
+}) {
+  const [data, setData] = useState<LiveResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [raceKey, setRaceKey] = useState<string>("");
+  const [carIndex, setCarIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    async function load() {
+      try {
+        const res = await fetch("/api/pitboss/telemetry/live", { cache: "no-store" });
+        const json = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok) {
+          setError(json?.error ?? `Request failed (${res.status})`);
+        } else {
+          setError(null);
+          setData(json as LiveResponse);
+        }
+      } catch {
+        if (!cancelled) setError("Network error");
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+          timer = setTimeout(load, 2000);
+        }
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+
+  const races = data?.races ?? [];
+  const race = races.find((r) => r.raceKey === raceKey) ?? races[0] ?? null;
+
+  // Pick the driver's own car from the connected-driver names when they match
+  // a car name; otherwise start on the first human car.
+  useEffect(() => {
+    if (!race) return;
+    if (carIndex != null && race.cars.some((c) => c.carIndex === carIndex)) return;
+    let picked: LiveCar | null = null;
+    for (const d of race.connectedDrivers) {
+      const name = (d.name ?? "").trim().toLowerCase();
+      if (!name) continue;
+      const match = race.cars.find((c) => {
+        const cn = c.name.trim().toLowerCase();
+        return cn.length > 0 && (cn.includes(name) || name.includes(cn));
+      });
+      if (match) {
+        picked = match;
+        break;
+      }
+    }
+    if (!picked) picked = race.cars.find((c) => !c.ai) ?? race.cars[0] ?? null;
+    setCarIndex(picked ? picked.carIndex : null);
+  }, [race, carIndex]);
+
+  const result: LiveEngineerResult | null = useMemo(() => {
+    if (!race || carIndex == null) return null;
+    return buildLiveEngineer({ race, carIndex, fuelPerLapKg, pitLossSeconds });
+  }, [race, carIndex, fuelPerLapKg, pitLossSeconds]);
+
+  const snap = result?.snapshot ?? null;
+
+  return (
+    <div>
+      {error && (
+        <div
+          style={{
+            background: "#1B1014",
+            border: "1px solid #5B1E2A",
+            borderRadius: 4,
+            padding: "8px 10px",
+            marginBottom: 10,
+            fontFamily: MONO,
+            fontSize: 12,
+            color: "#F2A0AE",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {loading && !data ? (
+        <div style={{ fontFamily: MONO, fontSize: 12, color: "#5B6572" }}>Loading live data…</div>
+      ) : races.length === 0 ? (
+        <div style={{ fontFamily: MONO, fontSize: 12, color: "#5B6572" }}>
+          No live sessions right now. When you or a driver in your league has UDP telemetry switched on and a port
+          assigned, the session appears here within a few seconds. Live mode needs steward or director access.
+        </div>
+      ) : race ? (
+        <>
+          <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
+            {races.length > 1 && (
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontFamily: MONO, fontSize: 11, color: "#5B6572" }}>
+                Session
+                <select value={race.raceKey} onChange={(e) => setRaceKey(e.target.value)} style={selectStyle}>
+                  {races.map((r) => (
+                    <option key={r.raceKey} value={r.raceKey}>
+                      {r.trackName} · {r.sessionTypeLabel}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontFamily: MONO, fontSize: 11, color: "#5B6572" }}>
+              My car
+              <select
+                value={carIndex ?? ""}
+                onChange={(e) => setCarIndex(e.target.value === "" ? null : Number(e.target.value))}
+                style={selectStyle}
+              >
+                {race.cars.map((c) => (
+                  <option key={c.carIndex} value={c.carIndex}>
+                    {c.position ? `P${c.position} ` : ""}
+                    {c.raceNumber != null ? `#${c.raceNumber} ` : ""}
+                    {c.name}
+                    {c.ai ? " (AI)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label
+              style={{ display: "flex", alignItems: "center", gap: 6, fontFamily: MONO, fontSize: 11, color: "#5B6572" }}
+              title="Fuel your car burns per lap, in kg. Used to turn the fuel in the tank into laps."
+            >
+              Fuel per lap (kg)
+              <input
+                inputMode="decimal"
+                value={fuelInput}
+                onChange={(e) => onFuelInput(e.target.value.replace(/[^0-9.]/g, ""))}
+                placeholder="e.g. 1.8"
+                style={{ ...inputStyle, width: 58 }}
+              />
+            </label>
+            <span style={{ fontFamily: MONO, fontSize: 11, color: "#5B6572" }}>
+              {race.trackName} · {race.sessionTypeLabel} · {race.weatherLabel} · updated{" "}
+              {Math.max(0, Math.round((Date.now() - new Date(race.capturedAt).getTime()) / 1000))}s ago
+            </span>
+          </div>
+
+          {!result ? (
+            <div style={{ fontFamily: MONO, fontSize: 12, color: "#5B6572" }}>
+              {race.cars.length === 0 ? "The live snapshot has no car data yet." : "Pick your car to get live calls."}
+            </div>
+          ) : !result.ok ? (
+            <div style={{ fontFamily: MONO, fontSize: 12, color: "#5B6572" }}>
+              {result.message ?? "Pick your car to get live calls."}
+            </div>
+          ) : (
+            <>
+              {snap && (
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 14,
+                    flexWrap: "wrap",
+                    marginBottom: 12,
+                    padding: "8px 10px",
+                    background: "#0B0E11",
+                    border: "1px solid #262B33",
+                    borderRadius: 4,
+                    fontFamily: MONO,
+                    fontSize: 11,
+                    color: "#C7CED6",
+                  }}
+                >
+                  <span>
+                    Lap {snap.lapNum || "—"}
+                    {snap.totalLaps != null ? `/${snap.totalLaps}` : ""}
+                  </span>
+                  <span>P{snap.position ?? "—"}</span>
+                  <span>Ahead: {snap.gapAheadS != null ? `${snap.gapAheadS.toFixed(1)}s` : "—"}</span>
+                  <span>Behind: {snap.gapBehindS != null ? `${snap.gapBehindS.toFixed(1)}s` : "—"}</span>
+                  <span>
+                    Tyres: {snap.tyre ?? "—"}
+                    {snap.tyreAgeLaps != null ? ` (${snap.tyreAgeLaps})` : ""}
+                  </span>
+                  <span>
+                    Fuel: {snap.fuelKg != null ? `${snap.fuelKg.toFixed(1)} kg` : "—"}
+                    {snap.fuelLaps != null ? ` · ${snap.fuelLaps.toFixed(1)} laps` : ""}
+                  </span>
+                  <span>
+                    {snap.weatherLabel} · {snap.flag === "none" ? "track clear" : `${snap.flag} flag`}
+                    {snap.safetyCar ? ` · ${snap.safetyCar}` : ""}
+                  </span>
+                  <span>Pit loss: {result.pitLossSeconds.toFixed(1)}s</span>
+                </div>
+              )}
+
+              {result.calls.length === 0 ? (
+                <div style={{ fontFamily: MONO, fontSize: 12, color: "#5B6572" }}>
+                  No live calls yet.
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  {result.calls.map((call, i) => {
+                    const color = callColor(call);
+                    return (
+                      <div
+                        key={`${call.text}-${i}`}
+                        style={{
+                          display: "flex",
+                          gap: 10,
+                          alignItems: "baseline",
+                          background: "#0B0E11",
+                          borderLeft: `3px solid ${color}`,
+                          borderRadius: 4,
+                          padding: "7px 10px",
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontFamily: MONO,
+                            fontSize: 11,
+                            color: "#5B6572",
+                            minWidth: 34,
+                          }}
+                        >
+                          L{call.lapNum}
+                        </span>
+                        <span
+                          style={{
+                            fontFamily: MONO,
+                            fontSize: 10,
+                            color,
+                            minWidth: 48,
+                            textTransform: "uppercase",
+                            letterSpacing: "0.05em",
+                          }}
+                        >
+                          {callLabel(call)}
+                        </span>
+                        <span style={{ fontFamily: MONO, fontSize: 12, color: "#E7EAEE", lineHeight: 1.5 }}>
+                          {call.text}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+        </>
+      ) : null}
     </div>
   );
 }

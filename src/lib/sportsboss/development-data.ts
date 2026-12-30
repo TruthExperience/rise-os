@@ -8,6 +8,8 @@
 //   set             a governor (commissioner/admin) or the coach of that
 //                   player's team
 //   apply           a governor only, once per season per player
+//   roster player   a governor for any team, or an active coach for their own
+//                   team (adds a new player or updates an existing one)
 
 import { createAdminClient } from '@/lib/supabase/server'
 import { getCoach, getDynasty, listTeams } from '@/lib/dynasty/store'
@@ -18,7 +20,10 @@ import {
   type LeagueHeader,
 } from './data'
 import {
+  CLASS_YEAR_LABELS,
   growthFor,
+  normalizeClassYear,
+  normalizeDevTrait,
   projectOverall,
   validateDevelopmentInput,
 } from './development'
@@ -673,6 +678,302 @@ export async function applyDevelopment(
       already_applied: alreadyApplied,
       no_room: noRoom,
       failed,
+    },
+  }
+}
+
+// ─── Roster players (batch 8) ────────────────────────────────────────────
+
+export interface RosterPlayerRow {
+  id: string
+  name: string
+  position: string | null
+  class_year: string | null
+  ovr: number | null
+  jersey_number: number | null
+  height: string | null
+  weight: number | null
+  hometown: string | null
+  dev_trait: string | null
+  franchise_id: string | null
+  status: string | null
+}
+
+export interface SavedRosterPlayer {
+  created: boolean
+  team: { id: string; name: string; abbreviation: string | null }
+  player: {
+    id: string
+    name: string
+    position: string | null
+    class_year: string | null
+    ovr: number | null
+    jersey_number: number | null
+    height: string | null
+    weight: number | null
+    hometown: string | null
+    dev_trait: string | null
+  }
+}
+
+/**
+ * Adds or updates a roster player in rise_os.players — the same rows the app's
+ * Franchise page reads. A governor may edit any team; an active coach may edit
+ * only their own team. A player with the same name (case-insensitive) on the
+ * team is updated; otherwise a new active player is inserted.
+ */
+export async function saveRosterPlayer(
+  leagueId: string,
+  actor: GovernanceActor,
+  input: {
+    name?: unknown
+    team?: unknown
+    position?: unknown
+    class_year?: unknown
+    ovr?: unknown
+    jersey?: unknown
+    height?: unknown
+    weight?: unknown
+    hometown?: unknown
+    dev_trait?: unknown
+  }
+): Promise<Result<SavedRosterPlayer>> {
+  const context = await developmentContext(leagueId, actor)
+  if (!context.ok) return context
+  const value = context.value
+
+  const staff = value.canManage || (await isGovernanceAdmin(leagueId, actor))
+  if (!staff && !value.isActiveCoach) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Only active coaches and league staff can add or update roster players.',
+    }
+  }
+  if (!value.dynasty) {
+    return {
+      ok: false,
+      status: 409,
+      error: "This league doesn't have a dynasty yet. `/dynasty create` starts one.",
+    }
+  }
+
+  const franchisesResult = await listLeagueFranchises(leagueId)
+  if (!franchisesResult.ok) return franchisesResult
+  const franchises = franchisesResult.value
+  if (franchises.length === 0) {
+    return {
+      ok: false,
+      status: 404,
+      error: 'This league has no teams in Rise OS yet. Add them in the app first.',
+    }
+  }
+
+  const teamQuery = typeof input.team === 'string' ? input.team.trim() : ''
+  let team: FranchiseRow | null = null
+  if (teamQuery) {
+    const matches = matchFranchises(franchises, teamQuery)
+    if (matches.length === 0) {
+      return { ok: false, status: 404, error: `No team called "${teamQuery}" in this league.` }
+    }
+    if (matches.length > 1) {
+      return {
+        ok: false,
+        status: 409,
+        error: `"${teamQuery}" matches ${matches.map((f) => f.name).join(', ')}. Use the full name.`,
+      }
+    }
+    team = matches[0]
+  } else if (value.viewerFranchiseId) {
+    team = franchises.find((f) => f.id === value.viewerFranchiseId) ?? null
+  }
+  if (!team) {
+    return {
+      ok: false,
+      status: 400,
+      error: staff
+        ? 'Give the team, e.g. team:Alabama.'
+        : "You don't hold a team in this dynasty yet. Staff can assign one with `/teams assign`.",
+    }
+  }
+  if (!staff && value.viewerFranchiseId !== team.id) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'You can only add or update players on your own team.',
+    }
+  }
+
+  const name = typeof input.name === 'string' ? input.name.replace(/\s+/g, ' ').trim() : ''
+  if (name.length < 2 || name.length > 60) {
+    return { ok: false, status: 400, error: 'Give a player name of 2–60 characters.' }
+  }
+
+  const patch: Record<string, unknown> = {}
+  if (typeof input.position === 'string' && input.position.trim()) {
+    const position = input.position.trim().toUpperCase()
+    if (position.length > 8) {
+      return { ok: false, status: 400, error: 'Position must be 8 characters or fewer, e.g. QB.' }
+    }
+    patch.position = position
+  }
+  if (typeof input.class_year === 'string' && input.class_year.trim()) {
+    const normalized = normalizeClassYear(input.class_year)
+    if (!normalized) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Class year must be Freshman, Sophomore, Junior, Senior or Graduate.',
+      }
+    }
+    patch.class_year = CLASS_YEAR_LABELS[normalized]
+  }
+  if (typeof input.dev_trait === 'string' && input.dev_trait.trim()) {
+    const normalized = normalizeDevTrait(input.dev_trait)
+    if (!normalized) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Dev trait must be Elite, Star, Impact, Normal or X-Factor.',
+      }
+    }
+    patch.dev_trait = normalized
+  }
+
+  const optionalInt = (
+    raw: unknown,
+    min: number,
+    max: number
+  ): { ok: true; value: number | null } | { ok: false } => {
+    if (raw === undefined || raw === null || raw === '') return { ok: true, value: null }
+    const parsed = typeof raw === 'number' ? raw : Number(String(raw).trim())
+    if (!Number.isInteger(parsed) || parsed < min || parsed > max) return { ok: false }
+    return { ok: true, value: parsed }
+  }
+
+  const ovr = optionalInt(input.ovr, 40, 99)
+  if (!ovr.ok) return { ok: false, status: 400, error: 'Overall must be a whole number from 40 to 99.' }
+  if (ovr.value !== null) patch.ovr = ovr.value
+
+  const jersey = optionalInt(input.jersey, 0, 99)
+  if (!jersey.ok) {
+    return { ok: false, status: 400, error: 'Jersey number must be a whole number from 0 to 99.' }
+  }
+  if (jersey.value !== null) patch.jersey_number = jersey.value
+
+  const weight = optionalInt(input.weight, 100, 500)
+  if (!weight.ok) {
+    return { ok: false, status: 400, error: 'Weight must be a whole number from 100 to 500 pounds.' }
+  }
+  if (weight.value !== null) patch.weight = weight.value
+
+  if (typeof input.height === 'string' && input.height.trim()) {
+    const height = input.height.replace(/\s+/g, ' ').trim()
+    if (height.length > 12) {
+      return { ok: false, status: 400, error: 'Height must be 12 characters or fewer, e.g. 6\'2".' }
+    }
+    patch.height = height
+  }
+  if (typeof input.hometown === 'string' && input.hometown.trim()) {
+    const hometown = input.hometown.replace(/\s+/g, ' ').trim()
+    if (hometown.length > 60) {
+      return { ok: false, status: 400, error: 'Hometown must be 60 characters or fewer.' }
+    }
+    patch.hometown = hometown
+  }
+
+  const columns =
+    'id, name, position, class_year, ovr, jersey_number, height, weight, hometown, dev_trait, franchise_id, status'
+  const now = new Date().toISOString()
+
+  const { data: rosterData, error: rosterError } = await db()
+    .from('players')
+    .select(columns)
+    .eq('league_id', leagueId)
+    .eq('franchise_id', team.id)
+  if (rosterError) return { ok: false, status: 500, error: rosterError.message }
+
+  const existing = ((rosterData ?? []) as RosterPlayerRow[]).find(
+    (player) => key(player.name) === key(name) && (!player.status || player.status === 'active')
+  )
+
+  const teamInfo = { id: team.id, name: team.name, abbreviation: team.abbreviation }
+
+  if (existing) {
+    if (Object.keys(patch).length === 0) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          'Give at least one field to change: position, class_year, ovr, jersey, height, weight, hometown or dev_trait.',
+      }
+    }
+    const { data: updated, error } = await db()
+      .from('players')
+      .update({ ...patch, updated_at: now })
+      .eq('id', existing.id)
+      .eq('league_id', leagueId)
+      .select(columns)
+      .single()
+    if (error || !updated) {
+      return { ok: false, status: 500, error: error?.message ?? 'Could not update the player.' }
+    }
+    const row = updated as RosterPlayerRow
+    return {
+      ok: true,
+      value: {
+        created: false,
+        team: teamInfo,
+        player: {
+          id: row.id,
+          name: row.name,
+          position: row.position ?? null,
+          class_year: row.class_year ?? null,
+          ovr: row.ovr ?? null,
+          jersey_number: row.jersey_number ?? null,
+          height: row.height ?? null,
+          weight: row.weight ?? null,
+          hometown: row.hometown ?? null,
+          dev_trait: row.dev_trait ?? null,
+        },
+      },
+    }
+  }
+
+  const { data: inserted, error } = await db()
+    .from('players')
+    .insert({
+      league_id: leagueId,
+      franchise_id: team.id,
+      name,
+      status: 'active',
+      ...patch,
+      created_at: now,
+      updated_at: now,
+    })
+    .select(columns)
+    .single()
+  if (error || !inserted) {
+    return { ok: false, status: 500, error: error?.message ?? 'Could not add the player.' }
+  }
+  const row = inserted as RosterPlayerRow
+  return {
+    ok: true,
+    value: {
+      created: true,
+      team: teamInfo,
+      player: {
+        id: row.id,
+        name: row.name,
+        position: row.position ?? null,
+        class_year: row.class_year ?? null,
+        ovr: row.ovr ?? null,
+        jersey_number: row.jersey_number ?? null,
+        height: row.height ?? null,
+        weight: row.weight ?? null,
+        hometown: row.hometown ?? null,
+        dev_trait: row.dev_trait ?? null,
+      },
     },
   }
 }

@@ -47,9 +47,40 @@ export function SetupFeedbackPanel({
   const [submitting, setSubmitting]     = useState(false);
   const [result, setResult]             = useState<FeedbackResponse | null>(null);
   const [error, setError]               = useState<string | null>(null);
+  // Spoken words are rewritten into a clear feedback prompt in the box, and
+  // the raw transcript stays on screen so the driver can compare them.
+  const [rewriting, setRewriting]       = useState(false);
+  const [voiceNotice, setVoiceNotice]   = useState<string | null>(null);
+  const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
+
+  async function handleVoiceText(text: string) {
+    setVoiceTranscript(text);
+    setResult(null);
+    setError(null);
+    setVoiceNotice(null);
+    setRewriting(true);
+    try {
+      const res = await fetch('/api/pitboss/setups/feedback-prompt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transcript: text }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.prompt !== 'string' || !data.prompt.trim()) {
+        throw new Error(data.error ?? 'Could not rewrite the speech');
+      }
+      setFeedbackText(data.prompt.trim());
+      setVoiceNotice('Speech turned into a feedback prompt. Check the words and edit them before you send.');
+    } catch {
+      setFeedbackText((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+      setVoiceNotice('Could not rewrite the speech. Your raw words are in the box.');
+    } finally {
+      setRewriting(false);
+    }
+  }
 
   async function handleSubmit() {
-    if (!feedbackText.trim() || submitting) return;
+    if (!feedbackText.trim() || submitting || rewriting) return;
 
     setSubmitting(true);
     setError(null);
@@ -110,13 +141,9 @@ export function SetupFeedbackPanel({
             <VoiceMicButton
               label="Speak feedback"
               className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
-              disabled={submitting}
-              title="Speak your feedback and it will be added to the box below"
-              onText={(text) => {
-                setFeedbackText((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
-                setResult(null);
-                setError(null);
-              }}
+              disabled={submitting || rewriting}
+              title="Speak your feedback and it will be turned into a feedback prompt in the box below"
+              onText={(text) => void handleVoiceText(text)}
             />
           </div>
           <textarea
@@ -125,17 +152,26 @@ export function SetupFeedbackPanel({
             onChange={(e) => setFeedbackText(e.target.value)}
             placeholder="e.g. Loose on exit through the fast corners, understeers into hairpins"
             rows={3}
-            disabled={submitting}
+            disabled={submitting || rewriting}
             className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-3 text-sm text-white placeholder-white/20 focus:outline-none focus:border-[#E8284A] disabled:opacity-50"
           />
+          {rewriting && (
+            <p className="mt-2 text-xs text-gray-400">Turning speech into a feedback prompt…</p>
+          )}
+          {voiceNotice && !rewriting && (
+            <p className="mt-2 text-xs text-gray-400">{voiceNotice}</p>
+          )}
+          {voiceTranscript && !rewriting && (
+            <p className="mt-1 text-[11px] text-gray-600">Heard: {voiceTranscript}</p>
+          )}
         </div>
 
         <button
           onClick={handleSubmit}
-          disabled={submitting || !feedbackText.trim()}
+          disabled={submitting || rewriting || !feedbackText.trim()}
           className="w-full rounded-xl bg-[#E8284A] py-3 text-sm font-bold text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
-          {submitting ? 'Analyzing feedback…' : 'Get adjusted setup'}
+          {rewriting ? 'Turning speech into a prompt…' : submitting ? 'Analyzing feedback…' : 'Get adjusted setup'}
         </button>
 
         {error && (
