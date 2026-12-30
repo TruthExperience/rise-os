@@ -258,6 +258,7 @@ export async function POST(req: NextRequest) {
           lowestRuleBreak: result.lowestRuleBreak,
           possibleSetups: result.possibleSetups,
           bestSetup: result.best,
+          brokenFeedback: result.brokenFeedback.length,
         },
       });
     }
@@ -300,6 +301,9 @@ export async function POST(req: NextRequest) {
           setup: Object.fromEntries(FM_SETUP_PARAM_ORDER.map((key, i) => [key, c.setup[i]])),
           diff: c.diff,
         })),
+        // Recorded feedback points the best setup still violates (empty when
+        // it satisfies every rating). Names the old ratings to review/reset.
+        broken_feedback: result.brokenFeedback,
         current_feedback: currentFeedback,
       },
       { status: 200 },
