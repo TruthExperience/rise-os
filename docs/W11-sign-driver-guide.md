@@ -33,14 +33,14 @@ Agree the salary per season, the number of seasons and any conditions with the d
 Run `/sign-driver` and fill in these fields:
 
 - `franchise` — your team name or short code (for example `McLaren`, `MCL`, `Aston Martin`, `AMR`, `Audi` or `AUD`)
-- `season` — type `2` for Season 2. Type the season number only, not a year.
+- `season` — the season the deal starts in. Type `2` for Season 2. Type the season number only, not a year.
 - `driver` — pick the driver from the member list.
 - `driver_username` — only if the driver is not in the member list. Type their Discord username. Do not fill in both `driver` and `driver_username`.
 - `tier` — `T2` for a T2 signing. Leave it blank for a T1 signing.
-- `value` — salary per season. Leave it blank to price the deal at the DDV floor. For a new driver that is £5,000,000. If you type a value for a new driver, it must be £5,000,000 or more.
-- `seasons` — deal length in seasons (1 to 10). The default is 1.
-- `conditions` — clauses for the deal, up to 400 characters.
-- `signing_bonus` — only if the deal has one (default 0). Paid once from the team wallet.
+- `value` — salary per season. Leave it blank to price a new deal at the DDV floor. For a new driver that is £5,000,000. If you type a value for a new driver, it must be £5,000,000 or more. When you change a contract, leave it blank to keep the current value.
+- `seasons` — deal length in seasons (1 to 10). The default for a new deal is 1. When you change a contract, give the new total length.
+- `conditions` — clauses for the deal, up to 400 characters. When you change a contract, this replaces the conditions note.
+- `signing_bonus` — only if the deal has one (default 0). Paid once from the team wallet. New signings only.
 
 Leave these fields blank unless the league owner tells you otherwise:
 
@@ -66,6 +66,29 @@ Leave `value` blank. The bot prices the deal at the driver's DDV floor. For a ne
 If a check fails, the bot tells you why and saves nothing. Fix the deal and run the command again.
 
 If the deal is accepted, the bot replies with the contract class, the value, the DDV basis and the allowed band. The contract and the roster seat are saved.
+
+## Extend or change a contract
+
+Run `/sign-driver` again with the same team and the same driver. The bot finds the active contract and changes it. It does not make a second seat.
+
+Fill in only the fields you want to change:
+
+- `seasons` — the new total length of the deal. For example, `seasons: 3` on a 2-season deal adds one season.
+- `value` — the new salary per season.
+- `conditions` — the full new conditions note. This replaces the old note.
+- `bonus_schedule` or `bonus_template` — the new bonus schedule. This replaces the old schedule.
+
+Leave a field blank to keep it as it is. Give at least one change.
+
+The `season` field does not move the start of an existing contract. The contract keeps its start season.
+
+`tier`, `signing_bonus`, `performance_bonus` and `rookie` only apply to a new signing. The bot refuses them on a change.
+
+A contract change gets the same checks as a new signing: the DDV band and the hard apron. A change that breaks a rule is refused and nothing is saved. The bot logs the change on the contract.
+
+To move a driver to a different team, release them first.
+
+**Example:** `/sign-driver franchise: Red Bull season: 2 driver: @Driver seasons: 3 value: 7000000 conditions: 3 seasons; score points in most races`
 
 ## After you sign
 
@@ -93,5 +116,6 @@ This adds the driver to the division and gives their Discord check-in roles:
 - **"You don't have permission to sign drivers"** — your Discord role is not set as Team Principal in PitBoss. Ask the league owner.
 - **"Value ... is below the floor of ..."** — the value is too low. Use at least the floor shown. For a new driver, use £5,000,000 or more.
 - **"Value ... is above the ceiling of ..."** — the value is too high. Use no more than the ceiling shown.
-- **"already signed to another franchise"** — release the driver first.
+- **"already signed to another franchise"** — release the driver first. To change a contract, use the driver's current team.
+- **"Nothing to change"** — give at least one of `value`, `seasons`, `conditions` or a bonus schedule.
 - **"Would push apron payroll ... over the hard apron"** — the team has no room under the £175,000,000 apron. Free up cap first.
