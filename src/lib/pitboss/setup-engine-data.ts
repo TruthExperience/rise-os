@@ -15,6 +15,7 @@ import type {
   DriverStats,
   CarFeelPreference,
   ParamWeightMap,
+  TrackFeedbackRecord,
 } from "./setup-engine";
 
 function getSupabase() {
@@ -388,4 +389,69 @@ export async function fetchDriverStyleProfile(
     assists: (data.assists as Record<string, unknown>) ?? {},
     comparison_bias: comparisonBias,
   };
+}
+
+/**
+ * Past driver feedback for this track and car class, from every driver.
+ * Each row is one feedback note with the adjustments that were applied to the
+ * recommendation it answered (llm_adjustments). Notes with no valid or no
+ * applied adjustments are skipped — they carry no direction.
+ *
+ * Best-effort: any failure returns [] so a feedback lookup can never stop a
+ * recommendation being generated.
+ */
+export async function fetchTrackFeedback(params: {
+  trackId: string;
+  carClassId: string;
+}): Promise<TrackFeedbackRecord[]> {
+  const supabase = getSupabase();
+  const { data: recs, error: recError } = await supabase
+    .schema("pitboss")
+    .from("setup_recommendations")
+    .select("id, conditions, session_type")
+    .eq("track_id", params.trackId)
+    .eq("car_class_id", params.carClassId)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (recError) {
+    console.error("fetchTrackFeedback: recommendation lookup failed:", recError.message);
+    return [];
+  }
+  const recById = new Map(
+    (recs ?? []).map((r) => [
+      r.id as string,
+      { conditions: (r.conditions as string | null) ?? null, session_type: (r.session_type as string | null) ?? null },
+    ])
+  );
+  const recIds = Array.from(recById.keys());
+  if (recIds.length === 0) return [];
+
+  const { data, error } = await supabase
+    .schema("pitboss")
+    .from("setup_feedback")
+    .select("recommendation_id, created_at, llm_adjustments, llm_tags")
+    .in("recommendation_id", recIds)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (error) {
+    console.error("fetchTrackFeedback failed:", error.message);
+    return [];
+  }
+
+  const out: TrackFeedbackRecord[] = [];
+  for (const row of data ?? []) {
+    const tags = (row.llm_tags ?? {}) as Record<string, unknown>;
+    if (tags.no_valid_adjustments === true || tags.no_applied_adjustments === true) continue;
+    const adjustments = row.llm_adjustments;
+    if (!Array.isArray(adjustments) || adjustments.length === 0) continue;
+    const rec = recById.get(row.recommendation_id as string);
+    if (!rec) continue;
+    out.push({
+      created_at: row.created_at as string,
+      conditions: rec.conditions,
+      session_type: rec.session_type,
+      adjustments: adjustments as TrackFeedbackRecord["adjustments"],
+    });
+  }
+  return out;
 }
