@@ -81,6 +81,7 @@ const FIELD_LABELS: Record<string, string> = {
   discord_incident_channel_id: 'Incident channel ID',
   discord_transcript_channel_id: 'Transcript channel ID',
   discord_appeals_channel_id: 'Appeals channel ID',
+  discord_news_channel_id: 'News channel ID',
   currency_code: 'Currency code (3 letters)',
 }
 
@@ -222,7 +223,9 @@ function SetupInner() {
           ? json.botIdentity.ok
             ? `Saved — bot name set to ${json.botIdentity.nickname}`
             : `Saved, but bot name was not changed: ${json.botIdentity.error ?? 'Discord error'}`
-          : 'Saved'
+          : json.newsWebhookToken
+            ? 'Saved — news webhook link ready'
+            : 'Saved'
       )
       await load()
     } catch {
@@ -343,9 +346,7 @@ function SetupInner() {
         )}
         {saveMsg && (
           <p
-            className={`text-xs ${
-              saveMsg === 'Saved' || saveMsg.startsWith('Saved —') ? 'text-green-400' : 'text-rise-red'
-            }`}
+            className={`text-xs $            {saveMsg === 'Saved' || saveMsg.startsWith('Saved') ? 'text-green-400' : 'text-rise-red'}`}
           >
             {saveMsg}
           </p>
@@ -513,6 +514,36 @@ function SetupInner() {
                                     </div>
                                   </div>
                                 ))}
+                              </div>
+                            )}
+                            {c.id === 'news_webhook' && (
+                              <div className="mt-3 rounded-xl border border-white/10 bg-black/20 p-3">
+                                {data.league.news_webhook_token ? (
+                                  <>
+                                    <p className="text-xs text-white/40 mb-1">Webhook URL (POST JSON)</p>
+                                    <code className="block break-all rounded-lg bg-black/40 p-2 text-[11px] text-green-400">
+                                      {typeof window !== 'undefined'
+                                        ? `${window.location.origin}/api/discord/news?token=${data.league.news_webhook_token}`
+                                        : `/api/discord/news?token=${data.league.news_webhook_token}`}
+                                    </code>
+                                    <p className="mt-2 text-[11px] text-white/30">
+                                      Body: {'{"title":"…","message":"…","url":"…"}'} — title, url and image_url are
+                                      optional. Send with Authorization: Bearer &lt;token&gt; instead of the URL token if you
+                                      prefer.
+                                    </p>
+                                    <button
+                                      disabled={saving}
+                                      onClick={() => save({ rotate_news_webhook: true })}
+                                      className="mt-2 w-full rounded-xl bg-white/10 border border-white/10 py-2 text-xs font-bold text-white disabled:opacity-40"
+                                    >
+                                      New webhook link (old link stops working)
+                                    </button>
+                                  </>
+                                ) : (
+                                  <p className="text-xs text-white/40">
+                                    Save a news channel to get the webhook link.
+                                  </p>
+                                )}
                               </div>
                             )}
                             {c.href && (

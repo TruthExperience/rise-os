@@ -408,9 +408,11 @@ const LEAGUE_NAME_PATTERNS = {
   transcript: /transcript|archive/i,
   appeals: /appeal/i,
   signup: /sign[-\s]?ups?|registration|register/i,
+  news: /news|announcement|updates?/i,
 } as const
 const NOT_INCIDENT = /transcript|archive|appeal|verdict|ruling|check[\s_-]?in/i
 const NOT_TRANSCRIPT = /appeal|verdict|ruling|check[\s_-]?in/i
+const NOT_NEWS = /incident|report|transcript|archive|appeal|verdict|ruling|check[\s_-]?in|sign[-\s]?ups?/i
 
 export interface LeagueChannelPlan {
   /** Fields to write on rise_os.leagues. */
@@ -457,6 +459,9 @@ export function planLeagueChannelFills(
   const transcript = text.find((c) => LEAGUE_NAME_PATTERNS.transcript.test(c.name) && !NOT_TRANSCRIPT.test(c.name))
   const appeals = text.find((c) => LEAGUE_NAME_PATTERNS.appeals.test(c.name))
   const signup = text.find((c) => LEAGUE_NAME_PATTERNS.signup.test(c.name))
+  const news = text.find(
+    (c) => LEAGUE_NAME_PATTERNS.news.test(c.name) && !NOT_NEWS.test(c.name)
+  )
   const ticketCategory =
     categories.find((c) => LEAGUE_NAME_PATTERNS.ticketCategory.test(c.name)) ??
     (incident?.parent_id ? categories.find((c) => c.id === incident.parent_id) : undefined)
@@ -465,6 +470,7 @@ export function planLeagueChannelFills(
   fill('discord_transcript_channel_id', 'transcripts', transcript?.id)
   fill('discord_appeals_channel_id', 'appeals', appeals?.id)
   fill('discord_ticket_category_id', 'ticket category', ticketCategory?.id)
+  fill('discord_news_channel_id', 'news', news?.id)
 
   const keptSignup = opts.signupChannelId && exists.has(opts.signupChannelId) ? opts.signupChannelId : null
   if (!keptSignup && signup) {

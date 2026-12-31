@@ -14,6 +14,11 @@ import {
   leagueBotName,
   whiteLabelBotName,
 } from "../src/lib/discord/white-label.ts";
+import {
+  buildDiscordNewsMessage,
+  isNewsWebhookToken,
+  newsWebhookUrl,
+} from "../src/lib/discord/news-tools.ts";
 
 const botReady = {
   tokenSet: true,
@@ -96,6 +101,68 @@ test("white-label copy replaces PitBoss with the league name", () => {
     "Powered by Truth Racing League"
   );
   assert.equal(brandBotText("Powered by PitBoss", null), "Powered by PitBoss");
+});
+
+test("news webhook builds a Discord embed under the league bot name", () => {
+  const built = buildDiscordNewsMessage(
+    {
+      title: "Signing news",
+      message: "Driver X joins Team Y for next season.",
+      url: "https://example.com/news",
+      image_url: "https://example.com/pic.png",
+      source: "League Office",
+    },
+    "Truth Racing League"
+  );
+  assert.equal(built.ok, true);
+  const embed = built.payload.embeds[0];
+  assert.equal(embed.title, "Signing news");
+  assert.equal(embed.description, "Driver X joins Team Y for next season.");
+  assert.equal(embed.url, "https://example.com/news");
+  assert.equal(embed.image.url, "https://example.com/pic.png");
+  assert.equal(embed.footer.text, "Truth Racing League · League Office");
+  assert.deepEqual(built.payload.allowed_mentions, { parse: [] });
+
+  const simple = buildDiscordNewsMessage({ content: "Race moved to Sunday." }, "TRL");
+  assert.equal(simple.ok, true);
+  assert.equal(simple.payload.embeds[0].title, undefined);
+  assert.equal(simple.payload.embeds[0].description, "Race moved to Sunday.");
+  assert.equal(simple.payload.embeds[0].author, undefined);
+
+  const named = buildDiscordNewsMessage(
+    { message: "Round 3 moved." },
+    "TRL",
+    { authorName: "  league-news  " }
+  );
+  assert.equal(named.ok, true);
+  assert.equal(named.payload.embeds[0].author.name, "league-news");
+  assert.equal(named.payload.embeds[0].footer.text, "TRL");
+});
+
+test("news webhook rejects bad input and checks tokens", () => {
+  assert.equal(buildDiscordNewsMessage({}, "TRL").ok, false);
+  assert.equal(buildDiscordNewsMessage({ message: "   " }, "TRL").ok, false);
+  assert.equal(
+    buildDiscordNewsMessage({ message: "x".repeat(4001) }, "TRL").ok,
+    false
+  );
+  assert.equal(
+    buildDiscordNewsMessage({ message: "hi", url: "javascript:alert(1)" }, "TRL").ok,
+    false
+  );
+  assert.equal(
+    buildDiscordNewsMessage({ message: "hi", image_url: "ftp://example.com/a.png" }, "TRL").ok,
+    false
+  );
+
+  const token = "a".repeat(32);
+  assert.equal(isNewsWebhookToken(token), true);
+  assert.equal(isNewsWebhookToken("short"), false);
+  assert.equal(isNewsWebhookToken("has spaces in the token value"), false);
+  assert.equal(
+    newsWebhookUrl("https://rise-os-gules.vercel.app/", token),
+    `https://rise-os-gules.vercel.app/api/discord/news?token=${token}`
+  );
 });
 
 test("DM dedupe key is one per event and recipient", () => {

@@ -51,6 +51,7 @@ import { registerCommand } from "./registry";
 import { createAdminClient } from "@/lib/supabase/server";
 import { autoProvisionGuild } from "@/lib/pitboss/autoProvisionGuild";
 import { isSimRacing } from "@/lib/games/titles";
+import { ensureNewsWebhookToken } from "@/lib/discord/news";
 
 // Discord permission bit for ADMINISTRATOR. registry.ts's CommandContext
 // doc comment confirms Discord always includes this for the guild owner
@@ -72,6 +73,8 @@ const INCIDENT_CHANNEL_RE = /incident|report/;
 const TRANSCRIPT_CHANNEL_RE = /transcript/;
 const APPEALS_CHANNEL_RE = /appeal/;
 const SIGNUP_CHANNEL_RE = /sign-?ups?/;
+const NEWS_CHANNEL_RE = /news|announcement|updates/;
+const NOT_NEWS_CHANNEL = /incident|report|transcript|archive|appeal|verdict|check[\s_-]?in|sign-?ups?/;
 const STEWARD_ROLE_RE = /steward|fia/;
 
 interface GuildChannel {
@@ -102,6 +105,7 @@ interface SetupInput {
   transcriptChannel?: string;
   appealsChannel?: string;
   signupChannel?: string;
+  newsChannel?: string;
   stewardRole?: string;
   financialSystem: boolean;
 }
@@ -308,7 +312,7 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
     .schema("rise_os")
     .from("leagues")
     .select(
-      "id, name, slug, bot_name, discord_ticket_category_id, discord_incident_channel_id, discord_transcript_channel_id, discord_appeals_channel_id, discord_steward_role_id"
+      "id, name, slug, bot_name, discord_ticket_category_id, discord_incident_channel_id, discord_transcript_channel_id, discord_appeals_channel_id, discord_news_channel_id, discord_steward_role_id"
     )
     .eq("discord_server_id", guildId)
     .maybeSingle();
@@ -376,6 +380,11 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
     keptSignupChannel,
     detectByName(textChannels, SIGNUP_CHANNEL_RE)
   );
+  const news = resolveSetting(
+    input.newsChannel,
+    existing?.discord_news_channel_id,
+    detectByName(textChannels, NEWS_CHANNEL_RE, NOT_NEWS_CHANNEL)
+  );
   const steward = resolveSetting(
     input.stewardRole,
     existing?.discord_steward_role_id,
@@ -392,6 +401,7 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
     discord_incident_channel_id: incident.id,
     discord_transcript_channel_id: transcript.id,
     discord_appeals_channel_id: appeals.id,
+    discord_news_channel_id: news.id,
     discord_steward_role_id: steward.id,
     updated_at: new Date().toISOString(),
   };
@@ -430,6 +440,12 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
   if (leagueId && signup.id) {
     const saved = await saveSignupChannel(supabase, leagueId, signup.id);
     signupSaveFailed = !saved;
+  }
+
+  // A news channel comes with a webhook token, ready for the setup dashboard.
+  if (leagueId && news.id) {
+    const ensured = await ensureNewsWebhookToken(leagueId);
+    if (ensured.error) console.error("[setup] news webhook token failed:", ensured.error);
   }
 
   // Auto role mapping + member sync (same routine the bot runs when it joins
@@ -479,6 +495,7 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
     settingLine("Transcripts", transcript.id ? `<#${transcript.id}>` : null, transcript, "optional, pick with `transcript_channel`"),
     settingLine("Appeals", appeals.id ? `<#${appeals.id}>` : null, appeals, "optional, pick with `appeals_channel`"),
     settingLine("Driver signups", signup.id ? `<#${signup.id}>` : null, signup, "optional, pick with `signup_channel`"),
+    settingLine("News channel", news.id ? `<#${news.id}>` : null, news, "optional, pick with `news_channel`"),
     settingLine("Steward role", steward.id ? `<@&${steward.id}>` : null, steward, "pick it with `steward_role`"),
   ];
   if (autoLine) lines.push(autoLine);
@@ -568,6 +585,7 @@ registerCommand(
       transcriptChannel: ctx.options.transcript_channel as string | undefined,
       appealsChannel: ctx.options.appeals_channel as string | undefined,
       signupChannel: ctx.options.signup_channel as string | undefined,
+      newsChannel: ctx.options.news_channel as string | undefined,
       stewardRole: ctx.options.steward_role as string | undefined,
       financialSystem: Boolean(ctx.options.financial_system),
     };

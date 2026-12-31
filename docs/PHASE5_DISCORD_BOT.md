@@ -68,6 +68,31 @@ setup dashboard saves a new bot name. The check-in card footer shows the bot
 name, and bot replies use the bot name or neutral wording instead of
 "PitBoss". Missing or invalid names fall back to "PitBoss".
 
+### League news webhook
+
+Each league can post news to its Discord server through the bot.
+
+- Setting: `rise_os.leagues.discord_news_channel_id` (news channel) and
+  `rise_os.leagues.news_webhook_token` (secret token). Migration:
+  `supabase/migrations/20261231_03_league_news_webhook.sql` also adds
+  `rise_os.league_news`, one row per webhook post with the Discord message ID
+  and any error.
+- Set the news channel with `/setup news_channel:` or the setup dashboard
+  (`/pitboss/admin/setup`, **News webhook**). Auto-detect picks a channel named
+  like `news`, `announcements` or `updates`. A token is created automatically.
+- The dashboard shows the full webhook URL. **New webhook link** replaces the
+  token and stops the old link.
+- Endpoint: `POST /api/discord/news`. Send the token as `?token=`, an
+  `Authorization: Bearer <token>` header, or `X-Webhook-Token`. JSON body:
+  `{ "title": "…", "message": "…", "url": "…", "image_url": "…" }`
+  (`title`, `url`, `image_url` and `source` are optional; `content` is an
+  alias for `message`).
+- The bot posts an embed whose poster name is the news channel's own name
+  (read live from Discord). The footer shows the league's white-label bot name.
+  If the channel name cannot be read, the embed has no poster name. Mentions are
+  disabled, and links must start with `http://` or `https://`. The bot needs
+  Send Messages in the news channel.
+
 ### QA readiness
 
 Phase 5 on the QA page now requires:

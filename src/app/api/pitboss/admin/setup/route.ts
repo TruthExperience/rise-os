@@ -17,6 +17,7 @@ import { buildGovernancePacket, evaluatePacket } from '@/lib/games/governance'
 import { syncGuildBotNickname } from '@/lib/discord/bot-identity'
 import { leagueBotName } from '@/lib/discord/white-label'
 import { fetchGuildChannels } from '@/lib/pitboss/autoProvisionGuild'
+import { ensureNewsWebhookToken, newNewsWebhookToken } from '@/lib/discord/news'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,6 +54,7 @@ const DISCORD_FIELDS = [
   'discord_incident_channel_id',
   'discord_transcript_channel_id',
   'discord_appeals_channel_id',
+  'discord_news_channel_id',
 ] as const
 
 const EDITABLE_TEXT = [...DISCORD_FIELDS, 'currency_code'] as const
@@ -87,7 +89,7 @@ export async function GET(req: NextRequest) {
     .schema('rise_os')
     .from('leagues')
     .select(
-      'id, name, slug, bot_name, sport, logo_url, is_public, pitboss_status, currency_code, discord_server_id, discord_ticket_category_id, discord_steward_role_id, discord_incident_channel_id, discord_transcript_channel_id, discord_appeals_channel_id'
+      'id, name, slug, bot_name, sport, logo_url, is_public, pitboss_status, currency_code, discord_server_id, discord_ticket_category_id, discord_steward_role_id, discord_incident_channel_id, discord_transcript_channel_id, discord_appeals_channel_id, discord_news_channel_id, news_webhook_token'
     )
     .eq('id', leagueId!)
     .maybeSingle()
@@ -314,6 +316,26 @@ export async function GET(req: NextRequest) {
       fields: [...channelFields],
     },
     {
+      id: 'news_webhook',
+      group: 'Discord',
+      label: 'News webhook',
+      description:
+        'The bot posts league news to the news channel when your webhook is called. Save a news channel, then copy the webhook link and send a JSON POST to it.',
+      status:
+        league.discord_news_channel_id && league.news_webhook_token
+          ? 'done'
+          : league.discord_news_channel_id || league.news_webhook_token
+            ? 'partial'
+            : 'todo',
+      detail: !league.discord_news_channel_id
+        ? 'News channel not set'
+        : !league.news_webhook_token
+          ? 'News channel set — create the webhook link'
+          : 'News channel and webhook link ready',
+      required: false,
+      fields: ['discord_news_channel_id'],
+    },
+    {
       id: 'division_channels',
       group: 'Discord',
       label: 'Division channels',
@@ -467,6 +489,8 @@ export async function GET(req: NextRequest) {
       discord_incident_channel_id: league.discord_incident_channel_id,
       discord_transcript_channel_id: league.discord_transcript_channel_id,
       discord_appeals_channel_id: league.discord_appeals_channel_id,
+      discord_news_channel_id: league.discord_news_channel_id,
+      news_webhook_token: league.news_webhook_token,
     },
     checks,
     divisions: divisionList,
@@ -525,6 +549,10 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
+  if (body.rotate_news_webhook === true) {
+    update.news_webhook_token = newNewsWebhookToken()
+  }
+
   if ('pitboss_status' in body) {
     if (!PITBOSS_STATUSES.includes(body.pitboss_status)) {
       return NextResponse.json({ error: 'pitboss_status must be active, trial or inactive' }, { status: 400 })
@@ -550,6 +578,14 @@ export async function PATCH(req: NextRequest) {
     .eq('id', body.league_id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
+  let newsWebhookToken: string | null = null
+  if (typeof update.news_webhook_token === 'string') {
+    newsWebhookToken = update.news_webhook_token
+  } else if (update.discord_news_channel_id) {
+    const ensured = await ensureNewsWebhookToken(body.league_id)
+    newsWebhookToken = ensured.token
+  }
+
   let botIdentity
   if ('bot_name' in update) {
     const { data: leagueRow } = await db
@@ -571,5 +607,6 @@ export async function PATCH(req: NextRequest) {
     ok: true,
     updated: Object.keys(update),
     ...(botIdentity ? { botIdentity } : {}),
+    ...(newsWebhookToken ? { newsWebhookToken } : {}),
   })
 }
