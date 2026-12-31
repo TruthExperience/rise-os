@@ -191,6 +191,7 @@ async function cardBody(ctx: PostContext, leagueId: string) {
     driverNames: cardData.driverNames,
     pending: cardData.pending,
     seriesName: cardData.seriesName,
+    brandName: cardData.brandName,
     trackMapUrl: cardData.trackMapUrl,
   });
   // content: "" clears text left by an older build, which Discord drew as
@@ -246,7 +247,7 @@ async function clearOwnResponse(interaction: any, postId: string) {
     const username: string | undefined = interaction.member?.user?.username;
 
     const league = await resolveLeagueFromGuild(guildId);
-    if (!league) return followupError(interaction, "This server isn't linked to a PitBoss league.");
+    if (!league) return followupError(interaction, "This server isn't linked to a league.");
 
     const ctx = await loadPostContext(postId);
     if (!ctx) return followupError(interaction, "Couldn't find this check-in — it may have been removed.");
@@ -298,7 +299,7 @@ export async function handleCheckinManage(interaction: any, customId: string) {
   }
 
   const league = await resolveLeagueFromGuild(guildId);
-  if (!league) return ephemeral("This server isn't linked to a PitBoss league.");
+  if (!league) return ephemeral("This server isn't linked to a league.");
 
   const membership = await getLeagueMembership(discordUserId, league.id);
   if (!hasAnyFlag(membership, [...ADMIN_FLAGS])) {
@@ -454,7 +455,7 @@ async function checkDeleteAdmin(
     return { message: "Delete only works inside the league server." };
   }
   const league = await resolveLeagueFromGuild(guildId);
-  if (!league) return { message: "This server isn't linked to a PitBoss league." };
+  if (!league) return { message: "This server isn't linked to a league." };
   const membership = await getLeagueMembership(discordUserId, league.id);
   if (!hasAnyFlag(membership, [...ADMIN_FLAGS])) {
     return { message: "Only stewards and admins can delete a check-in." };

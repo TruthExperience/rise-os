@@ -13,6 +13,7 @@ export type SuperLicenceStatus = "active" | "review" | "suspended" | "revoked";
 export type CertificationStatus =
   | "pending"
   | "in_progress"
+  | "practical_pending"
   | "passed"
   | "failed";
 

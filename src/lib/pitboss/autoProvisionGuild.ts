@@ -23,6 +23,8 @@
 
 import { createAdminClient } from '@/lib/supabase/server'
 import { syncLeagueRoles } from '@/lib/discord/commands/roles'
+import { syncGuildBotNickname } from '@/lib/discord/bot-identity'
+import { leagueBotName } from '@/lib/discord/white-label'
 
 const DISCORD_API = 'https://discord.com/api/v10'
 
@@ -57,6 +59,7 @@ export interface ProvisionResult {
   linked?: boolean
   mappedRoles?: { role: string; flag: string }[]
   channelsSet?: string[]
+  botIdentity?: { ok: boolean; nickname: string; error?: string }
   members?: { added: number; flagChanges: number } | { error: string }
 }
 
@@ -71,7 +74,7 @@ async function fetchSnapshot(guildId: string): Promise<GuildSnapshot | { error: 
   ])
   if (!rolesRes.ok || !chanRes.ok) {
     return {
-      error: `Discord returned HTTP ${!rolesRes.ok ? rolesRes.status : chanRes.status}. Make sure the PitBoss bot is in the server.`,
+      error: `Discord returned HTTP ${!rolesRes.ok ? rolesRes.status : chanRes.status}. Make sure the league bot is in the server.`,
     }
   }
   return { id: guildId, roles: await rolesRes.json(), channels: await chanRes.json() }
@@ -133,6 +136,10 @@ export async function autoProvisionGuild(opts: {
     return { ok: false, error: 'League is linked to a different Discord server', leagueId: league.id }
   }
 
+  // White-label: show the league name as the bot's nickname in this server.
+  // Runs before the cheap skip so existing linked leagues get renamed too.
+  const botIdentity = await syncGuildBotNickname(guildId, leagueBotName(league), { force: linked || force })
+
   // ── cheap skip for reconnect storms ──────────────────────────────────
   const { count: mapCount } = await pb()
     .from('league_role_map')
@@ -145,7 +152,7 @@ export async function autoProvisionGuild(opts: {
       .eq('league_id', league.id)
       .eq('is_driver', true)
     if ((driverCount ?? 0) > 0) {
-      return { ok: true, skipped: 'already provisioned', leagueId: league.id, leagueName: league.name }
+      return { ok: true, skipped: 'already provisioned', leagueId: league.id, leagueName: league.name, botIdentity }
     }
   }
 
@@ -233,6 +240,7 @@ export async function autoProvisionGuild(opts: {
     linked,
     mappedRoles,
     channelsSet: Object.keys(patch),
+    botIdentity,
     members,
   }
 }

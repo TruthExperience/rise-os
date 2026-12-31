@@ -96,6 +96,7 @@ interface GuildInfo {
 
 interface SetupInput {
   name?: string;
+  botName?: string;
   fiaCategory?: string;
   reportsChannel?: string;
   transcriptChannel?: string;
@@ -234,7 +235,7 @@ async function mirrorToPitbossLeagues(
     .schema("rise_os")
     .from("leagues")
     .select(
-      "id, name, slug, sport, commissioner_id, discord_server_id, logo_url, season_count, is_public, created_at, updated_at, pitboss_status, isolated"
+      "id, name, slug, bot_name, sport, commissioner_id, discord_server_id, logo_url, season_count, is_public, created_at, updated_at, pitboss_status, isolated"
     )
     .eq("id", leagueId)
     .single();
@@ -307,7 +308,7 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
     .schema("rise_os")
     .from("leagues")
     .select(
-      "id, name, slug, discord_ticket_category_id, discord_incident_channel_id, discord_transcript_channel_id, discord_appeals_channel_id, discord_steward_role_id"
+      "id, name, slug, bot_name, discord_ticket_category_id, discord_incident_channel_id, discord_transcript_channel_id, discord_appeals_channel_id, discord_steward_role_id"
     )
     .eq("discord_server_id", guildId)
     .maybeSingle();
@@ -335,6 +336,15 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
   const finalName = input.name ?? existing?.name ?? info?.name ?? null;
   if (!finalName) {
     return "I couldn't read this server's name. Run `/setup` again with the `name` option filled in.";
+  }
+
+  let finalBotName: string | null = existing?.bot_name ?? null;
+  if (input.botName !== undefined) {
+    const cleaned = input.botName.trim().replace(/\s+/g, " ");
+    if (cleaned.length > 32) {
+      return "Bot name must be 32 characters or fewer.";
+    }
+    finalBotName = cleaned || null;
   }
 
   const categories = (info?.channels ?? []).filter((c) => c.type === CHANNEL_TYPE_CATEGORY);
@@ -375,6 +385,7 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
   const payload: Record<string, string | null> = {
     discord_server_id: guildId,
     name: finalName,
+    bot_name: finalBotName,
     sport: "sim_racing",
     pitboss_status: "active",
     discord_ticket_category_id: ticket.id,
@@ -425,6 +436,7 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
   // a server). Capped so a big server can't push /setup past its time budget;
   // if it runs long, the daily sync finishes the job.
   let autoLine = "";
+  let botNameLine = "";
   if (leagueId) {
     try {
       const timeout = new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), 20000));
@@ -434,8 +446,10 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
       ]);
       if (auto === "timeout") {
         autoLine = "⏳ Role mapping and member sync are still running. They'll finish shortly or on the next daily sync.";
+        botNameLine = `⏳ Bot name update is still running. It will finish shortly.`;
       } else if (!auto.ok) {
         autoLine = `⚠️ Role mapping and member sync didn't run: ${auto.error ?? "unknown error"}`;
+        botNameLine = `⚠️ Bot name was not changed${auto.error ? ` (${auto.error})` : ""}.`;
       } else {
         const mapped = auto.mappedRoles?.length ?? 0;
         const members =
@@ -443,10 +457,16 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
             ? `${auto.members.added} members added`
             : "member sync failed (check the Server Members Intent)";
         autoLine = `✅ Roles: ${mapped} new role${mapped === 1 ? "" : "s"} mapped · ${members}`;
+        if (auto.botIdentity) {
+          botNameLine = auto.botIdentity.ok
+            ? `✅ Bot name in this server: **${auto.botIdentity.nickname}**`
+            : `⚠️ Bot name was not changed to **${auto.botIdentity.nickname}**${auto.botIdentity.error ? ` (${auto.botIdentity.error})` : ""}.`;
+        }
       }
     } catch (err) {
       console.error("[setup] auto provision failed:", err);
       autoLine = "⚠️ Role mapping and member sync hit an error. Use Auto-detect on the setup dashboard to retry.";
+      botNameLine = "⚠️ Bot name sync hit an error.";
     }
   }
 
@@ -462,10 +482,11 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
     settingLine("Steward role", steward.id ? `<@&${steward.id}>` : null, steward, "pick it with `steward_role`"),
   ];
   if (autoLine) lines.push(autoLine);
+  if (botNameLine) lines.push(botNameLine);
 
   if (signupSaveFailed) {
     lines.push(
-      "⚠️ I couldn't save the driver signup channel. Run `/setup` again, and tell the PitBoss admin if it keeps failing."
+      "⚠️ I couldn't save the driver signup channel. Run `/setup` again, and tell the league admin if it keeps failing."
     );
   }
 
@@ -513,7 +534,7 @@ async function runSetup(guildId: string, input: SetupInput): Promise<string> {
 
   if (input.financialSystem) {
     lines.push(
-      "Financial system requested — salary cap / wallet config isn't set up by this command yet, since it needs specific numbers (cap, apron, starting wallet). Ping the PitBoss admin to configure it."
+      "Financial system requested — salary cap / wallet config isn't set up by this command yet, since it needs specific numbers (cap, apron, starting wallet). Ping the league admin to configure it."
     );
   } else {
     lines.push("No financial system — matches how AWC/WSC run.");
@@ -541,6 +562,7 @@ registerCommand(
     // stores.
     const input: SetupInput = {
       name: (ctx.options.name as string | undefined)?.trim() || undefined,
+      botName: ctx.options.bot_name as string | undefined,
       fiaCategory: ctx.options.fia_category as string | undefined,
       reportsChannel: ctx.options.reports_channel as string | undefined,
       transcriptChannel: ctx.options.transcript_channel as string | undefined,

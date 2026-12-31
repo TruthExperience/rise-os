@@ -322,6 +322,13 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    if (latest.status === 'practical_pending') {
+      return NextResponse.json(
+        { error: 'Practical scenario pending', certification_id: latest.id },
+        { status: 409 }
+      )
+    }
+
     if (
       latest.status === 'failed' &&
       latest.locked_until &&

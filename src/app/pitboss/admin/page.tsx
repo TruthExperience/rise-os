@@ -208,6 +208,12 @@ function PitBossAdminInner() {
             League System
           </Link>
           <Link
+            href="/pitboss/admin/discord"
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
+          >
+            Discord Bot
+          </Link>
+          <Link
             href="/pitboss/admin/qa"
             className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-bold uppercase tracking-wide text-white/60"
           >

@@ -48,6 +48,7 @@ interface LeagueOption {
 
 const FIELD_LABELS: Record<string, string> = {
   discord_server_id: 'Discord server ID',
+  bot_name: 'Bot name (max 32 characters)',
   discord_ticket_category_id: 'Ticket category ID',
   discord_steward_role_id: 'Steward role ID',
   discord_incident_channel_id: 'Incident channel ID',
@@ -141,7 +142,13 @@ function SetupInner() {
         const chans = json.channelsSet?.length ?? 0
         const members =
           json.members && 'added' in json.members ? `${json.members.added} members added` : 'member sync failed'
-        setAutoMsg(`Done — ${roles} roles mapped, ${chans} channel settings filled, ${members}`)
+        const bot =
+          json.botIdentity && 'ok' in json.botIdentity
+            ? json.botIdentity.ok
+              ? `, bot name set to ${json.botIdentity.nickname}`
+              : `, bot name not changed${json.botIdentity.error ? ` (${json.botIdentity.error})` : ''}`
+            : ''
+        setAutoMsg(`Done — ${roles} roles mapped, ${chans} channel settings filled, ${members}${bot}`)
         await load()
       }
     } catch {
@@ -182,7 +189,13 @@ function SetupInner() {
         setSaveMsg(json.error ?? 'Save failed')
         return
       }
-      setSaveMsg('Saved')
+      setSaveMsg(
+        json.botIdentity
+          ? json.botIdentity.ok
+            ? `Saved — bot name set to ${json.botIdentity.nickname}`
+            : `Saved, but bot name was not changed: ${json.botIdentity.error ?? 'Discord error'}`
+          : 'Saved'
+      )
       await load()
     } catch {
       setSaveMsg('Network error — try again')
@@ -276,10 +289,17 @@ function SetupInner() {
                 </label>
                 <input
                   type="text"
-                  inputMode={f === 'currency_code' ? 'text' : 'numeric'}
+                  inputMode={f === 'currency_code' || f === 'bot_name' ? 'text' : 'numeric'}
                   value={draft[f] ?? ''}
                   onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value }))}
-                  placeholder={f === 'currency_code' ? 'e.g. TRL' : 'Paste Discord ID'}
+                  placeholder={
+                    f === 'currency_code'
+                      ? 'e.g. TRL'
+                      : f === 'bot_name'
+                        ? 'Defaults to the league name'
+                        : 'Paste Discord ID'
+                  }
+                  maxLength={f === 'bot_name' ? 32 : undefined}
                   className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-3 text-white placeholder-white/20 text-sm focus:outline-none focus:border-rise-red"
                 />
               </div>
@@ -294,7 +314,13 @@ function SetupInner() {
           </>
         )}
         {saveMsg && (
-          <p className={`text-xs ${saveMsg === 'Saved' ? 'text-green-400' : 'text-rise-red'}`}>{saveMsg}</p>
+          <p
+            className={`text-xs ${
+              saveMsg === 'Saved' || saveMsg.startsWith('Saved —') ? 'text-green-400' : 'text-rise-red'
+            }`}
+          >
+            {saveMsg}
+          </p>
         )}
       </div>
     )

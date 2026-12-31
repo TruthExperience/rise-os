@@ -19,6 +19,7 @@ import { buildCardUrl, dayCacheBuster } from "./card-url";
 import { scopeToDivision } from "./division-label";
 import { seasonYearFor } from "./season-year";
 import { teamEmojiMarks } from "./team-emojis";
+import { leagueBotName, whiteLabelBotName } from "./white-label";
 
 const DISCORD_API = process.env.DISCORD_API_BASE ?? "https://discord.com/api/v10";
 
@@ -42,6 +43,8 @@ export type CheckinCardData = {
   pending: CheckinPendingDriver[];
   /** League name plus series label, e.g. "W11 Racing Series F2". */
   seriesName: string;
+  /** White-label bot name for this league. */
+  brandName: string;
   /** Signed URL of the round's circuit outline, shown on the card. */
   trackMapUrl: string | null;
 };
@@ -101,6 +104,7 @@ export async function loadCheckinCardData(args: {
     driverNames: {},
     pending: [],
     seriesName: "",
+    brandName: whiteLabelBotName(undefined),
     trackMapUrl: null,
   };
 
@@ -110,7 +114,7 @@ export async function loadCheckinCardData(args: {
     const os = supabase.schema("rise_os");
 
     const [leagueRes, divisionRes, checkinRes, teamRes, seasonYear] = await Promise.all([
-      pb.from("leagues").select("name, discord_server_id").eq("id", args.leagueId).maybeSingle(),
+      os.from("leagues").select("name, bot_name, discord_server_id").eq("id", args.leagueId).maybeSingle(),
       os
         .from("league_divisions")
         .select("division_code, series_label, roster_division")
@@ -136,7 +140,11 @@ export async function loadCheckinCardData(args: {
       console.error("[checkin] franchise lookup failed:", teamRes.error);
     }
 
-    const league = leagueRes.data as { name?: string | null; discord_server_id?: string | null } | null;
+    const league = leagueRes.data as {
+      name?: string | null;
+      bot_name?: string | null;
+      discord_server_id?: string | null;
+    } | null;
     const division = divisionRes.data as DivisionRow | null;
     const divisionCode = (division?.division_code ?? "").trim();
     const seriesLabel = (division?.series_label ?? "").trim();
@@ -352,6 +360,7 @@ export async function loadCheckinCardData(args: {
       driverNames,
       pending,
       seriesName,
+      brandName: leagueBotName(league),
       trackMapUrl,
     };
   } catch (err) {

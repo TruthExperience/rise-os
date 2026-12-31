@@ -10,9 +10,11 @@ import {
   type DeferredResponseFile,
 } from "./registry";
 import { syncMemberRoles } from "./roles";
+import { syncGuildBotNickname } from "../bot-identity";
+import { leagueBotName, whiteLabelBotName } from "../white-label";
 
-registerCommand("ping", async () => ({
-  content: "Pong. AARL/TRL/WSC/SRH bot is alive.",
+registerCommand("ping", async (ctx) => ({
+  content: `Pong. ${whiteLabelBotName(ctx.leagueName)} bot is alive.`,
   ephemeral: true,
 }));
 
@@ -61,7 +63,7 @@ export async function routeCommand(interaction: any) {
   const league = guildId ? await resolveLeagueFromGuild(guildId) : null;
   if (!league && !isLeagueOptional(commandKey)) {
     return respond(
-      "This Discord server isn't linked to a PitBoss league yet. Ask an admin to set `discord_server_id` on the league record.",
+      "This Discord server isn't linked to a league yet. Ask an admin to link it.",
       true
     );
   }
@@ -71,6 +73,17 @@ export async function routeCommand(interaction: any) {
   // permission check. Never throws; a failure here can't block the command.
   if (league && guildId) {
     await syncMemberRoles(league.id, discordUserId, memberRoles);
+    // White-label the bot in this server: show the league name as its
+    // nickname. Background it so a slow Discord call cannot delay replies.
+    const nicknameWork = syncGuildBotNickname(guildId, leagueBotName(league)).catch(
+      (err) => console.error("[discord] bot nickname sync failed:", err)
+    );
+    try {
+      waitUntil(nicknameWork);
+    } catch {
+      // Outside a request context (e.g. a script) — let it finish on its own.
+      void nicknameWork;
+    }
   }
 
   const options: Record<string, unknown> = {};
@@ -103,10 +116,12 @@ export async function routeCommand(interaction: any) {
 
   try {
     const result = await handler({
+      interactionId: interaction.id,
       guildId,
       channelId,
       leagueId: league?.id,
       leagueSlug: league?.slug,
+      leagueName: leagueBotName(league),
       discordUserId,
       options,
       resolvedUsers,

@@ -1,0 +1,133 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildDmDedupeKey,
+  evaluateBotReadiness,
+  formatCertPassDm,
+  formatCheckinChangeDm,
+  formatCheckinStatusLabel,
+} from "../src/lib/pitboss/discord-bot.ts";
+import { QA_GATES, evaluatePhaseReadiness, emptyGates } from "../src/lib/pitboss/infra.ts";
+import {
+  botNickname,
+  brandBotText,
+  leagueBotName,
+  whiteLabelBotName,
+} from "../src/lib/discord/white-label.ts";
+
+const botReady = {
+  tokenSet: true,
+  applicationIdSet: true,
+  roleSyncOk: 2,
+  checkinPosts: 16,
+  checkinResponses: 184,
+  dmOk: 3,
+  dmFailed: 0,
+};
+
+test("bot readiness passes only when bot live, roles sync, attendance and DMs exist", () => {
+  const ok = evaluateBotReadiness(botReady);
+  assert.equal(ok.ready, true);
+  assert.equal(ok.checks.length, 4);
+
+  assert.equal(evaluateBotReadiness({ ...botReady, tokenSet: false }).ready, false);
+  assert.equal(evaluateBotReadiness({ ...botReady, roleSyncOk: 0 }).ready, false);
+  assert.equal(evaluateBotReadiness({ ...botReady, checkinResponses: 0 }).ready, false);
+  const dmFail = evaluateBotReadiness({ ...botReady, dmOk: 0, dmFailed: 4 });
+  assert.equal(dmFail.ready, false);
+  assert.match(dmFail.checks.find((c) => c.id === "dms_firing").detail, /0 DM\(s\) sent/);
+});
+
+test("bot DMs include cert pass result and event attendance status", () => {
+  const pass = formatCertPassDm({
+    leagueName: "World Series Championship",
+    driverName: "Sam Driver",
+    roleCode: "STW",
+    roleName: "Steward",
+    score: 92.5,
+    licenceNumber: "STW-00007",
+  });
+  assert.match(pass, /World Series Championship/);
+  assert.match(pass, /Sam Driver/);
+  assert.match(pass, /STW/);
+  assert.match(pass, /Steward/);
+  assert.match(pass, /92\.5%/);
+  assert.match(pass, /STW-00007/);
+
+  const change = formatCheckinChangeDm({
+    leagueName: "Truth Racing League",
+    roundName: "Round 4 — Silverstone",
+    driverName: "Sam Driver",
+    status: "confirmed",
+  });
+  assert.match(change, /Sam Driver/);
+  assert.match(change, /Round 4 — Silverstone/);
+  assert.match(change, /Confirmed \(racing\)/);
+  assert.equal(formatCheckinStatusLabel("reserve"), "Reserve");
+  assert.equal(formatCheckinStatusLabel("cleared"), "Cleared");
+});
+
+test("white-label bot name uses the league name with PitBoss fallback", () => {
+  assert.equal(whiteLabelBotName("Truth Racing League"), "Truth Racing League");
+  assert.equal(whiteLabelBotName("  W11   Racing Series "), "W11 Racing Series");
+  assert.equal(whiteLabelBotName(undefined), "PitBoss");
+  assert.equal(whiteLabelBotName(""), "PitBoss");
+  assert.equal(whiteLabelBotName("pitboss"), "PitBoss");
+});
+
+test("custom bot name overrides the league name and falls back when empty", () => {
+  assert.equal(leagueBotName({ bot_name: "TRL Bot", name: "Truth Racing League" }), "TRL Bot");
+  assert.equal(leagueBotName({ bot_name: "  ", name: "Truth Racing League" }), "Truth Racing League");
+  assert.equal(leagueBotName({ bot_name: null, name: "Truth Racing League" }), "Truth Racing League");
+  assert.equal(leagueBotName({ bot_name: null, name: null }), "PitBoss");
+});
+
+test("white-label nickname fits Discord's 32-character limit", () => {
+  assert.equal(botNickname("Vector Racing Championship"), "Vector Racing Championship");
+  const longName = "World Series Championship International Racing League";
+  const nick = botNickname(longName);
+  assert.ok(nick.length <= 32);
+  assert.equal(nick, longName.slice(0, 32).trim());
+});
+
+test("white-label copy replaces PitBoss with the league name", () => {
+  assert.equal(
+    brandBotText("Powered by PitBoss", "Truth Racing League"),
+    "Powered by Truth Racing League"
+  );
+  assert.equal(brandBotText("Powered by PitBoss", null), "Powered by PitBoss");
+});
+
+test("DM dedupe key is one per event and recipient", () => {
+  assert.equal(buildDmDedupeKey("cert_pass", "cert-1", "u1"), "cert_pass:cert-1:u1");
+  assert.equal(buildDmDedupeKey("cert_pass", "cert-1", "u2"), "cert_pass:cert-1:u2");
+  assert.notEqual(
+    buildDmDedupeKey("cert_pass", "cert-1", "u1"),
+    buildDmDedupeKey("checkin_status", "cert-1", "u1")
+  );
+  assert.equal(buildDmDedupeKey("cert_pass", null, "u1"), null);
+  assert.equal(buildDmDedupeKey("cert_pass", "  ", "u1"), null);
+});
+
+test("Phase 5 sign-off requires bot live, role sync, attendance and DMs firing", () => {
+  const gates = emptyGates();
+  for (const gate of QA_GATES) gates[gate.id] = { status: "pass", notes: "" };
+
+  const passed = evaluatePhaseReadiness({ phase: 5, gates, discordBot: botReady });
+  assert.equal(passed.canSignOff, true);
+
+  const noDm = evaluatePhaseReadiness({
+    phase: 5,
+    gates,
+    discordBot: { ...botReady, dmOk: 0 },
+  });
+  assert.equal(noDm.canSignOff, false);
+  assert.ok(noDm.blockers.includes("No successful DM sent yet"));
+
+  const noSync = evaluatePhaseReadiness({
+    phase: 5,
+    gates,
+    discordBot: { ...botReady, roleSyncOk: 0 },
+  });
+  assert.ok(noSync.blockers.includes("No successful role sync run yet"));
+});

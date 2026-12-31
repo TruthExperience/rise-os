@@ -21,13 +21,19 @@ import { RESTORED_COMMANDS, type DiscordCommandDefinition } from "./restored";
 // Channel types: 0 = text, 4 = category
 const SETUP_COMMAND = {
   name: "setup",
-  description: "Set up or update this league's PitBoss config (admins only)",
+  description: "Set up or update this league's config (admins only)",
   default_member_permissions: "8", // Administrator
   options: [
     {
       type: 3,
       name: "name",
       description: "League name (default: the server name)",
+      required: false,
+    },
+    {
+      type: 3,
+      name: "bot_name",
+      description: "Bot name in this server (max 32 characters, default: league name)",
       required: false,
     },
     {

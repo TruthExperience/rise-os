@@ -14,6 +14,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthedDriver, createAdminClient } from '@/lib/supabase/server'
 import { isPitbossLeagueAdmin } from '@/lib/pitboss/leagueAdminAccess'
 import { buildGovernancePacket, evaluatePacket } from '@/lib/games/governance'
+import { syncGuildBotNickname } from '@/lib/discord/bot-identity'
+import { leagueBotName } from '@/lib/discord/white-label'
 
 export const dynamic = 'force-dynamic'
 
@@ -84,7 +86,7 @@ export async function GET(req: NextRequest) {
     .schema('rise_os')
     .from('leagues')
     .select(
-      'id, name, slug, sport, logo_url, is_public, pitboss_status, currency_code, discord_server_id, discord_ticket_category_id, discord_steward_role_id, discord_incident_channel_id, discord_transcript_channel_id, discord_appeals_channel_id'
+      'id, name, slug, bot_name, sport, logo_url, is_public, pitboss_status, currency_code, discord_server_id, discord_ticket_category_id, discord_steward_role_id, discord_incident_channel_id, discord_transcript_channel_id, discord_appeals_channel_id'
     )
     .eq('id', leagueId!)
     .maybeSingle()
@@ -260,6 +262,16 @@ export async function GET(req: NextRequest) {
       fields: ['discord_server_id'],
     },
     {
+      id: 'bot_name',
+      group: 'Discord',
+      label: 'Bot name',
+      description: 'Name the bot shows in this server. Defaults to the league name.',
+      status: league.bot_name ? 'done' : 'todo',
+      detail: league.bot_name ? league.bot_name : 'Uses league name',
+      required: false,
+      fields: ['bot_name'],
+    },
+    {
       id: 'discord_channels',
       group: 'Discord',
       label: 'Steward channels & roles',
@@ -393,6 +405,7 @@ export async function GET(req: NextRequest) {
       id: league.id,
       name: league.name,
       slug: league.slug,
+      bot_name: league.bot_name,
       pitboss_status: league.pitboss_status,
       is_public: league.is_public,
       currency_code: league.currency_code,
@@ -443,6 +456,22 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
+  if ('bot_name' in body) {
+    const raw =
+      typeof body.bot_name === 'string'
+        ? body.bot_name.trim().replace(/\s+/g, ' ')
+        : body.bot_name
+    if (raw === '' || raw === null) {
+      update.bot_name = null
+    } else if (typeof raw !== 'string') {
+      return NextResponse.json({ error: 'bot_name must be text' }, { status: 400 })
+    } else if (raw.length > 32) {
+      return NextResponse.json({ error: 'bot_name must be 32 characters or fewer' }, { status: 400 })
+    } else {
+      update.bot_name = raw
+    }
+  }
+
   if ('pitboss_status' in body) {
     if (!PITBOSS_STATUSES.includes(body.pitboss_status)) {
       return NextResponse.json({ error: 'pitboss_status must be active, trial or inactive' }, { status: 400 })
@@ -468,5 +497,26 @@ export async function PATCH(req: NextRequest) {
     .eq('id', body.league_id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  return NextResponse.json({ ok: true, updated: Object.keys(update) })
+  let botIdentity
+  if ('bot_name' in update) {
+    const { data: leagueRow } = await db
+      .schema('rise_os')
+      .from('leagues')
+      .select('discord_server_id, name, bot_name')
+      .eq('id', body.league_id)
+      .maybeSingle()
+    if (leagueRow?.discord_server_id) {
+      botIdentity = await syncGuildBotNickname(
+        leagueRow.discord_server_id,
+        leagueBotName(leagueRow),
+        { force: true }
+      )
+    }
+  }
+
+  return NextResponse.json({
+    ok: true,
+    updated: Object.keys(update),
+    ...(botIdentity ? { botIdentity } : {}),
+  })
 }

@@ -269,6 +269,23 @@ export function evaluatePhaseReadiness(input: {
   mesh?: { live: number; expected: number; healthy: boolean } | null
   dbOk?: boolean | null
   leagueSystem?: { trl: boolean; wsc: boolean; unisolated: string[] } | null
+  examFlow?: {
+    roleRequirements: number
+    activeQuestions: number
+    passedCerts: number
+    activeLicences: number
+    practicalRoles: number
+    practicalPassed: number
+  } | null
+  discordBot?: {
+    tokenSet: boolean
+    applicationIdSet: boolean
+    roleSyncOk: number
+    checkinPosts: number
+    checkinResponses: number
+    dmOk: number
+    dmFailed: number
+  } | null
 }): PhaseReadiness {
   const blockers: string[] = []
   for (const gate of QA_GATES) {
@@ -304,6 +321,32 @@ export function evaluatePhaseReadiness(input: {
       if (ls.unisolated.length > 0) {
         blockers.push(`Leagues not isolated: ${ls.unisolated.join(', ')}`)
       }
+    }
+  }
+  if (input.phase === 4) {
+    const flow = input.examFlow
+    if (!flow) {
+      blockers.push('Exam flow status is not available')
+    } else {
+      if (flow.roleRequirements < 1) blockers.push('No role requirements configured')
+      if (flow.activeQuestions < 1) blockers.push('No active exam questions')
+      if (flow.passedCerts < 1) blockers.push('No passed certification yet')
+      if (flow.activeLicences < 1) blockers.push('No active licence issued')
+      if (flow.practicalRoles < 1) blockers.push('No practical scenario roles configured')
+      if (flow.practicalPassed < 1) blockers.push('No practical scenario passed yet')
+    }
+  }
+  if (input.phase === 5) {
+    const bot = input.discordBot
+    if (!bot) {
+      blockers.push('Discord bot status is not available')
+    } else {
+      if (!bot.tokenSet) blockers.push('Discord bot token is not configured')
+      if (!bot.applicationIdSet) blockers.push('Discord bot application ID is not set')
+      if (bot.roleSyncOk < 1) blockers.push('No successful role sync run yet')
+      if (bot.checkinPosts < 1) blockers.push('No event attendance post yet')
+      if (bot.checkinResponses < 1) blockers.push('No event attendance response yet')
+      if (bot.dmOk < 1) blockers.push('No successful DM sent yet')
     }
   }
   return {
