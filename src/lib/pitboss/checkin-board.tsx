@@ -478,6 +478,8 @@ function TimeTile({
 }
 
 export function renderCheckinBoard(args: {
+  /** League logo shown faintly behind the board. */
+  logo?: string | null;
   /** e.g. "W11 Racing Series 2026" — the series line under the round. */
   seriesName: string;
   division: string | null;
@@ -501,6 +503,7 @@ export function renderCheckinBoard(args: {
   teams: BoardTeam[];
 }): ImageResponse {
   const {
+    logo,
     seriesName,
     division,
     roundTitle,
@@ -544,8 +547,25 @@ export function renderCheckinBoard(args: {
           background: "#07070b",
           color: "#ffffff",
           padding: PAD,
+          position: "relative",
+          overflow: "hidden",
         }}
       >
+        {logo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logo}
+            width={760}
+            height={760}
+            style={{
+              position: "absolute",
+              left: Math.round((W - 760) / 2),
+              top: Math.round((height - 760) / 2),
+              opacity: 0.07,
+              objectFit: "contain",
+            }}
+          />
+        ) : null}
         {/* ── Header: round, circuit, series, info row, timing row ─────── */}
         <div
           style={{
