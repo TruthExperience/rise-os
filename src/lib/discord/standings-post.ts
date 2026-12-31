@@ -11,7 +11,7 @@ import { buildCardUrl } from "@/lib/discord/card-url";
 import { loadDriverLabels, labelPlain, type DriverLabel } from "@/lib/discord/driver-labels";
 
 const API = "https://discord.com/api/v10";
-const MAX_DESC = 3900;
+const MAX_DESC = 3500;
 
 type Row = {
   name: string;
@@ -82,13 +82,12 @@ function table(rows: Row[]) {
   return body;
 }
 
-// Standings embed body: the app-styled card image when the card URL can be
-// built (needs NEXT_PUBLIC_APP_URL and PITBOSS_INTERNAL_KEY), otherwise the
-// plain text table.
+// Standings embed body: always carries the plain text table, plus the
+// app-styled card image when the card URL can be built. If Discord fails to
+// load the image, the table is still there, so the post is never blank.
 function standingsBody(rows: Row[], imageUrl: string | null) {
-  return imageUrl
-    ? { image: { url: imageUrl } }
-    : { description: rows.length ? table(rows) : "No results yet." };
+  const description = rows.length ? table(rows) : "No results yet.";
+  return imageUrl ? { description, image: { url: imageUrl } } : { description };
 }
 
 async function send(token: string, channelId: string, messageId: string | null, payload: object) {
@@ -297,17 +296,25 @@ export async function syncStandingsToDiscord(
       const cardA = buildCardUrl({ kind: "stats", league_id: leagueId, season });
       const cardB = buildCardUrl({ kind: "stats2", league_id: leagueId, season });
       const title = `${league?.name ?? "League"} — Driver Stats`;
+      const rows = await loadDriverRows();
       const embeds =
         cardA && cardB
           ? [
-              { author: authorOf(league), title, image: { url: cardA }, color: 0xe8284a, footer, timestamp: new Date().toISOString() },
+              {
+                author: authorOf(league),
+                title,
+                ...standingsBody(rows, cardA),
+                color: 0xe8284a,
+                footer,
+                timestamp: new Date().toISOString(),
+              },
               { image: { url: cardB }, color: 0xe8284a },
             ]
           : [
               {
                 author: authorOf(league),
                 title,
-                ...standingsBody(await loadDriverRows(), null),
+                ...standingsBody(rows, null),
                 color: 0xe8284a,
                 footer,
                 timestamp: new Date().toISOString(),
@@ -492,19 +499,18 @@ export async function postRoundResultsToDiscord(
             {
               author: authorOf(league),
               title: kind === "race" ? "Race Results" : kind === "sprint" ? "Sprint Results" : "Qualifying Results",
-              ...(cardUrl
-                ? { description: `**${heading}**`, image: { url: cardUrl } }
-                : {
-                    description: [
-                      `**${heading}**`,
-                      kind === "race" && raceEstimate != null
-                        ? `Race estimate ${fmtEstimate(raceEstimate)} — an estimate for the abandoned race, not a driver's time.`
-                        : "",
-                      build(kind),
-                    ]
-                      .filter(Boolean)
-                      .join("\n"),
-                  }),
+              // The text table is always included, even when the card image is
+              // attached, so the data still shows if Discord cannot load the image.
+              description: [
+                `**${heading}**`,
+                kind === "race" && raceEstimate != null
+                  ? `Race estimate ${fmtEstimate(raceEstimate)} — an estimate for the abandoned race, not a driver's time.`
+                  : "",
+                build(kind),
+              ]
+                .filter(Boolean)
+                .join("\n"),
+              ...(cardUrl ? { image: { url: cardUrl } } : {}),
               color: 0xe8284a,
               timestamp: new Date().toISOString(),
             },
