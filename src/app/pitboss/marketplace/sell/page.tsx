@@ -259,6 +259,13 @@ export default function SellSetupPage() {
             </Link>
             .
           </p>
+          <p className="mt-2 text-xs text-gray-500">
+            See your Stripe payout status, fees and tax forms on the{' '}
+            <Link href="/pitboss/marketplace/payouts" className="text-[#E8284A] underline">
+              payouts and tax page
+            </Link>
+            .
+          </p>
         </div>
 
         <div>

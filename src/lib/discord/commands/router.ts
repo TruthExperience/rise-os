@@ -270,6 +270,8 @@ import "./gamertags";
 import "./cap";
 // Side-effect import: registers /wallet guide.
 import "./wallet";
+// Side-effect import: registers /marketplace browse, purchases and sales.
+import "./marketplace";
 // Side-effect import: registers the ddv_* and tp_view commands.
 import "./ddv";
 import "./steward-finalize";

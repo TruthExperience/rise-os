@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { SetupFeedbackPanel } from '@/components/setups/SetupFeedbackPanel'
@@ -886,6 +887,34 @@ export default function SetupsPage() {
       </div>
 
             <div className="px-4 space-y-6">
+        <div className="rounded-xl border border-gray-800 bg-gray-900 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-white text-sm font-semibold">Setup Marketplace</p>
+              <p className="text-gray-500 text-xs mt-0.5">
+                Buy setups from other drivers, or sell one of yours.
+              </p>
+            </div>
+            <span className="text-lg" aria-hidden="true">
+              🛒
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Link
+              href="/pitboss/marketplace"
+              className="rounded-lg border border-gray-800 bg-[#1A1A1A] px-3 py-2 text-center text-xs font-semibold text-white"
+            >
+              Browse setups
+            </Link>
+            <Link
+              href="/pitboss/marketplace/sell"
+              className="rounded-lg bg-[#E8284A] px-3 py-2 text-center text-xs font-semibold text-white"
+            >
+              Sell a setup
+            </Link>
+          </div>
+        </div>
+
         <div>
           <button
             onClick={() => setShowSaved((v) => !v)}
