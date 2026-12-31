@@ -84,9 +84,17 @@ Each league can post news to its Discord server through the bot.
   token and stops the old link.
 - Endpoint: `POST /api/discord/news`. Send the token as `?token=`, an
   `Authorization: Bearer <token>` header, or `X-Webhook-Token`. JSON body:
-  `{ "title": "…", "message": "…", "url": "…", "image_url": "…" }`
-  (`title`, `url`, `image_url` and `source` are optional; `content` is an
-  alias for `message`).
+  `{ "title": "…", "message": "…", "url": "…", "image_url": "…", "division": "T2" }`
+  (`title`, `url`, `image_url`, `source` and `division` are optional;
+  `content` is an alias for `message`).
+- Per-division news channels live on
+  `rise_os.league_divisions.discord_news_channel_id` (set with
+  `/division link code:T2 news_channel:#…`, or filled by auto-detect from a
+  channel named like `news`, `newspaper` or `announcements`). Pass `division`
+  with a code (`T2`, `F2`) or a name (`Division 2`, `D2` for a division named
+  "Division 2") to post there. Without `division`, the league-wide
+  `discord_news_channel_id` is used. A division with no news channel returns
+  409 instead of posting in the league channel.
 - The bot posts an embed whose poster name is the news channel's own name
   (read live from Discord). The footer shows the league's white-label bot name.
   If the channel name cannot be read, the embed has no poster name. Mentions are

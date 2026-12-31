@@ -14,7 +14,8 @@
 //     "message": "The news text",   // or "content"
 //     "url": "https://...",         // optional link on the title
 //     "image_url": "https://...",   // optional image
-//     "source": "Optional source" }
+//     "source": "Optional source",
+//     "division": "T2" }           // optional: post to that division's news channel
 //
 // curl example:
 //   curl -X POST https://<domain>/api/discord/news \
@@ -66,6 +67,7 @@ export async function POST(req: NextRequest) {
     image_url: body.image_url,
     imageUrl: body.imageUrl,
     source: body.source,
+    division: body.division,
   });
 
   if (!result.ok) {

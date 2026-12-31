@@ -158,7 +158,7 @@ export async function GET(req: NextRequest) {
     .schema('rise_os')
     .from('league_divisions')
     .select(
-      'division_code, division_name, tier_order, discord_category_id, discord_checkin_channel_id, discord_incident_channel_id, discord_transcript_channel_id, discord_verdict_channel_id'
+      'division_code, division_name, tier_order, discord_category_id, discord_checkin_channel_id, discord_incident_channel_id, discord_transcript_channel_id, discord_verdict_channel_id, discord_news_channel_id'
     )
     .eq('league_id', leagueId!)
     .order('tier_order', { ascending: true })
@@ -177,11 +177,12 @@ export async function GET(req: NextRequest) {
       incident: channelRef(d.discord_incident_channel_id),
       transcript: channelRef(d.discord_transcript_channel_id),
       verdict: channelRef(d.discord_verdict_channel_id),
+      news: channelRef(d.discord_news_channel_id),
     },
   }))
   const divisionFieldCount = (d: (typeof divisionList)[number]) =>
     Object.values(d.channels).filter((c) => !!c.id).length
-  const divisionDone = divisionList.filter((d) => divisionFieldCount(d) === 5).length
+  const divisionDone = divisionList.filter((d) => divisionFieldCount(d) === 6).length
 
   const channelFields = DISCORD_FIELDS.filter((f) => f !== 'discord_server_id')
   const channelsSet = channelFields.filter((f) => !!(league as any)[f]).length
@@ -340,7 +341,7 @@ export async function GET(req: NextRequest) {
       group: 'Discord',
       label: 'Division channels',
       description:
-        'Each division\'s category, check-in, reports, archives and verdicts channels. Auto-detect or /division link fills them.',
+        'Each division\'s category, check-in, reports, archives, verdicts and news channels. Auto-detect or /division link fills them.',
       status:
         divisionList.length === 0
           ? 'done'
@@ -352,7 +353,7 @@ export async function GET(req: NextRequest) {
       detail:
         divisionList.length === 0
           ? 'No divisions set up'
-          : divisionList.map((d) => `${d.code}: ${divisionFieldCount(d)}/5`).join(' · '),
+          : divisionList.map((d) => `${d.code}: ${divisionFieldCount(d)}/6`).join(' · '),
       required: false,
     },
     {

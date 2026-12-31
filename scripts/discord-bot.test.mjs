@@ -17,6 +17,7 @@ import {
 import {
   buildDiscordNewsMessage,
   isNewsWebhookToken,
+  matchNewsDivision,
   newsWebhookUrl,
 } from "../src/lib/discord/news-tools.ts";
 
@@ -163,6 +164,21 @@ test("news webhook rejects bad input and checks tokens", () => {
     newsWebhookUrl("https://rise-os-gules.vercel.app/", token),
     `https://rise-os-gules.vercel.app/api/discord/news?token=${token}`
   );
+});
+
+test("news webhook picks a division's news channel by code or D-number", () => {
+  const divisions = [
+    { id: "d1", division_code: "T1", division_name: "tier 1 26", discord_news_channel_id: null },
+    { id: "d2", division_code: "T2", division_name: "Division 2", discord_news_channel_id: "1585336333214286015" },
+    { id: "f2", division_code: "F2", division_name: "tier 2 26", discord_news_channel_id: "1582212772492615761" },
+  ];
+  assert.equal(matchNewsDivision(divisions, "T2").id, "d2");
+  assert.equal(matchNewsDivision(divisions, "f2").id, "f2");
+  assert.equal(matchNewsDivision(divisions, "D2").id, "d2");
+  assert.equal(matchNewsDivision(divisions, "div 2").id, "d2");
+  assert.equal(matchNewsDivision(divisions, "Division 2").id, "d2");
+  assert.equal(matchNewsDivision(divisions, ""), null);
+  assert.equal(matchNewsDivision(divisions, "NOPE"), null);
 });
 
 test("DM dedupe key is one per event and recipient", () => {

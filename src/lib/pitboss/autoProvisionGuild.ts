@@ -194,8 +194,9 @@ function divisionsMatching(identities: DivisionIdentity[], context: string): Div
 
 // Which division field a channel fills, by its name. Archives and verdicts
 // are checked before reports, since "report-archives" holds both words.
-function divisionChannelKind(name: string): 'checkin' | 'incident' | 'transcript' | 'verdict' | null {
+function divisionChannelKind(name: string): 'checkin' | 'incident' | 'transcript' | 'verdict' | 'news' | null {
   const n = name.toLowerCase()
+  if (/news|newspaper|announcement/.test(n)) return 'news'
   if (/verdict|ruling/.test(n)) return 'verdict'
   if (/archive|transcript/.test(n)) return 'transcript'
   if (/check[\s_-]?in/.test(n)) return 'checkin'
@@ -208,6 +209,7 @@ const DIVISION_CHANNEL_FIELDS = {
   incident: { column: 'discord_incident_channel_id', label: 'reports' },
   transcript: { column: 'discord_transcript_channel_id', label: 'archives' },
   verdict: { column: 'discord_verdict_channel_id', label: 'verdicts' },
+  news: { column: 'discord_news_channel_id', label: 'news' },
 } as const
 
 const DIVISION_CHANNEL_COLUMNS = [
@@ -216,6 +218,7 @@ const DIVISION_CHANNEL_COLUMNS = [
   'discord_incident_channel_id',
   'discord_transcript_channel_id',
   'discord_verdict_channel_id',
+  'discord_news_channel_id',
 ] as const
 
 export interface DivisionChannelFill {
@@ -330,6 +333,7 @@ export type DivisionChannelRow = {
   discord_incident_channel_id?: string | null
   discord_transcript_channel_id?: string | null
   discord_verdict_channel_id?: string | null
+  discord_news_channel_id?: string | null
 }
 
 // Which division does a Discord channel belong to? Used to route a ticket
@@ -349,6 +353,7 @@ export function divisionForDiscordChannel(
       d.discord_incident_channel_id === channelId ||
       d.discord_transcript_channel_id === channelId ||
       d.discord_verdict_channel_id === channelId ||
+      d.discord_news_channel_id === channelId ||
       d.discord_checkin_channel_id === channelId
   )
   if (direct) return direct.id
@@ -683,7 +688,7 @@ export async function autoProvisionGuild(opts: {
   {
     const { data: divisionRows } = await rise()
       .from('league_divisions')
-      .select('id, division_code, division_name, discord_category_id, discord_checkin_channel_id, discord_incident_channel_id, discord_transcript_channel_id, discord_verdict_channel_id')
+      .select('id, division_code, division_name, discord_category_id, discord_checkin_channel_id, discord_incident_channel_id, discord_transcript_channel_id, discord_verdict_channel_id, discord_news_channel_id')
       .eq('league_id', league.id)
     for (const d of (divisionRows ?? []) as Record<string, any>[]) {
       for (const col of DIVISION_CHANNEL_COLUMNS) if (d[col]) divisionOwned.add(d[col])

@@ -13,6 +13,14 @@ export interface NewsSubmission {
   image_url?: unknown;
   imageUrl?: unknown;
   source?: unknown;
+  division?: unknown;
+}
+
+export interface NewsDivisionRow {
+  id: string;
+  division_code?: string | null;
+  division_name?: string | null;
+  discord_news_channel_id?: string | null;
 }
 
 export interface DiscordNewsPayload {
@@ -66,6 +74,40 @@ export function isNewsWebhookToken(value: unknown): value is string {
 export function newsWebhookUrl(origin: string, token: string): string {
   const base = origin.replace(/\/+$/, "");
   return `${base}/api/discord/news?token=${encodeURIComponent(token)}`;
+}
+
+function normKey(value: unknown): string {
+  return clean(value).toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+/**
+ * Find the division a webhook's "division" value names. Matches the division
+ * code ("T2", "F2") or name ("Division 2"), and short forms such as "D2" /
+ * "div 2" against a division named "Division 2" (W11 D2 is code T2).
+ * Returns null when the value is empty or does not name exactly one division.
+ */
+export function matchNewsDivision<T extends NewsDivisionRow>(
+  divisions: T[],
+  value: unknown
+): T | null {
+  const key = normKey(value);
+  if (!key) return null;
+
+  const exact = divisions.find(
+    (d) => normKey(d.division_code) === key || normKey(d.division_name) === key
+  );
+  if (exact) return exact;
+
+  const short = key.match(/^(?:d|div|division)(\d+)$/);
+  if (short) {
+    const id = `division${Number(short[1])}`;
+    const named = divisions.filter((d) => {
+      const name = normKey(d.division_name);
+      return name === id || name.startsWith(id);
+    });
+    if (named.length === 1) return named[0];
+  }
+  return null;
 }
 
 /** Turn a news submission into a Discord message payload for the bot. */

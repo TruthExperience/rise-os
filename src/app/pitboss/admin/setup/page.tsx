@@ -55,16 +55,18 @@ interface DivisionChannelsInfo {
     incident: ChannelRef
     transcript: ChannelRef
     verdict: ChannelRef
+    news: ChannelRef
   }
 }
 
-const DIVISION_CHANNEL_KEYS = ['category', 'checkin', 'incident', 'transcript', 'verdict'] as const
+const DIVISION_CHANNEL_KEYS = ['category', 'checkin', 'incident', 'transcript', 'verdict', 'news'] as const
 const DIVISION_CHANNEL_LABELS: Record<(typeof DIVISION_CHANNEL_KEYS)[number], string> = {
   category: 'Category',
   checkin: 'Check-in',
   incident: 'Reports',
   transcript: 'Archives',
   verdict: 'Verdicts',
+  news: 'News',
 }
 
 interface LeagueOption {
@@ -528,8 +530,8 @@ function SetupInner() {
                                     </code>
                                     <p className="mt-2 text-[11px] text-white/30">
                                       Body: {'{"title":"…","message":"…","url":"…"}'} — title, url and image_url are
-                                      optional. Send with Authorization: Bearer &lt;token&gt; instead of the URL token if you
-                                      prefer.
+                                      optional. Add {'"division":"T2"'} to post to a division's news channel. Send with
+                                      Authorization: Bearer &lt;token&gt; instead of the URL token if you prefer.
                                     </p>
                                     <button
                                       disabled={saving}

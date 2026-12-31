@@ -7,7 +7,12 @@
 import { randomUUID } from "crypto";
 import { createAdminClient } from "@/lib/supabase/server";
 import { leagueBotName } from "./white-label";
-import { buildDiscordNewsMessage, type NewsSubmission } from "./news-tools";
+import {
+  buildDiscordNewsMessage,
+  matchNewsDivision,
+  type NewsDivisionRow,
+  type NewsSubmission,
+} from "./news-tools";
 
 const DISCORD_API = process.env.DISCORD_API_BASE ?? "https://discord.com/api/v10";
 
@@ -96,8 +101,43 @@ export async function postLeagueNews(
     return { ok: false, status: 401, error: "Invalid news webhook token" };
   }
 
-  const channelId = (league as { discord_news_channel_id?: string | null })
+  let channelId = (league as { discord_news_channel_id?: string | null })
     .discord_news_channel_id;
+
+  // A "division" value (e.g. T2, F2, D2) sends the post to that division's
+  // news channel. Without one, the league-wide news channel is used.
+  const divisionInput = typeof submission.division === "string" ? submission.division.trim() : "";
+  if (divisionInput) {
+    const { data: divisionRows, error: divisionError } = await supabase
+      .schema("rise_os")
+      .from("league_divisions")
+      .select("id, division_code, division_name, discord_news_channel_id")
+      .eq("league_id", league.id);
+    if (divisionError) {
+      console.error("[news] division lookup failed:", divisionError);
+      return { ok: false, status: 500, error: "Could not look up the divisions" };
+    }
+    const matched = matchNewsDivision(
+      (divisionRows ?? []) as NewsDivisionRow[],
+      divisionInput
+    );
+    if (!matched) {
+      return {
+        ok: false,
+        status: 400,
+        error: `Unknown division "${divisionInput}". Use a division code such as T2 or F2.`,
+      };
+    }
+    if (!matched.discord_news_channel_id) {
+      return {
+        ok: false,
+        status: 409,
+        error: `No news channel is set for division ${matched.division_code ?? divisionInput}.`,
+      };
+    }
+    channelId = matched.discord_news_channel_id;
+  }
+
   if (!channelId) {
     return {
       ok: false,
