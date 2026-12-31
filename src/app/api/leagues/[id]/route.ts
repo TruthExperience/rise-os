@@ -78,7 +78,12 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   if (!data) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json(data);
+  // Telemetry port assignment stays hidden until the telemetry VM exists and
+  // TELEMETRY_UDP_HOST is configured.
+  return NextResponse.json({
+    ...data,
+    telemetry_ready: Boolean(process.env.TELEMETRY_UDP_HOST?.trim()),
+  });
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {

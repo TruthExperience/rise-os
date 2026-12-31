@@ -21,7 +21,18 @@ function getClient(): SupabaseClient {
     _client = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { auth: { persistSession: false } }
+      {
+        auth: { persistSession: false },
+        // Force every request past Next.js's Data Cache, the same way
+        // createAdminClient() does. Without this, a route handler's Supabase
+        // GET (e.g. /api/leagues) can serve a frozen response after a direct
+        // SQL change — a newly-public league stays hidden from Join a League
+        // until the next deploy.
+        global: {
+          fetch: (url, options = {}) =>
+            fetch(url, { ...options, cache: "no-store" }),
+        },
+      }
     );
   }
   return _client;

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import type {
   CoachingReport,
   CornerCoaching,
@@ -41,12 +42,64 @@ interface SetupSuggestion {
   benchmarkCount: number;
 }
 
+interface SetupSuggestionsContext {
+  track_id: string | null;
+  track_name: string | null;
+  car_class_id: string | null;
+  conditions: string | null;
+  session_type: string | null;
+  source_session_id: string | null;
+}
+
 interface SetupSuggestionsResponse {
   status: "ok" | "insufficient_data" | "lap_invalid" | "no_setup";
   minRequired: number;
   benchmarkLaps: number;
   medianGapSeconds: number | null;
   suggestions: SetupSuggestion[];
+  context?: SetupSuggestionsContext;
+}
+
+// Hand-off to the Setup Generator. The F1 25 setups page reads this exact key
+// and JSON shape and sends `coach_values` to the recommend route.
+const COACH_SUGGESTION_KEY = "rise-os.pitboss.setups.coach-suggestion";
+
+interface CoachSuggestionPayload {
+  created_at: string;
+  track_id: string;
+  track_name: string | null;
+  car_class_id: string | null;
+  conditions: string | null;
+  session_type: string | null;
+  source_session_id: string | null;
+  values: Record<string, number>;
+  notes: { param_key: string; value: number; reason?: string }[];
+}
+
+function buildCoachSuggestionPayload(data: SetupSuggestionsResponse): CoachSuggestionPayload | null {
+  const ctx = data.context;
+  if (!ctx?.track_id || data.suggestions.length === 0) return null;
+  const values: Record<string, number> = {};
+  const notes: { param_key: string; value: number; reason?: string }[] = [];
+  for (const s of data.suggestions) {
+    values[s.paramKey] = s.suggested;
+    notes.push({
+      param_key: s.paramKey,
+      value: s.suggested,
+      reason: `${s.label}: ${fmtSetup(s.current)} \u2192 ${fmtSetup(s.suggested)} (${s.supportCount}/${s.benchmarkCount} faster laps)`,
+    });
+  }
+  return {
+    created_at: new Date().toISOString(),
+    track_id: ctx.track_id,
+    track_name: ctx.track_name,
+    car_class_id: ctx.car_class_id,
+    conditions: ctx.conditions,
+    session_type: ctx.session_type,
+    source_session_id: ctx.source_session_id,
+    values,
+    notes,
+  };
 }
 
 const fmtSetup = (n: number) => String(Number(n.toFixed(3)));
@@ -153,7 +206,7 @@ function CornerCard({
   rating?: Rating;
   onRate?: (r: Rating) => void;
 }) {
-  const { corner: seg, braking, throttle, issues, coachingNote, suggestion } = corner;
+  const { corner: seg, braking, throttle, issues, deltaVsReferenceSeconds, coachingNote, suggestion } = corner;
   const hasMajorIssue = issues.some((iss: DetectedIssue) => iss.severity === "major");
 
   return (
@@ -184,6 +237,14 @@ function CornerCard({
         <div><span style={{ color: "#5B6572" }}>Trail brake</span> {(braking.trailBrakePercent * 100).toFixed(0)}%</div>
         <div><span style={{ color: "#5B6572" }}>Throttle @</span> {throttle.distFromApexToThrottle >= 0 ? "+" : ""}{Math.round(throttle.distFromApexToThrottle)}m from apex</div>
         <div><span style={{ color: "#5B6572" }}>Full throttle</span> {throttle.fullThrottleDist != null ? `${Math.round(throttle.fullThrottleDist)}m` : "—"}</div>
+        {deltaVsReferenceSeconds != null && (
+          <div style={{ gridColumn: "1 / -1" }}>
+            <span style={{ color: "#5B6572" }}>Delta here</span>{" "}
+            <span style={{ color: deltaVsReferenceSeconds <= 0 ? "#00C853" : "#FF5C77", fontWeight: 700 }}>
+              {deltaVsReferenceSeconds >= 0 ? "+" : ""}{deltaVsReferenceSeconds.toFixed(3)}s
+            </span>
+          </div>
+        )}
       </div>
 
       {coachingNote && (
@@ -271,7 +332,7 @@ function StraightCard({
   );
 }
 
-function SetupSuggestionsBlock({ data }: { data: SetupSuggestionsResponse }) {
+function SetupSuggestionsBlock({ data, onUse }: { data: SetupSuggestionsResponse; onUse?: () => void }) {
   // Nothing useful to say for an invalid lap or one with no stored setup.
   if (data.status === "lap_invalid" || data.status === "no_setup") return null;
 
@@ -333,6 +394,25 @@ function SetupSuggestionsBlock({ data }: { data: SetupSuggestionsResponse }) {
         {data.medianGapSeconds != null ? ` (median ${data.medianGapSeconds.toFixed(2)}s quicker)` : ""} at this
         track and conditions. Differences can come from driving style, so change one or two at a time.
       </div>
+
+      {data.suggestions.length > 0 && onUse && data.context?.track_id && (
+        <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px dashed #1D2229" }}>
+          <button
+            type="button"
+            onClick={onUse}
+            style={{
+              background: "transparent", color: "#00C853", border: "1px solid #00C853",
+              borderRadius: 4, padding: "4px 10px", fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 11.5, fontWeight: 700, cursor: "pointer",
+            }}
+          >
+            Use in setup generator
+          </button>
+          <div style={{ ...muted, marginTop: 6, fontSize: 11 }}>
+            Opens the Setup Generator with these values pre-set.
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -360,6 +440,7 @@ export default function CoachingPanel({
   readOnly = false,
   lapAnalysis,
 }: CoachingPanelProps) {
+  const router = useRouter();
   const [report, setReport] = useState<CoachingReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -511,6 +592,20 @@ export default function CoachingPanel({
     speakLines([answer]);
   };
 
+  const useSetupSuggestion = () => {
+    if (!setupSuggestions) return;
+    const payload = buildCoachSuggestionPayload(setupSuggestions);
+    if (!payload) return;
+    try {
+      window.localStorage.setItem(COACH_SUGGESTION_KEY, JSON.stringify(payload));
+    } catch {
+      // Storage full or switched off: stay on the page rather than open the
+      // generator with nothing pre-set.
+      return;
+    }
+    router.push("/pitboss/setups");
+  };
+
   const cmp = report.comparison;
   const ratingEnabled = !!reportId && canRate && !readOnly;
 
@@ -525,7 +620,7 @@ export default function CoachingPanel({
   return (
     <Panel
       title="PitBoss Coach"
-      subtitle={`lap ${report.lapNum}${report.referenceLapNum != null ? ` vs lap ${report.referenceLapNum}` : ""}${report.narrativeSource === "deterministic" ? " · offline analysis" : ""}`}
+      subtitle={`lap ${report.lapNum}${report.referenceLapNum != null ? ` vs lap ${report.referenceLapNum}${report.referenceSessionUid && report.referenceSessionUid !== sessionUid ? " (another session at this track)" : ""}` : ""}${report.narrativeSource === "deterministic" ? " · offline analysis" : ""}`}
       style={{ marginTop: 18 }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
@@ -641,7 +736,16 @@ export default function CoachingPanel({
         </div>
       )}
 
-      {setupSuggestions && <SetupSuggestionsBlock data={setupSuggestions} />}
+      {setupSuggestions && <SetupSuggestionsBlock data={setupSuggestions} onUse={useSetupSuggestion} />}
+
+      {report.ratingsTuned && (
+        <div style={{
+          fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: "#5B6572",
+          marginBottom: 12,
+        }}>
+          Notes tuned from your past ratings
+        </div>
+      )}
 
       {cmp && (
         <div style={{

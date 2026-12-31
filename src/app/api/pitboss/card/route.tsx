@@ -7,7 +7,7 @@ import { ImageResponse } from "next/og";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { verifyCard, type CardKind } from "@/lib/discord/card-url";
-import { loadDriverLabels, labelFull } from "@/lib/discord/driver-labels";
+import { loadDriverLabels, labelPlain } from "@/lib/discord/driver-labels";
 import { computeExtraStats } from "@/lib/pitboss/driver-stats";
 import { standingsThrough } from "@/lib/pitboss/standings-through";
 import { scopeToDivision } from "@/lib/discord/division-label";
@@ -30,9 +30,18 @@ const ROW = 64;
 const MAX_ROWS = 40;
 const KINDS: CardKind[] = ["race", "sprint", "quali", "drivers", "teams", "stats", "stats2", "checkin", "trackmap"];
 
-type Line = { pos: string; name: string; sub: string; right: string; gap?: string };
+type Line = { pos: string; name: string; sub: string; right: string; gap?: string; smallSub?: boolean };
 
 const num = (v: unknown) => String(Number(v ?? 0));
+
+// Satori fetches every emoji glyph from a remote CDN (jsDelivr) while it
+// renders. A card with a flag on every driver asks for about twenty files at
+// once; if one fetch fails the whole render fails, the route returns 500 and
+// Discord shows an embed with no image. Card text is therefore stripped of
+// emoji before it is laid out.
+const EMOJI_RE = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u{FE0F}\u{200D}\u{20E3}]/gu;
+const noEmoji = (value: unknown) =>
+  String(value ?? "").replace(EMOJI_RE, "").replace(/\s+/g, " ").trim();
 
 const fmtLap = (s: unknown) => {
   if (s == null) return "";
@@ -59,29 +68,6 @@ const raceGap = (r: any) => {
   return r.dnf || r.gap_seconds == null || !(g > 0) ? undefined : `+${g.toFixed(3)}`;
 };
 
-
-// ---- Full driver stats (same numbers as the app's "Full stats" table) ------
-// Too many columns for one readable image, so it is split in two cards:
-// "stats" = points / podium / race-control columns, "stats2" = finish and
-// qualifying averages. [key, label, column width]
-const STATS_A: [string, string, number][] = [
-  ["points", "PTS", 84], ["gain", "GAIN", 90], ["interval", "INT", 84], ["gap", "GAP", 84],
-  ["p1", "P1", 64], ["p2", "P2", 64], ["p3", "P3", 64], ["top5", "TOP 5", 90], ["top10", "TOP 10", 100],
-  ["poles", "POLE", 84], ["fastest_laps", "FL", 64], ["rds_led", "RDS LED", 120], ["dnfs", "DNF", 76], ["events", "EVENTS", 110],
-];
-const STATS_B: [string, string, number][] = [
-  ["points", "PTS", 84], ["best_r", "BEST R", 110], ["worst_r", "WORST R", 124], ["avg_r", "AVG R", 100],
-  ["best_q", "BEST Q", 110], ["worst_q", "WORST Q", 124], ["avg_q", "AVG Q", 100],
-  ["avg_gain", "AVG GAIN", 130], ["avg_pts", "AVG PTS", 120], ["scr_pct", "SCR %", 100],
-];
-const statCell = (row: any, key: string) => {
-  const v = row[key];
-  if (v == null) return "–";
-  if (key === "scr_pct") return `${v}%`;
-  if (["best_r", "worst_r", "avg_r", "best_q", "worst_q", "avg_q"].includes(key)) return `P${v}`;
-  if (["gain", "interval", "gap"].includes(key)) return Number(v) > 0 ? `+${v}` : "";
-  return String(v);
-};
 
 const DISCORD_API = process.env.DISCORD_API_BASE ?? "https://discord.com/api/v10";
 
@@ -186,6 +172,7 @@ export async function GET(req: NextRequest) {
   const supabase = createAdminClient();
   const pb = supabase.schema("pitboss");
   const { data: league } = await pb.from("leagues").select("name, logo_url").eq("id", leagueId).single();
+  const leagueName = noEmoji(league?.name ?? "League");
 
   // ---- Track map ----------------------------------------------------------
   // Small circuit outline for the text check-in card. The URL carries the
@@ -205,7 +192,7 @@ export async function GET(req: NextRequest) {
     if (!roundRow || !map) {
       return NextResponse.json({ error: "No track map for this circuit" }, { status: 404 });
     }
-    const circuit = (roundRow.circuit ?? roundRow.name ?? "Circuit").trim();
+    const circuit = noEmoji(roundRow.circuit ?? roundRow.name ?? "Circuit");
     const label = circuit.length > 46 ? `${circuit.slice(0, 45)}…` : circuit;
     const scale = Math.min(300 / map.width, 230 / map.height);
     const mapW = Math.round(map.width * scale);
@@ -250,10 +237,7 @@ export async function GET(req: NextRequest) {
             <div style={{ fontSize: 18, color: "#8b93a1", letterSpacing: 3 }}>CIRCUIT MAP</div>
             <div style={{ fontSize: 46, fontWeight: 800, marginTop: 12 }}>{label}</div>
             <div style={{ display: "flex", alignItems: "center", marginTop: 16 }}>
-              {roundRow.flag_emoji ? (
-                <div style={{ display: "flex", fontSize: 28, marginRight: 12 }}>{roundRow.flag_emoji}</div>
-              ) : null}
-              <div style={{ fontSize: 24, color: "#b8bfcc" }}>{roundRow.country ?? ""}</div>
+              <div style={{ fontSize: 24, color: "#b8bfcc" }}>{noEmoji(roundRow.country ?? "")}</div>
             </div>
           </div>
         </div>
@@ -315,7 +299,7 @@ export async function GET(req: NextRequest) {
     const height = HEAD + rows * CELL_H + PAD;
     const logos = await Promise.all(teams.map((t) => fetchTeamLogo(t.logo_url)));
     const label = (t: { name: string; abbreviation: string | null }) => {
-      const raw = (t.abbreviation || t.name || "").trim();
+      const raw = noEmoji(t.abbreviation || t.name || "");
       return raw.length > 22 ? `${raw.slice(0, 21)}…` : raw;
     };
 
@@ -483,7 +467,7 @@ export async function GET(req: NextRequest) {
         teams.forEach((t, i) => logoByTeamName.set(t.name, logos[i] ?? null));
         const entries = rows.map((r) => {
           const driver = r.drivers as any;
-          const name = String(driver?.display_name || driver?.discord_username || "Driver").trim();
+          const name = noEmoji(driver?.display_name || driver?.discord_username || "Driver");
           const team = teamByDriver.get(r.driver_id as string) ?? "No team";
           return { name, team, logo: logoByTeamName.get(team) ?? null, status: String(r.status) };
         });
@@ -493,7 +477,7 @@ export async function GET(req: NextRequest) {
           entries
             .filter((e) => e.status === status)
             .sort(byTeamName)
-            .map((e) => ({ name: e.name, team: e.team, logo: e.logo }));
+            .map((e) => ({ name: noEmoji(e.name), team: noEmoji(e.team), logo: e.logo }));
 
         // The card shows three responses. A row in any other status (an old
         // tentative row that the migration has not swept yet) still counts as
@@ -514,7 +498,7 @@ export async function GET(req: NextRequest) {
           .roster_division ?? "")
           .trim()
           .toLowerCase();
-        const [seatRes, reserveRes] = await Promise.all([
+        const [seatRes, reserveRes, memberRes] = await Promise.all([
           supabase
             .schema("pitboss")
             .from("franchise_rosters")
@@ -528,9 +512,23 @@ export async function GET(req: NextRequest) {
             .select("driver_id")
             .eq("division_id", divisionRow.id)
             .eq("active", true),
+          supabase
+            .schema("pitboss")
+            .from("division_members")
+            .select("driver_id")
+            .eq("division_id", divisionRow.id)
+            .eq("active", true),
         ]);
 
-        // Newest seat wins, the same rule the check-in embed uses.
+        // Newest seat wins, the same rule the check-in embed uses. A member
+        // can hold a reserve seat labelled for another division (W11 T1
+        // reserves are T2 members), so keep its team from any active seat on
+        // a team in this division.
+        const anySeatTeam = new Map<string, string | null>();
+        for (const r of (seatRes.data ?? []) as any[]) {
+          if (r.franchise_id && !divisionTeamIds.has(r.franchise_id)) continue;
+          if (!anySeatTeam.has(r.driver_id)) anySeatTeam.set(r.driver_id, r.franchise_id ?? null);
+        }
         const seatTeam = new Map<string, string | null>();
         for (const r of (seatRes.data ?? []) as any[]) {
           const label = String(r.division ?? "").trim().toLowerCase();
@@ -540,8 +538,8 @@ export async function GET(req: NextRequest) {
           if (r.franchise_id && !divisionTeamIds.has(r.franchise_id)) continue;
           if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, r.franchise_id ?? null);
         }
-        for (const r of (reserveRes.data ?? []) as any[]) {
-          if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, null);
+        for (const r of [...((reserveRes.data ?? []) as any[]), ...((memberRes.data ?? []) as any[])]) {
+          if (!seatTeam.has(r.driver_id)) seatTeam.set(r.driver_id, anySeatTeam.get(r.driver_id) ?? null);
         }
 
         const pendingIds = [...seatTeam.keys()].filter((id) => !answered.has(id));
@@ -555,7 +553,7 @@ export async function GET(req: NextRequest) {
         const pendingName = new Map<string, string>(
           ((pendingDrivers ?? []) as any[]).map((d) => [
             d.id,
-            String(d.display_name || d.discord_username || "Driver").trim(),
+            noEmoji(d.display_name || d.discord_username || "Driver"),
           ])
         );
         const notAnswered: BoardLine[] = pendingIds
@@ -563,14 +561,18 @@ export async function GET(req: NextRequest) {
             const franchiseId = seatTeam.get(id) ?? null;
             const team =
               (franchiseId ? allTeamNameById.get(franchiseId) : undefined) ?? "No team";
-            return { name: pendingName.get(id) ?? "Driver", team, logo: logoByTeamName.get(team) ?? null };
+            return {
+              name: noEmoji(pendingName.get(id) ?? "Driver"),
+              team: noEmoji(team),
+              logo: logoByTeamName.get(team) ?? null,
+            };
           })
           .sort(byTeamName);
 
         const countByTeam = new Map<string, number>();
         for (const e of entries) countByTeam.set(e.team, (countByTeam.get(e.team) ?? 0) + 1);
         const strip: BoardTeam[] = teams.map((t, i) => ({
-          name: t.name,
+          name: noEmoji(t.name),
           logo: logos[i],
           count: countByTeam.get(t.name) ?? 0,
         }));
@@ -643,7 +645,7 @@ export async function GET(req: NextRequest) {
         const seriesLabel = (
           (divisionRow as { series_label?: string | null }).series_label ?? ""
         ).trim();
-        const seriesName = [league?.name ?? "League", seriesLabel].filter(Boolean).join(" ");
+        const seriesName = noEmoji([league?.name ?? "League", seriesLabel].filter(Boolean).join(" "));
 
         hybrid = {
           seriesName,
@@ -652,35 +654,36 @@ export async function GET(req: NextRequest) {
           reserve,
           noAnswer: notAnswered,
           teams: strip,
-          circuit: roundRow.circuit ?? null,
-          country: roundRow.country ?? null,
-          flag: roundRow.flag_emoji ?? null,
+          circuit: noEmoji(roundRow.circuit ?? "") || null,
+          country: noEmoji(roundRow.country ?? "") || null,
+          flag: null,
           trackMap: trackMapFor(roundRow.circuit),
-          weather: post?.weather_text || "TBC",
-          lineup: post?.lineup_text || `Division ${division ?? "—"}`,
+          weather: noEmoji(post?.weather_text || "TBC"),
+          lineup: noEmoji(post?.lineup_text || `Division ${division ?? "—"}`),
           // ping_delivery is stored as raw mentions ("<@&123>"); the header
           // cell shows the role names, or "Role ping" when the lookup fails.
           reminders: await (async () => {
             const raw = (post?.ping_delivery || "Channel only").trim();
             if (/<@&\d+>/.test(raw)) {
               const names = await roleNames(leagueId, raw);
-              return names.length > 0 ? names.join(", ") : "Role ping";
+              return names.length > 0 ? noEmoji(names.join(", ")) : "Role ping";
             }
             if (/<@!?\d+>/.test(raw)) return "Member ping";
-            return raw;
+            return noEmoji(raw);
           })(),
           raceStart: timing(raceMs, "Started"),
           checkinCloses: timing(lockMs, "Locked"),
         };
-        roundTitle = `🏁 Round ${roundRow.round_number ?? "—"} · ${roundRow.country ?? roundRow.name}`;
+        roundTitle = noEmoji(`Round ${roundRow.round_number ?? "—"} · ${roundRow.country ?? roundRow.name}`);
       }
     }
 
     if (hybrid) {
       return renderCheckinBoard({
+        logo: await logoData(league?.logo_url),
         seriesName: hybrid.seriesName,
         division,
-        roundTitle: roundTitle ?? `${league?.name ?? "League"} check-in`,
+        roundTitle: roundTitle ?? `${leagueName} check-in`,
         circuit: hybrid.circuit,
         country: hybrid.country,
         flag: hybrid.flag,
@@ -714,7 +717,7 @@ export async function GET(req: NextRequest) {
           <div style={{ display: "flex", flexDirection: "column", height: HEAD, marginBottom: 0 }}>
             <div style={{ fontSize: 20, color: "#8b93a1", letterSpacing: 2 }}>CHECK-IN</div>
             <div style={{ fontSize: 40, fontWeight: 700, marginTop: 6 }}>
-              {league?.name ?? "League"}
+              {leagueName}
             </div>
             <div style={{ fontSize: 22, color: "#9aa4b2", marginTop: 4 }}>Division {division}</div>
           </div>
@@ -750,7 +753,13 @@ export async function GET(req: NextRequest) {
   }
 
 
+  let lines: Line[] = [];
+  let title = "";
+  let subtitle = "";
+
   // ---- Full driver stats cards -------------------------------------------
+  // Same header and row layout as the championship cards. "stats" carries
+  // the race record, "stats2" the finish and qualifying averages.
   if (kind === "stats" || kind === "stats2") {
     let base: any[];
     let raw: any[] | null;
@@ -790,102 +799,23 @@ export async function GET(req: NextRequest) {
     const rows = base
       .map((r: any) => ({ ...r, ...(extra[r.driver_id] ?? {}), points: Number(r.points) }))
       .sort((a: any, b: any) => b.points - a.points || b.wins - a.wins || b.top3 - a.top3);
-    const cols = kind === "stats" ? STATS_A : STATS_B;
-    const shownRows = rows.slice(0, MAX_ROWS);
-    const hiddenRows = rows.length - shownRows.length;
-    const logo = await logoData(league?.logo_url);
-    const ROW2 = 54;
-    const POS_W = 64;
-    const NAME_W = 380;
-    const width = 56 + 48 + POS_W + NAME_W + cols.reduce((sum, c) => sum + c[2], 0);
-    const height = 200 + (Math.max(shownRows.length, 1) + 1) * ROW2 + (hiddenRows > 0 ? 40 : 0) + 40;
-
-    return new ImageResponse(
-      (
-        <div style={{ width, height, display: "flex", flexDirection: "column", background: "#07070b", color: "#ffffff", padding: 28 }}>
-          <div style={{ display: "flex", alignItems: "center", height: 144, marginBottom: 28 }}>
-            {logo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={logo} width={112} height={112} style={{ borderRadius: 56, marginRight: 28 }} />
-            ) : null}
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              <div style={{ display: "flex", fontSize: 40, fontWeight: 800 }}>{league?.name ?? "League"}</div>
-              <div style={{ display: "flex", fontSize: 22, color: "#e8284a", letterSpacing: 2, marginTop: 8 }}>
-                {kind === "stats" ? "DRIVER STATS" : "DRIVER STATS · FINISH & QUALIFYING"}
-              </div>
-              <div style={{ display: "flex", fontSize: 20, color: "rgba(255,255,255,0.45)", marginTop: 6 }}>
-                Season {season}{afterRound}
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 20, overflow: "hidden" }}>
-            <div style={{ display: "flex", alignItems: "center", height: ROW2, padding: "0 24px", background: "rgba(255,255,255,0.08)" }}>
-              <div style={{ display: "flex", width: POS_W + NAME_W, fontSize: 18, fontWeight: 700, color: "rgba(255,255,255,0.5)" }}>DRIVER</div>
-              {cols.map(([key, label, w]) => (
-                <div key={key} style={{ display: "flex", width: w, justifyContent: "center", fontSize: 18, fontWeight: 700, color: "rgba(255,255,255,0.5)" }}>
-                  {label}
-                </div>
-              ))}
-            </div>
-            {shownRows.length === 0 ? (
-              <div style={{ display: "flex", height: ROW2, alignItems: "center", padding: "0 24px", fontSize: 22, color: "rgba(255,255,255,0.5)" }}>
-                No results yet.
-              </div>
-            ) : (
-              shownRows.map((r: any, i: number) => (
-                <div
-                  key={r.driver_id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    height: ROW2,
-                    padding: "0 24px",
-                    background: i % 2 === 0 ? "rgba(255,255,255,0.05)" : "rgba(255,255,255,0.02)",
-                    borderTop: "1px solid rgba(255,255,255,0.08)",
-                  }}
-                >
-                  <div style={{ display: "flex", width: POS_W, fontSize: 24, fontWeight: 800, color: i === 0 ? "#e8284a" : "rgba(255,255,255,0.55)" }}>
-                    {i + 1}
-                  </div>
-                  <div style={{ display: "flex", width: NAME_W, fontSize: 23, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", paddingRight: 12 }}>
-                    {labelFull(labels[r.driver_id])}
-                  </div>
-                  {cols.map(([key, , w]) => (
-                    <div
-                      key={key}
-                      style={{
-                        display: "flex",
-                        width: w,
-                        justifyContent: "center",
-                        fontSize: key === "points" ? 26 : 22,
-                        fontWeight: key === "points" ? 800 : 500,
-                        color: key === "points" ? "#ffffff" : "rgba(255,255,255,0.8)",
-                      }}
-                    >
-                      {statCell(r, key)}
-                    </div>
-                  ))}
-                </div>
-              ))
-            )}
-            {hiddenRows > 0 ? (
-              <div style={{ display: "flex", height: 40, alignItems: "center", padding: "0 24px", fontSize: 18, color: "rgba(255,255,255,0.4)" }}>
-                +{hiddenRows} more
-              </div>
-            ) : null}
-          </div>
-        </div>
-      ),
-      { width, height, headers: { "Cache-Control": "public, max-age=300" } }
-    );
-  }
-
-  let lines: Line[] = [];
-  let title = "";
-  let subtitle = "";
-
-  if (kind === "race" || kind === "quali" || kind === "sprint") {
+    const signed = (v: unknown) => {
+      const n = Number(v ?? 0);
+      return n > 0 ? `+${n}` : String(n);
+    };
+    lines = rows.map((r: any, i: number) => ({
+      pos: String(i + 1),
+      name: noEmoji(labelPlain(labels[r.driver_id])),
+      sub:
+        kind === "stats"
+          ? `${r.events ?? 0} events · ${r.wins ?? 0} wins · ${r.top3 ?? 0} podiums · ${r.top5 ?? 0} top 5 · ${r.top10 ?? 0} top 10 · ${r.poles ?? 0} poles · ${r.fastest_laps ?? 0} FL · ${r.rds_led ?? 0} led · ${r.dnfs ?? 0} DNF`
+          : `Best P${r.best_r ?? "–"} · Worst P${r.worst_r ?? "–"} · Avg P${r.avg_r ?? "–"} · Q ${r.best_q ?? "–"}–${r.worst_q ?? "–"} avg ${r.avg_q ?? "–"} · Avg gain ${signed(r.avg_gain)} · Avg pts ${r.avg_pts ?? 0} · Scored ${r.scr_pct ?? 0}%`,
+      right: num(r.points),
+      smallSub: true,
+    }));
+    title = kind === "stats" ? "DRIVER STATS" : "DRIVER STATS · FINISH & QUALIFYING";
+    subtitle = `Season ${season}${afterRound}`;
+  } else if (kind === "race" || kind === "quali" || kind === "sprint") {
     const roundNum = Number(roundRaw);
     if (!Number.isInteger(roundNum)) return NextResponse.json({ error: "Bad round" }, { status: 400 });
     const { data: rows } = await pb
@@ -897,10 +827,12 @@ export async function GET(req: NextRequest) {
       .limit(500);
     const ids = [...new Set((rows ?? []).map((r: any) => r.driver_id))];
     const labels = await loadDriverLabels(pb, leagueId, ids as string[]);
-    const names = Object.fromEntries(Object.entries(labels).map(([id, l]) => [id, labelFull(l)]));
+    const names = Object.fromEntries(
+      Object.entries(labels).map(([id, l]) => [id, noEmoji(labelPlain(l))])
+    );
     const track = (rows ?? []).find((r: any) => r.track)?.track;
     title = kind === "race" ? "RACE RESULTS" : kind === "sprint" ? "SPRINT RESULTS" : "QUALIFYING";
-    subtitle = `Season ${season} · Round ${roundNum}${track ? ` · ${track}` : ""}`;
+    subtitle = noEmoji(`Season ${season} · Round ${roundNum}${track ? ` · ${track}` : ""}`);
 
     const list = [...(rows ?? [])]
       .filter((r: any) =>
@@ -993,7 +925,9 @@ export async function GET(req: NextRequest) {
             ).data;
       const ids = (live ?? []).map((r: any) => r.driver_id);
       const labels = await loadDriverLabels(pb, leagueId, ids as string[]);
-      const names = Object.fromEntries(Object.entries(labels).map(([id, l]) => [id, labelFull(l)]));
+      const names = Object.fromEntries(
+        Object.entries(labels).map(([id, l]) => [id, noEmoji(labelPlain(l))])
+      );
       title = "DRIVERS' CHAMPIONSHIP";
       lines = [...(live ?? [])].sort(byPoints).map((r: any, i: number) => ({
         pos: String(i + 1),
@@ -1016,7 +950,7 @@ export async function GET(req: NextRequest) {
       const { data: teams } = ids.length
         ? await supabase.schema("rise_os").from("franchises").select("id, name").in("id", ids)
         : { data: [] as any[] };
-      const names = Object.fromEntries((teams ?? []).map((t: any) => [t.id, t.name]));
+      const names = Object.fromEntries((teams ?? []).map((t: any) => [t.id, noEmoji(t.name)]));
       title = "CONSTRUCTORS' CHAMPIONSHIP";
       lines = [...(live ?? [])].sort(byPoints).map((r: any, i: number) => ({
         pos: String(i + 1),
@@ -1046,15 +980,34 @@ export async function GET(req: NextRequest) {
           background: "#07070b",
           color: "#ffffff",
           padding: 28,
+          position: "relative",
+          overflow: "hidden",
         }}
       >
+        {logo ? (
+          // League logo watermark behind the rows. Kept faint so names and
+          // numbers stay readable.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logo}
+            width={760}
+            height={760}
+            style={{
+              position: "absolute",
+              left: Math.round((W - 760) / 2),
+              top: Math.round((height - 760) / 2),
+              opacity: 0.07,
+              objectFit: "contain",
+            }}
+          />
+        ) : null}
         <div style={{ display: "flex", alignItems: "center", height: 144, marginBottom: 28 }}>
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logo} width={112} height={112} style={{ borderRadius: 56, marginRight: 28 }} />
           ) : null}
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ display: "flex", fontSize: 40, fontWeight: 800 }}>{league?.name ?? "League"}</div>
+            <div style={{ display: "flex", fontSize: 40, fontWeight: 800 }}>{leagueName}</div>
             <div style={{ display: "flex", fontSize: 22, color: "#e8284a", letterSpacing: 2, marginTop: 8 }}>
               {title}
             </div>
@@ -1106,7 +1059,7 @@ export async function GET(req: NextRequest) {
                     {l.name}
                   </div>
                   {l.sub ? (
-                    <div style={{ display: "flex", fontSize: 17, color: "rgba(255,255,255,0.4)", marginTop: 2 }}>
+                    <div style={{ display: "flex", fontSize: l.smallSub ? 15 : 17, color: "rgba(255,255,255,0.4)", marginTop: 2 }}>
                       {l.sub}
                     </div>
                   ) : null}

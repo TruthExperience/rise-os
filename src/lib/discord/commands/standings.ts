@@ -1,5 +1,8 @@
 import { registerCommand } from "./registry";
 import { createAdminClient } from "@/lib/supabase/server";
+import { isSimRacing } from "@/lib/games/titles";
+import { getDynasty } from "@/lib/dynasty/store";
+import { readBubbleTeams } from "@/lib/dynasty/types";
 
 // Keeps the leaderboard readable inside a single Discord embed field
 // (Discord field values cap at 1024 chars) — /standings limit can ask
@@ -78,6 +81,77 @@ function formatStandingsTable(rows: StandingsRow[]): string {
   return ["```", header, ...lines, "```"].join("\n");
 }
 
+interface TeamStandingRow {
+  name: string;
+  abbreviation: string | null;
+  wins: number | null;
+  losses: number | null;
+  championships: number | null;
+}
+
+/**
+ * Team-sport standings (Rise Dynasty bot): every franchise in the league, best
+ * record first, with the data shown on the app's Franchise page.
+ */
+async function teamStandings(
+  supabase: ReturnType<typeof createAdminClient>,
+  leagueId: string,
+  leagueName: string,
+  limit: number
+) {
+  const { data, error } = await supabase
+    .schema("rise_os")
+    .from("franchises")
+    .select("name, abbreviation, wins, losses, championships")
+    .eq("league_id", leagueId);
+
+  if (error) {
+    console.error("[standings] team lookup failed:", error.message);
+    return {
+      content: `Something went wrong pulling standings: ${error.message}`,
+      ephemeral: true,
+    };
+  }
+
+  const rows = ((data ?? []) as TeamStandingRow[]).slice().sort((a, b) => {
+    const winDiff = (b.wins ?? 0) - (a.wins ?? 0);
+    if (winDiff !== 0) return winDiff;
+    const lossDiff = (a.losses ?? 0) - (b.losses ?? 0);
+    if (lossDiff !== 0) return lossDiff;
+    return a.name.localeCompare(b.name);
+  });
+
+  if (rows.length === 0) {
+    return { content: "No franchises in this league yet.", ephemeral: true };
+  }
+
+  const lines = rows.slice(0, limit).map((row, index) => {
+    const abbr = row.abbreviation ? ` (${row.abbreviation})` : "";
+    const titles =
+      row.championships && row.championships > 0 ? ` · ${row.championships} 🏆` : "";
+    return `**${index + 1}.** ${row.name}${abbr} — ${row.wins ?? 0}–${row.losses ?? 0}${titles}`;
+  });
+
+  // Bubble teams are set with /dynasty bubble; show them under the table.
+  const dynastyResult = await getDynasty(leagueId);
+  const bubble =
+    dynastyResult.ok && dynastyResult.value
+      ? readBubbleTeams(dynastyResult.value.settings)
+      : [];
+  const bubbleLine = bubble.length > 0 ? `\n\n🫧 **On the bubble** — ${bubble.join(", ")}` : "";
+
+  const embed = {
+    title: `🏆 ${leagueName} — Team Standings`,
+    description: `${lines.join("\n")}${bubbleLine}`,
+    color: 0xe10600,
+    footer: {
+      text: `Showing top ${lines.length}${rows.length > limit ? ` of ${rows.length}` : ""} teams — W–L`,
+    },
+  };
+
+  return { embeds: [embed], ephemeral: false };
+}
+
 registerCommand("standings", async (ctx) => {
   const leagueId = ctx.leagueId;
   if (!leagueId) {
@@ -85,6 +159,32 @@ registerCommand("standings", async (ctx) => {
   }
 
   const supabase = createAdminClient();
+
+  const limitInput = ctx.options.limit as number | undefined;
+  const limit =
+    limitInput && limitInput > 0 ? Math.min(Math.floor(limitInput), MAX_ROWS) : DEFAULT_ROWS;
+
+  // Team-sport leagues (Rise Dynasty bot): the standings are the league's
+  // franchises with their records. Racing leagues fall through to the driver
+  // standings below.
+  const { data: riseLeague, error: riseLeagueError } = await supabase
+    .schema("rise_os")
+    .from("leagues")
+    .select("name, sport")
+    .eq("id", leagueId)
+    .maybeSingle();
+
+  if (riseLeagueError) {
+    console.error("[standings] league lookup failed:", riseLeagueError.message);
+    return {
+      content: `Something went wrong pulling standings: ${riseLeagueError.message}`,
+      ephemeral: true,
+    };
+  }
+
+  if (riseLeague && !isSimRacing(riseLeague.sport)) {
+    return teamStandings(supabase, leagueId, riseLeague.name, limit);
+  }
 
   const { data: league, error: leagueError } = await supabase
     .schema("pitboss")
@@ -105,10 +205,6 @@ registerCommand("standings", async (ctx) => {
     }
     season = seasonResult.season;
   }
-
-  const limitInput = ctx.options.limit as number | undefined;
-  const limit =
-    limitInput && limitInput > 0 ? Math.min(Math.floor(limitInput), MAX_ROWS) : DEFAULT_ROWS;
 
   // Pull every result row for the season and aggregate per driver here,
   // rather than reading a maintained rollup table (see PATCH note above).

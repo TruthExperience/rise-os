@@ -40,6 +40,10 @@ interface CalculateResponse {
   possible_setups: number
   best_setup: Record<FmSetupParamKey, number> | null
   candidates: { setup: Record<FmSetupParamKey, number>; diff: number }[]
+  broken_feedback?: { bias: FmBiasKey; value: number; feedback: FmFeedbackValue }[]
+  next_feedback?: { bias: FmBiasKey; uncertainty: number; unrated: boolean } | null
+  // Set when this call built a wet starting preset for a track with no wet setup yet.
+  start_note?: string | null
   current_feedback: Record<FmBiasKey, { value: number; feedback: FmFeedbackValue }[]>
 }
 
@@ -95,6 +99,63 @@ function formatTimestamp(iso: string) {
     hour: 'numeric',
     minute: '2-digit',
   })
+}
+
+// Signed difference between driver B and driver A for one slider, in the
+// slider's own units. '—' when both drivers have the same value.
+function signedDiffText(a: number, b: number, p: ParamDef) {
+  const d = roundToStep(b - a, p.step)
+  if (d === 0) return '—'
+  const decimals = (p.step.toString().split('.')[1] || '').length
+  const sign = d > 0 ? '+' : ''
+  if (p.value_format === 'ratio_out_of_10') return `${sign}${d.toFixed(decimals)}`
+  return `${sign}${d.toFixed(decimals)}${p.unit}`
+}
+
+// Small copy button for a lane's setup text, with a short 'Copied' state.
+function CopySetupButton({ text, className = '' }: { text: string; className?: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+
+  async function handleCopy() {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+      } else {
+        const area = document.createElement('textarea')
+        area.value = text
+        area.setAttribute('readonly', '')
+        area.style.position = 'fixed'
+        area.style.top = '0'
+        area.style.left = '0'
+        area.style.opacity = '0'
+        document.body.appendChild(area)
+        area.select()
+        const ok = document.execCommand('copy')
+        document.body.removeChild(area)
+        if (!ok) throw new Error('Copy command failed')
+      }
+      setState('copied')
+    } catch {
+      setState('failed')
+    }
+    setTimeout(() => setState('idle'), 2000)
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      className={`rounded-xl border px-3 py-2 text-[11px] font-bold uppercase tracking-wide transition ${
+        state === 'copied'
+          ? 'border-emerald-400/50 bg-emerald-400/10 text-emerald-300'
+          : state === 'failed'
+            ? 'border-red-400/40 bg-red-400/10 text-red-300'
+            : 'border-white/10 bg-white/5 text-white/70 hover:border-white/25 hover:text-white'
+      } ${className}`}
+    >
+      {state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed' : 'Copy'}
+    </button>
+  )
 }
 
 // ─── Per-driver lane state ──────────────────────────────────────────────
@@ -188,6 +249,8 @@ export default function FmSetupsPage() {
 
   // Two independent lanes, one per driver, running in parallel
   const [lanes, setLanes] = useState<[LaneState, LaneState]>([emptyLane(1), emptyLane(2)])
+  // Side-by-side compare of the two drivers' recommended setups.
+  const [compareOpen, setCompareOpen] = useState(true)
 
   useEffect(() => {
     const supabase = createClient()
@@ -322,6 +385,39 @@ export default function FmSetupsPage() {
   function resetSession() {
     setSessionStarted(false)
     setLanes([emptyLane(1), emptyLane(2)])
+    setCompareOpen(true)
+  }
+
+  // ── Copy / download a lane's setup ─────────────────────────────────────
+
+  function laneSetupText(lane: LaneState): string {
+    const values = lane.result?.best_setup ?? lane.currentValues
+    if (!values) return ''
+    const driver = lane.driverName.trim() || `Driver ${lane.slot}`
+    const trackName = tracks.find((t) => t.id === circuitId)?.name ?? 'Track'
+    const lines = [`FM Setup — ${trackName} · ${conditions} · ${driver}`]
+    for (const p of params) {
+      lines.push(`${p.label}: ${formatValue(values[p.param_key], p)}`)
+    }
+    return lines.join('\n')
+  }
+
+  function downloadLaneSetup(lane: LaneState) {
+    const text = laneSetupText(lane)
+    if (!text) return
+    const slug = (s: string) =>
+      s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'setup'
+    const driver = slug(lane.driverName.trim() || `driver-${lane.slot}`)
+    const track = slug(tracks.find((t) => t.id === circuitId)?.name ?? 'track')
+    const blob = new Blob([text + '\n'], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `fm-setup-${driver}-${track}.txt`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
   }
 
   // ── History panel ──────────────────────────────────────────────────────
@@ -569,6 +665,73 @@ export default function FmSetupsPage() {
             </div>
           </div>
 
+          {/* ── Side-by-side compare of the two drivers' setups ─────────── */}
+          {(() => {
+            const setupA = lanes[0].result?.best_setup
+            const setupB = lanes[1].result?.best_setup
+            if (!setupA || !setupB) return null
+            const nameA = lanes[0].driverName.trim() || 'Driver 1'
+            const nameB = lanes[1].driverName.trim() || 'Driver 2'
+            const rows = params
+              .map((p) => {
+                const a = setupA[p.param_key]
+                const b = setupB[p.param_key]
+                return { p, a, b, diff: roundToStep(b - a, p.step) }
+              })
+              // Differing sliders first; equal sliders keep the game's order.
+              .sort((x, y) => Number(y.diff !== 0) - Number(x.diff !== 0))
+            const diffCount = rows.filter((r) => r.diff !== 0).length
+            return (
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                <button
+                  onClick={() => setCompareOpen((v) => !v)}
+                  className="w-full flex items-center justify-between"
+                >
+                  <div className="text-left">
+                    <p className="text-white font-bold text-sm">Compare setups</p>
+                    <p className="text-white/40 text-[11px] mt-0.5">
+                      {diffCount === 0
+                        ? 'Both drivers have the same values.'
+                        : `${diffCount} slider${diffCount === 1 ? '' : 's'} differ${diffCount === 1 ? 's' : ''} between drivers.`}
+                    </p>
+                  </div>
+                  <span className={`text-white/40 text-xs transition-transform ${compareOpen ? 'rotate-180' : ''}`}>
+                    ▾
+                  </span>
+                </button>
+
+                {compareOpen && (
+                  <table className="w-full mt-3 text-xs">
+                    <thead>
+                      <tr className="text-white/40 uppercase tracking-widest text-[10px]">
+                        <th className="text-left pb-2 font-medium">Slider</th>
+                        <th className="text-right pb-2 font-medium max-w-[90px] truncate">{nameA}</th>
+                        <th className="text-right pb-2 font-medium max-w-[90px] truncate">{nameB}</th>
+                        <th className="text-right pb-2 font-medium">Diff (B − A)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/10">
+                      {rows.map(({ p, a, b, diff }) => (
+                        <tr key={p.param_key} className={diff !== 0 ? 'bg-rise-red/10' : ''}>
+                          <td className="py-2 text-white/60">{p.label}</td>
+                          <td className="py-2 text-right text-white font-mono">{formatValue(a, p)}</td>
+                          <td className="py-2 text-right text-white font-mono">{formatValue(b, p)}</td>
+                          <td
+                            className={`py-2 text-right font-mono font-bold ${
+                              diff > 0 ? 'text-emerald-400' : diff < 0 ? 'text-red-400' : 'text-white/30'
+                            }`}
+                          >
+                            {signedDiffText(a, b, p)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )
+          })()}
+
           <div className="grid grid-cols-1 gap-4">
             {([0, 1] as const).map((idx) => {
               const lane = lanes[idx]
@@ -638,6 +801,38 @@ export default function FmSetupsPage() {
                           </div>
                         ))}
                       </div>
+                      <div className="flex gap-2 mt-3">
+                        <CopySetupButton text={laneSetupText(lane)} className="flex-1" />
+                        <button
+                          type="button"
+                          onClick={() => downloadLaneSetup(lane)}
+                          className="flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-white/70 hover:border-white/25 hover:text-white"
+                        >
+                          Download .txt
+                        </button>
+                      </div>
+                      {lane.result.start_note && (
+                        <p className="text-sky-300/80 text-[11px] mt-3 leading-relaxed">{lane.result.start_note}</p>
+                      )}
+                      {lane.result.broken_feedback && lane.result.broken_feedback.length > 0 && (
+                        <p className="text-amber-300/80 text-[11px] mt-3 leading-relaxed">
+                          This setup conflicts with {lane.result.broken_feedback.length} past rating
+                          {lane.result.broken_feedback.length === 1 ? '' : 's'}:{' '}
+                          {lane.result.broken_feedback
+                            .map((b) => `${BIAS_LABELS[b.bias] ?? b.bias} ${FEEDBACK_LABELS[b.feedback] ?? b.feedback}`)
+                            .join(', ')}
+                          . If a rating was wrong or is out of date, use Reset Feedback.
+                        </p>
+                      )}
+                      {lane.result.next_feedback && (
+                        <p className="text-white/40 text-[11px] mt-3 leading-relaxed">
+                          Next rating that narrows the search most:{' '}
+                          <span className="text-white/70">
+                            {BIAS_LABELS[lane.result.next_feedback.bias] ?? lane.result.next_feedback.bias}
+                          </span>
+                          {lane.result.next_feedback.unrated ? ' (not rated yet).' : ' (still has the widest allowed range).'}
+                        </p>
+                      )}
                       {lane.markOptimalError && (
                         <p className="text-red-400 text-[11px] mt-2">{lane.markOptimalError}</p>
                       )}

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { isSimRacing } from '@/lib/games/titles';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +11,9 @@ function getSupabase() {
   );
 }
 
+// Team-sport franchises (CFB, Madden, …) list their players from
+// rise_os.players — the shape the Franchise detail page reads. Racing
+// franchises keep the driver-contract shape below.
 export async function GET(
   req: NextRequest,
   { params }: { params: { leagueId: string; franchiseId: string } }
@@ -22,6 +26,39 @@ export async function GET(
       { status: 400 }
     );
   }
+
+  const { data: league, error: leagueError } = await supabase
+    .schema('rise_os')
+    .from('leagues')
+    .select('sport')
+    .eq('id', leagueId)
+    .maybeSingle();
+
+  if (leagueError) {
+    console.error('[franchise roster] league lookup failed:', leagueError.message);
+    return NextResponse.json({ error: 'Failed to load roster' }, { status: 500 });
+  }
+
+  if (!league || !isSimRacing(league.sport)) {
+    const { data, error } = await supabase
+      .schema('rise_os')
+      .from('players')
+      .select(
+        'id, name, position, status, ovr, jersey_number, class_year, dev_trait, seasons_played'
+      )
+      .eq('franchise_id', franchiseId)
+      .eq('league_id', leagueId)
+      .order('ovr', { ascending: false, nullsFirst: false });
+
+    if (error) {
+      console.error('[franchise roster] Supabase query error:', error.message);
+      return NextResponse.json({ error: 'Failed to load roster' }, { status: 500 });
+    }
+    return NextResponse.json(data ?? [], {
+      headers: { 'Cache-Control': 'no-store, must-revalidate' },
+    });
+  }
+
   const { data, error } = await supabase
     .schema('pitboss')
     .from('driver_contracts')

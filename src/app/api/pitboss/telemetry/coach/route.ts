@@ -1,7 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTelemetrySession, getTelemetrySessionLeagueId } from "@/lib/telemetry";
-import { buildCoachingReport } from "@/lib/pitboss/telemetry-coach";
-import { getCachedCoachingReport, persistCoachingReport } from "@/lib/pitboss/coaching-history";
+import {
+  findTrackComparisonCandidate,
+  getTelemetrySession,
+  getTelemetrySessionLeagueId,
+  loadTrackComparisonLap,
+  type TrackComparisonCandidate,
+} from "@/lib/telemetry";
+import { buildCoachingReport, type ReferenceLapSource } from "@/lib/pitboss/telemetry-coach";
+import type { CoachingReport } from "@/lib/pitboss/telemetry-coach-types";
+import {
+  applyCoachRatingTuning,
+  getCachedCoachingReport,
+  persistCoachingReport,
+} from "@/lib/pitboss/coaching-history";
 import { getAuthedDriver } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/server";
 
@@ -84,17 +95,126 @@ export async function GET(req: NextRequest) {
     }
 
     const isLive = session.source === "live_udp";
+
+    // Upload row for the analysed lap: needed for the cache write and for the
+    // track-wide comparison lookup (same track, car class, session type and
+    // conditions).
+    let uploadRow: {
+      track_id: string | null;
+      car_class_id: string | null;
+      session_type: string | null;
+      lap_time_seconds: number | string | null;
+      conditions: string | null;
+    } | null = null;
+    if (!isLive) {
+      const { data } = await createAdminClient()
+        .schema("pitboss")
+        .from("setup_telemetry_uploads")
+        .select("track_id, car_class_id, session_type, lap_time_seconds, setup_submissions(conditions)")
+        .eq("session_uid", sessionUid)
+        .eq("lap_num", lapNum)
+        .limit(1)
+        .maybeSingle();
+      const row = data as any;
+      if (row) {
+        uploadRow = {
+          track_id: row.track_id ?? null,
+          car_class_id: row.car_class_id ?? null,
+          session_type: row.session_type ?? null,
+          lap_time_seconds: row.lap_time_seconds ?? null,
+          conditions: row.setup_submissions?.conditions ?? null,
+        };
+      }
+    }
+
+    // Resolve the reference lap the report will use, so the cache can be
+    // checked against exactly that reference before any expensive work.
+    //   - reference_lap given: that lap of this session.
+    //   - no reference_lap ("Fastest lap (auto)"): scan the driver's laps of
+    //     the same session type at this track (same car class and conditions)
+    //     and use the fastest valid lap that is faster than this one. That is
+    //     usually a faster lap of this session; when this lap is the fastest
+    //     of its session, it can still pull a quicker lap from another
+    //     session at the track.
+    let trackCandidate: TrackComparisonCandidate | null = null;
+    let expectedReferenceLapNum: number | null = null;
+    let expectedReferenceSessionUid: string | null = null;
+
+    if (referenceLapNum != null) {
+      const refInSession = session.laps.find((l) => l.lapNum === referenceLapNum && l.frames.length > 0);
+      expectedReferenceLapNum = refInSession?.lapNum ?? null;
+      expectedReferenceSessionUid = refInSession ? sessionUid : null;
+    } else if (
+      !isLive &&
+      session.driverId &&
+      uploadRow?.track_id &&
+      uploadRow.car_class_id &&
+      uploadRow.session_type
+    ) {
+      const targetLap = session.laps.find((l) => l.lapNum === lapNum);
+      const currentLapTimeSeconds = Number(targetLap?.lapTime ?? uploadRow.lap_time_seconds);
+      if (Number.isFinite(currentLapTimeSeconds) && currentLapTimeSeconds > 0) {
+        trackCandidate = await findTrackComparisonCandidate({
+          driverId: session.driverId,
+          trackId: uploadRow.track_id,
+          carClassId: uploadRow.car_class_id,
+          sessionType: uploadRow.session_type,
+          conditions: uploadRow.conditions,
+          currentLapTimeSeconds,
+          currentSessionUid: sessionUid,
+          currentLapNum: lapNum,
+        });
+        if (trackCandidate) {
+          expectedReferenceLapNum = trackCandidate.lapNum;
+          expectedReferenceSessionUid = trackCandidate.sessionUid;
+        }
+      }
+    }
+
     // Live session UIDs are shared by every driver in the F1 session and
     // have no uploaded setup/track IDs, so keep them out of the upload-only
     // coaching cache and trends table.
     const cached = isLive
       ? null
-      : await getCachedCoachingReport(sessionUid, lapNum, referenceLapNum ?? null);
+      : await getCachedCoachingReport(
+          sessionUid,
+          lapNum,
+          expectedReferenceLapNum,
+          expectedReferenceSessionUid
+        );
+
+    // Past thumbs ratings at this track can reorder or trim the Next Lap tip
+    // list. Applied on the response only, never written back to the cached
+    // report, and never throws (no history = no change).
+    const finalizeReport = async (rep: CoachingReport): Promise<CoachingReport> => {
+      if (isLive || !session.driverId) return rep;
+      try {
+        const tuned = await applyCoachRatingTuning(rep, session.driverId, uploadRow?.track_id ?? null);
+        return tuned ?? rep;
+      } catch {
+        return rep;
+      }
+    };
+
     if (cached) {
-      return NextResponse.json(cached);
+      return NextResponse.json(await finalizeReport(cached));
     }
 
-    const report = await buildCoachingReport(session, lapNum, referenceLapNum);
+    // On a cache miss, load the track comparison lap's frames (only now —
+    // a cache hit never pays for this).
+    let reference: number | ReferenceLapSource | null = referenceLapNum ?? null;
+    if (trackCandidate) {
+      const refSource = await loadTrackComparisonLap(trackCandidate);
+      if (refSource) {
+        reference = refSource;
+      } else {
+        // Candidate frames could not be loaded — build without a reference
+        // rather than failing the whole report.
+        reference = null;
+      }
+    }
+
+    const report = await buildCoachingReport(session, lapNum, reference);
 
     // Best-effort cache write so the next request for this exact
     // (session_uid, lap_num, reference_lap) pair — and the season-long
@@ -104,15 +224,6 @@ export async function GET(req: NextRequest) {
     let savedId: string | null = null;
     if (!isLive) {
       try {
-        const admin = createAdminClient();
-        const { data: uploadRow } = await admin
-          .schema("pitboss")
-          .from("setup_telemetry_uploads")
-          .select("track_id, car_class_id, lap_time_seconds")
-          .eq("session_uid", sessionUid)
-          .eq("lap_num", lapNum)
-          .maybeSingle();
-
         if (session.driverId) {
           const lapValid = session.laps.find((l) => l.lapNum === lapNum)?.lapValid ?? true;
           savedId = await persistCoachingReport({
@@ -121,7 +232,7 @@ export async function GET(req: NextRequest) {
             carClassId: uploadRow?.car_class_id ?? null,
             sessionUid,
             lapNum,
-            referenceLapNum: referenceLapNum ?? null,
+            referenceLapNum: report.referenceLapNum ?? null,
             lapTimeSeconds: uploadRow?.lap_time_seconds != null ? Number(uploadRow.lap_time_seconds) : null,
             lapValid,
             report,
@@ -135,7 +246,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json(savedId ? { ...report, id: savedId } : report);
+    return NextResponse.json(await finalizeReport(savedId ? { ...report, id: savedId } : report));
   } catch (err) {
     // buildCoachingReport throws a plain Error (not a DB/auth failure) when
     // the requested lap number doesn't exist in this session — surface that

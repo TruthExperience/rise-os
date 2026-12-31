@@ -221,7 +221,7 @@ export async function GET(req: NextRequest) {
     .select(`
       id, driver_id, season, round, track,
       qualifying_position, finish_position,
-      dnf, dnf_reason, fastest_lap,
+      dnf, dnf_reason, fastest_lap, cleanest_driver,
       points_earned, penalty_points_added,
       sprint_qualifying_position, sprint_finish_position,
       sprint_dnf, sprint_fastest_lap, sprint_points_earned,
@@ -256,12 +256,23 @@ export async function GET(req: NextRequest) {
     driver: driverMap[r.driver_id] ?? null,
   }))
 
+  const { data: pointsRows } = await supabase
+    .schema('pitboss')
+    .from('league_points_table')
+    .select('cleanest_driver_bonus')
+    .eq('league_id', leagueId)
+  const cleanestDriverBonus = Math.max(
+    0,
+    ...(pointsRows ?? []).map((r: any) => Number(r.cleanest_driver_bonus ?? 0))
+  )
+
   return NextResponse.json({
     league_name: league.name,
     league_logo_url: league.logo_url,
     season: activeSeason,
     seasons,
     rounds,
+    cleanest_driver_bonus: cleanestDriverBonus,
     results: enriched,
   })
 }
@@ -326,6 +337,7 @@ export async function POST(req: NextRequest) {
     dnf:                        r.dnf ?? false,
     dnf_reason:                 r.dnf_reason ?? null,
     fastest_lap:                r.fastest_lap ?? false,
+    cleanest_driver:            r.cleanest_driver ?? false,
     points_earned:              r.points_earned ?? 0,
     penalty_points_added:       r.penalty_points_added ?? 0,
     sprint_qualifying_position: r.sprint_qualifying_position ?? null,
@@ -431,7 +443,7 @@ export async function PUT(req: NextRequest) {
 
   const allowed = [
     'finish_position', 'qualifying_position', 'dnf', 'dnf_reason',
-    'fastest_lap', 'points_earned', 'penalty_points_added', 'track',
+    'fastest_lap', 'cleanest_driver', 'points_earned', 'penalty_points_added', 'track',
     'sprint_qualifying_position', 'sprint_finish_position',
     'sprint_dnf', 'sprint_fastest_lap', 'sprint_points_earned',
     'gap_seconds', 'estimated_race_seconds',

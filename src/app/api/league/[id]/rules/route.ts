@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { getSupabaseUserId } from '@/lib/getSupabaseUserId'
+import { buildGovernancePacket } from '@/lib/games/governance'
+import { groupPassedMotionsByDocument } from '@/lib/sportsboss/governance'
 
 export const dynamic = 'force-dynamic'
 
@@ -104,8 +106,52 @@ export async function GET(
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
+  // Passed SportsBoss motions, grouped under the packet document each one
+  // changes, so a commissioner sees which PDF needs the update. A failure here
+  // (for example before the SportsBoss migration has run) leaves the packet
+  // list working with no notices.
+  let updates: Record<string, { motion_number: number; title: string; decided_at: string | null }[]> = {}
+  try {
+    const riseOs = getRiseOs()
+    const { data: league } = await riseOs
+      .from('leagues')
+      .select('sport')
+      .eq('id', params.id)
+      .maybeSingle()
+
+    const { data: passed, error: motionsError } = await riseOs
+      .from('sportsboss_motions')
+      .select('motion_number, title, category, decided_at')
+      .eq('league_id', params.id)
+      .eq('status', 'passed')
+      .order('motion_number', { ascending: false })
+
+    if (motionsError) {
+      console.error('[league/rules] passed motions read failed:', motionsError.message)
+    } else {
+      const packet = buildGovernancePacket(league?.sport ?? null)
+      // When each packet document's PDF was last uploaded, so a notice clears
+      // once the commissioner re-uploads the PDF after the motion passed.
+      const uploadedByCode = new Map<string, string | null>()
+      for (const doc of (documents ?? []) as {
+        document_code?: string | null
+        document_uploaded_at?: string | null
+      }[]) {
+        const code = (doc.document_code ?? '').trim().toUpperCase()
+        if (code) uploadedByCode.set(code, doc.document_uploaded_at ?? null)
+      }
+      const packetDocuments = packet.documents.map((doc) => ({
+        code: doc.code,
+        uploadedAt: uploadedByCode.get(doc.code.toUpperCase()) ?? null,
+      }))
+      updates = groupPassedMotionsByDocument((passed ?? []) as any[], packetDocuments)
+    }
+  } catch (motionsError: any) {
+    console.error('[league/rules] passed motions read failed:', motionsError?.message ?? motionsError)
+  }
+
   return NextResponse.json(
-    { documents: documents ?? [] },
+    { documents: documents ?? [], updates },
     {
       headers: {
         'Cache-Control': 'no-store, no-cache, must-revalidate',

@@ -32,7 +32,7 @@
  *      against pitboss.tracks.turns for this circuit and appends a caveat to
  *      the summary if detection looks substantially incomplete.
  *   6. Frame-density gate — a lap whose telemetry capture is too sparse
- *      (see MIN_FRAMES_PER_SECOND below) can't support any of the above
+ *      (see MAX_SECONDS_PER_FRAME below) can't support any of the above
  *      trustworthily. Detected up front and short-circuits to an explicit
  *      "too sparse to analyze" report.
  *
@@ -198,6 +198,134 @@ function speedTraceToCumulativeTime(speeds: number[], stepMeters: number): numbe
 // 1. Lap comparison
 // =======================================================================
 
+// A gain or loss zone is one leg of the delta curve: a stretch where the
+// time gap between the two laps moves steadily in one direction, from one
+// turning point to the next. A zone must cover real track (startDist <
+// endDist, at least MIN_ZONE_SPAN_METERS) and the gap must move by at
+// least MIN_ZONE_SECONDS across it. The old walk-back from the single delta
+// extreme collapsed to one point when the extreme sat next to a null
+// (dropped-frame) grid point — lap 11 vs lap 10 showed "0.08s @ 472–472m".
+const MIN_ZONE_SPAN_METERS = 10;
+const MIN_ZONE_SECONDS = 0.05;
+// A turn in the delta curve counts as a new trend only after the gap
+// reverses by more than this. Smaller wiggles come from resampling between
+// frames and would split one steady loss into many tiny legs.
+const ZONE_REVERSAL_SECONDS = 0.005;
+
+interface DeltaZone {
+  startDist: number;
+  endDist: number;
+  seconds: number;
+}
+
+interface DeltaPivot {
+  dist: number;
+  delta: number;
+}
+
+/** Alternating lows and highs of the delta curve (zigzag pivots). */
+function zigzagPivots(reliable: ReadonlyArray<DeltaPivot>): DeltaPivot[] {
+  const pivots: DeltaPivot[] = [];
+  if (reliable.length === 0) return pivots;
+  let trend: 'up' | 'down' | null = null;
+  let extreme = reliable[0];
+  let low = reliable[0];
+  let high = reliable[0];
+
+  for (let i = 1; i < reliable.length; i++) {
+    const p = reliable[i];
+    if (trend === null) {
+      // Directionless start: remember both the low and the high until the
+      // curve commits to a direction.
+      if (p.delta - low.delta >= ZONE_REVERSAL_SECONDS) {
+        pivots.push(low);
+        trend = 'up';
+        extreme = p;
+      } else if (high.delta - p.delta >= ZONE_REVERSAL_SECONDS) {
+        pivots.push(high);
+        trend = 'down';
+        extreme = p;
+      } else {
+        if (p.delta < low.delta) low = p;
+        if (p.delta > high.delta) high = p;
+      }
+      continue;
+    }
+    if (trend === 'up') {
+      if (p.delta > extreme.delta) extreme = p;
+      else if (extreme.delta - p.delta >= ZONE_REVERSAL_SECONDS) {
+        pivots.push(extreme);
+        trend = 'down';
+        extreme = p;
+      }
+    } else {
+      if (p.delta < extreme.delta) extreme = p;
+      else if (p.delta - extreme.delta >= ZONE_REVERSAL_SECONDS) {
+        pivots.push(extreme);
+        trend = 'up';
+        extreme = p;
+      }
+    }
+  }
+  pivots.push(extreme);
+  const last = reliable[reliable.length - 1];
+  if (last.dist !== extreme.dist || last.delta !== extreme.delta) pivots.push(last);
+  return pivots;
+}
+
+/**
+ * Computes the biggest gain and loss zones from a lap-comparison delta
+ * curve. Exported so the coach cache can check a stored report's zones
+ * against the current builder (see coaching-history.ts) and rebuild rows
+ * written before the zone rules changed.
+ */
+export function computeComparisonZones(
+  deltaCurve: ReadonlyArray<DeltaPoint>
+): Pick<LapComparison, 'biggestGainZone' | 'biggestLossZone'> {
+  // Zones run over the reliable grid points only (finite delta) — a null
+  // point is interpolated across a dropped frame and belongs to no zone.
+  // The start line (dist 0, delta 0 by definition) is added when the first
+  // grid point is null.
+  const reliable: DeltaPivot[] = [];
+  if (deltaCurve.length === 0 || deltaCurve[0].deltaSeconds === null) {
+    reliable.push({ dist: 0, delta: 0 });
+  }
+  for (const p of deltaCurve) {
+    if (p.deltaSeconds !== null) reliable.push({ dist: p.dist, delta: p.deltaSeconds });
+  }
+
+  const pivots = zigzagPivots(reliable);
+  let loss: DeltaZone | null = null;
+  let gain: DeltaZone | null = null;
+
+  for (let i = 1; i < pivots.length; i++) {
+    const a = pivots[i - 1];
+    const b = pivots[i];
+    if (b.dist - a.dist < MIN_ZONE_SPAN_METERS) continue;
+    const change = b.delta - a.delta;
+    if (change >= MIN_ZONE_SECONDS) {
+      // Gap grew: lapB lost time from a to b.
+      if (!loss || change > loss.seconds) {
+        loss = { startDist: a.dist, endDist: b.dist, seconds: change };
+      }
+    } else if (-change >= MIN_ZONE_SECONDS) {
+      // Gap shrank: lapB gained time from a to b.
+      if (!gain || -change > gain.seconds) {
+        gain = { startDist: a.dist, endDist: b.dist, seconds: -change };
+      }
+    }
+  }
+
+  return {
+    biggestGainZone: gain
+      ? { startDist: gain.startDist, endDist: gain.endDist, gainedSeconds: gain.seconds }
+      : null,
+    biggestLossZone: loss
+      ? { startDist: loss.startDist, endDist: loss.endDist, lostSeconds: loss.seconds }
+      : null,
+  };
+}
+
 export function compareLaps(lapA: TelemetryLap, lapB: TelemetryLap, stepMeters = 2): LapComparison {
   // getTelemetrySession() can legitimately produce a lap with zero frames
   // (payload?.telemetry ?? [] in lib/telemetry.ts). Without this guard,
@@ -234,64 +362,7 @@ export function compareLaps(lapA: TelemetryLap, lapB: TelemetryLap, stepMeters =
   });
 
   const totalDeltaSeconds = lapB.lapTime - lapA.lapTime;
-
-  let biggestGainZone: LapComparison['biggestGainZone'] = null;
-  let biggestLossZone: LapComparison['biggestLossZone'] = null;
-  let minDelta = 0;
-  let maxDelta = 0;
-  let minIdx = 0;
-  let maxIdx = 0;
-
-  for (let i = 0; i < deltaCurve.length; i++) {
-    const delta = deltaCurve[i].deltaSeconds;
-    if (delta === null) continue;
-    if (delta < minDelta) {
-      minDelta = delta;
-      minIdx = i;
-    }
-    if (delta > maxDelta) {
-      maxDelta = delta;
-      maxIdx = i;
-    }
-  }
-
-  if (minDelta < -0.05) {
-    // lapB gained time relative to lapA up to this point — find where the
-    // gaining streak started by walking backward while delta keeps
-    // improving. Stops at the first null boundary too, since we can't
-    // compare across an unreliable point.
-    let start = minIdx;
-    while (
-      start > 0 &&
-      deltaCurve[start - 1].deltaSeconds !== null &&
-      deltaCurve[start].deltaSeconds !== null &&
-      (deltaCurve[start - 1].deltaSeconds as number) >= (deltaCurve[start].deltaSeconds as number)
-    ) {
-      start--;
-    }
-    biggestGainZone = {
-      startDist: deltaCurve[start].dist,
-      endDist: deltaCurve[minIdx].dist,
-      gainedSeconds: Math.abs(minDelta),
-    };
-  }
-
-  if (maxDelta > 0.05) {
-    let start = maxIdx;
-    while (
-      start > 0 &&
-      deltaCurve[start - 1].deltaSeconds !== null &&
-      deltaCurve[start].deltaSeconds !== null &&
-      (deltaCurve[start - 1].deltaSeconds as number) <= (deltaCurve[start].deltaSeconds as number)
-    ) {
-      start--;
-    }
-    biggestLossZone = {
-      startDist: deltaCurve[start].dist,
-      endDist: deltaCurve[maxIdx].dist,
-      lostSeconds: maxDelta,
-    };
-  }
+  const { biggestGainZone, biggestLossZone } = computeComparisonZones(deltaCurve);
 
   return {
     lapA: lapA.lapNum,
@@ -306,6 +377,29 @@ export function compareLaps(lapA: TelemetryLap, lapB: TelemetryLap, stepMeters =
     biggestGainZone,
     biggestLossZone,
   };
+}
+
+/**
+ * Value of the comparison delta curve at a distance, linearly interpolated
+ * between the two grid points that bracket it. Null when either bracketing
+ * point is null (a dropped-frame gap), so a delta is never invented across
+ * unreliable data.
+ */
+function deltaAtDistance(curve: ReadonlyArray<DeltaPoint>, dist: number): number | null {
+  if (curve.length === 0) return null;
+  if (dist <= curve[0].dist) return curve[0].deltaSeconds;
+  const last = curve[curve.length - 1];
+  if (dist >= last.dist) return last.deltaSeconds;
+  for (let i = 1; i < curve.length; i++) {
+    if (curve[i].dist < dist) continue;
+    const a = curve[i - 1];
+    const b = curve[i];
+    if (a.deltaSeconds === null || b.deltaSeconds === null) return null;
+    const span = b.dist - a.dist;
+    const t = span > 0 ? (dist - a.dist) / span : 0;
+    return a.deltaSeconds + (b.deltaSeconds - a.deltaSeconds) * t;
+  }
+  return null;
 }
 
 // =======================================================================
@@ -900,6 +994,8 @@ interface NarrativeCornerInput {
   fullThrottleDist: number | null;
   applicationSmoothness: number;
   issues: DetectedIssue[];
+  /** Time gained (negative) or lost (positive) from the braking point to the corner exit vs the reference lap. */
+  deltaVsReferenceSeconds: number | null;
 }
 
 interface NarrativeStraightInput {
@@ -947,7 +1043,7 @@ interface CoachingNarrative {
 function buildCoachSystemPrompt(speedUnit: SpeedUnit): string {
   const unitLabel = speedUnitLabel(speedUnit);
   return `You are PitBoss's sim-racing driving coach for F1 UDP telemetry.
-You are given the ALREADY-COMPUTED structured output of a deterministic telemetry analysis for one lap: lap time, an optional comparison against a reference lap, a per-corner breakdown (braking point/pressure/duration, trail-brake %, min corner speed, throttle application point, distance from apex to throttle, full-throttle point, throttle smoothness 0-1, and any detected issues), and a per-straight breakdown (length, top speed and where it was reached, average throttle 0-1, % of the straight with DRS active, and time delta vs the reference lap across that straight if available).
+You are given the ALREADY-COMPUTED structured output of a deterministic telemetry analysis for one lap: lap time, an optional comparison against a reference lap, a per-corner breakdown (braking point/pressure/duration, trail-brake %, min corner speed, throttle application point, distance from apex to throttle, full-throttle point, throttle smoothness 0-1, time gained/lost from the braking point to the corner exit vs the reference lap, and any detected issues), and a per-straight breakdown (length, top speed and where it was reached, average throttle 0-1, % of the straight with DRS active, and time delta vs the reference lap across that straight if available).
 
 Your job is ONLY to interpret these numbers in plain, encouraging but honest coaching language. Do not invent facts, distances, or times that are not present in the data. Do not contradict the numbers given. If a value is missing or looks like a sensor gap (e.g. fullThrottleDist is null), say so rather than guessing.
 
@@ -958,6 +1054,7 @@ Field names are internal variable names, not driving vocabulary — describe wha
 How the measurements are defined (use this to interpret them correctly):
 - A straight's avgThrottle is measured only over the flat-out part: from the first moment the car reaches full throttle to the start of the next braking zone. The exit ramp out of the previous corner and the braking zone are excluded, so a value clearly below 0.9 means real lifts in the middle of the straight, while a value near 1.0 means the driver was flat out.
 - distFromApexToThrottle is how far past the apex the driver first reached a sustained 30%+ throttle. A value of 0 means the driver was already on meaningful throttle at the apex, which is good and is not missing data. Only call the throttle "late" when this number is genuinely large.
+- Each corner's deltaVsReferenceSeconds is the time lost (positive) or gained (negative) from the start of that corner's braking zone to the corner exit versus the reference lap, measured from the comparison curve. Null or absent means there is no reliable comparison there. Use it to rank corners by time at stake.
 - An engine over-rev issue means the engine sat on the rev limiter for several frames in one gear — a missed or late upshift.
 - Lockup issues are a proxy (a sudden collapse in braking g under heavy braking), not a certainty. Word them as "possible" lockups.
 
@@ -1001,12 +1098,45 @@ function isStringRecord(v: unknown): v is Record<string, string> {
 }
 
 /**
+ * Trim, drop empties and duplicate lines, and cap at the five tips the coach
+ * shows. Applied to LLM and deterministic suggestions alike.
+ */
+function cleanSuggestions(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of list) {
+    if (typeof item !== 'string') continue;
+    const text = item.trim();
+    if (!text) continue;
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(text);
+  }
+  return out.slice(0, 5);
+}
+
+/**
  * Deterministic suggestions builder — ranks the most actionable findings
  * from the structured analysis into 3-5 concrete top-level tips. Used as
  * the fallback when no LLM is available or a part comes back unparseable.
  */
 function buildDeterministicSuggestions(input: NarrativeInput): string[] {
   const suggestions: string[] = [];
+
+  // Biggest corner loss vs the reference lap: the per-corner delta is
+  // measured from the comparison curve, so the fixes are ranked by time at
+  // stake, not just by the most extreme single number.
+  const comparedCorners = input.corners.filter((c) => c.deltaVsReferenceSeconds != null);
+  const worstCorner =
+    comparedCorners.length > 0
+      ? comparedCorners.reduce((a, b) =>
+          (b.deltaVsReferenceSeconds as number) > (a.deltaVsReferenceSeconds as number) ? b : a
+        )
+      : null;
+  const worstCornerDelta = worstCorner?.deltaVsReferenceSeconds ?? null;
+  const rankedCornerId = worstCorner && worstCornerDelta != null && worstCornerDelta > 0.05 ? worstCorner.id : null;
 
   if (input.comparison?.biggestLossZone) {
     const z = input.comparison.biggestLossZone;
@@ -1015,7 +1145,17 @@ function buildDeterministicSuggestions(input: NarrativeInput): string[] {
     );
   }
 
-  const brakedCorners = input.corners.filter((c) => c.brakeDurationMeters > 0);
+  if (worstCorner && worstCornerDelta != null && worstCornerDelta > 0.05) {
+    suggestions.push(
+      `Corner ${worstCorner.id + 1} is your biggest corner loss: ${worstCornerDelta.toFixed(2)}s vs lap ${input.referenceLapNum} from the braking point to the corner exit. ${deterministicCornerSuggestion(worstCorner)}`
+    );
+  }
+
+  // One primary tip per corner: skip the corner already covered above so the
+  // list does not repeat the same corner with two different tips.
+  const otherCorners = input.corners.filter((c) => c.id !== rankedCornerId);
+
+  const brakedCorners = otherCorners.filter((c) => c.brakeDurationMeters > 0);
   if (brakedCorners.length > 0) {
     const worstTrail = brakedCorners.reduce((a, b) => (a.trailBrakePercent < b.trailBrakePercent ? a : b));
     if (worstTrail.trailBrakePercent < 0.3) {
@@ -1025,15 +1165,15 @@ function buildDeterministicSuggestions(input: NarrativeInput): string[] {
     }
   }
 
-  if (input.corners.length > 0) {
-    const roughest = input.corners.reduce((a, b) => (a.applicationSmoothness < b.applicationSmoothness ? a : b));
+  if (otherCorners.length > 0) {
+    const roughest = otherCorners.reduce((a, b) => (a.applicationSmoothness < b.applicationSmoothness ? a : b));
     if (roughest.applicationSmoothness < 0.5) {
       suggestions.push(
         `Corner ${roughest.id + 1}: throttle application is inconsistent on exit — smooth the initial squeeze before going to full throttle.`
       );
     }
 
-    const latestThrottle = input.corners.reduce((a, b) => (a.distFromApexToThrottle > b.distFromApexToThrottle ? a : b));
+    const latestThrottle = otherCorners.reduce((a, b) => (a.distFromApexToThrottle > b.distFromApexToThrottle ? a : b));
     if (latestThrottle.distFromApexToThrottle > 20) {
       suggestions.push(
         `Corner ${latestThrottle.id + 1}: sustained throttle came on ${latestThrottle.distFromApexToThrottle.toFixed(0)}m after the apex — there may be time available getting back to power sooner.`
@@ -1063,7 +1203,7 @@ function buildDeterministicSuggestions(input: NarrativeInput): string[] {
     suggestions.push(`You sat on the rev limiter at least once — shift up a touch earlier.`);
   }
 
-  return suggestions.slice(0, 5);
+  return cleanSuggestions(suggestions);
 }
 
 function deterministicCornerSuggestion(c: NarrativeCornerInput): string {
@@ -1081,6 +1221,12 @@ function deterministicCornerSuggestion(c: NarrativeCornerInput): string {
   }
   if (c.distFromApexToThrottle > 20) {
     return 'Get back to power sooner after the apex.';
+  }
+  if (c.deltaVsReferenceSeconds != null && c.deltaVsReferenceSeconds > 0.05) {
+    return `Lost ${c.deltaVsReferenceSeconds.toFixed(2)}s vs the reference lap here — compare your entry and minimum speed with the reference and carry more speed through the apex.`;
+  }
+  if (c.deltaVsReferenceSeconds != null && c.deltaVsReferenceSeconds < -0.05) {
+    return `Gained ${Math.abs(c.deltaVsReferenceSeconds).toFixed(2)}s on the reference lap here — this line is working, keep it.`;
   }
   return 'Solid execution here — no clear time on the table.';
 }
@@ -1149,6 +1295,10 @@ function buildDeterministicNarrative(input: NarrativeInput): CoachingNarrative {
     if (c.issues.length > 0) {
       parts.push(`${c.issues.length} issue(s) flagged in this corner.`);
     }
+    if (c.deltaVsReferenceSeconds != null) {
+      const sign = c.deltaVsReferenceSeconds >= 0 ? '+' : '';
+      parts.push(`${sign}${c.deltaVsReferenceSeconds.toFixed(2)}s vs the reference lap from the braking point to the corner exit.`);
+    }
     cornerNotes.set(c.id, parts.join(' '));
     cornerSuggestions.set(c.id, deterministicCornerSuggestion(c));
   }
@@ -1204,7 +1354,7 @@ const GROQ_REASONING_HEADROOM_TOKENS = 2000;
 const COACH_QUALITY_ADDENDUM = `
 
 Coaching standards (apply to every note and tip you write):
-- Rank by lap time. Put the biggest time losses first, using the comparison zones, sector deltas and per-straight deltas when they are given. Say roughly how much time is at stake only when a number in the data supports it.
+- Rank by lap time. Put the biggest time losses first, using the comparison zones, per-corner deltaVsReferenceSeconds, sector deltas and per-straight deltas when they are given. Say roughly how much time is at stake only when a number in the data supports it.
 - Explain cause and effect: what the driver did, why it costs time, and what the effect is on the next phase of the corner or the straight that follows.
 - Make every tip specific and testable on the next lap (a brake marker, a throttle point, a trail-brake release, a minimum-speed target). Prefer targets taken from the reference lap numbers when one is provided.
 - Name what was done well when execution is clean, so the driver knows what to keep.
@@ -1403,12 +1553,11 @@ async function generateNarrativeWithLLM(
   const cornersParsed = parseJsonObjectLoose(cornersRaw);
   const straightsParsed = parseJsonObjectLoose(straightsRaw);
 
+  const overviewSuggestions = cleanSuggestions(overview?.suggestions);
   const overviewOk =
     !!overview &&
     typeof overview.summary === 'string' &&
-    Array.isArray(overview.suggestions) &&
-    overview.suggestions.length > 0 &&
-    overview.suggestions.every((x: unknown) => typeof x === 'string');
+    overviewSuggestions.length > 0;
   const cornersOk =
     !!cornersParsed && isStringRecord(cornersParsed.cornerNotes) && isStringRecord(cornersParsed.cornerSuggestions);
   const straightsOk =
@@ -1424,7 +1573,7 @@ async function generateNarrativeWithLLM(
   const det = buildDeterministicNarrative(input);
   return {
     summaryText: overviewOk ? overview.summary : det.summaryText,
-    suggestions: overviewOk ? overview.suggestions : det.suggestions,
+    suggestions: overviewOk ? overviewSuggestions : det.suggestions,
     cornerNotes: cornersOk ? recordToNumberMap(cornersParsed.cornerNotes) : new Map(),
     cornerSuggestions: cornersOk ? recordToNumberMap(cornersParsed.cornerSuggestions) : new Map(),
     straightNotes: straightsOk ? recordToNumberMap(straightsParsed.straightNotes) : new Map(),
@@ -1455,27 +1604,30 @@ async function generateCoachingNarrative(input: NarrativeInput): Promise<Coachin
 // =======================================================================
 
 // A lap whose telemetry capture is too sparse can't support corner
-// detection, braking/throttle analysis, or lap comparison trustworthily —
-// see the Aug 2026 investigation: a 350-frame, 101.44s lap (3.45 frames/
-// sec) against a healthy ~16.5 frames/sec baseline produced a straight
-// line through what should have been an entire braking-apex-exit
-// sequence, and only detected 4 of a track's ~16 corners. Gated up front
-// so a lap like this returns an explicit "too sparse to analyze" report
-// instead of silently running the full pipeline over fabricated zones.
-const MIN_FRAMES_PER_SECOND = 8;
+// detection, braking/throttle analysis, or lap comparison trustworthily.
+// The question is how far apart the frames are, not how many arrive per
+// second: live UDP capture runs at 60 Hz, deduped exports and live loggers
+// commonly sample at 2-10 Hz. At 240 km/h a frame gap of 0.6s is 40 m of
+// track. A lap that leaves a gap longer than that (on average) is missing
+// data. The earlier 8 frames/sec floor rejected good 5-8 Hz captures (Dec
+// 29: a 629-frame, 90.9s race lap = 6.9 frames/sec, gaps stayed under ~30 m
+// and speeds changed smoothly around 200 km/h) as "dropped UDP packets".
+const MAX_SECONDS_PER_FRAME = 0.6;
 
 function buildSparseDataReport(
   lapNum: number,
   referenceLapNum: number | null,
+  referenceSessionUid: string | null,
   frameCount: number,
   lapTimeSeconds: number,
   speedUnit: SpeedUnit,
   source?: TelemetrySession['source']
 ): CoachingReport {
-  const density = lapTimeSeconds > 0 ? frameCount / lapTimeSeconds : 0;
+  const secondsPerFrame = frameCount > 0 && lapTimeSeconds > 0 ? lapTimeSeconds / frameCount : 0;
   return {
     lapNum,
     referenceLapNum,
+    referenceSessionUid,
     comparison: null,
     corners: [],
     straights: [],
@@ -1485,17 +1637,23 @@ function buildSparseDataReport(
         ? source === 'live_udp'
           ? `Lap ${lapNum}: this live UDP lap has no recorded frame samples, so corner and frame-based analysis is unavailable. The lap data reader still shows timing, sectors, tyre compound, top speed and fuel remaining from the live lap.`
           : `Lap ${lapNum}: this lap has no recorded telemetry frames, so corner and frame-based analysis is unavailable. It was probably added by CSV import or a lap-only upload. The lap data reader still shows timing, sectors and tyre compound.`
-        : `Lap ${lapNum}: telemetry capture for this lap is too sparse to analyze reliably (${frameCount} frames over ${lapTimeSeconds.toFixed(1)}s, ~${density.toFixed(1)} frames/sec — below the ${MIN_FRAMES_PER_SECOND}/sec floor needed to trust corner detection and lap comparison). This is likely dropped UDP packets during capture, not a real driving event. No corner, straight, or comparison analysis was run for this lap.`,
+        : `Lap ${lapNum}: telemetry capture for this lap is too sparse to analyze reliably (${frameCount} frames over ${lapTimeSeconds.toFixed(1)}s, one frame every ${secondsPerFrame.toFixed(1)}s — the data covers the lap too thinly to trust corner detection and lap comparison). This is likely dropped UDP packets during capture, not a real driving event. No corner, straight, or comparison analysis was run for this lap.`,
     suggestions: [],
     narrativeSource: 'deterministic',
     speedUnit,
   };
 }
 
+/** A reference lap that may come from another session at the same track. */
+export interface ReferenceLapSource {
+  sessionUid: string;
+  lap: TelemetryLap;
+}
+
 export async function buildCoachingReport(
   session: TelemetrySession,
   lapNum: number,
-  referenceLapNum?: number,
+  reference?: number | ReferenceLapSource | null,
   speedUnit: SpeedUnit = 'kph'
 ): Promise<CoachingReport> {
   const lap = session.laps.find((l) => l.lapNum === lapNum);
@@ -1503,23 +1661,33 @@ export async function buildCoachingReport(
 
   // A reference lap with no frames cannot be compared — compareLaps would
   // throw and fail the whole report. Treat it as no reference instead.
-  const requestedReference =
-    referenceLapNum != null ? session.laps.find((l) => l.lapNum === referenceLapNum) : undefined;
+  // A number is a lap in this session; a ReferenceLapSource can point at a
+  // lap in another session at the same track.
+  let requestedReference: TelemetryLap | undefined;
+  let referenceSourceUid: string | null = null;
+  if (typeof reference === 'number') {
+    requestedReference = session.laps.find((l) => l.lapNum === reference);
+  } else if (reference) {
+    requestedReference = reference.lap;
+    referenceSourceUid = reference.sessionUid;
+  }
   const referenceLap = requestedReference && requestedReference.frames.length > 0 ? requestedReference : undefined;
   const effectiveReferenceLapNum = referenceLap?.lapNum ?? null;
+  const effectiveReferenceSessionUid = referenceLap ? referenceSourceUid ?? session.sessionUid : null;
 
-  // Frame-density gate — see MIN_FRAMES_PER_SECOND comment above. Checked
+  // Frame-density gate — see MAX_SECONDS_PER_FRAME comment above. Checked
   // before any detection/comparison/LLM work runs, on the primary lap
   // being analyzed (not the reference lap — a sparse reference lap still
   // degrades comparison quality but doesn't invalidate this lap's own
   // corner/straight/issue analysis the way sparse data on THIS lap does).
   if (
     lap.frames.length === 0 ||
-    (lap.lapTime > 0 && lap.frames.length / lap.lapTime < MIN_FRAMES_PER_SECOND)
+    (lap.lapTime > 0 && lap.lapTime / lap.frames.length > MAX_SECONDS_PER_FRAME)
   ) {
     return buildSparseDataReport(
       lapNum,
       effectiveReferenceLapNum,
+      effectiveReferenceSessionUid,
       lap.frames.length,
       lap.lapTime,
       speedUnit,
@@ -1534,12 +1702,31 @@ export async function buildCoachingReport(
   const limiterRpm = estimateLimiterRpm(session);
 
   const corners = detectCorners(lap.frames);
+
   const cornerAnalysis = corners.map((corner, idx) => {
     const braking = analyzeBraking(lap.frames, corner, corners[idx - 1] ?? null);
     const throttle = analyzeThrottle(lap.frames, corner, corners[idx + 1] ?? null);
     const cornerIssues = detectIssues(framesInRange(lap.frames, corner.entryDist - 50, corner.exitDist + 50), limiterRpm, speedUnit);
     return { corner, braking, throttle, issues: cornerIssues };
   });
+
+  // Time gained (negative) or lost (positive) through each corner versus the
+  // reference lap: the change in the comparison delta from the start of the
+  // corner's braking zone (brakePointDist, which can sit before corner entry)
+  // to the corner exit. Straights already end at the next brake point, so
+  // braking losses count with the corner and are not skipped. Null when there
+  // is no comparison or the curve around the corner was unreliable.
+  const cornerDeltas = new Map<number, number | null>();
+  for (const { corner, braking } of cornerAnalysis) {
+    if (!comparison) {
+      cornerDeltas.set(corner.id, null);
+      continue;
+    }
+    const startDist = Math.min(braking.brakePointDist, corner.entryDist);
+    const atStart = deltaAtDistance(comparison.deltaCurve, startDist);
+    const atExit = deltaAtDistance(comparison.deltaCurve, corner.exitDist);
+    cornerDeltas.set(corner.id, atStart != null && atExit != null ? atExit - atStart : null);
+  }
 
   // Straights end at the next corner's brake point (not its steering
   // entry) so the braking zone doesn't drag down the straight's throttle
@@ -1586,6 +1773,7 @@ export async function buildCoachingReport(
       fullThrottleDist: throttle.fullThrottleDist,
       applicationSmoothness: throttle.applicationSmoothness,
       issues,
+      deltaVsReferenceSeconds: cornerDeltas.get(corner.id) ?? null,
     })),
     straights: straightAnalysis.map(({ straight, analysis }) => ({
       id: straight.id,
@@ -1621,6 +1809,7 @@ export async function buildCoachingReport(
     braking: { ...braking, minSpeedInCorner: convertSpeed(braking.minSpeedInCorner, speedUnit) },
     throttle,
     issues,
+    deltaVsReferenceSeconds: cornerDeltas.get(corner.id) ?? null,
     coachingNote: narrative.cornerNotes.get(corner.id) ?? fallback().cornerNotes.get(corner.id) ?? '',
     suggestion: narrative.cornerSuggestions.get(corner.id) ?? fallback().cornerSuggestions.get(corner.id) ?? '',
   }));
@@ -1651,6 +1840,7 @@ export async function buildCoachingReport(
   return {
     lapNum,
     referenceLapNum: effectiveReferenceLapNum,
+    referenceSessionUid: effectiveReferenceSessionUid,
     comparison,
     corners: corners_,
     straights: straights_,

@@ -20,7 +20,7 @@ import { applyDynastyState, getDynasty, type Result } from "./store";
 import { dynastyStateOf, type Dynasty } from "./types";
 
 /** The picture imports whose preview hands back a token to confirm with. */
-export type PlanKind = "schedule" | "scores" | "bowls";
+export type PlanKind = "schedule" | "scores" | "bowls" | "rankings";
 
 /** Discord's message cap, so the token line is never cut off the end. */
 const DISCORD_MAX = 2000;

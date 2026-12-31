@@ -2,8 +2,10 @@
 
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { isSimRacing, sportEmoji } from "@/lib/games/titles";
+import { RiseLogo } from "@/components/ui/RiseLogo";
 
 // Roles are stored snake_case and a member can hold several at once, e.g.
 // "owner, commissioner" — show them as words instead of raw column values.
@@ -99,6 +101,12 @@ export default function PitBossPage() {
     <main className="min-h-screen bg-rise-black px-4 py-8 pb-24">
       {/* Header */}
       <div className="mb-8">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <Link href="/dashboard" aria-label="Rise OS dashboard" className="inline-flex">
+            <RiseLogo size="sm" />
+          </Link>
+          <span className="text-[10px] uppercase tracking-widest text-white/30">Sim racing</span>
+        </div>
         <h1 className="text-2xl font-black text-white">PitBoss</h1>
         <p className="text-xs text-white/30 uppercase tracking-widest">Driver Profile</p>
       </div>
@@ -152,6 +160,78 @@ export default function PitBossPage() {
         <p className="text-xs text-white/40 uppercase tracking-widest mb-3">Tools</p>
         <div className="flex flex-col gap-3">
           <div
+            onClick={() => router.push("/pitboss/telemetry")}
+            className="rounded-2xl border border-white/10 bg-white/5 p-4 cursor-pointer active:scale-95 transition-transform"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rise-red/20 border border-rise-red/30 flex items-center justify-center text-lg">
+                  📊
+                </div>
+                <div>
+                  <p className="text-white font-bold text-sm">Telemetry</p>
+                  <p className="text-white/30 text-xs">Live race telemetry, lap data and uploads</p>
+                </div>
+              </div>
+              <span className="text-white/20 text-lg">›</span>
+            </div>
+          </div>
+
+          <div
+            onClick={() => router.push("/pitboss/standings?view=drivers")}
+            className="rounded-2xl border border-white/10 bg-white/5 p-4 cursor-pointer active:scale-95 transition-transform"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rise-red/20 border border-rise-red/30 flex items-center justify-center text-lg">
+                  👑
+                </div>
+                <div>
+                  <p className="text-white font-bold text-sm">WDC Standings</p>
+                  <p className="text-white/30 text-xs">World Drivers&apos; Championship for each racing season</p>
+                </div>
+              </div>
+              <span className="text-white/20 text-lg">›</span>
+            </div>
+          </div>
+
+          <div
+            onClick={() => router.push("/pitboss/standings?view=teams")}
+            className="rounded-2xl border border-white/10 bg-white/5 p-4 cursor-pointer active:scale-95 transition-transform"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rise-red/20 border border-rise-red/30 flex items-center justify-center text-lg">
+                  🏆
+                </div>
+                <div>
+                  <p className="text-white font-bold text-sm">WCC Standings</p>
+                  <p className="text-white/30 text-xs">World Constructors&apos; Championship for each racing season</p>
+                </div>
+              </div>
+              <span className="text-white/20 text-lg">›</span>
+            </div>
+          </div>
+
+          <div
+            onClick={() => router.push("/season")}
+            className="rounded-2xl border border-white/10 bg-white/5 p-4 cursor-pointer active:scale-95 transition-transform"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rise-red/20 border border-rise-red/30 flex items-center justify-center text-lg">
+                  📅
+                </div>
+                <div>
+                  <p className="text-white font-bold text-sm">Season Calendar</p>
+                  <p className="text-white/30 text-xs">Racing calendars and rounds for each league</p>
+                </div>
+              </div>
+              <span className="text-white/20 text-lg">›</span>
+            </div>
+          </div>
+
+          <div
             onClick={() => router.push("/pitboss/setups")}
             className="rounded-2xl border border-white/10 bg-white/5 p-4 cursor-pointer active:scale-95 transition-transform"
           >
@@ -163,6 +243,24 @@ export default function PitBossPage() {
                 <div>
                   <p className="text-white font-bold text-sm">Setup Generator</p>
                   <p className="text-white/30 text-xs">Community-weighted setups, tuned by your feedback</p>
+                </div>
+              </div>
+              <span className="text-white/20 text-lg">›</span>
+            </div>
+          </div>
+
+          <div
+            onClick={() => router.push("/pitboss/marketplace")}
+            className="rounded-2xl border border-white/10 bg-white/5 p-4 cursor-pointer active:scale-95 transition-transform"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rise-red/20 border border-rise-red/30 flex items-center justify-center text-lg">
+                  🛒
+                </div>
+                <div>
+                  <p className="text-white font-bold text-sm">Setup Marketplace</p>
+                  <p className="text-white/30 text-xs">Buy and sell car setups with other drivers</p>
                 </div>
               </div>
               <span className="text-white/20 text-lg">›</span>

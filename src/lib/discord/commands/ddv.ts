@@ -150,54 +150,36 @@ async function requireLeagueOwner(ctx: {
   return null;
 }
 
-// TP can view DDV for drivers on their own team roster (current season) —
-// narrower than requireLeagueOwner: TP status is per-team (team_rosters),
-// not the league-wide owner/co-owner role.
-async function isTeamPrincipalOfDriver(
+// A Team Principal can look up any driver's DDV: they sign drivers, so they
+// need to check a prospect's value before making a deal. Uses the same
+// league flag /sign-driver gates on (driver_leagues.is_team_principal).
+async function isLeagueTeamPrincipal(
   supabase: ReturnType<typeof createAdminClient>,
   leagueId: string,
-  requesterDiscordId: string,
-  targetDriverId: string
+  discordUserId: string
 ): Promise<boolean> {
   const { data: requester } = await supabase
     .schema("pitboss")
     .from("drivers")
     .select("id")
-    .eq("discord_id", requesterDiscordId)
+    .eq("discord_id", discordUserId)
     .maybeSingle();
   if (!requester) return false;
 
-  const season = await resolveCurrentSeason(supabase, leagueId);
-  if (!season) return false;
-
-  const { data: tpTeams } = await supabase
+  const { data: role } = await supabase
     .schema("pitboss")
-    .from("team_rosters")
-    .select("car_class_team_id")
+    .from("driver_leagues")
+    .select("is_team_principal")
+    .eq("driver_id", (requester as { id: string }).id)
     .eq("league_id", leagueId)
-    .eq("season", season)
-    .eq("driver_id", requester.id)
-    .eq("is_team_principal", true);
-
-  if (!tpTeams || tpTeams.length === 0) return false;
-  const teamIds = tpTeams.map((r) => r.car_class_team_id);
-
-  const { data: targetOnTeam } = await supabase
-    .schema("pitboss")
-    .from("team_rosters")
-    .select("driver_id")
-    .eq("league_id", leagueId)
-    .eq("season", season)
-    .eq("driver_id", targetDriverId)
-    .in("car_class_team_id", teamIds)
     .maybeSingle();
 
-  return !!targetOnTeam;
+  return (role as { is_team_principal?: boolean } | null)?.is_team_principal === true;
 }
 
 // Whether the caller is TP of a *specific* team (used by ddv_team when a
-// team name is explicitly given, vs isTeamPrincipalOfDriver which checks
-// TP status relative to a target driver).
+// team name is explicitly given, vs isLeagueTeamPrincipal which checks the
+// league-wide Team Principal flag used by ddv_view).
 async function isCallerTPOfTeam(
   supabase: ReturnType<typeof createAdminClient>,
   leagueId: string,
@@ -285,17 +267,12 @@ registerCommand("ddv_view", async (ctx) => {
   const targetDiscordId = (ctx.options.driver as string | undefined) ?? ctx.discordUserId;
 
   // Looking up your own DDV is always allowed. Looking up someone else's
-  // requires owner/co-owner, OR being the TP of that driver's own team.
+  // requires owner/co-owner, or a Team Principal in this league (so a TP can
+  // check any driver they are scouting or signing, not only their own roster).
   if (targetDiscordId !== ctx.discordUserId) {
     const ownerDenied = await requireLeagueOwner({ leagueId, discordUserId: ctx.discordUserId });
-    if (ownerDenied) {
-      const targetLookup = await resolveDriverByDiscordId(supabase, leagueId, targetDiscordId);
-      const isTP =
-        targetLookup.driver &&
-        (await isTeamPrincipalOfDriver(supabase, leagueId, ctx.discordUserId, targetLookup.driver.id));
-      if (!isTP) {
-        return { content: "Only the league owner, co-owner, or that driver's Team Principal can do that.", ephemeral: true };
-      }
+    if (ownerDenied && !(await isLeagueTeamPrincipal(supabase, leagueId, ctx.discordUserId))) {
+      return { content: "Only the league owner, co-owner, or a Team Principal can do that.", ephemeral: true };
     }
   }
 

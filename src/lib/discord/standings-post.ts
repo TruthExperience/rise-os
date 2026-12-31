@@ -11,7 +11,7 @@ import { buildCardUrl } from "@/lib/discord/card-url";
 import { loadDriverLabels, labelPlain, type DriverLabel } from "@/lib/discord/driver-labels";
 
 const API = "https://discord.com/api/v10";
-const MAX_DESC = 3900;
+const MAX_DESC = 3500;
 
 type Row = {
   name: string;
@@ -82,13 +82,26 @@ function table(rows: Row[]) {
   return body;
 }
 
-// Standings embed body: the app-styled card image when the card URL can be
-// built (needs NEXT_PUBLIC_APP_URL and PITBOSS_INTERNAL_KEY), otherwise the
-// plain text table.
+// Standings embed body: the app-styled card image when its URL is built and
+// the card route answers with a valid image, otherwise the plain text table.
 function standingsBody(rows: Row[], imageUrl: string | null) {
-  return imageUrl
-    ? { image: { url: imageUrl } }
-    : { description: rows.length ? table(rows) : "No results yet." };
+  const description = rows.length ? table(rows) : "No results yet.";
+  return imageUrl ? { image: { url: imageUrl } } : { description };
+}
+
+// Check that the card route really renders before posting it. If it does not,
+// the caller posts the plain text table instead so the data is never blank.
+async function cardImageOk(url: string | null): Promise<boolean> {
+  if (!url) return false;
+  try {
+    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    if (!res.ok) return false;
+    if (!(res.headers.get("content-type") ?? "").startsWith("image/")) return false;
+    const bytes = await res.arrayBuffer();
+    return bytes.byteLength > 0;
+  } catch {
+    return false;
+  }
 }
 
 async function send(token: string, channelId: string, messageId: string | null, payload: object) {
@@ -236,12 +249,14 @@ export async function syncStandingsToDiscord(
 
     if (cfg.driver_channel_id) {
       const rows = await loadDriverRows();
+      const built = buildCardUrl({ kind: "drivers", league_id: leagueId, season, round: pin });
+      const imageUrl = (await cardImageOk(built)) ? built : null;
       driverMsg = await send(token, cfg.driver_channel_id, await postFor("drivers", cfg.driver_channel_id, driverMsg), {
         embeds: [
           {
             author: authorOf(league),
             title: `${league?.name ?? "League"} — Drivers' Championship`,
-            ...standingsBody(rows, buildCardUrl({ kind: "drivers", league_id: leagueId, season, round: pin })),
+            ...standingsBody(rows, imageUrl),
             color: 0xe8284a,
             footer,
             timestamp: new Date().toISOString(),
@@ -274,12 +289,14 @@ export async function syncStandingsToDiscord(
           dnfs: r.dnfs,
           points: r.points,
         }));
+      const builtTeam = buildCardUrl({ kind: "teams", league_id: leagueId, season, round: pin });
+      const teamImageUrl = (await cardImageOk(builtTeam)) ? builtTeam : null;
       teamMsg = await send(token, cfg.team_channel_id, await postFor("teams", cfg.team_channel_id, teamMsg), {
         embeds: [
           {
             author: authorOf(league),
             title: `${league?.name ?? "League"} — Constructors' Championship`,
-            ...standingsBody(rows, buildCardUrl({ kind: "teams", league_id: leagueId, season, round: pin })),
+            ...standingsBody(rows, teamImageUrl),
             color: 0xe8284a,
             footer,
             timestamp: new Date().toISOString(),
@@ -294,20 +311,31 @@ export async function syncStandingsToDiscord(
     // finish/quali averages). Falls back to the plain standings table when
     // card URLs can't be built.
     if (cfg.stats_channel_id && !opts.backfill) {
-      const cardA = buildCardUrl({ kind: "stats", league_id: leagueId, season });
-      const cardB = buildCardUrl({ kind: "stats2", league_id: leagueId, season });
+      const builtA = buildCardUrl({ kind: "stats", league_id: leagueId, season, round: pin });
+      const builtB = buildCardUrl({ kind: "stats2", league_id: leagueId, season, round: pin });
+      const [okA, okB] = await Promise.all([cardImageOk(builtA), cardImageOk(builtB)]);
+      const cardA = okA ? builtA : null;
+      const cardB = okB ? builtB : null;
       const title = `${league?.name ?? "League"} — Driver Stats`;
+      const rows = await loadDriverRows();
       const embeds =
         cardA && cardB
           ? [
-              { author: authorOf(league), title, image: { url: cardA }, color: 0xe8284a, footer, timestamp: new Date().toISOString() },
+              {
+                author: authorOf(league),
+                title,
+                image: { url: cardA },
+                color: 0xe8284a,
+                footer,
+                timestamp: new Date().toISOString(),
+              },
               { image: { url: cardB }, color: 0xe8284a },
             ]
           : [
               {
                 author: authorOf(league),
                 title,
-                ...standingsBody(await loadDriverRows(), null),
+                ...standingsBody(rows, null),
                 color: 0xe8284a,
                 footer,
                 timestamp: new Date().toISOString(),
@@ -482,7 +510,8 @@ export async function postRoundResultsToDiscord(
         .eq("kind", kind)
         .maybeSingle();
 
-      const cardUrl = buildCardUrl({ kind, league_id: leagueId, season: seasonKey, round: roundNum });
+      const builtCard = buildCardUrl({ kind, league_id: leagueId, season: seasonKey, round: roundNum });
+      const cardUrl = (await cardImageOk(builtCard)) ? builtCard : null;
       const messageId = await send(
         token,
         channelId,
@@ -492,19 +521,18 @@ export async function postRoundResultsToDiscord(
             {
               author: authorOf(league),
               title: kind === "race" ? "Race Results" : kind === "sprint" ? "Sprint Results" : "Qualifying Results",
-              ...(cardUrl
-                ? { description: `**${heading}**`, image: { url: cardUrl } }
-                : {
-                    description: [
-                      `**${heading}**`,
-                      kind === "race" && raceEstimate != null
-                        ? `Race estimate ${fmtEstimate(raceEstimate)} — an estimate for the abandoned race, not a driver's time.`
-                        : "",
-                      build(kind),
-                    ]
-                      .filter(Boolean)
-                      .join("\n"),
-                  }),
+              description: cardUrl
+                ? `**${heading}**`
+                : [
+                    `**${heading}**`,
+                    kind === "race" && raceEstimate != null
+                      ? `Race estimate ${fmtEstimate(raceEstimate)} — an estimate for the abandoned race, not a driver's time.`
+                      : "",
+                    build(kind),
+                  ]
+                    .filter(Boolean)
+                    .join("\n"),
+              ...(cardUrl ? { image: { url: cardUrl } } : {}),
               color: 0xe8284a,
               timestamp: new Date().toISOString(),
             },

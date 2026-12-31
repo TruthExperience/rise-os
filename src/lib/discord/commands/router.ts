@@ -101,7 +101,7 @@ export async function routeCommand(interaction: any) {
   // back from Discord as just the attachment's snowflake ID in `options` —
   // the actual CDN url/filename/content type live in
   // interaction.data.resolved.attachments, keyed by that same ID. Resolved
-  // the same way resolvedUsers is above, so handlers can do
+  // the same way resolvedUsers is above, so handlers do
   // ctx.resolvedAttachments[ctx.options.evidence_file as string].
   const resolvedAttachments: Record<string, ResolvedDiscordAttachment> = {};
   const rawResolvedAttachments = interaction.data?.resolved?.attachments ?? {};
@@ -262,6 +262,8 @@ import "./roster";
 import "./kb";
 // Side-effect import: registers the steward_* commands.
 import "./steward";
+// Side-effect import: records the source channel on new steward reports.
+import "./steward-src-channel";
 // Side-effect import: registers the appeal_* commands.
 import "./appeal";
 // Side-effect import: registers the kick/ban/lockdown/endlockdown commands.
@@ -283,6 +285,8 @@ import "./gamertags";
 import "./cap";
 // Side-effect import: registers /wallet guide.
 import "./wallet";
+// Side-effect import: registers /marketplace browse, purchases and sales.
+import "./marketplace";
 // Side-effect import: registers the ddv_* and tp_view commands.
 import "./ddv";
 import "./steward-finalize";
@@ -308,6 +312,54 @@ import "./season";
 // Side-effect import: registers the week_* commands (show, post) — this week's
 // matchups from the league's Rise OS fixtures.
 import "./week";
+// Side-effect import: registers the motion_* commands (SportsBoss governance).
+import "./motion";
+// Side-effect import: registers the scout_* commands (SportsBoss CFB 27 scouting).
+import "./scout";
+// Side-effect import: registers the draft_* commands (SportsBoss drafts).
+import "./draft";
+// Side-effect import: registers the /coach list and /coach profile commands.
+import "./coach";
+// Side-effect import: registers the development_* commands (player development).
+import "./development";
+// Side-effect import: registers the dispute_* commands (league dispute queue).
+import "./dispute";
+// Side-effect import: registers /commissioner-center and /advance-audit.
+import "./commissioner-center";
+import "./advance-audit";
+// Side-effect import: registers the league_* commands (audit log, backups).
+import "./league";
+// Side-effect import: registers the matchup_* commands (game-time requests).
+import "./matchup";
+// Side-effect import: registers the notifications_* commands (announcements).
+import "./notifications";
+// Side-effect import: registers /panels refresh.
+import "./panels";
+// Side-effect import: registers /poll create.
+import "./poll";
+// Side-effect import: registers /reliability profile.
+import "./reliability";
+// Side-effect import: registers /reset-dynasty.
+import "./reset-dynasty";
+// Side-effect import: registers /season-schedule.
+import "./season-schedule";
+// Side-effect import: registers the teamnotifications_* commands.
+import "./teamnotifications";
+// Side-effect import: registers /import-screenshot.
+import "./import-screenshot";
+// Side-effect import: registers /week-control.
+import "./week-control";
+// Side-effect import: registers the weekly-ops_* commands.
+import "./weekly-ops";
+// Side-effect import: registers /awards review.
+import "./awards";
+// Side-effect import: registers the community_* commands.
+import "./community";
+// Side-effect import: registers the database-recovery_* commands.
+import "./database-recovery";
+// Side-effect import: registers the batch 4 dynasty_* subcommands (champion,
+// coach-add, coach-remove, connection, gotw).
+import "./dynasty-batch4";
 // Side-effect import: registers the setup command.
 import "./setup";
 // Side-effect import: registers the results command.
@@ -327,5 +379,8 @@ import "./members-sync";
 // Side-effect import: registers the calendar_* commands plus set-result,
 // import-results and set-standings (owner season administration).
 import "./season-admin";
+// Side-effect import: wraps set-result and import-results to save
+// cleanest_driver and award its points-table bonus.
+import "./season-admin-cleanest";
 // roles_* commands (map, unmap, list, sync) are registered by the named
 // import of syncMemberRoles at the top of this file.

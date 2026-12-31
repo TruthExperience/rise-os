@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { SPORTSBOSS_MODULES, sportsBossModuleHref } from "@/lib/sportsboss/modules";
+import { RiseLogo } from "@/components/ui/RiseLogo";
 
 type Profile = {
   id: string;
@@ -84,10 +86,11 @@ export default function DashboardPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-black text-white">
-            Rise <span className="text-rise-red">OS</span>
-          </h1>
-          <p className="text-xs text-white/30 uppercase tracking-widest">
+          <h1 className="sr-only">Rise OS Dashboard</h1>
+          <Link href="/dashboard" aria-label="Rise OS dashboard" className="inline-flex">
+            <RiseLogo />
+          </Link>
+          <p className="mt-1 text-xs text-white/30 uppercase tracking-widest">
             Dashboard
           </p>
         </div>
@@ -128,35 +131,35 @@ export default function DashboardPage() {
       </p>
       <div className="grid grid-cols-2 gap-3">
         {[
+          { name: "Create League", icon: "🏗️", status: "Owner & commissioner", href: "/leagues/create" },
           { name: "Pitboss", icon: "🎓", status: "Certification", href: "/pitboss/cert" },
-          { name: "Governance", icon: "⚖️", status: "Soon" },
-          { name: "Franchise", icon: "🏟️", status: "Soon" },
-          { name: "Season Ops", icon: "📅", status: "Soon" },
-          { name: "Draft", icon: "📋", status: "Soon" },
-          { name: "Discord", icon: "💬", status: "Soon" },
-          { name: "Coaching", icon: "🎯", status: "Soon" },
-        ].map((module) =>
-          module.href ? (
-            <button
-              key={module.name}
-              onClick={() => router.push(module.href)}
-              className="rounded-xl border border-rise-red/40 bg-rise-red/10 p-4 flex flex-col gap-2 text-left active:scale-[0.98] transition-transform"
-            >
-              <span className="text-2xl">{module.icon}</span>
-              <p className="text-sm font-semibold text-white">{module.name}</p>
-              <span className="text-xs text-rise-red font-medium">{module.status}</span>
-            </button>
-          ) : (
-            <div
-              key={module.name}
-              className="rounded-xl border border-white/10 bg-white/5 p-4 flex flex-col gap-2"
-            >
-              <span className="text-2xl">{module.icon}</span>
-              <p className="text-sm font-semibold text-white">{module.name}</p>
-              <span className="text-xs text-white/30">{module.status}</span>
-            </div>
-          )
-        )}
+          { name: "Warboss", icon: "⚔️", status: "Meta & guides", href: "/warboss" },
+          { name: "SportsBoss", icon: "⚖️", status: "Governance", href: "/sportsboss" },
+        ].map((module) => (
+          <button
+            key={module.name}
+            onClick={() => router.push(module.href)}
+            className="rounded-xl border border-rise-red/40 bg-rise-red/10 p-4 flex flex-col gap-2 text-left active:scale-[0.98] transition-transform"
+          >
+            <span className="text-2xl">{module.icon}</span>
+            <p className="text-sm font-semibold text-white">{module.name}</p>
+            <span className="text-xs text-rise-red font-medium">{module.status}</span>
+          </button>
+        ))}
+        {SPORTSBOSS_MODULES.map((module) => (
+          <Link
+            key={module.id}
+            href={sportsBossModuleHref(module)}
+            className="rounded-xl border border-rise-red/40 bg-rise-red/10 p-4 flex flex-col gap-2 text-left active:scale-[0.98] transition-transform"
+          >
+            <span className="text-2xl">{module.icon}</span>
+            <p className="text-sm font-semibold text-white">{module.name}</p>
+            {module.details && (
+              <p className="text-[11px] text-white/40">{module.details}</p>
+            )}
+            <span className="text-xs text-rise-red font-medium">{module.status}</span>
+          </Link>
+        ))}
       </div>
 
       {/* Footer */}

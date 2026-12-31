@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 256" role="img" aria-label="Rush Racing">
+  <defs>
+    <linearGradient id="wingL" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0" stop-color="#d51d1f"/>
+      <stop offset="0.55" stop-color="#e9341f"/>
+      <stop offset="1" stop-color="#ff8a24"/>
+    </linearGradient>
+    <linearGradient id="wingR" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d51d1f"/>
+      <stop offset="0.55" stop-color="#e9341f"/>
+      <stop offset="1" stop-color="#ff8a24"/>
+    </linearGradient>
+    <linearGradient id="star" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffb23e"/>
+      <stop offset="0.45" stop-color="#f0321f"/>
+      <stop offset="1" stop-color="#a50b16"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Left wing: three stacked angular bands -->
+  <g stroke="#1c0606" stroke-width="7" stroke-linejoin="round">
+    <path d="M240 84 L48 84 L84 120 L240 120 Z" fill="url(#wingL)"/>
+    <path d="M240 132 L102 132 L138 166 L240 166 Z" fill="url(#wingL)"/>
+    <path d="M240 178 L154 178 L186 206 L240 206 Z" fill="url(#wingL)"/>
+  </g>
+  <!-- Right wing -->
+  <g stroke="#1c0606" stroke-width="7" stroke-linejoin="round">
+    <path d="M272 84 L464 84 L428 120 L272 120 Z" fill="url(#wingR)"/>
+    <path d="M272 132 L410 132 L374 166 L272 166 Z" fill="url(#wingR)"/>
+    <path d="M272 178 L358 178 L326 206 L272 206 Z" fill="url(#wingR)"/>
+  </g>
+  <!-- Thin white highlight gaps between wing bands -->
+  <g stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.85">
+    <path d="M84 126 L236 126" fill="none"/>
+    <path d="M138 172 L236 172" fill="none"/>
+    <path d="M428 126 L276 126" fill="none"/>
+    <path d="M374 172 L276 172" fill="none"/>
+  </g>
+  <!-- Inner orange highlight strips -->
+  <g fill="#ffb03a" opacity="0.55">
+    <path d="M86 94 L228 94 L228 100 L82 100 Z"/>
+    <path d="M426 94 L284 94 L284 100 L430 100 Z"/>
+    <path d="M128 142 L228 142 L228 147 L124 147 Z"/>
+    <path d="M384 142 L284 142 L284 147 L388 147 Z"/>
+  </g>
+
+  <!-- Central four-point star -->
+  <path d="M256 34 L274 108 L338 128 L274 148 L256 222 L238 148 L174 128 L238 108 Z"
+        fill="url(#star)" stroke="#1c0606" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Star ridge highlights -->
+  <path d="M256 48 L262 112 L256 128 Z" fill="#ffd27a" opacity="0.75"/>
+  <path d="M256 208 L250 144 L256 128 Z" fill="#7d060d" opacity="0.55"/>
+  <path d="M186 128 L244 122 L256 128 Z" fill="#ffd27a" opacity="0.45"/>
+  <path d="M326 128 L268 134 L256 128 Z" fill="#7d060d" opacity="0.4"/>
+</svg>

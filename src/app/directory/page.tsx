@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { getPublicLeagues } from "@/lib/public-league";
 import { sportLabel } from "@/lib/games/titles";
+import { RiseLogo } from "@/components/ui/RiseLogo";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Rise OS — Sports Dynasty Governance Layer",
+  title: "Rise OS — League operations for sports and sim racing",
   description:
-    "The infrastructure multiple sim racing and dynasty leagues run on.",
+    "Public sports dynasty and sim racing leagues running on Rise OS.",
 };
 
 export default async function DirectoryPage() {
@@ -18,11 +19,10 @@ export default async function DirectoryPage() {
       <div className="mx-auto max-w-5xl">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-black text-white">
-              Rise <span className="text-rise-red">OS</span>
-            </h1>
+            <h1 className="sr-only">Rise OS</h1>
+            <RiseLogo />
             <p className="mt-1 text-xs uppercase tracking-widest text-white/30">
-              Sports Dynasty Governance
+              Leagues on Rise OS
             </p>
           </div>
           <Link
@@ -34,9 +34,9 @@ export default async function DirectoryPage() {
         </div>
 
         <p className="mt-6 max-w-xl text-white/60">
-          The governance layer running standings, stewarding, and rosters for{" "}
-          {leagues.length} active {leagues.length === 1 ? "league" : "leagues"} — sim
-          racing and college football dynasties alike.
+          Standings, stewarding, rosters and race weekends for{" "}
+          {leagues.length} active {leagues.length === 1 ? "league" : "leagues"} —
+          team-sport dynasties and sim racing alike.
         </p>
 
         <p className="mb-3 mt-10 text-xs uppercase tracking-widest text-white/30">

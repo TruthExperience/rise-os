@@ -4,6 +4,12 @@ import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { announceResultsChanged } from '@/lib/standings-sync'
+import {
+  applyScreenshotFill,
+  type PointsTableData,
+  type ScreenshotFill,
+  type ScreenshotSession,
+} from '@/lib/pitboss/results-screenshot'
 
 interface Driver {
   id: string
@@ -20,8 +26,14 @@ interface ResultRow {
   dnf: boolean
   dnf_reason: string
   fastest_lap: boolean
+  cleanest_driver: boolean
   points_earned: number
   penalty_points_added: number
+  sprint_qualifying_position: number | null
+  sprint_finish_position: number | null
+  sprint_dnf: boolean
+  sprint_fastest_lap: boolean
+  sprint_points_earned: number
 }
 
 interface League {
@@ -38,8 +50,15 @@ interface ExistingResult {
   dnf: boolean
   dnf_reason: string | null
   fastest_lap: boolean
+  cleanest_driver: boolean
   points_earned: number
   penalty_points_added: number
+  track: string | null
+  sprint_qualifying_position: number | null
+  sprint_finish_position: number | null
+  sprint_dnf: boolean
+  sprint_fastest_lap: boolean
+  sprint_points_earned: number
   driver: Driver | null
 }
 
@@ -60,7 +79,12 @@ export function StewardResultsInner() {
   const [loadingDrivers, setLoadingDrivers] = useState(false)
   const [submitting, setSubmitting]   = useState(false)
   const [saved, setSaved]             = useState(false)
+  const [cleanestBonus, setCleanestBonus] = useState(0)
   const [error, setError]             = useState<string | null>(null)
+  const [gridOpen, setGridOpen]       = useState(false)
+  const [imageFiles, setImageFiles]   = useState<File[]>([])
+  const [readingImage, setReadingImage] = useState(false)
+  const [imageNotes, setImageNotes]   = useState<string[]>([])
 
   useEffect(() => {
     if (status === 'unauthenticated') router.push('/login')
@@ -87,24 +111,38 @@ export function StewardResultsInner() {
     setLeague(l)
     setLoadingDrivers(true)
     try {
-      // Pull drivers who have penalties or licences in the league as a proxy for membership
-      const res = await fetch(`/api/pitboss/penalty-ledger/steward?league_id=${l.id}`)
-      const data = await res.json()
+      // The league roster is the full driver list; fall back to drivers seen
+      // in the penalty ledger and licences when the roster route is unavailable.
       const seen = new Map<string, Driver>()
-      ;(data.penalties ?? []).forEach((p: any) => {
-        if (p.driver && !seen.has(p.driver_id)) seen.set(p.driver_id, p.driver)
-      })
-      // Also pull drivers via licences endpoint if available
-      const licRes = await fetch(`/api/pitboss/licences?league_id=${l.id}`)
-      if (licRes.ok) {
-        const licData = await licRes.json()
-        ;(licData.licences ?? []).forEach((lic: any) => {
-          if (lic.driver && !seen.has(lic.driver_id)) seen.set(lic.driver_id, lic.driver)
+      const rosterRes = await fetch(`/api/pitboss/leagues/${l.id}/drivers`)
+      if (rosterRes.ok) {
+        const rosterData = await rosterRes.json()
+        ;(rosterData.drivers ?? []).forEach((d: any) => {
+          seen.set(d.id, {
+            id: d.id,
+            discord_username: d.discord_username,
+            display_name: d.display_name,
+            tier: null,
+          })
         })
+      }
+      if (seen.size === 0) {
+        const res = await fetch(`/api/pitboss/penalty-ledger/steward?league_id=${l.id}`)
+        const data = await res.json()
+        ;(data.penalties ?? []).forEach((p: any) => {
+          if (p.driver && !seen.has(p.driver_id)) seen.set(p.driver_id, p.driver)
+        })
+        const licRes = await fetch(`/api/pitboss/licences?league_id=${l.id}`)
+        if (licRes.ok) {
+          const licData = await licRes.json()
+          ;(licData.licences ?? []).forEach((lic: any) => {
+            if (lic.driver && !seen.has(lic.driver_id)) seen.set(lic.driver_id, lic.driver)
+          })
+        }
       }
       setLeagueDrivers(Array.from(seen.values()))
     } catch {
-      // non-fatal, steward can still manually enter
+      // non-fatal, steward can still enter rows manually or from a screenshot
     } finally {
       setLoadingDrivers(false)
     }
@@ -119,35 +157,50 @@ export function StewardResultsInner() {
       )
       const data = await res.json()
       const results: ExistingResult[] = data.results ?? []
+      setCleanestBonus(Number(data.cleanest_driver_bonus ?? 0))
       setExisting(results)
 
       if (results.length > 0) {
+        if (results[0].track && !track) setTrack(results[0].track)
         // Pre-populate rows from existing
         setRows(results.map(r => ({
-          driver_id:            r.driver_id,
-          driver:               r.driver,
-          qualifying_position:  r.qualifying_position,
-          finish_position:      r.finish_position,
-          dnf:                  r.dnf,
-          dnf_reason:           r.dnf_reason ?? '',
-          fastest_lap:          r.fastest_lap,
-          points_earned:        r.points_earned,
-          penalty_points_added: r.penalty_points_added,
+          driver_id:                  r.driver_id,
+          driver:                     r.driver,
+          qualifying_position:        r.qualifying_position,
+          finish_position:            r.finish_position,
+          dnf:                        r.dnf,
+          dnf_reason:                 r.dnf_reason ?? '',
+          fastest_lap:                r.fastest_lap,
+          cleanest_driver:            r.cleanest_driver ?? false,
+          points_earned:              r.points_earned,
+          penalty_points_added:       r.penalty_points_added,
+          sprint_qualifying_position: r.sprint_qualifying_position ?? null,
+          sprint_finish_position:     r.sprint_finish_position ?? null,
+          sprint_dnf:                 r.sprint_dnf ?? false,
+          sprint_fastest_lap:         r.sprint_fastest_lap ?? false,
+          sprint_points_earned:       r.sprint_points_earned ?? 0,
         })))
       } else {
         // Build blank rows from known drivers
         setRows(leagueDrivers.map(d => ({
-          driver_id:            d.id,
-          driver:               d,
-          qualifying_position:  null,
-          finish_position:      null,
-          dnf:                  false,
-          dnf_reason:           '',
-          fastest_lap:          false,
-          points_earned:        0,
-          penalty_points_added: 0,
+          driver_id:                  d.id,
+          driver:                     d,
+          qualifying_position:        null,
+          finish_position:            null,
+          dnf:                        false,
+          dnf_reason:                 '',
+          fastest_lap:                false,
+          cleanest_driver:            false,
+          points_earned:              0,
+          penalty_points_added:       0,
+          sprint_qualifying_position: null,
+          sprint_finish_position:     null,
+          sprint_dnf:                 false,
+          sprint_fastest_lap:         false,
+          sprint_points_earned:       0,
         })))
       }
+      setGridOpen(true)
     } catch (e: any) {
       setError(e.message)
     }
@@ -161,10 +214,107 @@ export function StewardResultsInner() {
     setRows(prev => [...prev, {
       driver_id: '', driver: null,
       qualifying_position: null, finish_position: null,
-      dnf: false, dnf_reason: '', fastest_lap: false,
+      dnf: false, dnf_reason: '', fastest_lap: false, cleanest_driver: false,
       points_earned: 0, penalty_points_added: 0,
+      sprint_qualifying_position: null, sprint_finish_position: null,
+      sprint_dnf: false, sprint_fastest_lap: false, sprint_points_earned: 0,
     }])
   }
+
+  // Reads the chosen screenshots (race, sprint or qualifying) with the vision
+  // reader and fills the matching rows. Nothing is saved here: the steward
+  // checks the rows and presses Save. Several pictures can be read in one go
+  // (for example qualifying, then the race); later pictures update the same rows.
+  async function readScreenshots() {
+    if (!league || imageFiles.length === 0) return
+    setReadingImage(true)
+    setError(null)
+    const notes: string[] = []
+    let updated = rows
+    const sessionLabel = (s: ScreenshotSession) =>
+      s === 'qualifying' ? 'Qualifying' : s === 'sprint' ? 'Sprint' : 'Race'
+
+    for (const file of imageFiles) {
+      try {
+        if (file.size > 3 * 1024 * 1024) {
+          throw new Error(`${file.name} is over 3 MB — use a smaller screenshot.`)
+        }
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result))
+          reader.onerror = () => reject(new Error(`Could not read ${file.name}.`))
+          reader.readAsDataURL(file)
+        })
+        const res = await fetch('/api/pitboss/results/screenshot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ league_id: league.id, image: dataUrl }),
+        })
+        let data: any = {}
+        try { data = await res.json() } catch { /* not JSON */ }
+        if (!res.ok) throw new Error(data.error ?? `Could not read ${file.name} (${res.status}).`)
+
+        const session = data.session as ScreenshotSession
+        const fills = (data.fills ?? []) as ScreenshotFill[]
+        const table = data.points_table as PointsTableData
+        const unmatched = (data.unmatched ?? []) as { name: string; position: number | null }[]
+
+        const next = [...updated]
+        for (const fill of fills) {
+          const idx = next.findIndex(r => r.driver_id === fill.driver_id)
+          if (idx >= 0) {
+            next[idx] = applyScreenshotFill(next[idx], fill, session, table)
+          } else {
+            const blank: ResultRow = {
+              driver_id: fill.driver_id,
+              driver: {
+                id: fill.driver_id,
+                discord_username: fill.driver_name,
+                display_name: fill.driver_name,
+                tier: null,
+              },
+              qualifying_position: null,
+              finish_position: null,
+              dnf: false,
+              dnf_reason: '',
+              fastest_lap: false,
+              cleanest_driver: false,
+              points_earned: 0,
+              penalty_points_added: 0,
+              sprint_qualifying_position: null,
+              sprint_finish_position: null,
+              sprint_dnf: false,
+              sprint_fastest_lap: false,
+              sprint_points_earned: 0,
+            }
+            next.push(applyScreenshotFill(blank, fill, session, table))
+          }
+        }
+        updated = next
+        const extra = unmatched.length
+          ? ` · ${unmatched.length} not matched (${unmatched.slice(0, 4).map(u => u.name).join(', ')}${unmatched.length > 4 ? '…' : ''})`
+          : ''
+        notes.push(`${sessionLabel(session)} screenshot: filled ${fills.length} driver${fills.length === 1 ? '' : 's'}${extra}.`)
+      } catch (err: any) {
+        notes.push(err?.message ?? `Could not read ${file.name}.`)
+      }
+    }
+
+    setRows(updated)
+    setImageNotes(notes)
+    setReadingImage(false)
+  }
+
+  // Blank roster rows and unfilled rows are not saved; a row must carry a
+  // finishing position, a grid position, a DNF, or a sprint result.
+  const hasResult = (r: ResultRow) =>
+    !!r.driver_id && (
+      r.finish_position != null ||
+      r.qualifying_position != null ||
+      r.dnf ||
+      r.sprint_finish_position != null ||
+      r.sprint_dnf
+    )
 
   async function handleSave() {
     if (!league || !season || !round) return
@@ -172,48 +322,61 @@ export function StewardResultsInner() {
     setSaved(false)
     setError(null)
 
-    const validRows = rows.filter(r => r.driver_id)
+    const validRows = rows.filter(hasResult)
+    const rowPayload = (r: ResultRow) => ({
+      driver_id:                  r.driver_id,
+      qualifying_position:        r.qualifying_position,
+      finish_position:            r.finish_position,
+      dnf:                        r.dnf,
+      dnf_reason:                 r.dnf_reason || null,
+      fastest_lap:                r.fastest_lap,
+      cleanest_driver:            r.cleanest_driver,
+      points_earned:              r.points_earned,
+      penalty_points_added:       r.penalty_points_added,
+      sprint_qualifying_position: r.sprint_qualifying_position,
+      sprint_finish_position:     r.sprint_finish_position,
+      sprint_dnf:                 r.sprint_dnf,
+      sprint_fastest_lap:         r.sprint_fastest_lap,
+      sprint_points_earned:       r.sprint_points_earned,
+    })
 
     try {
-      if (existing.length > 0) {
-        // Update each existing result
-        await Promise.all(
-          validRows.map(r => {
-            const match = existing.find(e => e.driver_id === r.driver_id)
-            if (!match) return Promise.resolve()
-            return fetch('/api/pitboss/results', {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                result_id:            match.id,
-                league_id:            league.id,
-                finish_position:      r.finish_position,
-                qualifying_position:  r.qualifying_position,
-                dnf:                  r.dnf,
-                dnf_reason:           r.dnf_reason || null,
-                fastest_lap:          r.fastest_lap,
-                points_earned:        r.points_earned,
-                penalty_points_added: r.penalty_points_added,
-                track:                track || null,
-              }),
-            })
-          })
-        )
-      } else {
+      const updates = validRows.filter(r => existing.some(e => e.driver_id === r.driver_id))
+      const additions = validRows.filter(r => !existing.some(e => e.driver_id === r.driver_id))
+
+      for (const r of updates) {
+        const match = existing.find(e => e.driver_id === r.driver_id)!
+        const res = await fetch('/api/pitboss/results', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            result_id: match.id,
+            league_id: league.id,
+            track: track || null,
+            ...rowPayload(r),
+          }),
+        })
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}))
+          throw new Error(data.error ?? 'Failed to update results')
+        }
+      }
+
+      if (additions.length > 0) {
         const res = await fetch('/api/pitboss/results', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             league_id: league.id,
-            rows: validRows.map(r => ({
-              ...r,
+            rows: additions.map(r => ({
+              ...rowPayload(r),
               season,
               round: parseInt(round),
               track: track || null,
             })),
           }),
         })
-        const data = await res.json()
+        const data = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(data.error ?? 'Failed to save results')
       }
       setSaved(true)
@@ -240,7 +403,10 @@ export function StewardResultsInner() {
     <main className="min-h-screen bg-rise-black px-4 py-8 pb-24">
       <button
         onClick={() => {
-          if (rows.length > 0) { setRows([]); setExisting([]) }
+          if (gridOpen) {
+            setRows([]); setExisting([]); setGridOpen(false)
+            setImageFiles([]); setImageNotes([])
+          }
           else if (league) { setLeague(null) }
           else router.back()
         }}
@@ -285,7 +451,7 @@ export function StewardResultsInner() {
       )}
 
       {/* Round picker */}
-      {league && rows.length === 0 && (
+      {league && !gridOpen && (
         <div className="space-y-3">
           <div>
             <label className="text-xs text-white/40 mb-1 block uppercase tracking-widest">Season</label>
@@ -327,13 +493,50 @@ export function StewardResultsInner() {
       )}
 
       {/* Results grid */}
-      {league && rows.length > 0 && (
+      {league && gridOpen && (
         <>
           <div className="mb-3 flex items-center justify-between">
             <p className="text-xs text-white/40 uppercase tracking-widest">
               {isEditing ? 'Editing' : 'New'} · S{season} R{round}{track ? ` · ${track}` : ''}
             </p>
-            <p className="text-xs text-white/30">{rows.filter(r => r.driver_id).length} drivers</p>
+            <p className="text-xs text-white/30">{rows.filter(hasResult).length} drivers</p>
+          </div>
+
+          <div className="mb-4 rounded-2xl border border-white/10 bg-white/5 p-4 space-y-3">
+            <div>
+              <p className="text-white text-sm font-bold">Import from screenshot</p>
+              <p className="text-white/40 text-xs mt-0.5">
+                Upload a race, sprint or qualifying results screen. It fills every driver it can match. Check the rows before you save.
+              </p>
+            </div>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              multiple
+              onChange={e => {
+                setImageFiles(Array.from(e.target.files ?? []))
+                setImageNotes([])
+              }}
+              className="w-full text-xs text-white/60 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-white"
+            />
+            {imageFiles.length > 0 && (
+              <button
+                onClick={readScreenshots}
+                disabled={readingImage}
+                className="w-full py-2.5 rounded-xl border border-rise-red/60 text-rise-red text-xs font-bold disabled:opacity-40 active:scale-95 transition-transform"
+              >
+                {readingImage
+                  ? 'Reading screenshot…'
+                  : `Read ${imageFiles.length === 1 ? 'screenshot' : `${imageFiles.length} screenshots`}`}
+              </button>
+            )}
+            {imageNotes.length > 0 && (
+              <ul className="space-y-1">
+                {imageNotes.map((note, i) => (
+                  <li key={i} className="text-xs text-white/60">• {note}</li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="space-y-2 mb-6">
@@ -400,6 +603,24 @@ export function StewardResultsInner() {
                         className="w-full rounded-lg bg-white/10 border border-white/10 text-white text-sm px-2 py-1"
                       />
                     </div>
+                    <div>
+                      <label className="text-[10px] text-white/30 block mb-0.5">Sprint Pos</label>
+                      <input
+                        type="number" min={1}
+                        value={row.sprint_finish_position ?? ''}
+                        onChange={e => updateRow(idx, { sprint_finish_position: parseInt(e.target.value) || null })}
+                        className="w-full rounded-lg bg-white/10 border border-white/10 text-white text-sm px-2 py-1"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-white/30 block mb-0.5">Sprint Pts</label>
+                      <input
+                        type="number" min={0}
+                        value={row.sprint_points_earned}
+                        onChange={e => updateRow(idx, { sprint_points_earned: parseFloat(e.target.value) || 0 })}
+                        className="w-full rounded-lg bg-white/10 border border-white/10 text-white text-sm px-2 py-1"
+                      />
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-4">
@@ -420,6 +641,24 @@ export function StewardResultsInner() {
                         className="accent-rise-red"
                       />
                       Fastest Lap
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-white/50">
+                      <input
+                        type="checkbox"
+                        checked={row.cleanest_driver}
+                        onChange={e => {
+                          const checked = e.target.checked
+                          const delta = checked ? cleanestBonus : -cleanestBonus
+                          updateRow(idx, {
+                            cleanest_driver: checked,
+                            ...(!row.dnf && cleanestBonus
+                              ? { points_earned: Math.max(0, Math.round((row.points_earned + delta) * 1000) / 1000) }
+                              : {}),
+                          })
+                        }}
+                        className="accent-rise-red"
+                      />
+                      Cleanest Driver
                     </label>
                   </div>
 
@@ -445,7 +684,7 @@ export function StewardResultsInner() {
 
           <button
             onClick={handleSave}
-            disabled={submitting || rows.filter(r => r.driver_id).length === 0}
+            disabled={submitting || rows.filter(hasResult).length === 0}
             className="w-full py-3 rounded-xl bg-rise-red text-white font-bold disabled:opacity-40 active:scale-95 transition-transform"
           >
             {submitting ? 'Saving…' : isEditing ? 'Update Results' : 'Save Results'}
