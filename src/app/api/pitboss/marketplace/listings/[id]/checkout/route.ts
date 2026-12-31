@@ -9,6 +9,7 @@ import {
   platformFeeCents,
 } from '@/lib/pitboss/marketplace'
 import { stripePost } from '@/lib/pitboss/marketplace-stripe'
+import { getDriverEmail } from '@/lib/pitboss/marketplace-email'
 
 export const dynamic = 'force-dynamic'
 
@@ -79,6 +80,10 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
   // fee. No transfer_data means Rise OS does not take on seller losses.
   const feeCents = platformFeeCents(listing.price_cents, getPlatformFeePercent())
   const currency = listing.currency || MARKETPLACE_DEFAULT_CURRENCY
+  // Stripe emails the buyer a receipt when receipt_email is set on a live
+  // payment, even if the seller's email settings are off. Checkout pre-fills
+  // the same address so the buyer and the receipt use one email.
+  const buyerEmail = await getDriverEmail(admin, driver.id)
 
   let session: { id: string; url: string | null }
   try {
@@ -86,6 +91,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
       'checkout/sessions',
       {
         mode: 'payment',
+        ...(buyerEmail ? { customer_email: buyerEmail } : {}),
         success_url: `${appUrl}/pitboss/marketplace/${listing.id}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${appUrl}/pitboss/marketplace/${listing.id}?checkout=cancelled`,
         line_items: [
@@ -101,6 +107,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
         metadata,
         payment_intent_data: {
           metadata,
+          ...(buyerEmail ? { receipt_email: buyerEmail } : {}),
           ...(feeCents > 0 ? { application_fee_amount: feeCents } : {}),
         },
       },

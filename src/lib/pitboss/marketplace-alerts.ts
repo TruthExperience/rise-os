@@ -5,7 +5,8 @@
 // an email when RESEND_API_KEY is set (see marketplace-email.ts). A unique
 // index on (driver_id, purchase_id, kind) lets the webhook and the checkout
 // confirm route both notify without duplicate notices or duplicate emails:
-// only the call that actually inserts the row sends the email.
+// only the call that actually inserts the row sends the email. The buyer
+// receipt alert skips the Resend email because Stripe emails the receipt.
 
 import { createAdminClient } from '@/lib/supabase/server'
 import { formatMarketplacePrice } from './marketplace'
@@ -41,6 +42,8 @@ export async function createMarketplaceAlert(
     title: string
     body: string
     linkPath?: string
+    // Set false to keep the alert in the app and skip the Resend email.
+    email?: boolean
   }
 ) {
   const { data, error } = await admin
@@ -64,6 +67,7 @@ export async function createMarketplaceAlert(
   }
   // The alert already existed (webhook and confirm both fired). Do not email twice.
   if (!data || data.length === 0) return
+  if (input.email === false) return
 
   await sendMarketplaceAlertEmail(admin, {
     driverId: input.driverId,
@@ -109,6 +113,8 @@ export async function notifySalePaid(admin: Admin, purchase: AlertPurchase) {
     title: 'Purchase receipt',
     body: `Your payment of ${price} for "${title}" went through.`,
     linkPath: `/pitboss/marketplace/${purchase.listing_id}`,
+    // Stripe sends the official receipt email to the buyer at checkout.
+    email: false,
   })
 }
 
