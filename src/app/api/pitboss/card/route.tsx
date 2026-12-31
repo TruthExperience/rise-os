@@ -680,6 +680,7 @@ export async function GET(req: NextRequest) {
 
     if (hybrid) {
       return renderCheckinBoard({
+        logo: await logoData(league?.logo_url),
         seriesName: hybrid.seriesName,
         division,
         roundTitle: roundTitle ?? `${leagueName} check-in`,
@@ -979,8 +980,27 @@ export async function GET(req: NextRequest) {
           background: "#07070b",
           color: "#ffffff",
           padding: 28,
+          position: "relative",
+          overflow: "hidden",
         }}
       >
+        {logo ? (
+          // League logo watermark behind the rows. Kept faint so names and
+          // numbers stay readable.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logo}
+            width={760}
+            height={760}
+            style={{
+              position: "absolute",
+              left: Math.round((W - 760) / 2),
+              top: Math.round((height - 760) / 2),
+              opacity: 0.07,
+              objectFit: "contain",
+            }}
+          />
+        ) : null}
         <div style={{ display: "flex", alignItems: "center", height: 144, marginBottom: 28 }}>
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
