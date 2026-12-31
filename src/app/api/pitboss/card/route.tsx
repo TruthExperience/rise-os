@@ -7,7 +7,7 @@ import { ImageResponse } from "next/og";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { verifyCard, type CardKind } from "@/lib/discord/card-url";
-import { loadDriverLabels, labelFull } from "@/lib/discord/driver-labels";
+import { loadDriverLabels, labelPlain } from "@/lib/discord/driver-labels";
 import { computeExtraStats } from "@/lib/pitboss/driver-stats";
 import { standingsThrough } from "@/lib/pitboss/standings-through";
 import { scopeToDivision } from "@/lib/discord/division-label";
@@ -33,6 +33,15 @@ const KINDS: CardKind[] = ["race", "sprint", "quali", "drivers", "teams", "stats
 type Line = { pos: string; name: string; sub: string; right: string; gap?: string };
 
 const num = (v: unknown) => String(Number(v ?? 0));
+
+// Satori fetches every emoji glyph from a remote CDN (jsDelivr) while it
+// renders. A card with a flag on every driver asks for about twenty files at
+// once; if one fetch fails the whole render fails, the route returns 500 and
+// Discord shows an embed with no image. Card text is therefore stripped of
+// emoji before it is laid out.
+const EMOJI_RE = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u{FE0F}\u{200D}\u{20E3}]/gu;
+const noEmoji = (value: unknown) =>
+  String(value ?? "").replace(EMOJI_RE, "").replace(/\s+/g, " ").trim();
 
 const fmtLap = (s: unknown) => {
   if (s == null) return "";
@@ -186,6 +195,7 @@ export async function GET(req: NextRequest) {
   const supabase = createAdminClient();
   const pb = supabase.schema("pitboss");
   const { data: league } = await pb.from("leagues").select("name, logo_url").eq("id", leagueId).single();
+  const leagueName = noEmoji(league?.name ?? "League");
 
   // ---- Track map ----------------------------------------------------------
   // Small circuit outline for the text check-in card. The URL carries the
@@ -205,7 +215,7 @@ export async function GET(req: NextRequest) {
     if (!roundRow || !map) {
       return NextResponse.json({ error: "No track map for this circuit" }, { status: 404 });
     }
-    const circuit = (roundRow.circuit ?? roundRow.name ?? "Circuit").trim();
+    const circuit = noEmoji(roundRow.circuit ?? roundRow.name ?? "Circuit");
     const label = circuit.length > 46 ? `${circuit.slice(0, 45)}…` : circuit;
     const scale = Math.min(300 / map.width, 230 / map.height);
     const mapW = Math.round(map.width * scale);
@@ -250,10 +260,7 @@ export async function GET(req: NextRequest) {
             <div style={{ fontSize: 18, color: "#8b93a1", letterSpacing: 3 }}>CIRCUIT MAP</div>
             <div style={{ fontSize: 46, fontWeight: 800, marginTop: 12 }}>{label}</div>
             <div style={{ display: "flex", alignItems: "center", marginTop: 16 }}>
-              {roundRow.flag_emoji ? (
-                <div style={{ display: "flex", fontSize: 28, marginRight: 12 }}>{roundRow.flag_emoji}</div>
-              ) : null}
-              <div style={{ fontSize: 24, color: "#b8bfcc" }}>{roundRow.country ?? ""}</div>
+              <div style={{ fontSize: 24, color: "#b8bfcc" }}>{noEmoji(roundRow.country ?? "")}</div>
             </div>
           </div>
         </div>
@@ -315,7 +322,7 @@ export async function GET(req: NextRequest) {
     const height = HEAD + rows * CELL_H + PAD;
     const logos = await Promise.all(teams.map((t) => fetchTeamLogo(t.logo_url)));
     const label = (t: { name: string; abbreviation: string | null }) => {
-      const raw = (t.abbreviation || t.name || "").trim();
+      const raw = noEmoji(t.abbreviation || t.name || "");
       return raw.length > 22 ? `${raw.slice(0, 21)}…` : raw;
     };
 
@@ -483,7 +490,7 @@ export async function GET(req: NextRequest) {
         teams.forEach((t, i) => logoByTeamName.set(t.name, logos[i] ?? null));
         const entries = rows.map((r) => {
           const driver = r.drivers as any;
-          const name = String(driver?.display_name || driver?.discord_username || "Driver").trim();
+          const name = noEmoji(driver?.display_name || driver?.discord_username || "Driver");
           const team = teamByDriver.get(r.driver_id as string) ?? "No team";
           return { name, team, logo: logoByTeamName.get(team) ?? null, status: String(r.status) };
         });
@@ -493,7 +500,7 @@ export async function GET(req: NextRequest) {
           entries
             .filter((e) => e.status === status)
             .sort(byTeamName)
-            .map((e) => ({ name: e.name, team: e.team, logo: e.logo }));
+            .map((e) => ({ name: noEmoji(e.name), team: noEmoji(e.team), logo: e.logo }));
 
         // The card shows three responses. A row in any other status (an old
         // tentative row that the migration has not swept yet) still counts as
@@ -569,7 +576,7 @@ export async function GET(req: NextRequest) {
         const pendingName = new Map<string, string>(
           ((pendingDrivers ?? []) as any[]).map((d) => [
             d.id,
-            String(d.display_name || d.discord_username || "Driver").trim(),
+            noEmoji(d.display_name || d.discord_username || "Driver"),
           ])
         );
         const notAnswered: BoardLine[] = pendingIds
@@ -577,14 +584,18 @@ export async function GET(req: NextRequest) {
             const franchiseId = seatTeam.get(id) ?? null;
             const team =
               (franchiseId ? allTeamNameById.get(franchiseId) : undefined) ?? "No team";
-            return { name: pendingName.get(id) ?? "Driver", team, logo: logoByTeamName.get(team) ?? null };
+            return {
+              name: noEmoji(pendingName.get(id) ?? "Driver"),
+              team: noEmoji(team),
+              logo: logoByTeamName.get(team) ?? null,
+            };
           })
           .sort(byTeamName);
 
         const countByTeam = new Map<string, number>();
         for (const e of entries) countByTeam.set(e.team, (countByTeam.get(e.team) ?? 0) + 1);
         const strip: BoardTeam[] = teams.map((t, i) => ({
-          name: t.name,
+          name: noEmoji(t.name),
           logo: logos[i],
           count: countByTeam.get(t.name) ?? 0,
         }));
@@ -657,7 +668,7 @@ export async function GET(req: NextRequest) {
         const seriesLabel = (
           (divisionRow as { series_label?: string | null }).series_label ?? ""
         ).trim();
-        const seriesName = [league?.name ?? "League", seriesLabel].filter(Boolean).join(" ");
+        const seriesName = noEmoji([league?.name ?? "League", seriesLabel].filter(Boolean).join(" "));
 
         hybrid = {
           seriesName,
@@ -666,27 +677,27 @@ export async function GET(req: NextRequest) {
           reserve,
           noAnswer: notAnswered,
           teams: strip,
-          circuit: roundRow.circuit ?? null,
-          country: roundRow.country ?? null,
-          flag: roundRow.flag_emoji ?? null,
+          circuit: noEmoji(roundRow.circuit ?? "") || null,
+          country: noEmoji(roundRow.country ?? "") || null,
+          flag: null,
           trackMap: trackMapFor(roundRow.circuit),
-          weather: post?.weather_text || "TBC",
-          lineup: post?.lineup_text || `Division ${division ?? "—"}`,
+          weather: noEmoji(post?.weather_text || "TBC"),
+          lineup: noEmoji(post?.lineup_text || `Division ${division ?? "—"}`),
           // ping_delivery is stored as raw mentions ("<@&123>"); the header
           // cell shows the role names, or "Role ping" when the lookup fails.
           reminders: await (async () => {
             const raw = (post?.ping_delivery || "Channel only").trim();
             if (/<@&\d+>/.test(raw)) {
               const names = await roleNames(leagueId, raw);
-              return names.length > 0 ? names.join(", ") : "Role ping";
+              return names.length > 0 ? noEmoji(names.join(", ")) : "Role ping";
             }
             if (/<@!?\d+>/.test(raw)) return "Member ping";
-            return raw;
+            return noEmoji(raw);
           })(),
           raceStart: timing(raceMs, "Started"),
           checkinCloses: timing(lockMs, "Locked"),
         };
-        roundTitle = `🏁 Round ${roundRow.round_number ?? "—"} · ${roundRow.country ?? roundRow.name}`;
+        roundTitle = noEmoji(`Round ${roundRow.round_number ?? "—"} · ${roundRow.country ?? roundRow.name}`);
       }
     }
 
@@ -694,7 +705,7 @@ export async function GET(req: NextRequest) {
       return renderCheckinBoard({
         seriesName: hybrid.seriesName,
         division,
-        roundTitle: roundTitle ?? `${league?.name ?? "League"} check-in`,
+        roundTitle: roundTitle ?? `${leagueName} check-in`,
         circuit: hybrid.circuit,
         country: hybrid.country,
         flag: hybrid.flag,
@@ -728,7 +739,7 @@ export async function GET(req: NextRequest) {
           <div style={{ display: "flex", flexDirection: "column", height: HEAD, marginBottom: 0 }}>
             <div style={{ fontSize: 20, color: "#8b93a1", letterSpacing: 2 }}>CHECK-IN</div>
             <div style={{ fontSize: 40, fontWeight: 700, marginTop: 6 }}>
-              {league?.name ?? "League"}
+              {leagueName}
             </div>
             <div style={{ fontSize: 22, color: "#9aa4b2", marginTop: 4 }}>Division {division}</div>
           </div>
@@ -823,7 +834,7 @@ export async function GET(req: NextRequest) {
               <img src={logo} width={112} height={112} style={{ borderRadius: 56, marginRight: 28 }} />
             ) : null}
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <div style={{ display: "flex", fontSize: 40, fontWeight: 800 }}>{league?.name ?? "League"}</div>
+              <div style={{ display: "flex", fontSize: 40, fontWeight: 800 }}>{leagueName}</div>
               <div style={{ display: "flex", fontSize: 22, color: "#e8284a", letterSpacing: 2, marginTop: 8 }}>
                 {kind === "stats" ? "DRIVER STATS" : "DRIVER STATS · FINISH & QUALIFYING"}
               </div>
@@ -863,7 +874,7 @@ export async function GET(req: NextRequest) {
                     {i + 1}
                   </div>
                   <div style={{ display: "flex", width: NAME_W, fontSize: 23, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", paddingRight: 12 }}>
-                    {labelFull(labels[r.driver_id])}
+                    {noEmoji(labelPlain(labels[r.driver_id]))}
                   </div>
                   {cols.map(([key, , w]) => (
                     <div
@@ -911,10 +922,12 @@ export async function GET(req: NextRequest) {
       .limit(500);
     const ids = [...new Set((rows ?? []).map((r: any) => r.driver_id))];
     const labels = await loadDriverLabels(pb, leagueId, ids as string[]);
-    const names = Object.fromEntries(Object.entries(labels).map(([id, l]) => [id, labelFull(l)]));
+    const names = Object.fromEntries(
+      Object.entries(labels).map(([id, l]) => [id, noEmoji(labelPlain(l))])
+    );
     const track = (rows ?? []).find((r: any) => r.track)?.track;
     title = kind === "race" ? "RACE RESULTS" : kind === "sprint" ? "SPRINT RESULTS" : "QUALIFYING";
-    subtitle = `Season ${season} · Round ${roundNum}${track ? ` · ${track}` : ""}`;
+    subtitle = noEmoji(`Season ${season} · Round ${roundNum}${track ? ` · ${track}` : ""}`);
 
     const list = [...(rows ?? [])]
       .filter((r: any) =>
@@ -1007,7 +1020,9 @@ export async function GET(req: NextRequest) {
             ).data;
       const ids = (live ?? []).map((r: any) => r.driver_id);
       const labels = await loadDriverLabels(pb, leagueId, ids as string[]);
-      const names = Object.fromEntries(Object.entries(labels).map(([id, l]) => [id, labelFull(l)]));
+      const names = Object.fromEntries(
+        Object.entries(labels).map(([id, l]) => [id, noEmoji(labelPlain(l))])
+      );
       title = "DRIVERS' CHAMPIONSHIP";
       lines = [...(live ?? [])].sort(byPoints).map((r: any, i: number) => ({
         pos: String(i + 1),
@@ -1030,7 +1045,7 @@ export async function GET(req: NextRequest) {
       const { data: teams } = ids.length
         ? await supabase.schema("rise_os").from("franchises").select("id, name").in("id", ids)
         : { data: [] as any[] };
-      const names = Object.fromEntries((teams ?? []).map((t: any) => [t.id, t.name]));
+      const names = Object.fromEntries((teams ?? []).map((t: any) => [t.id, noEmoji(t.name)]));
       title = "CONSTRUCTORS' CHAMPIONSHIP";
       lines = [...(live ?? [])].sort(byPoints).map((r: any, i: number) => ({
         pos: String(i + 1),
@@ -1068,7 +1083,7 @@ export async function GET(req: NextRequest) {
             <img src={logo} width={112} height={112} style={{ borderRadius: 56, marginRight: 28 }} />
           ) : null}
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ display: "flex", fontSize: 40, fontWeight: 800 }}>{league?.name ?? "League"}</div>
+            <div style={{ display: "flex", fontSize: 40, fontWeight: 800 }}>{leagueName}</div>
             <div style={{ display: "flex", fontSize: 22, color: "#e8284a", letterSpacing: 2, marginTop: 8 }}>
               {title}
             </div>
