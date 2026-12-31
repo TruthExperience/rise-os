@@ -1284,6 +1284,32 @@ const GAMERTAGS_COMMAND = {
   ],
 };
 
+// /marketplace browse | purchases | sales. Handlers live in
+// src/lib/discord/commands/marketplace.ts. The marketplace is global, so the
+// handlers are registered with { leagueOptional: true } and work in any
+// server or DM with the bot.
+const MARKETPLACE_COMMAND = {
+  name: "marketplace",
+  description: "Browse the Setup Marketplace and see your purchases and sales",
+  options: [
+    {
+      type: 1,
+      name: "browse",
+      description: "List setups for sale in the marketplace",
+    },
+    {
+      type: 1,
+      name: "purchases",
+      description: "Show your recent marketplace purchases",
+    },
+    {
+      type: 1,
+      name: "sales",
+      description: "Show your recent marketplace sales",
+    },
+  ],
+};
+
 // The racing set, in the order it is registered and reported. Exported so the
 // definitions can be validated (and diffed against Discord) without a request:
 // .tmp-run/validate-commands.mjs runs commandListProblems() over it.
@@ -1301,6 +1327,7 @@ export const PITBOSS_COMMANDS: DiscordCommandDefinition[] = [
   DIVISION_COMMAND,
   CAP_COMMAND,
   WALLET_COMMAND,
+  MARKETPLACE_COMMAND,
   ROSTER_COMMAND,
   STANDINGS_COMMAND,
   GAMERTAGS_COMMAND,

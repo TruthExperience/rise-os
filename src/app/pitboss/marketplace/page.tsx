@@ -409,6 +409,12 @@ export default function MarketplacePage() {
             </div>
           )}
           {payoutError && <p className="text-red-400 text-xs mt-2">{payoutError}</p>}
+          <Link
+            href="/pitboss/marketplace/payouts"
+            className="mt-3 inline-block text-xs font-semibold text-[#E8284A] underline"
+          >
+            Payout and tax details
+          </Link>
         </div>
 
         {/* Purchases */}
