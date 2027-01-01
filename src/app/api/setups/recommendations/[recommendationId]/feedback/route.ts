@@ -147,7 +147,7 @@ export async function POST(
   const { data: rec, error: recErr } = await supabaseAdmin
     .schema('pitboss')
     .from('setup_recommendations')
-    .select('id, league_id, car_class_id, track_id, conditions, session_type, driver_id, generated_setup, rationale, confidence, baseline_used, model, car_team_id, career_driver_id')
+    .select('id, league_id, car_class_id, track_id, conditions, session_type, driver_id, generated_setup, rationale, confidence, baseline_used, model, car_team_id, career_driver_id, test_plan, test_plan_results')
     .eq('id', recommendationId)
     .single();
 
@@ -401,7 +401,7 @@ export async function POST(
     ? collectBlockedParcFerme(llmResult.parc_ferme_held_back, parcFermePlan?.blocked ?? [])
     : [];
   type EffectiveAdjustment = ValidatedAdjustment & { reason: string };
-  const effective: EffectiveAdjustment[] = parcFermePlan
+  const feedbackEffective: EffectiveAdjustment[] = parcFermePlan
     ? parcFermePlan.adjustments.map((a) => {
         const source = validated.find((v) => v.param_key === a.param_key);
         return {
@@ -423,7 +423,76 @@ export async function POST(
         reason: plan.adjustment.reason,
         confidence: plan.source ? plan.source.confidence : 'medium',
       }));
+
+  // 6c. Test plan results: the driver marked each step of the test plan as
+  //     kept or reverted after the next run.
+  //     Kept: the tested value stays in the new setup, unless the new feedback
+  //     already moved the slider to it.
+  //     Reverted: a new feedback move in the same direction is dropped, since
+  //     that change was already tried and reverted.
+  const storedTestPlan: Array<{ param_key: string; from: number; to: number }> = [];
+  if (Array.isArray(rec.test_plan)) {
+    for (const step of rec.test_plan as unknown[]) {
+      if (!step || typeof step !== 'object') continue;
+      const s = step as Record<string, unknown>;
+      if (typeof s.param_key !== 'string') continue;
+      if (typeof s.from !== 'number' || !Number.isFinite(s.from)) continue;
+      if (typeof s.to !== 'number' || !Number.isFinite(s.to)) continue;
+      storedTestPlan.push({ param_key: s.param_key, from: s.from, to: s.to });
+    }
+  }
+  const testPlanStepByKey = new Map(storedTestPlan.map((s) => [s.param_key, s]));
+  const testPlanOutcomeByKey = new Map<string, 'kept' | 'reverted'>();
+  if (Array.isArray(rec.test_plan_results)) {
+    for (const result of rec.test_plan_results as unknown[]) {
+      if (!result || typeof result !== 'object') continue;
+      const r = result as Record<string, unknown>;
+      if (typeof r.param_key !== 'string') continue;
+      if (!testPlanStepByKey.has(r.param_key)) continue;
+      if (r.outcome !== 'kept' && r.outcome !== 'reverted') continue;
+      testPlanOutcomeByKey.set(r.param_key, r.outcome);
+    }
+  }
+
+  const testPlanNotes: string[] = [];
+  const keptFeedbackMoves = feedbackEffective.filter((adj) => {
+    if (testPlanOutcomeByKey.get(adj.param_key) !== 'reverted') return true;
+    const step = testPlanStepByKey.get(adj.param_key);
+    if (!step) return true;
+    const stepDirection = Math.sign(step.to - step.from);
+    if (stepDirection === 0 || Math.sign(adj.delta) !== stepDirection) return true;
+    testPlanNotes.push(
+      `Reverted test plan step ${setupParamLabel(adj.param_key)} (${step.from} → ${step.to}): the new feedback asked for the same direction, so that move was dropped.`
+    );
+    return false;
+  });
+  const keptTestPlanMoves: EffectiveAdjustment[] = [];
+  for (const step of storedTestPlan) {
+    if (testPlanOutcomeByKey.get(step.param_key) !== 'kept') continue;
+    if (!movableKeySet.has(step.param_key)) continue;
+    const range = rangeByKey.get(step.param_key);
+    if (!range) continue;
+    const { min, max } = resolveBounds(range, overrideByKey.get(step.param_key));
+    const before = generatedSetup[step.param_key];
+    if (typeof before !== 'number' || !Number.isFinite(before)) continue;
+    const target = Math.min(max, Math.max(min, step.to));
+    const delta = Number((target - before).toFixed(2));
+    if (delta === 0) continue;
+    keptTestPlanMoves.push({
+      param_key: step.param_key,
+      delta,
+      reason: `Test plan change kept after the last run (${setupParamLabel(step.param_key)} ${step.from} → ${step.to}).`,
+      confidence: 'high',
+    });
+    testPlanNotes.push(
+      `Kept test plan step ${setupParamLabel(step.param_key)}: ${before} → ${target}.`
+    );
+  }
+  const effective: EffectiveAdjustment[] = [...keptFeedbackMoves, ...keptTestPlanMoves];
   const planned = effective;
+  if (testPlanNotes.length > 0) {
+    llmResult.summary = `${llmResult.summary ?? ''} ${testPlanNotes.join(' ')}`.trim();
+  }
   const blockedSummary = parcFermeOn && parcFermeBlocked.length > 0
     ? summaryForBlockedParcFerme(parcFermeBlocked, planned.length)
     : '';
@@ -674,6 +743,13 @@ export async function POST(
         model: llmResult.model,
         provider: llmResult.provider,
         ...(validatorViolations.length > 0 ? { validator_violations: validatorViolations } : {}),
+        ...(testPlanOutcomeByKey.size > 0
+          ? {
+              test_plan_results: Array.from(testPlanOutcomeByKey.entries()).map(
+                ([param_key, outcome]) => ({ param_key, outcome })
+              ),
+            }
+          : {}),
       },
       resulting_recommendation_id:  newRec.id,
     })

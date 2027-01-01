@@ -153,10 +153,24 @@ export interface GeneratedRecommendation {
    */
   test_plan?: TestPlanStep[] | null;
   /**
+   * The driver's kept/reverted marks for the test plan steps after the next
+   * run. Null when nothing is marked.
+   */
+  test_plan_results?: TestPlanResult[] | null;
+  /**
    * Each telemetry setup ranked by its fastest lap, with the time gap to the
    * best setup. Empty when no telemetry setups exist.
    */
   ranked_setups?: RankedTelemetrySetup[] | null;
+}
+
+export type TestPlanResultOutcome = 'kept' | 'reverted';
+
+export interface TestPlanResult {
+  param_key: string;
+  outcome: TestPlanResultOutcome;
+  /** ISO time the driver marked this step. */
+  marked_at: string;
 }
 
 export interface TestPlanStep {
@@ -167,6 +181,48 @@ export interface TestPlanStep {
   to: number;
   /** The measured reason this value is worth trying. */
   reason: string;
+}
+
+/**
+ * Turn the driver's kept/reverted test plan marks into past-feedback notes.
+ * A kept step asks for the step's direction (high confidence); a reverted
+ * step asks for the opposite direction (medium confidence) so the generator
+ * stops proposing a change the driver undid. Steps with equal from/to or
+ * unknown keys produce no note.
+ */
+export function testPlanResultAdjustments(
+  testPlan: unknown,
+  results: unknown
+): TrackFeedbackNote[] {
+  if (!Array.isArray(testPlan) || !Array.isArray(results)) return [];
+  const steps = new Map<string, { from: number; to: number }>();
+  for (const step of testPlan) {
+    if (!step || typeof step !== 'object') continue;
+    const s = step as Record<string, unknown>;
+    if (typeof s.param_key !== 'string') continue;
+    if (typeof s.from !== 'number' || !Number.isFinite(s.from)) continue;
+    if (typeof s.to !== 'number' || !Number.isFinite(s.to)) continue;
+    steps.set(s.param_key, { from: s.from, to: s.to });
+  }
+  const notes: TrackFeedbackNote[] = [];
+  const seen = new Set<string>();
+  for (const result of results) {
+    if (!result || typeof result !== 'object') continue;
+    const r = result as Record<string, unknown>;
+    if (typeof r.param_key !== 'string' || seen.has(r.param_key)) continue;
+    if (r.outcome !== 'kept' && r.outcome !== 'reverted') continue;
+    const step = steps.get(r.param_key);
+    if (!step) continue;
+    const delta = Number((step.to - step.from).toFixed(2));
+    if (delta === 0) continue;
+    seen.add(r.param_key);
+    notes.push({
+      param_key: r.param_key,
+      delta: r.outcome === 'kept' ? delta : -delta,
+      confidence: r.outcome === 'kept' ? 'high' : 'medium',
+    });
+  }
+  return notes;
 }
 
 export interface RankedTelemetrySetup {
