@@ -67,6 +67,15 @@ interface HistoryResponse {
 const FM_BIAS_ORDER: FmBiasKey[] = ['oversteer', 'braking', 'cornering', 'traction', 'straights']
 const FEEDBACK_OPTIONS: FmFeedbackValue[] = ['optimal', 'great', 'good', 'bad']
 
+// Driver slots: 1-2 are the two main drivers, 3-12 are up to ten affiliates.
+const MAIN_DRIVER_SLOTS = 2
+const AFFILIATE_SLOTS = 10
+const TOTAL_DRIVER_SLOTS = MAIN_DRIVER_SLOTS + AFFILIATE_SLOTS
+
+function driverSlotLabel(slot: number): string {
+  return slot <= MAIN_DRIVER_SLOTS ? `Driver ${slot}` : `Affiliate ${slot - MAIN_DRIVER_SLOTS}`
+}
+
 const FEEDBACK_LABELS: Record<FmFeedbackValue, string> = {
   optimal: 'Optimal',
   great: 'Great',
@@ -167,7 +176,7 @@ function CopySetupButton({ text, className = '' }: { text: string; className?: s
 // ─── Per-driver lane state ──────────────────────────────────────────────
 
 interface LaneState {
-  slot: 1 | 2
+  slot: number
   driverName: string
   started: boolean
   calculating: boolean
@@ -189,7 +198,7 @@ interface LaneState {
   resetError: string
 }
 
-function emptyLane(slot: 1 | 2): LaneState {
+function emptyLane(slot: number): LaneState {
   return {
     slot,
     driverName: '',
@@ -247,15 +256,20 @@ export default function FmSetupsPage() {
   const [metaError, setMetaError] = useState('')
   const [tracks, setTracks] = useState<Track[]>([])
   const [params, setParams] = useState<ParamDef[]>([])
+  const [drivers, setDrivers] = useState<string[]>([])
 
   // Shared session config — both drivers are setting up for the same event
   const [circuitId, setCircuitId] = useState('')
   const [conditions, setConditions] = useState<'dry' | 'wet'>('dry')
   const [sessionStarted, setSessionStarted] = useState(false)
 
-  // Two independent lanes, one per driver, running in parallel
-  const [lanes, setLanes] = useState<[LaneState, LaneState]>([emptyLane(1), emptyLane(2)])
-  // Side-by-side compare of the two drivers' recommended setups.
+  // Config slots for the two main drivers plus ten affiliates. On Start
+  // Session only the slots with a driver name become active lanes.
+  const [lanes, setLanes] = useState<LaneState[]>(() =>
+    Array.from({ length: TOTAL_DRIVER_SLOTS }, (_, i) => emptyLane(i + 1)),
+  )
+  const [startError, setStartError] = useState('')
+  // Side-by-side compare of the first two active drivers' recommended setups.
   const [compareOpen, setCompareOpen] = useState(true)
 
   useEffect(() => {
@@ -292,6 +306,7 @@ export default function FmSetupsPage() {
       if (!res.ok) throw new Error(data.error ?? 'Failed to load setup data')
       setTracks(data.tracks ?? [])
       setParams(data.params ?? [])
+      setDrivers(data.drivers ?? [])
       // Preselect the track named in the URL, if it matches a known slug.
       const wanted = trackSlugFromUrl()
       if (wanted) {
@@ -305,16 +320,18 @@ export default function FmSetupsPage() {
     }
   }
 
-  function updateLane(idx: 0 | 1, patch: Partial<LaneState>) {
+  function updateLane(idx: number, patch: Partial<LaneState>) {
     setLanes((prev) => {
-      const next = [...prev] as [LaneState, LaneState]
+      const next = [...prev]
       next[idx] = { ...next[idx], ...patch }
       return next
     })
   }
 
-  async function runCalculate(idx: 0 | 1, body: Record<string, any>) {
-    const lane = lanes[idx]
+  async function runCalculate(idx: number, body: Record<string, any>, laneArg?: LaneState) {
+    // laneArg lets handleStartSession pass a lane whose index in the active
+    // lanes array differs from its index in the pre-start config array.
+    const lane = laneArg ?? lanes[idx]
     updateLane(idx, { calculating: true, error: '' })
     try {
       const res = await fetch('/api/pitboss/fm/setups/calculate', {
@@ -358,15 +375,22 @@ export default function FmSetupsPage() {
 
   async function handleStartSession() {
     if (!circuitId) {
-      updateLane(0, { error: 'Select a track first' })
+      setStartError('Select a track first')
       return
     }
+    // Only drivers whose name was filled out get a setup and show on screen.
+    const active = lanes.filter((lane) => lane.driverName.trim().length > 0)
+    if (active.length === 0) {
+      setStartError('Enter at least one driver name to start a session')
+      return
+    }
+    setStartError('')
     setSessionStarted(true)
-    setLanes([{ ...lanes[0], started: true }, { ...lanes[1], started: true }])
-    await Promise.all([runCalculate(0, {}), runCalculate(1, {})])
+    setLanes(active.map((lane) => ({ ...lane, started: true, error: '' })))
+    await Promise.all(active.map((lane, i) => runCalculate(i, {}, { ...lane, started: true })))
   }
 
-  async function handleSubmitFeedback(idx: 0 | 1) {
+  async function handleSubmitFeedback(idx: number) {
     const lane = lanes[idx]
     if (!lane.currentValues) return
     const newFeedback = Object.fromEntries(
@@ -379,7 +403,7 @@ export default function FmSetupsPage() {
     await runCalculate(idx, { current_values: lane.currentValues, new_feedback: newFeedback })
   }
 
-  function updateCurrentValue(idx: 0 | 1, key: FmSetupParamKey, value: number) {
+  function updateCurrentValue(idx: number, key: FmSetupParamKey, value: number) {
     const paramDef = params.find((p) => p.param_key === key)
     const clean = paramDef ? roundToStep(value, paramDef.step) : value
     const lane = lanes[idx]
@@ -390,7 +414,8 @@ export default function FmSetupsPage() {
 
   function resetSession() {
     setSessionStarted(false)
-    setLanes([emptyLane(1), emptyLane(2)])
+    setStartError('')
+    setLanes(Array.from({ length: TOTAL_DRIVER_SLOTS }, (_, i) => emptyLane(i + 1)))
     setCompareOpen(true)
   }
 
@@ -428,7 +453,7 @@ export default function FmSetupsPage() {
 
   // ── History panel ──────────────────────────────────────────────────────
 
-  async function toggleHistory(idx: 0 | 1) {
+  async function toggleHistory(idx: number) {
     const lane = lanes[idx]
     if (!lane.result) return
 
@@ -463,7 +488,7 @@ export default function FmSetupsPage() {
   //    from the recommendation after manual tweaks
   // Either way this hits the same mark-optimal endpoint, which merges
   // partial values onto the session's current setup server-side.
-  async function handleMarkOptimal(idx: 0 | 1, valuesOverride?: Record<FmSetupParamKey, number>) {
+  async function handleMarkOptimal(idx: number, valuesOverride?: Record<FmSetupParamKey, number>) {
     const lane = lanes[idx]
     const valuesToConfirm = valuesOverride ?? lane.result?.best_setup
     if (!lane.result || !valuesToConfirm) return
@@ -492,7 +517,7 @@ export default function FmSetupsPage() {
       // (it merges onto session.current_values, so this keeps the sliders
       // showing exactly what's now marked optimal).
       setLanes((prev) => {
-        const next = [...prev] as [LaneState, LaneState]
+        const next = [...prev]
         const prevLane = next[idx]
         next[idx] = {
           ...prevLane,
@@ -523,7 +548,7 @@ export default function FmSetupsPage() {
   // deliberately a "forget what I've told the search" action, not
   // "start the whole session over" (that's what the top-level "Change"
   // button / resetSession() does).
-  async function handleResetFeedback(idx: 0 | 1) {
+  async function handleResetFeedback(idx: number) {
     const lane = lanes[idx]
     if (!lane.result) return
 
@@ -629,30 +654,65 @@ export default function FmSetupsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            {([0, 1] as const).map((idx) => (
-              <div key={idx}>
-                <p className="text-white/40 text-xs uppercase tracking-widest mb-2">
-                  Driver {lanes[idx].slot} Name (optional)
-                </p>
-                <input
-                  value={lanes[idx].driverName}
-                  onChange={(e) => updateLane(idx, { driverName: e.target.value })}
-                  placeholder="in-game driver name"
-                  className="w-full bg-white/5 text-white text-sm px-4 py-3 rounded-xl border border-white/10 focus:outline-none focus:border-rise-red placeholder-white/20"
-                />
-              </div>
-            ))}
+          <div>
+            <p className="text-white/40 text-xs uppercase tracking-widest mb-2">Main Drivers</p>
+            <div className="grid grid-cols-2 gap-3">
+              {lanes.slice(0, MAIN_DRIVER_SLOTS).map((lane, idx) => (
+                <div key={lane.slot}>
+                  <p className="text-white/40 text-xs uppercase tracking-widest mb-2">
+                    Driver {lane.slot} Name (optional)
+                  </p>
+                  <input
+                    value={lane.driverName}
+                    onChange={(e) => updateLane(idx, { driverName: e.target.value })}
+                    list="fm-driver-names"
+                    autoComplete="off"
+                    placeholder="Select or type driver name"
+                    className="w-full bg-white/5 text-white text-sm px-4 py-3 rounded-xl border border-white/10 focus:outline-none focus:border-rise-red placeholder-white/20"
+                  />
+                </div>
+              ))}
+            </div>
           </div>
 
-          {lanes[0].error && <p className="text-red-400 text-xs">{lanes[0].error}</p>}
+          <div>
+            <p className="text-white/40 text-xs uppercase tracking-widest mb-2">
+              Affiliates (up to {AFFILIATE_SLOTS})
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              {lanes.slice(MAIN_DRIVER_SLOTS).map((lane, affIdx) => (
+                <div key={lane.slot}>
+                  <p className="text-white/40 text-xs uppercase tracking-widest mb-2">
+                    Affiliate {affIdx + 1} Name (optional)
+                  </p>
+                  <input
+                    value={lane.driverName}
+                    onChange={(e) =>
+                      updateLane(MAIN_DRIVER_SLOTS + affIdx, { driverName: e.target.value })
+                    }
+                    list="fm-driver-names"
+                    autoComplete="off"
+                    placeholder="Select or type driver name"
+                    className="w-full bg-white/5 text-white text-sm px-4 py-3 rounded-xl border border-white/10 focus:outline-none focus:border-rise-red placeholder-white/20"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+          <datalist id="fm-driver-names">
+            {drivers.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+
+          {startError && <p className="text-red-400 text-xs">{startError}</p>}
 
           <button
             onClick={handleStartSession}
-            disabled={lanes[0].calculating || lanes[1].calculating || !circuitId}
+            disabled={!circuitId}
             className="w-full bg-rise-red disabled:opacity-40 text-white font-bold py-3 rounded-xl text-sm"
           >
-            {lanes[0].calculating || lanes[1].calculating ? 'Starting…' : 'Start Session — Both Drivers'}
+            Start Session
           </button>
         </div>
       )}
@@ -673,11 +733,12 @@ export default function FmSetupsPage() {
 
           {/* ── Side-by-side compare of the two drivers' setups ─────────── */}
           {(() => {
+            if (lanes.length < 2) return null
             const setupA = lanes[0].result?.best_setup
             const setupB = lanes[1].result?.best_setup
             if (!setupA || !setupB) return null
-            const nameA = lanes[0].driverName.trim() || 'Driver 1'
-            const nameB = lanes[1].driverName.trim() || 'Driver 2'
+            const nameA = lanes[0].driverName.trim() || driverSlotLabel(lanes[0].slot)
+            const nameB = lanes[1].driverName.trim() || driverSlotLabel(lanes[1].slot)
             const rows = params
               .map((p) => {
                 const a = setupA[p.param_key]
@@ -739,18 +800,17 @@ export default function FmSetupsPage() {
           })()}
 
           <div className="grid grid-cols-1 gap-4">
-            {([0, 1] as const).map((idx) => {
-              const lane = lanes[idx]
+            {lanes.map((lane, idx) => {
               const isMarkedOptimal = !!lane.history?.marked_optimal_at
               return (
-                <div key={idx} className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-4">
+                <div key={lane.slot} className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-4">
                   <button
                     onClick={() => updateLane(idx, { expanded: !lane.expanded })}
                     className="w-full flex items-center justify-between"
                   >
                     <div className="text-left">
                       <p className="text-white font-bold text-sm">
-                        Driver {lane.slot}{lane.driverName ? ` · ${lane.driverName}` : ''}
+                        {driverSlotLabel(lane.slot)}{lane.driverName ? ` · ${lane.driverName}` : ''}
                       </p>
                       {!lane.expanded && lane.result?.best_setup && (
                         <p className="text-white/40 text-[11px] mt-0.5">

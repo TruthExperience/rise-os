@@ -1498,6 +1498,19 @@ const FM_DRIVER_PREFERENCES: FmDriverPreference[] = [
 
 ];
 
+// Names only, for the driver pick-list in the setup generator UI. The input
+// that uses it still accepts any typed name; unknown names get no preference
+// shift.
+export const FM_DRIVER_NAMES: string[] = FM_DRIVER_PREFERENCES.map((p) => p.name).sort(
+  (a, b) => a.localeCompare(b),
+);
+
+// Driver slots per team: slots 1-2 are the two main race drivers, slots 3-12
+// are the up to ten affiliates. Each slot has its own saved session.
+export const FM_MAIN_DRIVER_SLOTS = 2;
+export const FM_MAX_AFFILIATE_SLOTS = 10;
+export const FM_MAX_DRIVER_SLOTS = FM_MAIN_DRIVER_SLOTS + FM_MAX_AFFILIATE_SLOTS;
+
 function normalizeDriverName(name: string): string {
   return name
     .normalize("NFD")
