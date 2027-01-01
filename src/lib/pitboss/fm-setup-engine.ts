@@ -698,7 +698,12 @@ export interface FmDriverPreference {
   biasShift: Partial<Record<FmBiasKey, number>>;
 }
 
-const MAX_DRIVER_PREFERENCE_SHIFT = 0.12;
+const MAX_DRIVER_PREFERENCE_SHIFT = 0.25;
+// The inverse matrix gives small slider moves for the bias shifts above. On
+// the game's coarse slider steps (for example toe-out has 20 steps) a raw
+// shift often rounds two different drivers to the same value. This gain
+// keeps the driver difference visible in the starting setup.
+const DRIVER_PREFERENCE_GAIN = 2;
 
 // Size guide for quoted F2, F3 and affiliate drivers:
 // - Preferred balance: a mild quote ("not too much") gives 0.004 to 0.008,
@@ -706,7 +711,8 @@ const MAX_DRIVER_PREFERENCE_SHIFT = 0.12;
 //   percent", "loose is faster") gives 0.014 to 0.016.
 // - Other biases: 0.002 to 0.006 by default. When the quote names a reason
 //   (braking, rear traction, early throttle), that bias gets up to 0.012.
-// All values are normalized bias units and stay under the 0.12 cap per slider.
+// All values are normalized bias units. The inverse matrix result is scaled
+// by DRIVER_PREFERENCE_GAIN and capped at 0.25 per slider.
 
 const FM_DRIVER_PREFERENCES: FmDriverPreference[] = [
   {
@@ -1501,7 +1507,7 @@ export function startingSetupForDriver(params: {
     const shift =
       Math.max(
         -MAX_DRIVER_PREFERENCE_SHIFT,
-        Math.min(MAX_DRIVER_PREFERENCE_SHIFT, rawShift),
+        Math.min(MAX_DRIVER_PREFERENCE_SHIFT, rawShift * DRIVER_PREFERENCE_GAIN),
       ) * wetScale;
     intended[key] = shift;
     if (Math.abs(shift) > largestAbs) {
