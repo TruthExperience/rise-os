@@ -300,6 +300,104 @@ export async function fetchFmSetupMemory(
 }
 
 /**
+ * Circuits that share a downforce lean with the current circuit. A similar
+ * circuit is one with the same downforce_lean value, since that is the only
+ * track-shape attribute stored for the FM calendar.
+ */
+export async function fetchFmSimilarCircuits(circuitId: string): Promise<{
+  lean: TrackDownforceLean;
+  circuits: { id: string; name: string }[];
+}> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .schema("pitboss")
+    .from("fm_circuits")
+    .select("id, name, downforce_lean");
+
+  if (error) throw new Error(`Failed to load fm circuits for similarity: ${error.message}`);
+
+  const rows = (data ?? []) as { id: string; name: string | null; downforce_lean: string | null }[];
+  const normalizeLean = (v: string | null | undefined): TrackDownforceLean =>
+    v === "low" || v === "high" ? v : "medium";
+  const current = rows.find((r) => r.id === circuitId);
+  const lean = normalizeLean(current?.downforce_lean);
+  const circuits = rows
+    .filter((r) => r.id !== circuitId && normalizeLean(r.downforce_lean) === lean)
+    .map((r) => ({ id: r.id, name: r.name || "Similar track" }));
+  return { lean, circuits };
+}
+
+/**
+ * Driver-confirmed optimal setups stored for a set of circuits and
+ * conditions. Only verified rows count as optimal; seeded presets and
+ * unconfirmed search results are ignored.
+ */
+export async function fetchFmSimilarOptimalSetups(params: {
+  circuitIds: string[];
+  conditions: "dry" | "wet";
+}): Promise<{ circuit_id: string; setup_values: Record<FmSetupParamKey, number> }[]> {
+  if (params.circuitIds.length === 0) return [];
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .schema("pitboss")
+    .from("fm_setup_memory")
+    .select("circuit_id, setup_values")
+    .in("circuit_id", params.circuitIds)
+    .eq("conditions", params.conditions)
+    .eq("verified", true);
+
+  if (error) throw new Error(`Failed to load similar fm optimal setups: ${error.message}`);
+  return ((data ?? []) as { circuit_id: string; setup_values: Record<FmSetupParamKey, number> | null }[])
+    .filter(
+      (r): r is { circuit_id: string; setup_values: Record<FmSetupParamKey, number> } =>
+        !!r.setup_values && typeof r.setup_values === "object",
+    );
+}
+
+/**
+ * Past session feedback at similar circuits for the same account and driver.
+ * Matches the driver name when one is given; otherwise matches the slot.
+ */
+export async function fetchFmSimilarSessionFeedback(params: {
+  driverId: string;
+  circuitIds: string[];
+  conditions: "dry" | "wet";
+  driverSlot: 1 | 2;
+  driverName: string | null;
+}): Promise<{ circuit_id: string; current_feedback: FmFeedbackByBias }[]> {
+  if (params.circuitIds.length === 0) return [];
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .schema("pitboss")
+    .from("fm_setup_sessions")
+    .select("circuit_id, driver_slot, driver_slot_name, current_feedback")
+    .eq("driver_id", params.driverId)
+    .eq("conditions", params.conditions)
+    .in("circuit_id", params.circuitIds);
+
+  if (error) throw new Error(`Failed to load similar fm session feedback: ${error.message}`);
+
+  const normalize = (name: string | null | undefined) =>
+    (name ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  const wanted = normalize(params.driverName);
+  const rows = (data ?? []) as {
+    circuit_id: string;
+    driver_slot: number;
+    driver_slot_name: string | null;
+    current_feedback: FmFeedbackByBias | null;
+  }[];
+  return rows
+    .filter((r) => (wanted ? normalize(r.driver_slot_name) === wanted : r.driver_slot === params.driverSlot))
+    .filter((r) => !!r.current_feedback && typeof r.current_feedback === "object" && !Array.isArray(r.current_feedback))
+    .map((r) => ({ circuit_id: r.circuit_id, current_feedback: r.current_feedback as FmFeedbackByBias }));
+}
+
+/**
  * Reads every converged wet setup in the memory bank, across all circuits.
  * Used by the wet starting preset when the current circuit has no wet memory
  * yet (see wetStartingSetup in fm-setup-engine.ts).

@@ -7,12 +7,17 @@ import {
   startingSetupForLean,
   startingSetupForDriver,
   wetStartingSetup,
+  averageSetupValues,
+  combinePriorFeedback,
+  brokenFeedbackFor,
+  TrackDownforceLean,
   FM_BIAS_ORDER,
   FM_SETUP_PARAM_ORDER,
   MAX_SETUP_CANDIDATES,
   FmSetupParamKey,
   FmBiasKey,
   FmFeedbackValue,
+  FmFeedbackByBias,
 } from "@/lib/pitboss/fm-setup-engine";
 import {
   fetchFmParamRanges,
@@ -22,6 +27,9 @@ import {
   fetchFmSetupMemory,
   fetchFmWetSetupMemory,
   fetchFmCircuitLean,
+  fetchFmSimilarCircuits,
+  fetchFmSimilarOptimalSetups,
+  fetchFmSimilarSessionFeedback,
   seedFmSetupMemory,
   upsertFmSetupMemory,
   resetFmSetupSessionFeedback,
@@ -198,7 +206,65 @@ export async function POST(req: NextRequest) {
   // Plain note shown when this lane's starting setup was tuned to a known
   // driver preference (Sergio Perez, Valtteri Bottas, etc.).
   let driverPreferenceNote: string | null = null;
+  // Plain note shown when similar-track optimal setups or past ratings guided
+  // this starting setup.
+  let similarTrackNote: string | null = null;
+
   const hasCurrentSetup = Object.keys(currentValues).length === FM_SETUP_PARAM_ORDER.length;
+  const localRatesBias = (key: FmBiasKey) =>
+    (currentFeedback[key] ?? []).some((point) => point.feedback !== "unknown");
+  const hasFeedback = FM_BIAS_ORDER.some(localRatesBias);
+  const needsPriorFeedback = FM_BIAS_ORDER.some((key) => !localRatesBias(key));
+  const driverNameForMatch = driver_slot_name ?? session.driver_slot_name ?? null;
+
+  // Similar tracks share the current circuit's downforce lean. Past ratings and
+  // driver-confirmed optimal setups from those tracks warm up a fresh session.
+  let circuitLean: TrackDownforceLean = "medium";
+  let similarCircuits: { id: string; name: string }[] = [];
+  if (!hasCurrentSetup || needsPriorFeedback) {
+    try {
+      const similar = await fetchFmSimilarCircuits(circuit_id);
+      circuitLean = similar.lean;
+      similarCircuits = similar.circuits;
+    } catch (err) {
+      console.error("[fm/setups/calculate] similar circuit lookup failed", err);
+      if (!hasCurrentSetup) {
+        try {
+          circuitLean = await fetchFmCircuitLean(circuit_id);
+        } catch (leanErr) {
+          console.error("[fm/setups/calculate] fm circuit lean lookup failed", leanErr);
+        }
+      }
+    }
+  }
+  const similarNameById = new Map(similarCircuits.map((c) => [c.id, c.name]));
+
+  const similarOptimalSetups =
+    !hasCurrentSetup && similarCircuits.length > 0
+      ? await fetchFmSimilarOptimalSetups({
+          circuitIds: similarCircuits.map((c) => c.id),
+          conditions,
+        }).catch((err) => {
+          console.error("[fm/setups/calculate] similar optimal setup lookup failed", err);
+          return [] as { circuit_id: string; setup_values: Record<FmSetupParamKey, number> }[];
+        })
+      : [];
+
+  let priorFeedbackRows: { circuit_id: string; current_feedback: FmFeedbackByBias }[] = [];
+  if (needsPriorFeedback && similarCircuits.length > 0) {
+    try {
+      priorFeedbackRows = await fetchFmSimilarSessionFeedback({
+        driverId: driver_id,
+        circuitIds: similarCircuits.map((c) => c.id),
+        conditions,
+        driverSlot: driver_slot,
+        driverName: driverNameForMatch,
+      });
+    } catch (err) {
+      console.error("[fm/setups/calculate] similar session feedback lookup failed", err);
+    }
+  }
+
   if (hasCurrentSetup) {
     anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(currentValues, ranges)[k]);
     anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => currentValues[key]);
@@ -213,16 +279,50 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (memory) {
+    const similarAverage =
+      similarOptimalSetups.length > 0
+        ? averageSetupValues(
+            ranges,
+            similarOptimalSetups.map((row) => row.setup_values),
+          )
+        : null;
+
+    if (memory && memory.verified) {
+      // A driver-confirmed setup at this exact track outranks similar tracks.
+      anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(memory.setup_values, ranges)[k]);
+      anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => memory.setup_values[key]);
+    } else if (similarAverage) {
+      // A verified setup at a similar track outranks an unverified seed.
+      anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(similarAverage, ranges)[k]);
+      anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => similarAverage[key]);
+      const names = Array.from(
+        new Set(
+          similarOptimalSetups
+            .map((row) => similarNameById.get(row.circuit_id))
+            .filter((name): name is string => !!name),
+        ),
+      );
+      similarTrackNote = `Start built from ${similarOptimalSetups.length} optimal setup${
+        similarOptimalSetups.length === 1 ? "" : "s"
+      } at similar track${similarOptimalSetups.length === 1 ? "" : "s"}${
+        names.length > 0 ? ` (${names.join(", ")})` : ""
+      }.`;
+      if (!memory) {
+        try {
+          await seedFmSetupMemory({ circuitId: circuit_id, conditions, setupValues: similarAverage });
+        } catch (err) {
+          console.error("[fm/setups/calculate] fm setup memory seed failed", err);
+        }
+      }
+    } else if (memory) {
       anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(memory.setup_values, ranges)[k]);
       anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => memory.setup_values[key]);
     } else {
-      // A brand-new circuit: derive its starting preset from downforce_lean
-      // (fm_circuits) rather than anchoring every track to the same neutral
-      // values, then seed that preset into the memory bank for later drivers.
+      // A brand-new circuit with no similar optimal setup: derive its starting
+      // preset from downforce_lean (fm_circuits), then seed that preset into
+      // the memory bank for later drivers.
       let seed: Record<FmSetupParamKey, number> | null = null;
       try {
-        const lean = await fetchFmCircuitLean(circuit_id);
         if (conditions === "wet") {
           // Wet start: average the wet setups converged at other circuits if
           // any exist, else the fixed rain-safe wet preset. Dry keeps the
@@ -234,14 +334,14 @@ export async function POST(req: NextRequest) {
             // Non-fatal — falls through to the fixed wet preset.
             console.error("[fm/setups/calculate] wet setup memory lookup failed", err);
           }
-          const wet = wetStartingSetup(ranges, lean, wetMemory);
+          const wet = wetStartingSetup(ranges, circuitLean, wetMemory);
           seed = wet.setup;
           startNote =
             wet.source === "wet_memory"
               ? "Wet start: built from wet setups already found at other tracks. No wet setup exists for this track yet."
               : "Wet start: rain-safe preset (more front and rear wing, softer anti-roll bar, less tyre camber and toe-out). No wet setup exists for this track yet.";
         } else {
-          seed = startingSetupForLean(ranges, lean);
+          seed = startingSetupForLean(ranges, circuitLean);
         }
       } catch (err) {
         console.error("[fm/setups/calculate] fm circuit lean lookup failed", err);
@@ -268,9 +368,6 @@ export async function POST(req: NextRequest) {
   // Optimal) is still tuned, so the preference shows until the driver gives
   // their first rating. Skipped once ratings exist, so tie-breaking stays
   // close to what they actually ran.
-  const hasFeedback = FM_BIAS_ORDER.some((key) =>
-    (currentFeedback[key] ?? []).some((point) => point.feedback !== "unknown"),
-  );
   if (!hasFeedback && anchorSetup && anchorSetup.length === FM_SETUP_PARAM_ORDER.length) {
     const baseSetup = Object.fromEntries(
       FM_SETUP_PARAM_ORDER.map((key, i) => [key, anchorSetup![i]]),
@@ -289,7 +386,56 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const result = nearestSetup({ ranges, feedbackByBias: currentFeedback, anchorBias, anchorSetup });
+  const solverFeedback =
+    priorFeedbackRows.length > 0
+      ? combinePriorFeedback(
+          currentFeedback,
+          priorFeedbackRows.map((row) => row.current_feedback),
+        )
+      : currentFeedback;
+  let priorPointsUsed = 0;
+  for (const key of FM_BIAS_ORDER) {
+    if (localRatesBias(key)) continue;
+    priorPointsUsed +=
+      (solverFeedback[key]?.length ?? 0) - (currentFeedback[key]?.length ?? 0);
+  }
+  if (priorPointsUsed > 0) {
+    const priorTracks = Array.from(
+      new Set(
+        priorFeedbackRows
+          .map((row) => similarNameById.get(row.circuit_id))
+          .filter((name): name is string => !!name),
+      ),
+    );
+    const feedbackNote = `Past ratings from similar track${
+      priorTracks.length === 1 ? "" : "s"
+    }${priorTracks.length > 0 ? ` (${priorTracks.join(", ")})` : ""} guide categories you have not rated yet at this track.`;
+    similarTrackNote = [similarTrackNote, feedbackNote].filter(Boolean).join(" ");
+  }
+
+  const result = nearestSetup({
+    ranges,
+    feedbackByBias: solverFeedback,
+    anchorBias,
+    anchorSetup,
+  });
+
+  // Only report conflicts with this session's own ratings, not transferred
+  // points from similar tracks.
+  const reportedBrokenFeedback = result.best
+    ? brokenFeedbackFor(
+        FM_BIAS_ORDER.map(
+          (key) =>
+            setupToBiasKeyed(
+              Object.fromEntries(
+                FM_SETUP_PARAM_ORDER.map((param, i) => [param, result.best![i]]),
+              ) as Record<FmSetupParamKey, number>,
+              ranges,
+            )[key],
+        ),
+        currentFeedback,
+      )
+    : result.brokenFeedback;
 
   try {
     const updated = await updateFmSetupSession(session.id, {
@@ -321,7 +467,7 @@ export async function POST(req: NextRequest) {
           lowestRuleBreak: result.lowestRuleBreak,
           possibleSetups: result.possibleSetups,
           bestSetup: result.best,
-          brokenFeedback: result.brokenFeedback.length,
+          brokenFeedback: reportedBrokenFeedback.length,
         },
       });
     }
@@ -366,13 +512,15 @@ export async function POST(req: NextRequest) {
         })),
         // Recorded feedback points the best setup still violates (empty when
         // it satisfies every rating). Names the old ratings to review/reset.
-        broken_feedback: result.brokenFeedback,
+        broken_feedback: reportedBrokenFeedback,
         // Bias whose next rating narrows the search most (null when pinned).
-        next_feedback: nextFeedbackHint(currentFeedback),
+        next_feedback: nextFeedbackHint(solverFeedback),
         // Plain note when a wet starting preset was built for this call.
         start_note: startNote,
         // Plain note when the starting setup used a known driver preference.
         driver_preference_note: driverPreferenceNote,
+        // Plain note when similar-track optimal setups or past ratings were used.
+        similar_track_note: similarTrackNote,
         current_feedback: currentFeedback,
       },
       { status: 200 },
