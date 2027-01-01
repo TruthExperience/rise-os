@@ -20,7 +20,9 @@ import {
   FmFeedbackValue,
   FmFeedbackByBias,
 } from "@/lib/pitboss/fm-setup-engine";
+import { referenceStartingSetup } from "@/lib/pitboss/fm-setup-reference-data";
 import {
+  fetchFmCircuitSlug,
   fetchFmParamRanges,
   fetchOrCreateFmSetupSession,
   updateFmSetupSession,
@@ -230,6 +232,7 @@ export async function POST(req: NextRequest) {
   // Similar tracks share the current circuit's downforce lean. Past ratings and
   // driver-confirmed optimal setups from those tracks warm up a fresh session.
   let circuitLean: TrackDownforceLean = "medium";
+  let circuitSlug: string | null = null;
   let similarCircuits: { id: string; name: string }[] = [];
   if (!hasCurrentSetup || needsPriorFeedback) {
     try {
@@ -247,6 +250,14 @@ export async function POST(req: NextRequest) {
       }
     }
   }
+  if (!hasCurrentSetup && conditions === "dry") {
+    try {
+      circuitSlug = await fetchFmCircuitSlug(circuit_id);
+    } catch (err) {
+      console.error("[fm/setups/calculate] fm circuit slug lookup failed", err);
+    }
+  }
+  let referenceSetup: Record<FmSetupParamKey, number> | null = null;
   const similarNameById = new Map(similarCircuits.map((c) => [c.id, c.name]));
 
   const similarOptimalSetups =
@@ -297,10 +308,31 @@ export async function POST(req: NextRequest) {
           )
         : null;
 
+    const trackReference = referenceStartingSetup({
+      slug: circuitSlug,
+      ranges,
+      driverName: driverNameForMatch,
+      conditions,
+    });
+    referenceSetup = trackReference;
+
     if (memory && memory.verified) {
       // A driver-confirmed setup at this exact track outranks similar tracks.
       anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(memory.setup_values, ranges)[k]);
       anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => memory.setup_values[key]);
+    } else if (trackReference) {
+      // A player reference setup for this track outranks an unverified seed
+      // and similar-track averages. Stored as an unverified seed so a real
+      // convergence or a driver-confirmed setup replaces it.
+      anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(trackReference, ranges)[k]);
+      anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => trackReference[key]);
+      if (!memory) {
+        try {
+          await seedFmSetupMemory({ circuitId: circuit_id, conditions, setupValues: trackReference });
+        } catch (err) {
+          console.error("[fm/setups/calculate] fm setup memory seed failed", err);
+        }
+      }
     } else if (similarAverage) {
       // A verified setup at a similar track outranks an unverified seed.
       anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(similarAverage, ranges)[k]);
@@ -378,7 +410,12 @@ export async function POST(req: NextRequest) {
   // Optimal) is still tuned, so the preference shows until the driver gives
   // their first rating. Skipped once ratings exist, so tie-breaking stays
   // close to what they actually ran.
-  if (!hasFeedback && anchorSetup && anchorSetup.length === FM_SETUP_PARAM_ORDER.length) {
+  if (
+    !hasFeedback &&
+    !referenceSetup &&
+    anchorSetup &&
+    anchorSetup.length === FM_SETUP_PARAM_ORDER.length
+  ) {
     const baseSetup = Object.fromEntries(
       FM_SETUP_PARAM_ORDER.map((key, i) => [key, anchorSetup![i]]),
     ) as Record<FmSetupParamKey, number>;
