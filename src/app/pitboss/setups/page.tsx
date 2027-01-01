@@ -78,6 +78,7 @@ interface Recommendation {
   telemetry_insights?: string[] | null
   balance_diagnosis?: string | null
   test_plan?: { param_key: string; from: number; to: number; reason: string }[] | null
+  test_plan_results?: { param_key: string; outcome: 'kept' | 'reverted'; marked_at: string }[] | null
   ranked_setups?: { rank: number; best_lap_seconds: number; gap_seconds: number; laps: number; setup_values: Record<string, number> }[] | null
   parc_ferme_held_back?: { param_key: string; from: number; to: number; layer: string }[] | null
 }
@@ -417,6 +418,7 @@ export default function SetupsPage() {
   const [showSaved, setShowSaved]     = useState(false)
   const [saveLabel, setSaveLabel]     = useState('')
   const [savingSetup, setSavingSetup] = useState(false)
+  const [markingTestPlan, setMarkingTestPlan] = useState<string | null>(null)
   // Saved setup the current setup is compared with, and a pending coach
   // suggestion (with the values that will be sent on the next generate).
   const [compareSavedId, setCompareSavedId] = useState('')
@@ -709,6 +711,9 @@ export default function SetupsPage() {
       saved_at: item.saved_at,
       label: item.label,
       telemetry_insights: item.telemetry_insights ?? null,
+      balance_diagnosis: item.balance_diagnosis ?? null,
+      test_plan: item.test_plan ?? null,
+      test_plan_results: item.test_plan_results ?? null,
     })
     setCoachValues(null)
     setTyreChoice('auto')
@@ -811,7 +816,37 @@ export default function SetupsPage() {
       generated_setup: adjustedSetup,
       saved_at: null,
       label: null,
+      // The adjusted recommendation has no test plan yet; the old plan and its
+      // marks belong to the previous setup.
+      test_plan: null,
+      test_plan_results: null,
     })
+  }
+
+  async function markTestPlanStep(paramKey: string, outcome: 'kept' | 'reverted') {
+    if (!recommendation || markingTestPlan !== null) return
+    const recId = recommendation.id
+    const current = recommendation.test_plan_results?.find((r) => r.param_key === paramKey)?.outcome
+    // Clicking the active mark again clears it.
+    const nextOutcome = current === outcome ? null : outcome
+    setMarkingTestPlan(paramKey)
+    setError('')
+    try {
+      const res = await fetch(`/api/setups/recommendations/${recId}/test-plan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ param_key: paramKey, outcome: nextOutcome }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? 'Failed to save test plan result')
+      setRecommendation((prev) =>
+        prev && prev.id === recId ? { ...prev, test_plan_results: data.test_plan_results ?? null } : prev
+      )
+    } catch (err: any) {
+      setError(err.message)
+    } finally {
+      setMarkingTestPlan(null)
+    }
   }
 
   if (status === 'loading' || loadingOptions) {
@@ -1487,14 +1522,50 @@ export default function SetupsPage() {
                 )}
                 {recommendation.test_plan && recommendation.test_plan.length > 0 && (
                   <div>
-                    <p className="text-xs text-gray-500 mb-1.5">Test plan — change these on your next run, one at a time:</p>
+                    <p className="text-xs text-gray-500 mb-1.5">Test plan — change these on your next run, one at a time. After the run, mark each change as kept or reverted:</p>
                     <ol className="rounded-xl border border-gray-800 bg-gray-900 divide-y divide-gray-800">
-                      {recommendation.test_plan.map((step, i) => (
-                        <li key={step.param_key} className="px-4 py-2.5 text-xs text-gray-300">
-                          <span className="text-white font-semibold">{i + 1}. {setupParamLabel(step.param_key)}: {step.from} → {step.to}</span>
-                          <span className="block text-gray-500 mt-0.5">{step.reason}</span>
-                        </li>
-                      ))}
+                      {recommendation.test_plan.map((step, i) => {
+                        const mark = recommendation.test_plan_results?.find((r) => r.param_key === step.param_key)?.outcome
+                        return (
+                          <li key={step.param_key} className="px-4 py-2.5 text-xs text-gray-300">
+                            <span className="text-white font-semibold">{i + 1}. {setupParamLabel(step.param_key)}: {step.from} → {step.to}</span>
+                            <span className="block text-gray-500 mt-0.5">{step.reason}</span>
+                            <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void markTestPlanStep(step.param_key, 'kept')}
+                                disabled={markingTestPlan !== null}
+                                aria-pressed={mark === 'kept'}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold disabled:opacity-40 ${
+                                  mark === 'kept'
+                                    ? 'border-green-800 bg-green-950 text-green-400'
+                                    : 'border-gray-700 bg-gray-950 text-gray-300 hover:border-green-800'
+                                }`}
+                              >
+                                Kept
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void markTestPlanStep(step.param_key, 'reverted')}
+                                disabled={markingTestPlan !== null}
+                                aria-pressed={mark === 'reverted'}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold disabled:opacity-40 ${
+                                  mark === 'reverted'
+                                    ? 'border-red-800 bg-red-950 text-red-300'
+                                    : 'border-gray-700 bg-gray-950 text-gray-300 hover:border-red-800'
+                                }`}
+                              >
+                                Reverted
+                              </button>
+                              {mark && (
+                                <span className="text-[11px] text-gray-500">
+                                  Marked {mark} after the last run. Send feedback to use it.
+                                </span>
+                              )}
+                            </span>
+                          </li>
+                        )
+                      })}
                     </ol>
                   </div>
                 )}

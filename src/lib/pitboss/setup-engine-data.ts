@@ -7,6 +7,7 @@
 
 import { createAdminClient } from "@/lib/supabase/server";
 import { getUnsupportedSetupParams } from "./setup-capabilities";
+import { testPlanResultAdjustments } from "./setup-engine";
 import type {
   ParamRange,
   TrackOverride,
@@ -437,7 +438,7 @@ export async function fetchTrackFeedback(params: {
   const { data: recs, error: recError } = await supabase
     .schema("pitboss")
     .from("setup_recommendations")
-    .select("id, conditions, session_type, driver_id, car_driver_id, car_driver_name_freetext, career_driver_id")
+    .select("id, conditions, session_type, driver_id, car_driver_id, car_driver_name_freetext, career_driver_id, created_at, test_plan, test_plan_results")
     .eq("track_id", params.trackId)
     .eq("car_class_id", params.carClassId)
     .order("created_at", { ascending: false })
@@ -474,6 +475,9 @@ export async function fetchTrackFeedback(params: {
           session_type: (r.session_type as string | null) ?? null,
           driver_key: driverKey,
           same_driver: sameDriver,
+          created_at: (r.created_at as string | null) ?? null,
+          test_plan: r.test_plan,
+          test_plan_results: r.test_plan_results,
         },
       ];
     })
@@ -508,6 +512,21 @@ export async function fetchTrackFeedback(params: {
       adjustments: adjustments as TrackFeedbackRecord["adjustments"],
       // Only tag the driver when the caller asked for per-driver weighting;
       // without a requester the notes keep their old, unweighted read.
+      ...(requester ? { driver_key: rec.driver_key, same_driver: rec.same_driver } : {}),
+    });
+  }
+
+  // Test plan marks: a kept step counts as an accepted direction, a reverted
+  // step as a direction to avoid. They feed the same past-feedback layer as a
+  // written feedback note, so the next generated setup learns from the test.
+  for (const rec of recById.values()) {
+    const adjustments = testPlanResultAdjustments(rec.test_plan, rec.test_plan_results);
+    if (adjustments.length === 0) continue;
+    out.push({
+      created_at: rec.created_at ?? new Date().toISOString(),
+      conditions: rec.conditions,
+      session_type: rec.session_type,
+      adjustments,
       ...(requester ? { driver_key: rec.driver_key, same_driver: rec.same_driver } : {}),
     });
   }
