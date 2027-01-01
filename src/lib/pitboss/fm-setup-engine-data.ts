@@ -223,6 +223,23 @@ export async function fetchFmCircuitLean(circuitId: string): Promise<TrackDownfo
 }
 
 /**
+ * A circuit's slug (pitboss.fm_circuits.slug). Used to find the circuit's
+ * reference setup. Returns null when the lookup fails or the slug is missing.
+ */
+export async function fetchFmCircuitSlug(circuitId: string): Promise<string | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .schema("pitboss")
+    .from("fm_circuits")
+    .select("slug")
+    .eq("id", circuitId)
+    .maybeSingle();
+
+  if (error) throw new Error(`Failed to load fm circuit slug: ${error.message}`);
+  return typeof data?.slug === "string" && data.slug.trim() ? data.slug : null;
+}
+
+/**
  * Writes a circuit's lean-derived starting setup into the memory bank so the
  * warm start is visible (and shared by every driver) instead of being
  * recomputed per request.
