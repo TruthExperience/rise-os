@@ -12,6 +12,8 @@
     "test:infra": "node --test scripts/infra-mesh.test.mjs",
     "test:auth": "node --test scripts/auth-role-sync.test.mjs",
     "test:league": "node --test scripts/league-system.test.mjs",
+    "test:cert": "node --test scripts/certification.test.mjs",
+    "test:bot": "node --test scripts/discord-bot.test.mjs",
     "test:sportsboss": "node --test scripts/sportsboss.test.mjs",
     "guides:pdf": "node scripts/guides-pdf.mjs"
   },

@@ -1286,6 +1286,11 @@ registerCommand("division_link", async (ctx) => {
   const name = (ctx.options.name as string | undefined)?.trim();
   const incidentChannel = ctx.options.incident_channel as string | undefined;
   const transcriptChannel = ctx.options.transcript_channel as string | undefined;
+  const newsChannel = ctx.options.news_channel as string | undefined;
+  if (newsChannel) {
+    updates.discord_news_channel_id = newsChannel;
+    changed.push(`news channel <#${newsChannel}>`);
+  }
   if (transcriptChannel) {
     updates.discord_transcript_channel_id = transcriptChannel;
     changed.push(`transcript channel <#${transcriptChannel}>`);
@@ -1314,7 +1319,7 @@ registerCommand("division_link", async (ctx) => {
 
   if (changed.length === 0) {
     return {
-      content: "Nothing to change — pass at least one of checkin_channel, incident_channel, transcript_channel, role, max_drivers or name.",
+      content: "Nothing to change — pass at least one of checkin_channel, incident_channel, transcript_channel, news_channel, role, max_drivers or name.",
       ephemeral: true,
     };
   }

@@ -12,6 +12,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { scopeToDivision } from "../division-label";
 import { seasonYearFor } from "../season-year";
 import { teamEmojiMarks } from "../team-emojis";
+import { whiteLabelBotName } from "../white-label";
 
 // Three statuses, as on the Race Director card. Tentative, healer and damage
 // were raid-bot leftovers: the migration 20261214_01 maps old rows and narrows
@@ -370,11 +371,12 @@ const CHECKIN_HINT =
  * credit rides along with them (the outlines in track-maps.ts are MIT from
  * github.com/bacinger/f1-circuits).
  */
-function footerText(locked: boolean): string {
+function footerText(locked: boolean, brandName?: string): string {
   const base = appUrl();
+  const brand = whiteLabelBotName(brandName);
   const lines = [
     CHECKIN_HINT,
-    `WebUI ${base}/pitboss · Website ${base} · Circuit map: github.com/bacinger/f1-circuits (MIT) · Powered by PitBoss`,
+    `WebUI ${base}/pitboss · Website ${base} · Circuit map: github.com/bacinger/f1-circuits (MIT) · Powered by ${brand}`,
   ];
   if (locked) lines.push("🔒 Check-in is locked — a steward can still change a response with Manage.");
   return lines.join("\n");
@@ -523,6 +525,8 @@ export function buildCheckinEmbed(args: {
   pending?: { name: string; team: string }[];
   /** League name plus series label, e.g. "W11 Racing Series F2". */
   seriesName?: string;
+  /** League name for white-label branding (footer). */
+  brandName?: string;
   /** Signed URL of the circuit outline drawn under the card. */
   trackMapUrl?: string | null;
 }): Record<string, unknown> {
@@ -537,6 +541,7 @@ export function buildCheckinEmbed(args: {
     driverNames,
     pending = [],
     seriesName,
+    brandName,
     trackMapUrl,
   } = args;
 
@@ -634,7 +639,7 @@ export function buildCheckinEmbed(args: {
     color: state.color,
     fields,
     footer: {
-      text: footerText(locked),
+      text: footerText(locked, brandName),
     },
   };
 

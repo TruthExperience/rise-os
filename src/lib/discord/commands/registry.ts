@@ -33,10 +33,17 @@ export interface DeferredResponseFile {
 }
 
 export interface CommandContext {
+  /**
+   * Discord interaction id. Stable across Discord retries, so it keys one-off
+   * side effects such as logged DMs to a single run.
+   */
+  interactionId?: string;
   guildId: string | undefined;
   channelId: string | undefined;
   leagueId: string | undefined;
   leagueSlug: string | undefined;
+  /** League name, used as the white-label bot name in that server. */
+  leagueName?: string;
   discordUserId: string;
   options: Record<string, unknown>;
   resolvedUsers: Record<string, ResolvedDiscordUser>;

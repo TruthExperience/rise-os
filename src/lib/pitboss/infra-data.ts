@@ -15,6 +15,7 @@ import {
   type QaGates,
   type PhaseReadiness,
 } from '@/lib/pitboss/infra'
+import { getDiscordBotReadiness } from '@/lib/pitboss/discord-bot-data'
 
 const NODE_ID_RE = /^[a-z0-9][a-z0-9_-]{1,47}$/
 const IP_RE = /^[0-9a-fA-F:.]{2,45}$/
@@ -245,6 +246,48 @@ async function getLeagueSystemReadiness(): Promise<{
   return { trl, wsc, unisolated }
 }
 
+async function getExamFlowReadiness(): Promise<{
+  roleRequirements: number
+  activeQuestions: number
+  passedCerts: number
+  activeLicences: number
+  practicalRoles: number
+  practicalPassed: number
+} | null> {
+  const admin = createAdminClient()
+  const count = async (query: PromiseLike<{ count: number | null; error: any }>) => {
+    const { count: n, error } = await query
+    return error ? null : n ?? 0
+  }
+  const [requirements, questions, passed, licences, practicalRoles, practicalPassed] =
+    await Promise.all([
+      count(admin.schema('pitboss').from('role_requirements').select('id', { count: 'exact', head: true })),
+      count(admin.schema('pitboss').from('questions').select('id', { count: 'exact', head: true }).eq('active', true)),
+      count(admin.schema('pitboss').from('certifications').select('id', { count: 'exact', head: true }).eq('status', 'passed')),
+      count(admin.schema('pitboss').from('licences').select('id', { count: 'exact', head: true }).eq('status', 'active')),
+      count(admin.schema('pitboss').from('role_requirements').select('id', { count: 'exact', head: true }).eq('practical_required', true)),
+      count(admin.schema('pitboss').from('certifications').select('id', { count: 'exact', head: true }).eq('practical_status', 'passed')),
+    ])
+  if (
+    requirements === null ||
+    questions === null ||
+    passed === null ||
+    licences === null ||
+    practicalRoles === null ||
+    practicalPassed === null
+  ) {
+    return null
+  }
+  return {
+    roleRequirements: requirements,
+    activeQuestions: questions,
+    passedCerts: passed,
+    activeLicences: licences,
+    practicalRoles,
+    practicalPassed,
+  }
+}
+
 // ─── QA sign-offs ───────────────────────────────────────────────────────────
 
 export interface QaPhaseState {
@@ -272,7 +315,11 @@ export async function getQaOverview() {
 
   const nodes = ((nodesRes.data ?? []) as any[]).map(toNodeRow)
   const mesh = summarizeMesh(nodes, Date.now(), MESH_EXPECTED_NODES)
-  const leagueSystem = await getLeagueSystemReadiness()
+  const [leagueSystem, examFlow, discordBot] = await Promise.all([
+    getLeagueSystemReadiness(),
+    getExamFlowReadiness(),
+    getDiscordBotReadiness(),
+  ])
   const signoffs = new Map<string, any>(
     ((signoffsRes.data ?? []) as any[]).map((row) => [String(row.phase), row])
   )
@@ -286,6 +333,8 @@ export async function getQaOverview() {
       mesh: def.phase === 1 ? { live: mesh.live, expected: mesh.expected, healthy: mesh.healthy } : null,
       dbOk: def.phase === 1 ? db.ok : null,
       leagueSystem: def.phase === 3 ? leagueSystem : null,
+      examFlow: def.phase === 4 ? examFlow : null,
+      discordBot: def.phase === 5 ? discordBot : null,
     })
     return {
       phase: def.phase,
@@ -342,6 +391,8 @@ export async function saveQa(input: {
       MESH_EXPECTED_NODES
     )
     const leagueSystem = def.phase === 3 ? await getLeagueSystemReadiness() : null
+    const examFlow = def.phase === 4 ? await getExamFlowReadiness() : null
+    const discordBot = def.phase === 5 ? await getDiscordBotReadiness() : null
     const readiness = evaluatePhaseReadiness({
       phase: def.phase,
       gates,
@@ -351,6 +402,8 @@ export async function saveQa(input: {
           : null,
       dbOk: def.phase === 1 ? db.ok : null,
       leagueSystem,
+      examFlow,
+      discordBot,
     })
     if (!readiness.canSignOff) throw new QaBlockedError(readiness.blockers)
   }

@@ -40,7 +40,7 @@ async function resolveDriverByDiscordId(
     return { error: `Couldn't look up that driver: ${error.message}` };
   }
   if (!driver) {
-    return { error: `No PitBoss driver record found for <@${discordUserId}>.` };
+    return { error: `No driver record found for <@${discordUserId}>.` };
   }
 
   const { data: membership, error: membershipError } = await supabase
@@ -353,7 +353,7 @@ registerCommand("ddv_edit", async (ctx) => {
 
   if (!existing) {
     return {
-      content: `${resolved.driver.displayName} doesn't have a DDV record yet in this league — it's created by PitBoss at the next race weekend calc, not editable before then.`,
+      content: `${resolved.driver.displayName} doesn't have a DDV record yet in this league — it's created at the next race weekend calc, not editable before then.`,
       ephemeral: true,
     };
   }
@@ -611,7 +611,7 @@ registerCommand("ddv_leaderboard", async (ctx) => {
     .eq("discord_id", ctx.discordUserId)
     .maybeSingle();
   if (!requester) {
-    return { content: "No PitBoss driver record found for you.", ephemeral: true };
+    return { content: "No driver record found for you.", ephemeral: true };
   }
 
   const { data: membership } = await supabase

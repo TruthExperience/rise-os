@@ -30,6 +30,7 @@ export async function GET(req: NextRequest) {
       role_code,
       role_name,
       description,
+      practical_required,
       league_id,
       league:league_id ( id, name, slug )
     `)

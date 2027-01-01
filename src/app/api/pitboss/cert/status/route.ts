@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
 
   const { data: certs, error: certsError } = await supabase
     .schema('pitboss').from('certifications')
-    .select('id, role_code, status, score, pass_mark, started_at, completed_at, locked_until, attempt_number, token')
+    .select('id, role_code, status, score, pass_mark, started_at, completed_at, locked_until, attempt_number, token, practical_status, practical_required, practical_score')
     .eq('driver_id', driver.id)
     .eq('league_id', league_id)
     .order('created_at', { ascending: false })
@@ -68,6 +68,9 @@ export async function GET(req: NextRequest) {
     locked_until:      cert.locked_until,
     attempt_number:    cert.attempt_number,
     token:             cert.status === 'passed' ? cert.token : null,
+    practical_status:  cert.practical_status ?? 'not_required',
+    practical_required: cert.practical_required === true,
+    practical_score:   cert.practical_score ?? null,
     licence:           cert.status === 'passed' ? (licenceByRole.get(cert.role_code) ?? null) : null,
   }))
   return NextResponse.json({ statuses })

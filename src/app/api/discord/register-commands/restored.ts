@@ -35,7 +35,7 @@ export const RESTORED_COMMANDS: DiscordCommandDefinition[] = [
   // /ping
   {
     "name": "ping",
-    "description": "Check that the PitBoss bot is alive for this league"
+    "description": "Check that the league bot is alive for this league"
   },
   // /tp
   {
@@ -276,13 +276,13 @@ export const RESTORED_COMMANDS: DiscordCommandDefinition[] = [
   // /roles
   {
     "name": "roles",
-    "description": "Map Discord roles to PitBoss permissions and sync them (owner/co-owner/commissioner/admin)",
+    "description": "Map Discord roles to league permissions and sync them (owner/co-owner/commissioner/admin)",
     "dm_permission": false,
     "options": [
       {
         "type": 1,
         "name": "map",
-        "description": "Link a Discord role to a PitBoss permission",
+        "description": "Link a Discord role to a league permission",
         "options": [
           {
             "type": 8,
@@ -699,7 +699,7 @@ export const RESTORED_COMMANDS: DiscordCommandDefinition[] = [
       {
         "type": 11,
         "name": "file",
-        "description": "CSV with columns: driver, finish, quali, dnf, dnf_reason, fastest_lap, cleanest_driver, points, sprint_finish",
+        "description": "CSV columns: driver,finish,quali,dnf,dnf_reason,fastest_lap,cleanest_driver,points,sprint_finish",
         "required": true
       },
       {

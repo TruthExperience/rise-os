@@ -16,6 +16,7 @@ import { loadCheckinCardData } from "../checkin-card-data";
 // are registered here, so the deferred status-button path above is untouched.
 import { handleCheckinClear, handleCheckinDelete, handleCheckinManage } from "./checkin-manage";
 import { handleAppealPromptComponent } from "../commands/appeal";
+import { notifyCheckinStatusChange } from "@/lib/pitboss/discord-dm";
 import {
   handleSignupButton,
   handleSignupModalSubmit,
@@ -314,7 +315,7 @@ async function saveCheckinResponse(interaction: any, postId: string, status: Che
 
   const league = await resolveLeagueFromGuild(guildId);
   if (!league) {
-    return followupError(interaction, "This server isn't linked to a PitBoss league.");
+    return followupError(interaction, "This server isn't linked to a league.");
   }
 
   const supabase = createAdminClient();
@@ -399,6 +400,8 @@ async function saveCheckinResponse(interaction: any, postId: string, status: Che
     return followupError(interaction, `Something went wrong checking your current response: ${existingError.message}`);
   }
 
+  const resultingStatus = existing && existing.status === status ? "cleared" : status;
+
   if (existing && existing.status === status) {
     const { error: deleteError } = await supabase
       .schema("pitboss")
@@ -454,6 +457,7 @@ async function saveCheckinResponse(interaction: any, postId: string, status: Che
     driverNames: cardData.driverNames,
     pending: cardData.pending,
     seriesName: cardData.seriesName,
+    brandName: cardData.brandName,
     trackMapUrl: cardData.trackMapUrl,
   });
   const components = buildCheckinComponents(post.id, post.race_time);
@@ -461,6 +465,15 @@ async function saveCheckinResponse(interaction: any, postId: string, status: Che
   // content: "" drops any text left by an older build (it unfurled into link
   // previews under the card).
   await editOriginalMessage(interaction, { content: "", embeds: [embed], components });
+
+  await notifyCheckinStatusChange({
+    supabase,
+    leagueId: league.id,
+    roundId: post.round_id,
+    driverId,
+    status: resultingStatus,
+    eventId: interaction.id ?? null,
+  }).catch((err) => console.error("[checkin_btn] status-change DM failed:", err));
 }
 
 function ephemeralError(content: string) {

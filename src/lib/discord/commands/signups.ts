@@ -223,7 +223,7 @@ registerCommand("signups_open", async (ctx) => {
           content:
             `Signups are open for **${opened.seasonName}**, but there was nobody to DM ` +
             `(no league members with a Discord ID, or everyone already signed up). ` +
-            `If the server has members that aren't in PitBoss yet, run \`/members-sync\` first.`,
+            `If the server has members that aren't in this league yet, run \`/members-sync\` first.`,
         };
       }
 

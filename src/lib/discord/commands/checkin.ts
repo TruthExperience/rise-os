@@ -13,6 +13,7 @@ import {
   type CheckinStatus,
 } from "./checkin-embed";
 import { loadCheckinCardData } from "../checkin-card-data";
+import { notifyCheckinStatusChange } from "@/lib/pitboss/discord-dm";
 
 // ── Race-time helpers (check-in auto-post) ───────────────────────────
 // Divisions store a wall-clock default start time + IANA timezone
@@ -636,6 +637,15 @@ registerCommand("checkin", async (ctx) => {
     return { content: `Something went wrong saving your check-in: ${upsertError.message}`, ephemeral: true };
   }
 
+  await notifyCheckinStatusChange({
+    supabase,
+    leagueId,
+    roundId: round.id,
+    driverId: driverResult.driver.id,
+    status,
+    eventId: ctx.interactionId ?? null,
+  }).catch((err) => console.error("[checkin] status-change DM failed:", err));
+
   return { content: `Checked in as **${status}** for ${roundLabel(round)}.`, ephemeral: true };
 });
 
@@ -1035,6 +1045,7 @@ registerCommand("checkin-create", async (ctx) => {
     driverNames: cardData.driverNames,
     pending: cardData.pending,
     seriesName: cardData.seriesName,
+    brandName: cardData.brandName,
     trackMapUrl: cardData.trackMapUrl,
   });
   const components = buildCheckinComponents(post.id, post.race_time);

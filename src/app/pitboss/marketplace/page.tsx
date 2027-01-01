@@ -409,6 +409,12 @@ export default function MarketplacePage() {
             </div>
           )}
           {payoutError && <p className="text-red-400 text-xs mt-2">{payoutError}</p>}
+          <Link
+            href="/pitboss/marketplace/payouts"
+            className="mt-3 inline-block text-xs font-semibold text-[#E8284A] underline"
+          >
+            Payout and tax details
+          </Link>
         </div>
 
         {/* Purchases */}
@@ -621,6 +627,21 @@ export default function MarketplacePage() {
               ))}
             </div>
           )}
+        </div>
+
+        <div className="rounded-xl border border-gray-800 bg-gray-900 p-4">
+          <p className="text-white text-sm font-semibold">Marketplace policies</p>
+          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+            <Link href="/legal/seller-terms" className="text-gray-400 underline">
+              Seller Terms
+            </Link>
+            <Link href="/legal/buyer-terms" className="text-gray-400 underline">
+              Buyer Terms
+            </Link>
+            <Link href="/legal/refund-policy" className="text-gray-400 underline">
+              Refund Policy
+            </Link>
+          </div>
         </div>
       </div>
     </div>

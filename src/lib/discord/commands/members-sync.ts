@@ -77,7 +77,7 @@ async function fetchGuildMembers(
     if (res.status === 403) {
       return {
         error:
-          "Discord refused the member list (403). Turn on **Server Members Intent** for the PitBoss bot in the Discord developer portal, then try again.",
+          "Discord refused the member list (403). Turn on **Server Members Intent** for the league bot in the Discord developer portal, then try again.",
       };
     }
     if (!res.ok) {
@@ -173,7 +173,7 @@ registerCommand("members-sync", async (ctx) => {
         `Server members: ${all.length} total, ${all.length - humans.length} bot(s) skipped` +
           (roleId ? `, ${targets.length} with the chosen role.` : "."),
         `Already in this league: ${alreadyInLeague.size}`,
-        `Existing PitBoss drivers to add to the league: ${toAddExisting.length}`,
+        `Existing drivers to add to the league: ${toAddExisting.length}`,
         `New driver profiles to create (and add): ${newMembers.length}`,
       ];
 

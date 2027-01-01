@@ -106,3 +106,56 @@ export interface ReferenceSite {
   description: string;
   updated?: string;
 }
+
+export type CampaignGameId = "mw4" | "bo7" | "bo6" | "bf6";
+
+export type CampaignMissionKind = "mission" | "safehouse" | "endgame";
+
+export interface CampaignStep {
+  heading: string;
+  body: string;
+}
+
+export interface CampaignCollectible {
+  name: string;
+  type: string;
+  location: string;
+  zone?: string;
+  code?: string;
+  note?: string;
+}
+
+export interface CampaignSource {
+  name: string;
+  url: string;
+  note: string;
+}
+
+export interface CampaignMission {
+  id: string;
+  number: number | null;
+  name: string;
+  kind: CampaignMissionKind;
+  summary: string;
+  steps: CampaignStep[];
+  tips?: string[];
+  collectibles: CampaignCollectible[];
+  collectibleNote?: string;
+  source: { name: string; url: string };
+}
+
+export interface CampaignGame {
+  id: CampaignGameId;
+  title: string;
+  shortName: string;
+  accent: string;
+  subtitle: string;
+  length: string;
+  overview: string;
+  difficulty: string[];
+  collectibleSummary: string;
+  collectibleTotals: { label: string; count: number }[];
+  sources: CampaignSource[];
+  missions: CampaignMission[];
+  extraSections?: GuideSection[];
+}

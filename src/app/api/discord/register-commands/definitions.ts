@@ -21,13 +21,19 @@ import { RESTORED_COMMANDS, type DiscordCommandDefinition } from "./restored";
 // Channel types: 0 = text, 4 = category
 const SETUP_COMMAND = {
   name: "setup",
-  description: "Set up or update this league's PitBoss config (admins only)",
+  description: "Set up or update this league's config (admins only)",
   default_member_permissions: "8", // Administrator
   options: [
     {
       type: 3,
       name: "name",
       description: "League name (default: the server name)",
+      required: false,
+    },
+    {
+      type: 3,
+      name: "bot_name",
+      description: "Bot name in this server (max 32 characters, default: league name)",
       required: false,
     },
     {
@@ -62,6 +68,13 @@ const SETUP_COMMAND = {
       type: 7,
       name: "signup_channel",
       description: "Driver signups channel",
+      channel_types: [0],
+      required: false,
+    },
+    {
+      type: 7,
+      name: "news_channel",
+      description: "League news channel (the bot posts webhook news here)",
       channel_types: [0],
       required: false,
     },
@@ -731,6 +744,7 @@ const DIVISION_COMMAND = {
         { type: 7, name: "checkin_channel", description: "Check-in channel", channel_types: [0], required: false },
         { type: 7, name: "incident_channel", description: "This division's incident reports channel", channel_types: [0], required: false },
         { type: 7, name: "transcript_channel", description: "This division's ticket transcripts channel", channel_types: [0], required: false },
+        { type: 7, name: "news_channel", description: "This division's news channel", channel_types: [0], required: false },
         { type: 8, name: "role", description: "Division role", required: false },
         { type: 4, name: "max_drivers", description: "Maximum main drivers", required: false },
         { type: 3, name: "name", description: "Display name", required: false },
@@ -1206,6 +1220,12 @@ const SIGN_DRIVER_COMMAND = {
       description: "Sign this as a rookie contract (rookie pricing band; new signings only)",
       required: false,
     },
+    {
+      type: 5,
+      name: "reserve",
+      description: "Sign as a reserve: filed under T2, added to the T1 reserve list (new signings only)",
+      required: false,
+    },
   ],
 };
 
@@ -1278,6 +1298,32 @@ const GAMERTAGS_COMMAND = {
   ],
 };
 
+// /marketplace browse | purchases | sales. Handlers live in
+// src/lib/discord/commands/marketplace.ts. The marketplace is global, so the
+// handlers are registered with { leagueOptional: true } and work in any
+// server or DM with the bot.
+const MARKETPLACE_COMMAND = {
+  name: "marketplace",
+  description: "Browse the Setup Marketplace and see your purchases and sales",
+  options: [
+    {
+      type: 1,
+      name: "browse",
+      description: "List setups for sale in the marketplace",
+    },
+    {
+      type: 1,
+      name: "purchases",
+      description: "Show your recent marketplace purchases",
+    },
+    {
+      type: 1,
+      name: "sales",
+      description: "Show your recent marketplace sales",
+    },
+  ],
+};
+
 // The racing set, in the order it is registered and reported. Exported so the
 // definitions can be validated (and diffed against Discord) without a request:
 // .tmp-run/validate-commands.mjs runs commandListProblems() over it.
@@ -1295,6 +1341,7 @@ export const PITBOSS_COMMANDS: DiscordCommandDefinition[] = [
   DIVISION_COMMAND,
   CAP_COMMAND,
   WALLET_COMMAND,
+  MARKETPLACE_COMMAND,
   ROSTER_COMMAND,
   STANDINGS_COMMAND,
   GAMERTAGS_COMMAND,

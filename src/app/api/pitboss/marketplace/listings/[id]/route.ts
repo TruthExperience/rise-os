@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getAuthedDriver } from '@/lib/getSupabaseUserId'
+import { isPlatformAdmin } from '@/lib/pitboss/infra-data'
 import {
   MAX_DESCRIPTION_LENGTH,
   MAX_PRICE_CENTS,
@@ -34,6 +35,9 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   if (!listing) return NextResponse.json({ error: 'Listing not found' }, { status: 404 })
 
   const isOwner = Boolean(driver && driver.id === listing.seller_driver_id)
+  // Platform admins can open a hidden listing to moderate it, but they do not
+  // get the setup values unless they bought the listing.
+  const isAdmin = driver ? await isPlatformAdmin(driver) : false
   let purchased = false
   let purchaseStatus: string | null = null
   if (driver && !isOwner) {
@@ -61,7 +65,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       purchaseStatus = (latest as { status: string } | null)?.status ?? null
     }
   }
-  if (!listing.is_active && !isOwner && !purchased) {
+  if (!listing.is_active && !isOwner && !purchased && !isAdmin) {
     return NextResponse.json({ error: 'Listing not found' }, { status: 404 })
   }
 

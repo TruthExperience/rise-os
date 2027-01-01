@@ -37,7 +37,7 @@ function escapeHtml(value: string): string {
 
 // Finds the email for a pitboss.drivers row. The auth user's email is the
 // source of truth; public.users.email is a fallback for linked rows.
-async function driverEmail(admin: Admin, driverId: string): Promise<string | null> {
+export async function getDriverEmail(admin: Admin, driverId: string): Promise<string | null> {
   const { data: driver } = await admin
     .schema('pitboss')
     .from('drivers')
@@ -82,7 +82,7 @@ export async function sendMarketplaceAlertEmail(
   if (!apiKey) return
 
   try {
-    const to = await driverEmail(admin, input.driverId)
+    const to = await getDriverEmail(admin, input.driverId)
     if (!to) return
 
     const from = (process.env.MARKETPLACE_EMAIL_FROM || '').trim() || DEFAULT_FROM

@@ -107,6 +107,7 @@ export async function POST(req: NextRequest) {
     driverNames: cardData?.driverNames,
     pending: cardData?.pending,
     seriesName: cardData?.seriesName,
+    brandName: cardData?.brandName,
     trackMapUrl: cardData?.trackMapUrl,
   });
   const components = buildCheckinComponents(post.id, post.race_time);

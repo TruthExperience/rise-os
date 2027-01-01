@@ -208,7 +208,7 @@ registerCommand("gamertags_import", async (ctx) => {
           shown + more,
           unchanged > 0 ? `${unchanged} already up to date.` : null,
           noDriver.length > 0
-            ? `No PitBoss driver for ${noDriver.length} poster(s): ${noDriver.slice(0, 10).join(" ")}${noDriver.length > 10 ? " …" : ""} (they need to use the bot once).`
+            ? `No driver for ${noDriver.length} poster(s): ${noDriver.slice(0, 10).join(" ")}${noDriver.length > 10 ? " …" : ""} (they need to use the bot once).`
             : null,
         ]
           .filter(Boolean)

@@ -41,6 +41,7 @@ Run `/sign-driver` and fill in these fields:
 - `seasons` — deal length in seasons (1 to 10). The default for a new deal is 1. When you change a contract, give the new total length.
 - `conditions` — clauses for the deal, up to 400 characters. When you change a contract, this replaces the conditions note.
 - `signing_bonus` — only if the deal has one (default 0). Paid once from the team wallet. New signings only.
+- `reserve` — turn it on for a reserve driver. The bot files the deal under T2 and adds the driver to the division and to the T1 reserve list. Leave `tier` blank or set it to T2. New signings only.
 
 Leave these fields blank unless the league owner tells you otherwise:
 
@@ -82,7 +83,7 @@ Leave a field blank to keep it as it is. Give at least one change.
 
 The `season` field does not move the start of an existing contract. The contract keeps its start season.
 
-`tier`, `signing_bonus`, `performance_bonus` and `rookie` only apply to a new signing. The bot refuses them on a change.
+`tier`, `signing_bonus`, `performance_bonus`, `rookie` and `reserve` only apply to a new signing. The bot refuses them on a change.
 
 A contract change gets the same checks as a new signing: the DDV band and the hard apron. A change that breaks a rule is refused and nothing is saved. The bot logs the change on the contract.
 
@@ -107,6 +108,7 @@ This adds the driver to the division and gives their Discord check-in roles:
 - [ ] New driver? Value is £5,000,000 or more per season.
 - [ ] `season: 2`.
 - [ ] `tier: T2` for a T2 signing.
+- [ ] `reserve` on for a reserve driver (files the deal under T2 and adds the T1 reserve row).
 - [ ] `value` is blank (floor) or inside the DDV band.
 - [ ] Terms agreed with the driver.
 - [ ] Owner asked to run `/division assign` after the signing.

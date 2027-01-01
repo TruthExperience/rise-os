@@ -55,16 +55,18 @@ interface DivisionChannelsInfo {
     incident: ChannelRef
     transcript: ChannelRef
     verdict: ChannelRef
+    news: ChannelRef
   }
 }
 
-const DIVISION_CHANNEL_KEYS = ['category', 'checkin', 'incident', 'transcript', 'verdict'] as const
+const DIVISION_CHANNEL_KEYS = ['category', 'checkin', 'incident', 'transcript', 'verdict', 'news'] as const
 const DIVISION_CHANNEL_LABELS: Record<(typeof DIVISION_CHANNEL_KEYS)[number], string> = {
   category: 'Category',
   checkin: 'Check-in',
   incident: 'Reports',
   transcript: 'Archives',
   verdict: 'Verdicts',
+  news: 'News',
 }
 
 interface LeagueOption {
@@ -75,11 +77,13 @@ interface LeagueOption {
 
 const FIELD_LABELS: Record<string, string> = {
   discord_server_id: 'Discord server ID',
+  bot_name: 'Bot name (max 32 characters)',
   discord_ticket_category_id: 'Ticket category ID',
   discord_steward_role_id: 'Steward role ID',
   discord_incident_channel_id: 'Incident channel ID',
   discord_transcript_channel_id: 'Transcript channel ID',
   discord_appeals_channel_id: 'Appeals channel ID',
+  discord_news_channel_id: 'News channel ID',
   currency_code: 'Currency code (3 letters)',
 }
 
@@ -169,7 +173,13 @@ function SetupInner() {
         const divChans = json.divisionChannelsSet?.length ?? 0
         const members =
           json.members && 'added' in json.members ? `${json.members.added} members added` : 'member sync failed'
-        setAutoMsg(`Done — ${roles} roles mapped, ${chans} channel settings filled, ${divChans} division channels filled, ${members}`)
+        const bot =
+          json.botIdentity && 'ok' in json.botIdentity
+            ? json.botIdentity.ok
+              ? `, bot name set to ${json.botIdentity.nickname}`
+              : `, bot name not changed${json.botIdentity.error ? ` (${json.botIdentity.error})` : ''}`
+            : ''
+        setAutoMsg(`Done — ${roles} roles mapped, ${chans} channel settings filled, ${divChans} division channels filled, ${members}${bot}`)
         await load()
       }
     } catch {
@@ -210,7 +220,15 @@ function SetupInner() {
         setSaveMsg(json.error ?? 'Save failed')
         return
       }
-      setSaveMsg('Saved')
+      setSaveMsg(
+        json.botIdentity
+          ? json.botIdentity.ok
+            ? `Saved — bot name set to ${json.botIdentity.nickname}`
+            : `Saved, but bot name was not changed: ${json.botIdentity.error ?? 'Discord error'}`
+          : json.newsWebhookToken
+            ? 'Saved — news webhook link ready'
+            : 'Saved'
+      )
       await load()
     } catch {
       setSaveMsg('Network error — try again')
@@ -304,10 +322,17 @@ function SetupInner() {
                 </label>
                 <input
                   type="text"
-                  inputMode={f === 'currency_code' ? 'text' : 'numeric'}
+                  inputMode={f === 'currency_code' || f === 'bot_name' ? 'text' : 'numeric'}
                   value={draft[f] ?? ''}
                   onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value }))}
-                  placeholder={f === 'currency_code' ? 'e.g. TRL' : 'Paste Discord ID'}
+                  placeholder={
+                    f === 'currency_code'
+                      ? 'e.g. TRL'
+                      : f === 'bot_name'
+                        ? 'Defaults to the league name'
+                        : 'Paste Discord ID'
+                  }
+                  maxLength={f === 'bot_name' ? 32 : undefined}
                   className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-3 text-white placeholder-white/20 text-sm focus:outline-none focus:border-rise-red"
                 />
               </div>
@@ -322,7 +347,11 @@ function SetupInner() {
           </>
         )}
         {saveMsg && (
-          <p className={`text-xs ${saveMsg === 'Saved' ? 'text-green-400' : 'text-rise-red'}`}>{saveMsg}</p>
+          <p
+            className={`text-xs $            {saveMsg === 'Saved' || saveMsg.startsWith('Saved') ? 'text-green-400' : 'text-rise-red'}`}
+          >
+            {saveMsg}
+          </p>
         )}
       </div>
     )
@@ -487,6 +516,36 @@ function SetupInner() {
                                     </div>
                                   </div>
                                 ))}
+                              </div>
+                            )}
+                            {c.id === 'news_webhook' && (
+                              <div className="mt-3 rounded-xl border border-white/10 bg-black/20 p-3">
+                                {data.league.news_webhook_token ? (
+                                  <>
+                                    <p className="text-xs text-white/40 mb-1">Webhook URL (POST JSON)</p>
+                                    <code className="block break-all rounded-lg bg-black/40 p-2 text-[11px] text-green-400">
+                                      {typeof window !== 'undefined'
+                                        ? `${window.location.origin}/api/discord/news?token=${data.league.news_webhook_token}`
+                                        : `/api/discord/news?token=${data.league.news_webhook_token}`}
+                                    </code>
+                                    <p className="mt-2 text-[11px] text-white/30">
+                                      Body: {'{"title":"…","message":"…","url":"…"}'} — title, url and image_url are
+                                      optional. Add {'"division":"T2"'} to post to a division's news channel. Send with
+                                      Authorization: Bearer &lt;token&gt; instead of the URL token if you prefer.
+                                    </p>
+                                    <button
+                                      disabled={saving}
+                                      onClick={() => save({ rotate_news_webhook: true })}
+                                      className="mt-2 w-full rounded-xl bg-white/10 border border-white/10 py-2 text-xs font-bold text-white disabled:opacity-40"
+                                    >
+                                      New webhook link (old link stops working)
+                                    </button>
+                                  </>
+                                ) : (
+                                  <p className="text-xs text-white/40">
+                                    Save a news channel to get the webhook link.
+                                  </p>
+                                )}
                               </div>
                             )}
                             {c.href && (

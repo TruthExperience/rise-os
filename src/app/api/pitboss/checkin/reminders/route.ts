@@ -180,6 +180,7 @@ async function refreshEmbed(token: string, payload: ReminderPayload) {
       driverNames: cardData?.driverNames,
       pending: cardData?.pending,
       seriesName: cardData?.seriesName,
+      brandName: cardData?.brandName,
       trackMapUrl: cardData?.trackMapUrl,
     });
 

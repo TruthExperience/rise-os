@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { setupParamLabel } from '@/lib/pitboss/setup-labels'
@@ -243,6 +244,28 @@ export default function SellSetupPage() {
             </li>
             <li>Buyers pay by card through Stripe, and Stripe pays your share out to you.</li>
           </ul>
+          <p className="mt-2 text-xs text-gray-500">
+            By listing a setup you agree to the{' '}
+            <Link href="/legal/seller-terms" className="text-[#E8284A] underline">
+              Seller Terms
+            </Link>
+            ,{' '}
+            <Link href="/legal/buyer-terms" className="text-[#E8284A] underline">
+              Buyer Terms
+            </Link>{' '}
+            and{' '}
+            <Link href="/legal/refund-policy" className="text-[#E8284A] underline">
+              Refund Policy
+            </Link>
+            .
+          </p>
+          <p className="mt-2 text-xs text-gray-500">
+            See your Stripe payout status, fees and tax forms on the{' '}
+            <Link href="/pitboss/marketplace/payouts" className="text-[#E8284A] underline">
+              payouts and tax page
+            </Link>
+            .
+          </p>
         </div>
 
         <div>

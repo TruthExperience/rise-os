@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { GameId, Guide, Weapon } from "@/lib/warboss/types";
+import type { CampaignGame, GameId, Guide, Weapon } from "@/lib/warboss/types";
 import { tierBadgeStyle } from "@/lib/warboss/tier";
 import {
   GAMES,
@@ -9,6 +9,8 @@ import {
   SNAPSHOT_DATE,
   weaponsForGame,
 } from "@/lib/warboss/weapons";
+import CampaignDialog from "@/components/warboss/CampaignDialog";
+import CampaignSection from "@/components/warboss/CampaignSection";
 import GuideDialog from "@/components/warboss/GuideDialog";
 import GuidesSection from "@/components/warboss/GuidesSection";
 import LoadoutDetail from "@/components/warboss/LoadoutDetail";
@@ -47,6 +49,7 @@ export default function WarbossApp() {
   const [selectedId, setSelectedId] = useState(INITIAL_WEAPON.id);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [guide, setGuide] = useState<Guide | null>(null);
+  const [campaign, setCampaign] = useState<CampaignGame | null>(null);
 
   const game = GAME_BY_ID[gameId];
   const gameWeapons = useMemo(() => weaponsForGame(gameId), [gameId]);
@@ -69,7 +72,7 @@ export default function WarbossApp() {
     null;
 
   useEffect(() => {
-    if (!sheetOpen && !guide) return;
+    if (!sheetOpen && !guide && !campaign) return;
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -78,6 +81,7 @@ export default function WarbossApp() {
       if (event.key === "Escape") {
         setSheetOpen(false);
         setGuide(null);
+        setCampaign(null);
       }
     }
 
@@ -86,7 +90,7 @@ export default function WarbossApp() {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [guide, sheetOpen]);
+  }, [campaign, guide, sheetOpen]);
 
   function switchGame(nextGameId: GameId) {
     if (nextGameId === gameId) return;
@@ -814,6 +818,7 @@ export default function WarbossApp() {
       </section>
 
       <GuidesSection onOpen={setGuide} />
+      <CampaignSection onOpen={setCampaign} />
       <SourcesSection />
       <WarbossFooter />
 
@@ -824,6 +829,7 @@ export default function WarbossApp() {
         onClose={() => setSheetOpen(false)}
       />
       <GuideDialog guide={guide} onClose={() => setGuide(null)} />
+      <CampaignDialog game={campaign} onClose={() => setCampaign(null)} />
     </main>
   );
 }

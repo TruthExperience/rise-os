@@ -18,6 +18,8 @@ interface RoleRequirement {
   question_count: number
   pass_mark: number
   description: string
+  practical_required?: boolean
+  practical_status?: string | null
   status?: string
   attempt_number?: number
   locked_until?: string | null
@@ -35,6 +37,9 @@ interface CertStatusEntry {
   locked_until: string | null
   attempt_number: number
   token: string | null
+  practical_status?: string | null
+  practical_required?: boolean
+  practical_score?: number | null
   licence: any
 }
 
@@ -137,6 +142,7 @@ export default function CertPageClient() {
         return {
           ...role,
           status:           s?.status ?? 'eligible',
+          practical_status: s?.practical_status ?? null,
           attempt_number:   s?.attempt_number ?? 0,
           locked_until:     s?.locked_until ?? null,
           certification_id: s?.certification_id ?? null,
@@ -297,6 +303,7 @@ export default function CertPageClient() {
             roles.map((role) => {
               const isPassed     = role.status === 'passed'
               const isInProgress = role.status === 'in_progress'
+              const isPractical  = role.status === 'practical_pending'
               const isStarting   = starting === role.role_code
               const isLocked     =
                 role.status === 'failed' &&
@@ -320,6 +327,7 @@ export default function CertPageClient() {
                       )}
                       <p className="text-[10px] text-white/20 mt-1">
                         {role.question_count} questions · {role.pass_mark}% to pass
+                        {role.practical_required ? ' · includes practical scenario' : ''}
                       </p>
                     </div>
 
@@ -327,6 +335,15 @@ export default function CertPageClient() {
                       <span className="rounded-full bg-green-500/20 px-3 py-1 text-xs font-bold text-green-400 shrink-0">
                         Certified ✓
                       </span>
+                    ) : isPractical ? (
+                      <button
+                        onClick={() =>
+                          router.push(`/pitboss/cert/${role.certification_id}/practical`)
+                        }
+                        className="rounded-xl bg-rise-red px-4 py-2 text-xs font-bold text-white shrink-0"
+                      >
+                        {role.practical_status === 'failed' ? 'Retry practical →' : 'Practical →'}
+                      </button>
                     ) : isLocked ? (
                       <div className="text-right shrink-0">
                         <span className="rounded-full bg-yellow-500/20 px-3 py-1 text-xs font-bold text-yellow-400">

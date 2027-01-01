@@ -433,6 +433,12 @@ async function editExistingContract(params: {
       ephemeral: true,
     };
   }
+  if (ctx.options.reserve) {
+    return {
+      content: "The reserve flag is only set on a new signing. It can't be changed on an existing contract.",
+      ephemeral: true,
+    };
+  }
 
   const schedule = parseScheduleOption(ctx.options.bonus_schedule);
   if (schedule.error) {
@@ -547,6 +553,124 @@ async function editExistingContract(params: {
     note += ` The contract starts in season ${start}; the season field does not move the start.`;
   }
   return { content: note, ephemeral: false };
+}
+
+// The reserve toggle on /sign-driver. League rule: the T1 reserve drivers are
+// T2 drivers. A reserve signing is filed under T2 and gets two rows so the
+// driver shows on both check-in sides:
+//   - an active T2 division membership (the division matching the T2 tier)
+//   - an active T1 reserve row (the top division)
+// Existing active rows are left alone. Returns note lines for the reply.
+async function addReserveRows(params: {
+  supabase: ReturnType<typeof createAdminClient>;
+  leagueId: string;
+  driverId: string;
+  actor: string;
+  memberDivisionCode: string;
+}): Promise<string[]> {
+  const { supabase, leagueId, driverId, actor, memberDivisionCode } = params;
+  const notes: string[] = ["Reserve deal: filed under T2."];
+
+  const { data: divisionRows, error: divisionError } = await supabase
+    .schema("rise_os")
+    .from("league_divisions")
+    .select("id, division_code, tier_order")
+    .eq("league_id", leagueId)
+    .order("tier_order", { ascending: true });
+  if (divisionError) {
+    notes.push(`Couldn't read the divisions for the reserve rows: ${divisionError.message}. Needs manual follow-up.`);
+    return notes;
+  }
+
+  const divisions = (divisionRows ?? []) as {
+    id: string;
+    division_code: string | null;
+    tier_order: number | null;
+  }[];
+  const sameCode = (a: string | null | undefined, b: string) =>
+    String(a ?? "").trim().toUpperCase() === b.trim().toUpperCase();
+
+  const memberDivision = divisions.find((d) => sameCode(d.division_code, memberDivisionCode)) ?? null;
+  const reserveDivision =
+    divisions.find((d) => sameCode(d.division_code, "T1")) ??
+    divisions.find((d) => d.id !== memberDivision?.id) ??
+    null;
+
+  if (!memberDivision) {
+    notes.push(`No ${memberDivisionCode} division found for the reserve deal. Needs manual follow-up.`);
+  } else {
+    const { data: existingMember, error: memberLookupError } = await supabase
+      .schema("pitboss")
+      .from("division_members")
+      .select("id")
+      .eq("division_id", memberDivision.id)
+      .eq("driver_id", driverId)
+      .eq("league_id", leagueId)
+      .eq("active", true)
+      .maybeSingle();
+    if (memberLookupError) {
+      notes.push(
+        `Couldn't check the ${memberDivision.division_code} division row: ${memberLookupError.message}. Needs manual follow-up.`
+      );
+    } else if (existingMember) {
+      notes.push(`Already in division ${memberDivision.division_code}.`);
+    } else {
+      const { error: memberInsertError } = await supabase
+        .schema("pitboss")
+        .from("division_members")
+        .insert({
+          division_id: memberDivision.id,
+          driver_id: driverId,
+          league_id: leagueId,
+          assigned_by: actor,
+        });
+      if (memberInsertError) {
+        notes.push(
+          `Couldn't add the ${memberDivision.division_code} division row: ${memberInsertError.message}. Needs manual follow-up.`
+        );
+      } else {
+        notes.push(`Added to division ${memberDivision.division_code}.`);
+      }
+    }
+  }
+
+  if (reserveDivision && reserveDivision.id !== memberDivision?.id) {
+    const { data: existingReserve, error: reserveLookupError } = await supabase
+      .schema("pitboss")
+      .from("division_reserves")
+      .select("id")
+      .eq("division_id", reserveDivision.id)
+      .eq("driver_id", driverId)
+      .eq("league_id", leagueId)
+      .eq("active", true)
+      .maybeSingle();
+    if (reserveLookupError) {
+      notes.push(
+        `Couldn't check the ${reserveDivision.division_code} reserve row: ${reserveLookupError.message}. Needs manual follow-up.`
+      );
+    } else if (existingReserve) {
+      notes.push(`Already a ${reserveDivision.division_code} reserve.`);
+    } else {
+      const { error: reserveInsertError } = await supabase
+        .schema("pitboss")
+        .from("division_reserves")
+        .insert({
+          division_id: reserveDivision.id,
+          driver_id: driverId,
+          league_id: leagueId,
+          assigned_by: actor,
+        });
+      if (reserveInsertError) {
+        notes.push(
+          `Couldn't add the ${reserveDivision.division_code} reserve row: ${reserveInsertError.message}. Needs manual follow-up.`
+        );
+      } else {
+        notes.push(`Added to the ${reserveDivision.division_code} reserve list.`);
+      }
+    }
+  }
+
+  return notes;
 }
 
 registerCommand("sign-driver", async (ctx) => {
@@ -678,9 +802,21 @@ registerCommand("sign-driver", async (ctx) => {
   // create uses — so the DDV band, hard apron, per-season base schedule and
   // signing-bonus debit all apply in one place. The dry run comes first so a
   // refused deal leaves no half-signed roster row behind.
+  // Reserve toggle: the T1 reserves are the T2 drivers, so a reserve deal is
+  // filed under the T2 tier/config. An explicit non-T2 tier on a reserve deal
+  // is refused rather than silently overwritten.
+  const isReserve = ctx.options.reserve === true;
+  if (isReserve && tierInput && tierInput.toUpperCase() !== "T2") {
+    return {
+      content: "Reserve deals are filed under T2. Leave `tier` blank or set it to T2, or turn `reserve` off.",
+      ephemeral: true,
+    };
+  }
+  const signTier = isReserve ? "T2" : tierInput;
+
   let config: LeagueFinancialConfig | null;
   try {
-    config = await resolveFinancialConfig(supabase, leagueId, franchise.division, tierInput);
+    config = await resolveFinancialConfig(supabase, leagueId, franchise.division, signTier);
   } catch (err) {
     return {
       content: err instanceof Error ? err.message : "Couldn't load this league's financial config.",
@@ -744,7 +880,7 @@ registerCommand("sign-driver", async (ctx) => {
     const contractValue = suppliedValue ?? ddvBasis * Number(config.contract_floor_pct);
     // Use the resolved config's division when no explicit tier is given, so
     // F2 signings default to the F2 class instead of being labelled T1.
-    const contractClass = tierInput ? tierInput.toUpperCase() : config.division;
+    const contractClass = signTier ? signTier.toUpperCase() : config.division;
 
     const args: Record<string, unknown> = {
       p_driver: driver.id,
@@ -755,7 +891,7 @@ registerCommand("sign-driver", async (ctx) => {
       p_seasons: seasons,
       p_value: contractValue,
       p_contract_class: contractClass,
-      p_tier: tierInput || null,
+      p_tier: signTier || null,
       p_signing_bonus: signingBonus,
       p_performance_bonus: performanceBonus,
       p_special_conditions: specialConditions,
@@ -818,7 +954,7 @@ registerCommand("sign-driver", async (ctx) => {
       league_id: leagueId,
       division: config?.division ?? franchise.division,
       season,
-      tier: tierInput || null,
+      tier: signTier || null,
       source: "discord:/sign-driver",
       created_by: ctx.discordUserId,
     });
@@ -915,7 +1051,7 @@ registerCommand("sign-driver", async (ctx) => {
       financialNotes.push(note);
     }
   } else {
-    const tierKey = tierInput.toLowerCase().replace(/\s+/g, "_");
+    const tierKey = signTier.toLowerCase().replace(/\s+/g, "_");
 
     if (!tierKey) {
       financialNotes.push(
@@ -998,6 +1134,18 @@ registerCommand("sign-driver", async (ctx) => {
         }
       }
     }
+  }
+
+  if (isReserve) {
+    financialNotes.push(
+      ...(await addReserveRows({
+        supabase,
+        leagueId,
+        driverId: driver.id,
+        actor: ctx.discordUserId,
+        memberDivisionCode: signTier,
+      }))
+    );
   }
 
   return {

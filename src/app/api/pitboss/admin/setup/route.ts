@@ -14,7 +14,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthedDriver, createAdminClient } from '@/lib/supabase/server'
 import { isPitbossLeagueAdmin } from '@/lib/pitboss/leagueAdminAccess'
 import { buildGovernancePacket, evaluatePacket } from '@/lib/games/governance'
+import { syncGuildBotNickname } from '@/lib/discord/bot-identity'
+import { leagueBotName } from '@/lib/discord/white-label'
 import { fetchGuildChannels } from '@/lib/pitboss/autoProvisionGuild'
+import { ensureNewsWebhookToken, newNewsWebhookToken } from '@/lib/discord/news'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,6 +54,7 @@ const DISCORD_FIELDS = [
   'discord_incident_channel_id',
   'discord_transcript_channel_id',
   'discord_appeals_channel_id',
+  'discord_news_channel_id',
 ] as const
 
 const EDITABLE_TEXT = [...DISCORD_FIELDS, 'currency_code'] as const
@@ -85,7 +89,7 @@ export async function GET(req: NextRequest) {
     .schema('rise_os')
     .from('leagues')
     .select(
-      'id, name, slug, sport, logo_url, is_public, pitboss_status, currency_code, discord_server_id, discord_ticket_category_id, discord_steward_role_id, discord_incident_channel_id, discord_transcript_channel_id, discord_appeals_channel_id'
+      'id, name, slug, bot_name, sport, logo_url, is_public, pitboss_status, currency_code, discord_server_id, discord_ticket_category_id, discord_steward_role_id, discord_incident_channel_id, discord_transcript_channel_id, discord_appeals_channel_id, discord_news_channel_id, news_webhook_token'
     )
     .eq('id', leagueId!)
     .maybeSingle()
@@ -154,7 +158,7 @@ export async function GET(req: NextRequest) {
     .schema('rise_os')
     .from('league_divisions')
     .select(
-      'division_code, division_name, tier_order, discord_category_id, discord_checkin_channel_id, discord_incident_channel_id, discord_transcript_channel_id, discord_verdict_channel_id'
+      'division_code, division_name, tier_order, discord_category_id, discord_checkin_channel_id, discord_incident_channel_id, discord_transcript_channel_id, discord_verdict_channel_id, discord_news_channel_id'
     )
     .eq('league_id', leagueId!)
     .order('tier_order', { ascending: true })
@@ -173,11 +177,12 @@ export async function GET(req: NextRequest) {
       incident: channelRef(d.discord_incident_channel_id),
       transcript: channelRef(d.discord_transcript_channel_id),
       verdict: channelRef(d.discord_verdict_channel_id),
+      news: channelRef(d.discord_news_channel_id),
     },
   }))
   const divisionFieldCount = (d: (typeof divisionList)[number]) =>
     Object.values(d.channels).filter((c) => !!c.id).length
-  const divisionDone = divisionList.filter((d) => divisionFieldCount(d) === 5).length
+  const divisionDone = divisionList.filter((d) => divisionFieldCount(d) === 6).length
 
   const channelFields = DISCORD_FIELDS.filter((f) => f !== 'discord_server_id')
   const channelsSet = channelFields.filter((f) => !!(league as any)[f]).length
@@ -292,6 +297,16 @@ export async function GET(req: NextRequest) {
       fields: ['discord_server_id'],
     },
     {
+      id: 'bot_name',
+      group: 'Discord',
+      label: 'Bot name',
+      description: 'Name the bot shows in this server. Defaults to the league name.',
+      status: league.bot_name ? 'done' : 'todo',
+      detail: league.bot_name ? league.bot_name : 'Uses league name',
+      required: false,
+      fields: ['bot_name'],
+    },
+    {
       id: 'discord_channels',
       group: 'Discord',
       label: 'Steward channels & roles',
@@ -302,11 +317,31 @@ export async function GET(req: NextRequest) {
       fields: [...channelFields],
     },
     {
+      id: 'news_webhook',
+      group: 'Discord',
+      label: 'News webhook',
+      description:
+        'The bot posts league news to the news channel when your webhook is called. Save a news channel, then copy the webhook link and send a JSON POST to it.',
+      status:
+        league.discord_news_channel_id && league.news_webhook_token
+          ? 'done'
+          : league.discord_news_channel_id || league.news_webhook_token
+            ? 'partial'
+            : 'todo',
+      detail: !league.discord_news_channel_id
+        ? 'News channel not set'
+        : !league.news_webhook_token
+          ? 'News channel set — create the webhook link'
+          : 'News channel and webhook link ready',
+      required: false,
+      fields: ['discord_news_channel_id'],
+    },
+    {
       id: 'division_channels',
       group: 'Discord',
       label: 'Division channels',
       description:
-        'Each division\'s category, check-in, reports, archives and verdicts channels. Auto-detect or /division link fills them.',
+        'Each division\'s category, check-in, reports, archives, verdicts and news channels. Auto-detect or /division link fills them.',
       status:
         divisionList.length === 0
           ? 'done'
@@ -318,7 +353,7 @@ export async function GET(req: NextRequest) {
       detail:
         divisionList.length === 0
           ? 'No divisions set up'
-          : divisionList.map((d) => `${d.code}: ${divisionFieldCount(d)}/5`).join(' · '),
+          : divisionList.map((d) => `${d.code}: ${divisionFieldCount(d)}/6`).join(' · '),
       required: false,
     },
     {
@@ -445,6 +480,7 @@ export async function GET(req: NextRequest) {
       id: league.id,
       name: league.name,
       slug: league.slug,
+      bot_name: league.bot_name,
       pitboss_status: league.pitboss_status,
       is_public: league.is_public,
       currency_code: league.currency_code,
@@ -454,6 +490,8 @@ export async function GET(req: NextRequest) {
       discord_incident_channel_id: league.discord_incident_channel_id,
       discord_transcript_channel_id: league.discord_transcript_channel_id,
       discord_appeals_channel_id: league.discord_appeals_channel_id,
+      discord_news_channel_id: league.discord_news_channel_id,
+      news_webhook_token: league.news_webhook_token,
     },
     checks,
     divisions: divisionList,
@@ -496,6 +534,26 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
+  if ('bot_name' in body) {
+    const raw =
+      typeof body.bot_name === 'string'
+        ? body.bot_name.trim().replace(/\s+/g, ' ')
+        : body.bot_name
+    if (raw === '' || raw === null) {
+      update.bot_name = null
+    } else if (typeof raw !== 'string') {
+      return NextResponse.json({ error: 'bot_name must be text' }, { status: 400 })
+    } else if (raw.length > 32) {
+      return NextResponse.json({ error: 'bot_name must be 32 characters or fewer' }, { status: 400 })
+    } else {
+      update.bot_name = raw
+    }
+  }
+
+  if (body.rotate_news_webhook === true) {
+    update.news_webhook_token = newNewsWebhookToken()
+  }
+
   if ('pitboss_status' in body) {
     if (!PITBOSS_STATUSES.includes(body.pitboss_status)) {
       return NextResponse.json({ error: 'pitboss_status must be active, trial or inactive' }, { status: 400 })
@@ -521,5 +579,35 @@ export async function PATCH(req: NextRequest) {
     .eq('id', body.league_id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  return NextResponse.json({ ok: true, updated: Object.keys(update) })
+  let newsWebhookToken: string | null = null
+  if (typeof update.news_webhook_token === 'string') {
+    newsWebhookToken = update.news_webhook_token
+  } else if (update.discord_news_channel_id) {
+    const ensured = await ensureNewsWebhookToken(body.league_id)
+    newsWebhookToken = ensured.token
+  }
+
+  let botIdentity
+  if ('bot_name' in update) {
+    const { data: leagueRow } = await db
+      .schema('rise_os')
+      .from('leagues')
+      .select('discord_server_id, name, bot_name')
+      .eq('id', body.league_id)
+      .maybeSingle()
+    if (leagueRow?.discord_server_id) {
+      botIdentity = await syncGuildBotNickname(
+        leagueRow.discord_server_id,
+        leagueBotName(leagueRow),
+        { force: true }
+      )
+    }
+  }
+
+  return NextResponse.json({
+    ok: true,
+    updated: Object.keys(update),
+    ...(botIdentity ? { botIdentity } : {}),
+    ...(newsWebhookToken ? { newsWebhookToken } : {}),
+  })
 }

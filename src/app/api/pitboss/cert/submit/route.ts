@@ -4,6 +4,9 @@ import { getAuthedDriver } from '@/lib/getSupabaseUserId'
 import { regenerateQuestionPool } from '@/lib/pitboss/question-pool-regen'
 import { syncCertScoreToSheet } from '@/lib/pitboss/sheets-sync'
 import { CERT_WINDOW_MS } from '@/lib/pitboss/certTiming'
+import { practicalRequiredFor, practicalScenarioFor } from '@/lib/pitboss/practical-scenario'
+import { buildRoleCertificationUpdate } from '@/lib/pitboss/cert-role'
+import { queueCertificationPassDm } from '@/lib/pitboss/discord-dm'
 
 const LOCKOUT_HOURS = 24
 const REGEN_EVERY_N = 4
@@ -177,6 +180,57 @@ export async function POST(req: NextRequest) {
   const score = total > 0 ? Math.round((correct / total) * 100 * 100) / 100 : 0
   const passed = score >= Number(cert.pass_mark)
 
+  // Steward and BSAC exams require a practical incident scenario. Hold the
+  // attempt in practical_pending; no token or licence is issued until the
+  // practical also passes.
+  if (passed) {
+    const { data: requirement } = await supabase
+      .schema('pitboss')
+      .from('role_requirements')
+      .select('practical_required')
+      .eq('league_id', cert.league_id)
+      .eq('role_code', cert.role_code)
+      .maybeSingle()
+
+    if (practicalRequiredFor(cert.role_code, requirement?.practical_required)) {
+      const scenario = practicalScenarioFor(cert.role_code)
+      const nowIso = now.toISOString()
+      const { data: practicalClaim, error: practicalErr } = await supabase
+        .schema('pitboss')
+        .from('certifications')
+        .update({
+          status: 'practical_pending',
+          score,
+          completed_at: nowIso,
+          practical_required: true,
+          practical_status: 'pending',
+          practical_prompt: scenario.prompt,
+        })
+        .eq('id', certification_id)
+        .eq('status', 'in_progress')
+        .select('id')
+
+      if (practicalErr) {
+        return NextResponse.json({ error: 'Failed to record result' }, { status: 500 })
+      }
+      if (!practicalClaim?.length) {
+        return NextResponse.json({ error: 'Certification was already submitted' }, { status: 409 })
+      }
+
+      return NextResponse.json({
+        passed: true,
+        practical_required: true,
+        practical_pending: true,
+        certification_id,
+        score,
+        pass_mark: cert.pass_mark,
+        correct,
+        total,
+        practical: { title: scenario.title, prompt: scenario.prompt },
+      })
+    }
+  }
+
   if (passed) {
     const token = crypto.randomUUID()
 
@@ -194,8 +248,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Certification was already submitted' }, { status: 409 })
     }
 
+    const { data: membershipRow } = await supabase
+      .schema('pitboss')
+      .from('driver_leagues')
+      .select('certified_roles')
+      .eq('driver_id', driver.id)
+      .eq('league_id', cert.league_id)
+      .maybeSingle()
     await supabase.schema('pitboss').from('driver_leagues')
-      .update({ certified: true, certified_at: now.toISOString() })
+      .update(
+        buildRoleCertificationUpdate(cert.role_code, membershipRow?.certified_roles, now.toISOString())
+      )
       .eq('driver_id', driver.id)
       .eq('league_id', cert.league_id)
 
@@ -278,6 +341,17 @@ export async function POST(req: NextRequest) {
       licenceNumber = newLicence?.licence_number ?? newLicenceNumber
       licenceId = newLicence?.id ?? null
     }
+
+    // Background work: a slow Discord call must not delay the exam result.
+    queueCertificationPassDm({
+      supabase,
+      leagueId: cert.league_id,
+      driverId: driver.id,
+      roleCode: cert.role_code,
+      licenceNumber,
+      score,
+      certificationId: cert.id,
+    })
 
     return NextResponse.json({
       passed: true,
