@@ -669,6 +669,64 @@ export function wetStartingSetup(
   return { setup: out, source: "wet_preset" };
 }
 
+/**
+ * Averages complete setups, snapped to each slider's step grid and rounded
+ * away from binary floating-point drift. Returns null when there is no
+ * complete setup to average.
+ */
+export function averageSetupValues(
+  ranges: FmParamRange[],
+  setups: Record<FmSetupParamKey, number>[],
+): Record<FmSetupParamKey, number> | null {
+  const rows = (setups ?? []).filter((r) => r && typeof r === "object");
+  if (rows.length === 0) return null;
+  const rbk = rangesByKey(ranges);
+  const out = {} as Record<FmSetupParamKey, number>;
+  for (const key of FM_SETUP_PARAM_ORDER) {
+    const vals = rows.map((r) => Number(r[key])).filter((v) => Number.isFinite(v));
+    if (vals.length === 0) return null;
+    const range = rbk[key];
+    const avg = vals.reduce((sum, v) => sum + v, 0) / vals.length;
+    const stepIndex = rawToStepIndex(avg, range);
+    out[key] = Number(stepIndexToRaw(stepIndex, range).toFixed(4));
+  }
+  return out;
+}
+
+const MAX_PRIOR_POINTS_PER_BIAS = 8;
+
+/**
+ * Uses feedback from similar tracks only for bias categories the current
+ * session has not rated yet. Once the driver rates a category here, their own
+ * local rating replaces the transferred points for that category. Unknown
+ * points are ignored. Keeps at most the newest MAX_PRIOR_POINTS_PER_BIAS
+ * transferred points per category.
+ */
+export function combinePriorFeedback(
+  local: FmFeedbackByBias,
+  priorList: FmFeedbackByBias[],
+): FmFeedbackByBias {
+  const out = {} as FmFeedbackByBias;
+  for (const key of FM_BIAS_ORDER) {
+    const localPoints = Array.isArray(local?.[key]) ? local[key] : [];
+    if (localPoints.some((p) => p.feedback !== "unknown")) {
+      out[key] = localPoints;
+      continue;
+    }
+    const priorRated: FmFeedbackPoint[] = [];
+    for (const prior of priorList) {
+      const points = Array.isArray(prior?.[key]) ? prior[key] : [];
+      for (const p of points) {
+        if (!p || typeof p.value !== "number" || !Number.isFinite(p.value)) continue;
+        if (p.feedback === "unknown") continue;
+        priorRated.push(p);
+      }
+    }
+    out[key] = [...localPoints, ...priorRated.slice(-MAX_PRIOR_POINTS_PER_BIAS)];
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Known driver preferences — per-driver starting point
 // ---------------------------------------------------------------------------

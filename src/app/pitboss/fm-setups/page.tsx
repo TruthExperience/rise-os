@@ -46,6 +46,8 @@ interface CalculateResponse {
   start_note?: string | null
   // Set when the starting setup used a known driver's preference.
   driver_preference_note?: string | null
+  // Set when the starting setup used optimal setups or past ratings at similar tracks.
+  similar_track_note?: string | null
   current_feedback: Record<FmBiasKey, { value: number; feedback: FmFeedbackValue }[]>
 }
 
@@ -819,6 +821,11 @@ export default function FmSetupsPage() {
                       {lane.result.driver_preference_note && (
                         <p className="text-violet-300/80 text-[11px] mt-2 leading-relaxed">
                           {lane.result.driver_preference_note}
+                        </p>
+                      )}
+                      {lane.result.similar_track_note && (
+                        <p className="text-emerald-300/80 text-[11px] mt-2 leading-relaxed">
+                          {lane.result.similar_track_note}
                         </p>
                       )}
                       {lane.result.broken_feedback && lane.result.broken_feedback.length > 0 && (
