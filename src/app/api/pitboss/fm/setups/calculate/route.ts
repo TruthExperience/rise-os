@@ -262,10 +262,16 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Starting point for a new lane: move the base anchor slightly toward a
-  // known driver's preferred balance. Skipped once the driver has a current
-  // setup, so tie-breaking stays close to what they actually ran.
-  if (!hasCurrentSetup && anchorSetup && anchorSetup.length === FM_SETUP_PARAM_ORDER.length) {
+  // Starting point for a lane with no ratings yet: move the base anchor
+  // slightly toward a known driver's preferred balance, at every track.
+  // An earlier saved setup (for example after Reset Feedback or Mark as
+  // Optimal) is still tuned, so the preference shows until the driver gives
+  // their first rating. Skipped once ratings exist, so tie-breaking stays
+  // close to what they actually ran.
+  const hasFeedback = FM_BIAS_ORDER.some((key) =>
+    (currentFeedback[key] ?? []).some((point) => point.feedback !== "unknown"),
+  );
+  if (!hasFeedback && anchorSetup && anchorSetup.length === FM_SETUP_PARAM_ORDER.length) {
     const baseSetup = Object.fromEntries(
       FM_SETUP_PARAM_ORDER.map((key, i) => [key, anchorSetup![i]]),
     ) as Record<FmSetupParamKey, number>;
@@ -273,6 +279,7 @@ export async function POST(req: NextRequest) {
       ranges,
       baseSetup,
       driverName: driver_slot_name ?? session.driver_slot_name,
+      conditions,
     });
     if (preferred.preference) {
       const preferredBias = setupToBiasKeyed(preferred.setup, ranges);
