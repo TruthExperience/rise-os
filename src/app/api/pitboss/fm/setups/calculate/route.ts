@@ -218,6 +218,9 @@ export async function POST(req: NextRequest) {
   // Plain note shown when this lane's starting setup was tuned to a known
   // driver preference (Sergio Perez, Valtteri Bottas, etc.).
   let driverPreferenceNote: string | null = null;
+  // True when the starting point is a saved setup (the lane's current setup
+  // or a marked optimal setup), not a seed or a reference setup.
+  let savedSetup = false;
   // Plain note shown when similar-track optimal setups or past ratings guided
   // this starting setup.
   let similarTrackNote: string | null = null;
@@ -289,6 +292,7 @@ export async function POST(req: NextRequest) {
   if (hasCurrentSetup) {
     anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(currentValues, ranges)[k]);
     anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => currentValues[key]);
+    savedSetup = true;
   } else {
     let memory;
     try {
@@ -318,14 +322,20 @@ export async function POST(req: NextRequest) {
 
     if (memory && memory.verified) {
       // A driver-confirmed setup at this exact track outranks similar tracks.
+      // It also skips the driver preference shift below: a marked optimal
+      // setup is never replaced or moved.
       anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(memory.setup_values, ranges)[k]);
       anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => memory.setup_values[key]);
+      savedSetup = true;
     } else if (trackReference) {
       // A player reference setup for this track outranks an unverified seed
       // and similar-track averages. Stored as an unverified seed so a real
       // convergence or a driver-confirmed setup replaces it.
       anchorBias = FM_BIAS_ORDER.map((k) => setupToBiasKeyed(trackReference, ranges)[k]);
       anchorSetup = FM_SETUP_PARAM_ORDER.map((key) => trackReference[key]);
+      // The driver preference shift was already applied inside
+      // referenceStartingSetup, so it is not applied again below.
+      referenceSetup = trackReference;
       if (!memory) {
         try {
           await seedFmSetupMemory({ circuitId: circuit_id, conditions, setupValues: trackReference });
@@ -413,6 +423,7 @@ export async function POST(req: NextRequest) {
   if (
     !hasFeedback &&
     !referenceSetup &&
+    !savedSetup &&
     anchorSetup &&
     anchorSetup.length === FM_SETUP_PARAM_ORDER.length
   ) {
