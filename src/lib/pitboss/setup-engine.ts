@@ -135,6 +135,12 @@ export interface GeneratedRecommendation {
    */
   parc_ferme_held_back?: ParcFermeHeldBackMove[];
   /**
+   * Set when the setup was built with parc fermé on. A feedback step on this
+   * recommendation keeps the same parc fermé rule even if its client does not
+   * send the flag.
+   */
+  parc_ferme?: boolean;
+  /**
    * One-line balance read from the driver's own uploaded telemetry (for
    * example "Your car pushes on corner entry in 3 corners"). Null when there
    * is no corner data to read.
@@ -916,6 +922,7 @@ function pickEffectCandidates(params: {
   deltaScale?: number;
   exclude?: Set<string>;
   skipProtected?: boolean;
+  allowParam?: (paramKey: string) => boolean;
   reasonPrefix: string;
 }): DeltaAdjustment[] {
   const {
@@ -928,6 +935,7 @@ function pickEffectCandidates(params: {
     deltaScale = 1,
     exclude,
     skipProtected = false,
+    allowParam,
     reasonPrefix,
   } = params;
   const chosen: DeltaAdjustment[] = [];
@@ -936,6 +944,7 @@ function pickEffectCandidates(params: {
     if (chosen.length >= maxMoves) break;
     if (used.has(candidate.param_key)) continue;
     if (skipProtected && isProtectedBackgroundParam(candidate.param_key)) continue;
+    if (allowParam && !allowParam(candidate.param_key)) continue;
     const range = rangeByKey.get(candidate.param_key);
     if (!range) continue;
     const override = overrideByKey.get(candidate.param_key) ?? null;
@@ -955,6 +964,14 @@ function pickEffectCandidates(params: {
 }
 
 export type FeedbackAdjustment = DeltaAdjustment;
+
+export interface FeedbackMoveLog {
+  param_key: string;
+  delta: number;
+  reason: string;
+  /** "model" for a move the model asked for, "fill" for a balance fill-in. */
+  kind: "model" | "fill";
+}
 
 export interface PlannedComplaintMove<T extends DeltaAdjustment = DeltaAdjustment> {
   /** Move handed to applyDeltas: the kept model move or the substitute. */
@@ -987,6 +1004,14 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
    * even when the model names only a few.
    */
   fillEffects?: BalanceEffect[];
+  /**
+   * Parc fermé: when set, only keys this returns true for may be planned. A
+   * model move on any other slider is dropped (no substitute, no fill), and
+   * substitutes and fills only pick allowed sliders. Every dropped move is
+   * written to `heldBack` as {param_key, delta, reason}.
+   */
+  allowParam?: (paramKey: string) => boolean;
+  heldBack?: Array<{ param_key: string; delta: number; reason: string }>;
 }): PlannedComplaintMove<T>[] {
   const {
     base,
@@ -995,7 +1020,10 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
     adjustments,
     maxMoves = Number.POSITIVE_INFINITY,
     fillEffects = [],
+    allowParam,
+    heldBack,
   } = params;
+  const allowed = (key: string) => !allowParam || allowParam(key);
   const rangeByKey = new Map(paramRanges.map((r) => [r.param_key, r]));
   const overrideByKey = new Map(overrides.map((o) => [o.param_key, o]));
 
@@ -1023,6 +1051,10 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
     if (chosen.length >= maxMoves) break;
     if (used.has(paramKey)) continue;
     if (!rangeByKey.has(paramKey)) continue;
+    if (!allowed(paramKey)) {
+      heldBack?.push({ param_key: paramKey, delta: entry.delta, reason: entry.reasons.join("; ") });
+      continue;
+    }
 
     if (moveCanApply({ base, rangeByKey, overrideByKey, paramKey, delta: entry.delta, maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION })) {
       chosen.push({
@@ -1046,6 +1078,7 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
       maxMoves: 1,
       maxDeltaFraction: MAX_FEEDBACK_DELTA_FRACTION,
       exclude: used,
+      allowParam,
       reasonPrefix: `${paramKey.replace(/_/g, " ")} is at its limit; `,
     })[0];
     if (!substitute) continue;
@@ -1063,6 +1096,7 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
     for (const candidate of BALANCE_EFFECT_CANDIDATES[effect]) {
       if (chosen.length >= maxMoves) break;
       if (used.has(candidate.param_key)) continue;
+      if (!allowed(candidate.param_key)) continue;
       const range = rangeByKey.get(candidate.param_key);
       if (!range) continue;
       const override = overrideByKey.get(candidate.param_key) ?? null;
@@ -1085,6 +1119,51 @@ export function planComplaintMoves<T extends DeltaAdjustment>(params: {
   }
 
   return chosen;
+}
+
+// Parc fermé on the feedback path. The feedback step reaches the same rule as
+// the generator: only the allowed sliders (front wing aero, the on/off-throttle
+// differential, front brake bias and the four tyre pressures) may change.
+// A move the model asked for on any other slider is dropped: the slider keeps
+// its value. It is NOT listed as held back, because the setup never held that
+// move back: the call asked only about the allowed sliders. The dropped sliders
+// are returned as `blocked` ({param_key, delta, reason}) so the route can say
+// that parc fermé blocked them. The understeer/oversteer fill-in still runs on
+// the allowed sliders, which is what `adjustments` holds.
+export interface ParcFermeBlockedMove {
+  param_key: string;
+  /** Delta the model asked for, in the slider's units. */
+  delta: number;
+  reason: string;
+}
+
+export function applyParcFermeToFeedbackMoves(params: {
+  base: GeneratedRecommendation;
+  paramRanges: ParamRange[];
+  overrides: TrackOverride[];
+  adjustments: FeedbackAdjustment[];
+  fillEffects?: BalanceEffect[];
+}): {
+  adjustments: FeedbackAdjustment[];
+  blocked: ParcFermeBlockedMove[];
+} {
+  // Same steps as the route's non-parc-fermé path (planComplaintMoves), but
+  // only allowed sliders may move. Dropped model moves are reported as
+  // blocked; the understeer/oversteer fill-in still runs on allowed sliders.
+  const blocked: ParcFermeBlockedMove[] = [];
+  const planned = planComplaintMoves({
+    base: params.base,
+    paramRanges: params.paramRanges,
+    overrides: params.overrides,
+    adjustments: params.adjustments,
+    fillEffects: params.fillEffects,
+    allowParam: isParcFermeAllowedParam,
+    heldBack: blocked,
+  });
+  return {
+    adjustments: planned.map((p) => p.adjustment),
+    blocked,
+  };
 }
 
 export function applyFeedbackAdjustments(params: {
@@ -1821,7 +1900,14 @@ export function applyTrackArchetypeBias(params: {
 // than inferred traits) and is meant to shape the setup meaningfully from
 // the first generation, not just nudge it. Raised to 0.22, then to 0.32
 // because drivers said the profile barely showed in the setup.
+// The cap is a safety ceiling: the weights below set the real move, and
+// STYLE_WEIGHT_SCALE enlarges them so the profile shows clearly in the setup.
+// Signs follow BALANCE_EFFECT_CANDIDATES: its front_grip entries are the
+// direction that gives more rotation/oversteer, and each preference moves
+// toward its stated feel (loose and aggressive toward rotation, planted and
+// stable away from it).
 const MAX_STYLE_DELTA_FRACTION = 0.32;
+const STYLE_WEIGHT_SCALE = 1.25;
 
 export type CarFeelPreference =
   | "loose_oversteer"
@@ -1833,9 +1919,9 @@ export type CarFeelPreference =
 const CAR_FEEL_PARAM_MAP: Record<CarFeelPreference, ParamWeightMap> = {
   loose_oversteer: {
     rear_wing_aero: -0.10,
-    rear_arb: -0.10,
-    rear_ride_height: -0.07,
-    diff_adjustment_on_throttle: 0.10,
+    rear_arb: 0.10,
+    rear_ride_height: 0.07,
+    diff_adjustment_on_throttle: -0.10,
     // ADDED — higher rear pressure shrinks the rear contact patch (less
     // rear mechanical grip, promotes rotation); lower front pressure grows
     // the front patch (more front bite). Both push toward the requested
@@ -1847,12 +1933,13 @@ const CAR_FEEL_PARAM_MAP: Record<CarFeelPreference, ParamWeightMap> = {
     front_right_tyre_pressure: -0.02,
   },
   planted_understeer: {
-    front_wing_aero: 0.10,
+    front_wing_aero: -0.10,
     front_arb: 0.09,
     rear_wing_aero: 0.06,
-    diff_adjustment_on_throttle: -0.07,
-    // ADDED — mirror of loose_oversteer: firm up the front contact patch,
-    // soften the rear, both favoring a planted, understeer-biased car.
+    diff_adjustment_on_throttle: 0.07,
+    // ADDED — mirror of loose_oversteer: higher front pressure shrinks the
+    // front contact patch, lower rear pressure grows the rear patch. Both
+    // favor a planted, understeer-biased car.
     front_left_tyre_pressure: 0.02,
     front_right_tyre_pressure: 0.02,
     rear_left_tyre_pressure: -0.03,
@@ -1861,9 +1948,9 @@ const CAR_FEEL_PARAM_MAP: Record<CarFeelPreference, ParamWeightMap> = {
   balanced: {},
   aggressive_rotation: {
     rear_wing_aero: -0.15,
-    rear_arb: -0.13,
-    rear_ride_height: -0.09,
-    diff_adjustment_on_throttle: 0.15,
+    rear_arb: 0.13,
+    rear_ride_height: 0.09,
+    diff_adjustment_on_throttle: -0.15,
     rear_toe_in: -0.04,
     // ADDED — largest pressure delta of the five preferences, matching how
     // much further this preference already pushes every other rear param.
@@ -1873,18 +1960,19 @@ const CAR_FEEL_PARAM_MAP: Record<CarFeelPreference, ParamWeightMap> = {
     front_right_tyre_pressure: -0.03,
   },
   stable_predictable: {
-    front_wing_aero: 0.08,
+    front_wing_aero: -0.08,
     rear_wing_aero: 0.09,
-    front_arb: -0.06,
+    front_arb: 0.06,
     rear_arb: -0.06,
-    diff_adjustment_on_throttle: -0.08,
-    // ADDED — small, even pressure bump front and rear (bigger contact
-    // patch all around) favors predictability over outright rotation,
-    // consistent with the rest of this preference's map.
+    diff_adjustment_on_throttle: 0.08,
+    // ADDED — higher front pressure shrinks the front contact patch (less
+    // front bite) and lower rear pressure grows the rear patch (more rear
+    // grip). Both favor stability over outright rotation, consistent with
+    // the rest of this preference's map.
     front_left_tyre_pressure: 0.02,
     front_right_tyre_pressure: 0.02,
-    rear_left_tyre_pressure: 0.02,
-    rear_right_tyre_pressure: 0.02,
+    rear_left_tyre_pressure: -0.02,
+    rear_right_tyre_pressure: -0.02,
   },
 };
 
@@ -1900,6 +1988,9 @@ export function applyDriverStyleBias(params: {
   const map = CAR_FEEL_PARAM_MAP[carFeelPreference];
   if (!map || Object.keys(map).length === 0) return base;
 
+  const scaledMap: ParamWeightMap = Object.fromEntries(
+    Object.entries(map).map(([key, weight]) => [key, (weight ?? 0) * STYLE_WEIGHT_SCALE])
+  );
   const adjustments = accumulateWeightedDeltas({
     paramRanges,
     overrides,
@@ -1907,7 +1998,7 @@ export function applyDriverStyleBias(params: {
       {
         label: `driver style ${carFeelPreference.replace(/_/g, " ")}`,
         normalizedValue: 1,
-        map,
+        map: scaledMap,
       },
     ],
   });
@@ -1933,17 +2024,17 @@ export function applyDriverStyleBias(params: {
 // Unlike CAR_FEEL_PARAM_MAP above (a fixed lookup keyed by one of 5 enum
 // values), this layer's weight map is arbitrary and per-driver — generated
 // once from driver_style_profiles.comparison_drivers + car_feel_notes (see
-// the `comparison_bias` action in /api/pitboss/llm) and cached on the row
-// until those text fields change. This function only ever *applies* that
+// the style profile save route and the `comparison_bias` action in
+// /api/pitboss/llm) and cached on the row until those text fields change.
+// This function only ever *applies* that
 // cached map; it does not call the LLM itself, keeping this file free of
 // I/O the same way every other bias layer here is.
 //
-// Set below MAX_STYLE_DELTA_FRACTION (0.22): car_feel_preference is a
-// direct categorical self-report, while this is an LLM's interpretation of
-// freetext — one inference step removed, so it gets slightly less trust —
-// but above MAX_TRAIT_DELTA_FRACTION (0.15) since it's still a first-class
-// personalization signal, not an inferred team/car stat. Matches
-// MAX_TELEMETRY_PERFORMANCE_DELTA_FRACTION's tier for that reason.
+// The clamp (0.15) sits just below the style layer's largest scaled weight
+// (0.15 * 1.25 = 0.1875): car_feel_preference is a direct categorical
+// self-report, while this is an LLM's interpretation of freetext — one
+// inference step removed, so it gets slightly less trust. The 0.20 cap is a
+// safety ceiling and does not bind while the clamp is 0.15.
 //
 // Every weight is re-clamped to +/-0.15 here regardless of what's stored on
 // the row — defense in depth against a bad LLM generation slipping an

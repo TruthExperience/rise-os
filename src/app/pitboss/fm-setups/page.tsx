@@ -44,6 +44,8 @@ interface CalculateResponse {
   next_feedback?: { bias: FmBiasKey; uncertainty: number; unrated: boolean } | null
   // Set when this call built a wet starting preset for a track with no wet setup yet.
   start_note?: string | null
+  // Set when the starting setup used a known driver's preference.
+  driver_preference_note?: string | null
   current_feedback: Record<FmBiasKey, { value: number; feedback: FmFeedbackValue }[]>
 }
 
@@ -813,6 +815,11 @@ export default function FmSetupsPage() {
                       </div>
                       {lane.result.start_note && (
                         <p className="text-sky-300/80 text-[11px] mt-3 leading-relaxed">{lane.result.start_note}</p>
+                      )}
+                      {lane.result.driver_preference_note && (
+                        <p className="text-violet-300/80 text-[11px] mt-2 leading-relaxed">
+                          {lane.result.driver_preference_note}
+                        </p>
                       )}
                       {lane.result.broken_feedback && lane.result.broken_feedback.length > 0 && (
                         <p className="text-amber-300/80 text-[11px] mt-3 leading-relaxed">

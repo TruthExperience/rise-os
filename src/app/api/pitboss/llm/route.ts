@@ -8,6 +8,10 @@ import {
   type RuleArticle,
 } from '@/lib/pitboss-llm';
 import { getSession } from '@/lib/session';
+import {
+  buildComparisonBiasPrompt,
+  parseComparisonBiasResponse,
+} from '@/lib/pitboss/comparison-bias';
 
 export const dynamic = 'force-dynamic';
 // /steward can take ~2 min when a large evidence clip goes through the Gemini
@@ -336,32 +340,28 @@ Format: [{ "question": "...", "options": { "A": "...", "B": "...", "C": "...", "
       // not an absolute in-game unit — kept small since this stacks on
       // top of the driver's direct car_feel_preference bias, not in place
       // of it.
+      //
+      // The prompt carries the same slider effects the feedback prompt uses.
+      // With bare param keys the model guessed directions, the same way the
+      // hand-written CAR_FEEL_PARAM_MAP once had inverted signs.
+      const keys = known_param_keys as string[];
+      const { system, prompt } = buildComparisonBiasPrompt({
+        comparison_drivers,
+        car_feel_notes,
+        notes,
+        car_feel_preference,
+        known_param_keys: keys,
+      });
       const result = await pbInfer({
         mode: 'fast',
-        system: `You are PitBoss AI, translating an F1 25 driver's stated influences and feel preferences into small setup-parameter bias weights.
-
-Valid param keys (only use these, exactly as spelled): ${known_param_keys.join(', ')}
-
-Each weight is a DIRECTIONAL FRACTION in the range -0.15 to 0.15, not a real setup value — it represents "push this param this much toward its max (positive) or min (negative) end of its own range, on top of whatever baseline setup is already generated." Stay conservative: most drivers should get 3-6 weighted params, not all of them, and most weights should sit under 0.08 unless the driver's notes are very specific and strong about a characteristic.
-
-The driver already has a separate direct car_feel_preference of "${car_feel_preference ?? 'not set'}" which already biases the setup — do not duplicate that signal, only add what the comparison drivers / freetext notes suggest ON TOP of it (e.g. a specific real driver's known racing style, tyre management habits, or braking/defending characteristics that aren't already implied by the car_feel_preference alone).
-
-Output valid JSON only — an array of objects, no markdown fencing, no commentary.
-Format: [{ "param_key": "...", "delta": 0.05, "confidence": "low"|"medium"|"high", "reasoning": "..." }]
-If nothing in the notes suggests a meaningful bias beyond the existing car_feel_preference, output an empty array: []`,
-        prompt: `Comparison drivers: ${comparison_drivers ?? 'none given'}
-Car feel notes: ${car_feel_notes ?? 'none given'}
-Additional notes: ${notes ?? 'none given'}
-
-Generate the bias weight array now. Output JSON array only.`,
+        system,
+        prompt,
         max_tokens: 768,
         temperature: 0.3,
       });
 
-      let adjustments;
-      try {
-        adjustments = JSON.parse(result.response.replace(/```json|```/g, '').trim());
-      } catch {
+      const parsed = parseComparisonBiasResponse(result.response, keys);
+      if (parsed.parse_error) {
         return NextResponse.json({
           adjustments: [],
           raw: result.response,
@@ -372,7 +372,7 @@ Generate the bias weight array now. Output JSON array only.`,
       }
 
       return NextResponse.json({
-        adjustments,
+        adjustments: parsed.adjustments,
         model: result.model,
         provider: result.provider,
       });

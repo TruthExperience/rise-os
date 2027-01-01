@@ -20,6 +20,9 @@ interface FeedbackResponse {
   summary:                       string;
   disclaimer?:                   string;
   parse_error:                   boolean;
+  // Moves the model asked for on sliders parc fermé does not allow. They were
+  // dropped before the plan was made, so the sliders keep their value.
+  parc_ferme_blocked?:           { param_key: string; delta: number; reason: string }[];
 }
 
 interface SetupFeedbackPanelProps {
@@ -29,6 +32,9 @@ interface SetupFeedbackPanelProps {
   // token.sub / p.id). NOT a pitboss.drivers.id — the API route resolves
   // that server-side via resolveDriverIdFromSession().
   discordId?:       string;
+  // Parc fermé toggle from the page. Sent with the feedback request so only
+  // the allowed sliders can move.
+  parcFerme?:       boolean;
   onAdjusted?:      (newRecommendationId: string, adjustedSetup: Record<string, number>) => void;
 }
 
@@ -41,6 +47,7 @@ export function SetupFeedbackPanel({
   recommendationId,
   currentSetup,
   discordId,
+  parcFerme = false,
   onAdjusted,
 }: SetupFeedbackPanelProps) {
   const [feedbackText, setFeedbackText] = useState('');
@@ -93,7 +100,7 @@ export function SetupFeedbackPanel({
       const res = await fetch(`/api/setups/recommendations/${recommendationId}/feedback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ feedback_text: feedbackText, discord_id: discordId }),
+        body: JSON.stringify({ feedback_text: feedbackText, discord_id: discordId, parc_ferme: parcFerme }),
         signal: controller.signal,
       });
 
@@ -201,64 +208,92 @@ function SetupFeedbackResult({
   result:       FeedbackResponse;
   currentSetup: Record<string, number>;
 }) {
-  if (result.adjustments.length === 0) {
-    return (
-      <div className="rounded-xl border border-gray-800 bg-black/20 px-4 py-3 text-sm text-gray-500">
-        {result.summary || 'No adjustments could be derived from that feedback — try being more specific.'}
-      </div>
-    );
-  }
+  const blocked = result.parc_ferme_blocked ?? [];
+  const hasAdjustments = result.adjustments.length > 0;
 
   return (
     <div className="space-y-3">
-      {result.summary && (
-        <p className="text-sm text-gray-400">{result.summary}</p>
+      {hasAdjustments ? (
+        <>
+          {result.summary && (
+            <p className="text-sm text-gray-400">{result.summary}</p>
+          )}
+
+          <div className="rounded-xl border border-gray-800 overflow-hidden">
+            <table className="w-full table-auto text-sm">
+              <thead className="bg-gray-800 text-gray-500">
+                <tr>
+                  <th className="text-left px-2 py-2 text-[10px] uppercase tracking-wider font-medium">Parameter</th>
+                  <th className="text-right px-2 py-2 text-[10px] uppercase tracking-wider font-medium">Before</th>
+                  <th className="text-right px-2 py-2 text-[10px] uppercase tracking-wider font-medium">After</th>
+                  <th className="text-left px-2 py-2 text-[10px] uppercase tracking-wider font-medium">Conf.</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.adjustments.map((adj) => {
+                  const before = currentSetup[adj.param_key] ?? 0;
+                  // The API returns the setup the engine actually produced (legal
+                  // range, slider step, override). Showing `before + delta` instead
+                  // displayed values the driver could not enter — and a delta the
+                  // clamp had swallowed still appeared as an adjustment.
+                  const after  = result.adjusted_setup?.[adj.param_key] ?? before + adj.delta;
+                  const delta  = formatNumber(after - before);
+                  return (
+                    <tr key={adj.param_key} className="border-t border-gray-800">
+                      <td className="px-2 py-2.5 text-gray-300 text-xs">{setupParamLabel(adj.param_key)}</td>
+                      <td className="px-2 py-2.5 text-right text-gray-500 font-mono text-xs whitespace-nowrap">{formatNumber(before)}</td>
+                      <td className="px-2 py-2.5 text-right font-mono text-xs whitespace-nowrap">
+                        <span className={delta > 0 ? 'text-green-400' : delta < 0 ? 'text-[#E8284A]' : 'text-gray-500'}>
+                          {formatNumber(after)}
+                          <span className="text-gray-600 ml-1">
+                            ({delta > 0 ? '+' : ''}{delta})
+                          </span>
+                        </span>
+                      </td>
+                      <td className="px-2 py-2.5">
+                        <ConfidenceBadge confidence={adj.confidence} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <div className="rounded-xl border border-gray-800 bg-black/20 px-4 py-3 text-sm text-gray-500">
+          {result.summary || 'No adjustments could be derived from that feedback — try being more specific.'}
+        </div>
       )}
 
-      <div className="rounded-xl border border-gray-800 overflow-hidden">
-        <table className="w-full table-auto text-sm">
-          <thead className="bg-gray-800 text-gray-500">
-            <tr>
-              <th className="text-left px-2 py-2 text-[10px] uppercase tracking-wider font-medium">Parameter</th>
-              <th className="text-right px-2 py-2 text-[10px] uppercase tracking-wider font-medium">Before</th>
-              <th className="text-right px-2 py-2 text-[10px] uppercase tracking-wider font-medium">After</th>
-              <th className="text-left px-2 py-2 text-[10px] uppercase tracking-wider font-medium">Conf.</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.adjustments.map((adj) => {
-              const before = currentSetup[adj.param_key] ?? 0;
-              // The API returns the setup the engine actually produced (legal
-              // range, slider step, override). Showing `before + delta` instead
-              // displayed values the driver could not enter — and a delta the
-              // clamp had swallowed still appeared as an adjustment.
-              const after  = result.adjusted_setup?.[adj.param_key] ?? before + adj.delta;
-              const delta  = formatNumber(after - before);
-              return (
-                <tr key={adj.param_key} className="border-t border-gray-800">
-                  <td className="px-2 py-2.5 text-gray-300 text-xs">{setupParamLabel(adj.param_key)}</td>
-                  <td className="px-2 py-2.5 text-right text-gray-500 font-mono text-xs whitespace-nowrap">{formatNumber(before)}</td>
-                  <td className="px-2 py-2.5 text-right font-mono text-xs whitespace-nowrap">
-                    <span className={delta > 0 ? 'text-green-400' : delta < 0 ? 'text-[#E8284A]' : 'text-gray-500'}>
-                      {formatNumber(after)}
-                      <span className="text-gray-600 ml-1">
-                        ({delta > 0 ? '+' : ''}{delta})
-                      </span>
-                    </span>
-                  </td>
-                  <td className="px-2 py-2.5">
-                    <ConfidenceBadge confidence={adj.confidence} />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      {blocked.length > 0 && <ParcFermeBlockedList moves={blocked} />}
 
-      {result.disclaimer && (
+      {hasAdjustments && result.disclaimer && (
         <p className="text-xs text-gray-600 italic">{result.disclaimer}</p>
       )}
+    </div>
+  );
+}
+
+function ParcFermeBlockedList({
+  moves,
+}: {
+  moves: { param_key: string; delta: number; reason: string }[];
+}) {
+  return (
+    <div className="rounded-xl border border-yellow-800/60 bg-yellow-950/20 px-4 py-3">
+      <p className="text-[10px] uppercase tracking-widest text-yellow-500/80">Parc fermé: blocked</p>
+      <ul className="mt-1 space-y-0.5">
+        {moves.map((m) => (
+          <li key={m.param_key} className="text-xs text-gray-300">
+            <span className="text-white">{setupParamLabel(m.param_key)}</span>
+            <span className="text-gray-500"> asked {m.delta > 0 ? '+' : ''}{m.delta}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-gray-500 text-xs mt-1">
+        Parc fermé blocks these sliders. They keep their value.
+      </p>
     </div>
   );
 }

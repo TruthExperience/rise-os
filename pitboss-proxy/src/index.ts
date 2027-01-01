@@ -1448,13 +1448,33 @@ async function handleSetupFeedback(request: Request, env: Env): Promise<Response
     known_param_keys = [],
     context = {},
     league = "AWC",
+    parc_ferme = false,
   } = (await request.json()) as any;
 
   if (!feedback_text || known_param_keys.length === 0) {
     return jsonResponse({ error: "feedback_text and known_param_keys are required" }, 400);
   }
 
-  const paramKeysBlock = known_param_keys.map((k: string) => `- ${k}`).join("\n");
+  // Parc fermé: the app sends only the allowed sliders in known_param_keys and
+  // flags the call. The prompt then tells the model to move nothing else, and
+  // any move on another slider is dropped here before the response goes back.
+  const parcFermeOn = parc_ferme === true || context?.parc_ferme === true;
+  const parcFermeAllowed = Array.isArray(context?.parc_ferme_allowed)
+    ? new Set<string>(context.parc_ferme_allowed.filter((k: unknown) => typeof k === "string"))
+    : null;
+
+  // Parc fermé: the prompt only offers the allowed sliders, and the model may
+  // report moves it would have made on blocked sliders in held_back_moves.
+  // known_param_keys, param_ranges and param_effects can arrive unfiltered, so
+  // every block below keeps only the allowed sliders.
+  const allowedList = parcFermeAllowed ? [...parcFermeAllowed] : known_param_keys;
+  const allowedKey = (k: unknown): k is string =>
+    typeof k === "string" && (!parcFermeOn || !parcFermeAllowed || parcFermeAllowed.has(k));
+  const knownKeys = parcFermeOn ? known_param_keys.filter(allowedKey) : known_param_keys;
+  const paramKeysBlock = knownKeys.map((k: string) => `- ${k}`).join("\n");
+  const parcFermeBlock = parcFermeOn
+    ? `\nPARC FERMÉ: the car is in parc fermé. ONLY these sliders may change: ${allowedList.join(", ")}. Never return an adjustment for any other slider. If the complaint needs a slider outside this list, report it in held_back_moves as { "param_key": string, "delta": number, "reasoning": string } and still return every move on the allowed sliders.\n`
+    : "";
 
   // The driver's complaint only gets fixed if the adjustment moves the car the
   // right way, and the model can't know that from a bare param key. The app
@@ -1463,9 +1483,17 @@ async function handleSetupFeedback(request: Request, env: Env): Promise<Response
   // the first version answered "lacks straight-line speed" with +5 rear wing
   // aero, i.e. more drag.
   const ranges: Array<{ param_key: string; min: number; max: number; step: number; current?: number }> | null =
-    Array.isArray(context?.param_ranges) ? context.param_ranges : null;
+    Array.isArray(context?.param_ranges)
+      ? context.param_ranges.filter((r: any) => !parcFermeOn || allowedKey(r?.param_key))
+      : null;
   const effects: Record<string, string> | null =
-    context?.param_effects && typeof context.param_effects === "object" ? context.param_effects : null;
+    context?.param_effects && typeof context.param_effects === "object"
+      ? Object.fromEntries(
+          Object.entries(context.param_effects as Record<string, string>).filter(
+            ([k]) => !parcFermeOn || allowedKey(k)
+          )
+        )
+      : null;
 
   const rangesBlock = ranges?.length
     ? ranges
@@ -1487,13 +1515,19 @@ async function handleSetupFeedback(request: Request, env: Env): Promise<Response
   const promptContext: Record<string, unknown> = { ...(context as Record<string, unknown>) };
   delete promptContext.param_ranges;
   delete promptContext.param_effects;
+  delete promptContext.parc_ferme;
+  delete promptContext.parc_ferme_allowed;
+  if (parcFermeOn && Array.isArray(promptContext.known_param_keys)) {
+    promptContext.known_param_keys = (promptContext.known_param_keys as unknown[]).filter(allowedKey);
+  }
+  const parcFermeSchemaField = parcFermeOn ? ', "held_back_moves": [ { "param_key": string, "delta": number, "reasoning": string } ]' : "";
   const system = `You are a race engineering assistant for ${league} that converts driver setup feedback into structured parameter adjustments.
 Return ONLY valid JSON \u2014 no markdown, no preamble.
 VALID PARAM KEYS (you may ONLY use keys from this list \u2014 never invent a key):
 ${paramKeysBlock}
 LEGAL RANGES (min..max, slider step, and the value currently recommended):
 ${rangesBlock}
-${effectsBlock ? `WHAT MOVING EACH PARAM UP DOES (moving it down is the opposite):\n${effectsBlock}\n` : ""}Shape: { "adjustments": [ { "param_key": string, "delta": number, "confidence": "low"|"medium"|"high", "reasoning": string } ], "summary": string }
+${effectsBlock ? `WHAT MOVING EACH PARAM UP DOES (moving it down is the opposite):\n${effectsBlock}\n` : ""}Shape: { "adjustments": [ { "param_key": string, "delta": number, "confidence": "low"|"medium"|"high", "reasoning": string } ], "summary": string${parcFermeSchemaField} }
 Rules:
 1. delta is signed, in the param's own units (positive = increase, negative = decrease), never an absolute value. Never send a delta smaller than that param's step: it cannot move the slider.
 2. Serve the problem the driver actually states. Do not invent a different problem, and do not report a symptom the driver did not mention (e.g. never claim the car is loose when they didn't say so).
@@ -1504,7 +1538,7 @@ Rules:
 7. Keep moves small and safe: use the smallest delta that helps the complaint, usually one to four slider steps, and never jump to the end of the range. A larger move can make the car slower than the driver's own setup. If the feedback is unclear or contradictory, return fewer, smaller moves with low confidence.
 If feedback doesn't map to any known param, omit it. If feedback is too vague, return an empty adjustments array and explain why in summary.
 TELEMETRY: CONTEXT.telemetry, when non-null, is measured data (lap/sector times, tyre surface/inner temps and wear, setups tried with best laps). Tyre arrays are ordered [rear-left, rear-right, front-left, front-right]. Use it to confirm or contradict the driver's feedback; if telemetry contradicts the feedback, use a smaller delta and lower confidence and say so in reasoning. Cite the specific telemetry value behind each adjustment that uses it. Never invent telemetry. If telemetry is null, rely on the feedback alone. Keep every resulting value inside the parameter's allowed range.
-COVERAGE: check every slider in VALID PARAM KEYS against WHAT MOVING EACH PARAM UP DOES and return one adjustment for EVERY slider that helps the stated problem, across aero, transmission, suspension geometry, suspension, brakes and tyres. Do not stop at a few sliders. Supporting sliders move only one slider step (rule 7). Leave ballast and fuel load alone unless the driver names them.
+COVERAGE: check every slider in VALID PARAM KEYS against WHAT MOVING EACH PARAM UP DOES and return one adjustment for EVERY slider that helps the stated problem, across aero, transmission, suspension geometry, suspension, brakes and tyres. Do not stop at a few sliders. Supporting sliders move only one slider step (rule 7). Leave ballast and fuel load alone unless the driver names them.${parcFermeBlock}
 OUTPUT LIMITS: return every adjustment that helps (there is no count cap), keep each reasoning under 15 words, and keep summary under 60 words. Think briefly. The JSON must be complete.`;
   const prompt = `CONTEXT: ${JSON.stringify(promptContext)}
 DRIVER FEEDBACK: "${feedback_text}"`;
@@ -1539,19 +1573,51 @@ DRIVER FEEDBACK: "${feedback_text}"`;
     if (first !== -1 && last > first) raw = raw.slice(first, last + 1);
     const parsed = JSON.parse(raw);
     const validKeys = new Set<string>(known_param_keys);
-    parsed.adjustments = (parsed.adjustments ?? []).filter(
-      (a: any) =>
-        a &&
-        typeof a.param_key === "string" &&
-        validKeys.has(a.param_key) &&
-        typeof a.delta === "number" &&
-        ["low", "medium", "high"].includes(a.confidence)
-    );
+    const allAdjustments: any[] = Array.isArray(parsed.adjustments) ? parsed.adjustments : [];
+    const isValidAdjustment = (a: any) =>
+      a &&
+      typeof a.param_key === "string" &&
+      validKeys.has(a.param_key) &&
+      typeof a.delta === "number" &&
+      ["low", "medium", "high"].includes(a.confidence);
+    const allowed = (a: any) => !parcFermeOn || !parcFermeAllowed || parcFermeAllowed.has(a.param_key);
+    parsed.adjustments = allAdjustments.filter((a) => isValidAdjustment(a) && allowed(a));
+    const isBlockedMove = (m: any) =>
+      m &&
+      typeof m.param_key === "string" &&
+      typeof m.delta === "number" &&
+      Number.isFinite(m.delta) &&
+      (!parcFermeAllowed || !parcFermeAllowed.has(m.param_key));
+
+    // Parc fermé: moves the model made on a blocked slider, plus moves it
+    // reported in held_back_moves, come back as parc_ferme_held_back so the
+    // app can show them. They never enter adjustments. Any adjustment outside
+    // the allowed list counts as blocked, whether or not its key is in
+    // validKeys: with parc fermé on the prompt lists only allowed sliders.
+    // One entry per slider: the first move on a slider wins.
+    let heldBackMoves: Array<{ param_key: string; delta: number; reasoning: string }> = [];
+    if (parcFermeOn) {
+      const seen = new Set<string>();
+      const sources = [
+        ...allAdjustments.filter((a) => isBlockedMove(a) && !allowed(a)),
+        ...(Array.isArray(parsed.held_back_moves) ? parsed.held_back_moves : []),
+      ];
+      for (const m of sources) {
+        if (!isBlockedMove(m) || seen.has(m.param_key)) continue;
+        seen.add(m.param_key);
+        heldBackMoves.push({
+          param_key: m.param_key,
+          delta: m.delta,
+          reasoning: String(m.reasoning ?? m.reason ?? ""),
+        });
+      }
+    }
     return jsonResponse({
       ...data,
       league,
       adjustments: parsed.adjustments,
       summary: parsed.summary ?? "",
+      ...(parcFermeOn ? { parc_ferme_held_back: heldBackMoves } : {}),
       disclaimer,
     });
   } catch {

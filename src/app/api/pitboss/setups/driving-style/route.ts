@@ -11,6 +11,16 @@
 import { NextResponse } from "next/server";
 import { getAuthedDriver } from "@/lib/getSupabaseUserId";
 import { createAdminClient } from "@/lib/supabase/server";
+import { pbInfer } from "@/lib/pitboss-llm";
+import {
+  buildComparisonBiasPrompt,
+  comparisonBiasMapFromAdjustments,
+  parseComparisonBiasResponse,
+} from "@/lib/pitboss/comparison-bias";
+import { SETUP_PARAM_KEYS } from "@/lib/pitboss/setup-labels";
+
+// Saving with comparison text waits for one model call (25s client ceiling).
+export const maxDuration = 60;
 
 const CAR_FEEL_OPTIONS = [
   "loose_oversteer",
@@ -83,8 +93,78 @@ export async function PUT(req: Request) {
   if (!RACE_LENGTH_OPTIONS.includes(preferred_race_length as (typeof RACE_LENGTH_OPTIONS)[number])) {
     return NextResponse.json({ error: "Invalid preferred_race_length" }, { status: 400 });
   }
+  for (const [field, value] of Object.entries({ comparison_drivers, car_feel_notes, notes })) {
+    if (value != null && (typeof value !== "string" || value.length > 2000)) {
+      return NextResponse.json({ error: `${field} must be a string under 2000 characters` }, { status: 400 });
+    }
+  }
 
   const supabase = createAdminClient();
+
+  const hasComparisonText = Boolean(
+    (comparison_drivers ?? "").trim() || (car_feel_notes ?? "").trim()
+  );
+  // undefined keeps the stored comparison_bias unchanged (same inputs, bias
+  // already cached); null clears it; an object replaces it.
+  let comparisonBiasUpdate: Record<string, number> | null | undefined = hasComparisonText
+    ? undefined
+    : null;
+  let comparisonBiasError: string | null = null;
+
+  if (hasComparisonText) {
+    const { data: existing } = await supabase
+      .schema("pitboss")
+      .from("driver_style_profiles")
+      .select("car_feel_preference, comparison_drivers, car_feel_notes, notes, comparison_bias")
+      .eq("driver_id", driverId)
+      .maybeSingle();
+
+    const existingRow = existing as {
+      car_feel_preference?: string | null;
+      comparison_drivers?: string | null;
+      car_feel_notes?: string | null;
+      notes?: string | null;
+      comparison_bias?: unknown;
+    } | null;
+    const sameInputs =
+      existingRow != null &&
+      (existingRow.car_feel_preference ?? null) === car_feel_preference &&
+      (existingRow.comparison_drivers ?? null) === (comparison_drivers ?? null) &&
+      (existingRow.car_feel_notes ?? null) === (car_feel_notes ?? null) &&
+      (existingRow.notes ?? null) === (notes ?? null);
+    const hasStoredBias = existingRow?.comparison_bias != null;
+
+    if (!sameInputs || !hasStoredBias) {
+      try {
+        const { system, prompt } = buildComparisonBiasPrompt({
+          comparison_drivers,
+          car_feel_notes,
+          notes,
+          car_feel_preference,
+          known_param_keys: SETUP_PARAM_KEYS,
+        });
+        const result = await pbInfer({
+          mode: "fast",
+          system,
+          prompt,
+          max_tokens: 768,
+          temperature: 0.3,
+        });
+        const parsed = parseComparisonBiasResponse(result.response, SETUP_PARAM_KEYS);
+        if (parsed.parse_error) {
+          comparisonBiasUpdate = null;
+          comparisonBiasError = "The model reply was not a valid weight list, so comparison bias was cleared.";
+        } else {
+          comparisonBiasUpdate = comparisonBiasMapFromAdjustments(parsed.adjustments);
+        }
+      } catch (err) {
+        comparisonBiasUpdate = null;
+        const detail = err instanceof Error ? err.message : String(err);
+        comparisonBiasError = `Comparison bias could not be generated, so it was cleared: ${detail}`;
+      }
+    }
+  }
+
   const { data, error } = await supabase
     .schema("pitboss")
     .from("driver_style_profiles")
@@ -98,11 +178,14 @@ export async function PUT(req: Request) {
         car_feel_notes: car_feel_notes ?? null,
         notes: notes ?? null,
         updated_at: new Date().toISOString(),
+        ...(comparisonBiasUpdate !== undefined
+          ? { comparison_bias: comparisonBiasUpdate }
+          : {}),
       },
       { onConflict: "driver_id" }
     )
     .select(
-      "id, driver_id, comparison_drivers, car_feel_preference, car_feel_notes, preferred_race_length, assists, notes, created_at, updated_at"
+      "id, driver_id, comparison_drivers, car_feel_preference, car_feel_notes, preferred_race_length, assists, notes, comparison_bias, created_at, updated_at"
     )
     .single();
 
@@ -110,5 +193,8 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: error?.message ?? "Failed to save style profile" }, { status: 500 });
   }
 
-  return NextResponse.json({ profile: data });
+  return NextResponse.json({
+    profile: data,
+    ...(comparisonBiasError ? { comparison_bias_error: comparisonBiasError } : {}),
+  });
 }
