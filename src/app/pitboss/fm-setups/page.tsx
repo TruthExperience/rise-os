@@ -92,7 +92,9 @@ function roundToStep(v: number, step: number) {
 
 function formatValue(v: number, p: ParamDef) {
   const rounded = roundToStep(v, p.step)
-  if (p.value_format === 'ratio_out_of_10') return `${rounded}:${10 - rounded}`
+  // Anti-Roll is stored as the rear share (1-9), the same scale the setup
+  // engine uses. The game shows front:rear, so the ratio is (10 - value):value.
+  if (p.value_format === 'ratio_out_of_10') return `${10 - rounded}:${rounded}`
   return `${rounded}${p.unit}`
 }
 
