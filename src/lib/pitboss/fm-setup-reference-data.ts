@@ -60,13 +60,15 @@ export const FM_REFERENCE_TRACK_SETUPS: FmReferenceTrackSetup[] = [
     setup: { frontWing: 7.5, rearWing: 11.0, antiRollFront: 8, antiRollRear: 2, tyreCamber: 3.5, toeOut: 0.0 },
     drivers: [
       { driver: "Valtteri Bottas", setup: { frontWing: 7.0, rearWing: 11.0, antiRollFront: 9, antiRollRear: 1, tyreCamber: 3.5, toeOut: 0.0 } },
+      { driver: "Sergio Perez", setup: { frontWing: 7.0, rearWing: 11.0, antiRollFront: 9, antiRollRear: 1, tyreCamber: 3.5, toeOut: 0.0 } },
     ],
   },
   {
     slug: "albert-park",
     setup: { frontWing: 8.0, rearWing: 13.0, antiRollFront: 7, antiRollRear: 3, tyreCamber: 3.15, toeOut: 0.65 },
     drivers: [
-      { driver: "Sergio Perez", setup: { frontWing: 8.5, rearWing: 13.0, antiRollFront: 6, antiRollRear: 4, tyreCamber: 3.25, toeOut: 0.85 } },
+      { driver: "Lewis Hamilton", setup: { frontWing: 8.0, rearWing: 13.0, antiRollFront: 7, antiRollRear: 3, tyreCamber: 3.15, toeOut: 0.65 } },
+      { driver: "Sergio Perez", setup: { frontWing: 8.0, rearWing: 13.0, antiRollFront: 6, antiRollRear: 4, tyreCamber: 3.35, toeOut: 0.95 } },
       { driver: "Max Verstappen", setup: { frontWing: 8.0, rearWing: 13.0, antiRollFront: 6, antiRollRear: 4, tyreCamber: 3.4, toeOut: 1.0 } },
     ],
   },
@@ -75,6 +77,7 @@ export const FM_REFERENCE_TRACK_SETUPS: FmReferenceTrackSetup[] = [
     setup: { frontWing: 7.0, rearWing: 13.0, antiRollFront: 5, antiRollRear: 5, tyreCamber: 3.5, toeOut: 0.0 },
     drivers: [
       { driver: "Valtteri Bottas", setup: { frontWing: 8.0, rearWing: 13.5, antiRollFront: 7, antiRollRear: 3, tyreCamber: 3.0, toeOut: 0.0 } },
+      { driver: "Sergio Perez", setup: { frontWing: 7.0, rearWing: 13.0, antiRollFront: 5, antiRollRear: 5, tyreCamber: 3.5, toeOut: 0.0 } },
     ],
   },
   {
@@ -127,7 +130,7 @@ export const FM_REFERENCE_TRACK_SETUPS: FmReferenceTrackSetup[] = [
     setup: { frontWing: 9.5, rearWing: 15.0, antiRollFront: 2, antiRollRear: 8, tyreCamber: 3.2, toeOut: 0.75 },
     drivers: [
       { driver: "Valtteri Bottas", setup: { frontWing: 10.0, rearWing: 15.0, antiRollFront: 3, antiRollRear: 7, tyreCamber: 2.8, toeOut: 0.2 } },
-      { driver: "Sergio Perez", setup: { frontWing: 9.5, rearWing: 15.0, antiRollFront: 2, antiRollRear: 8, tyreCamber: 3.0, toeOut: 0.5 } },
+      { driver: "Sergio Perez", setup: { frontWing: 9.5, rearWing: 15.0, antiRollFront: 2, antiRollRear: 8, tyreCamber: 3.2, toeOut: 0.75 } },
     ],
   },
   {
