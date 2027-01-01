@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
+import { FM_DRIVER_NAMES } from '@/lib/pitboss/fm-setup-engine'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,6 +27,7 @@ export async function GET() {
   }
   return NextResponse.json({
     tracks: tracks ?? [],
+    drivers: FM_DRIVER_NAMES,
     params: (params ?? []).map((p) => ({
       ...p,
       min_value: Number(p.min_value),

@@ -42,7 +42,7 @@ export interface FmSetupSessionRow {
   driver_id: string;
   circuit_id: string;
   conditions: "dry" | "wet";
-  driver_slot: 1 | 2;
+  driver_slot: number;
   driver_slot_name: string | null;
   current_values: Record<FmSetupParamKey, number>;
   current_feedback: FmFeedbackByBias;
@@ -61,13 +61,13 @@ function emptyFeedback(): FmFeedbackByBias {
 /**
  * Fetches the session for (driver, circuit, conditions, driver_slot), or
  * creates a fresh one if this is the driver's first calculation here.
- * driver_slot is 1|2 (two drivers per team in F1 Manager) — always required.
+ * driver_slot is 1-12 (1-2 main drivers, 3-12 affiliates) — always required.
  */
 export async function fetchOrCreateFmSetupSession(params: {
   driverId: string;
   circuitId: string;
   conditions: "dry" | "wet";
-  driverSlot: 1 | 2;
+  driverSlot: number;
   driverSlotName?: string | null;
 }): Promise<FmSetupSessionRow> {
   const supabase = getSupabase();
@@ -362,7 +362,7 @@ export async function fetchFmSimilarSessionFeedback(params: {
   driverId: string;
   circuitIds: string[];
   conditions: "dry" | "wet";
-  driverSlot: 1 | 2;
+  driverSlot: number;
   driverName: string | null;
 }): Promise<{ circuit_id: string; current_feedback: FmFeedbackByBias }[]> {
   if (params.circuitIds.length === 0) return [];

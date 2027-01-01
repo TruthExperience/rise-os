@@ -13,6 +13,7 @@ import {
   TrackDownforceLean,
   FM_BIAS_ORDER,
   FM_SETUP_PARAM_ORDER,
+  FM_MAX_DRIVER_SLOTS,
   MAX_SETUP_CANDIDATES,
   FmSetupParamKey,
   FmBiasKey,
@@ -39,7 +40,8 @@ import { getAuthedDriver } from "@/lib/getSupabaseUserId";
 interface CalculateRequestBody {
   circuit_id: string;
   conditions: "dry" | "wet";
-  driver_slot: 1 | 2;
+  // 1-2 = main race drivers, 3-12 = up to ten affiliates.
+  driver_slot: number;
   driver_slot_name?: string | null;
   // The setup the driver just tried in-game, if this call is reporting new
   // feedback on it. Omit to just re-run the search against existing
@@ -86,8 +88,16 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
-  if (driver_slot !== 1 && driver_slot !== 2) {
-    return NextResponse.json({ error: "driver_slot must be 1 or 2" }, { status: 400 });
+  if (
+    typeof driver_slot !== "number" ||
+    !Number.isInteger(driver_slot) ||
+    driver_slot < 1 ||
+    driver_slot > FM_MAX_DRIVER_SLOTS
+  ) {
+    return NextResponse.json(
+      { error: `driver_slot must be an integer from 1 to ${FM_MAX_DRIVER_SLOTS}` },
+      { status: 400 },
+    );
   }
   if (conditions !== "dry" && conditions !== "wet") {
     return NextResponse.json({ error: "conditions must be 'dry' or 'wet'" }, { status: 400 });
