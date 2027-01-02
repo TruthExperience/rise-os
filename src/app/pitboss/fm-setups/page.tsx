@@ -99,11 +99,18 @@ function roundToStep(v: number, step: number) {
   return Number(v.toFixed(decimals))
 }
 
+// Tyre camber is stored as its size on the slider grid (2.7 to 3.5).
+// The game shows it as a negative number, so flip the sign for display.
+function isNegativeCamber(p: ParamDef) {
+  return p.param_key === 'tyre_camber'
+}
+
 function formatValue(v: number, p: ParamDef) {
   const rounded = roundToStep(v, p.step)
   // Anti-Roll is stored as the rear share (1-9), the same scale the setup
   // engine uses. The game shows front:rear, so the ratio is (10 - value):value.
   if (p.value_format === 'ratio_out_of_10') return `${10 - rounded}:${rounded}`
+  if (isNegativeCamber(p)) return `-${Math.abs(rounded)}${p.unit}`
   return `${rounded}${p.unit}`
 }
 
@@ -119,7 +126,8 @@ function formatTimestamp(iso: string) {
 // Signed difference between driver B and driver A for one slider, in the
 // slider's own units. '—' when both drivers have the same value.
 function signedDiffText(a: number, b: number, p: ParamDef) {
-  const d = roundToStep(b - a, p.step)
+  // Camber shows as negative, so a larger stored size is a smaller shown value.
+  const d = roundToStep(isNegativeCamber(p) ? a - b : b - a, p.step)
   if (d === 0) return '—'
   const decimals = (p.step.toString().split('.')[1] || '').length
   const sign = d > 0 ? '+' : ''
