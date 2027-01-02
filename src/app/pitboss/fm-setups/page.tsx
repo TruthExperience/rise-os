@@ -1016,11 +1016,17 @@ export default function FmSetupsPage() {
                             </div>
                             <input
                               type="range"
-                              min={p.min_value}
-                              max={p.max_value}
+                              min={isNegativeCamber(p) ? -p.max_value : p.min_value}
+                              max={isNegativeCamber(p) ? -p.min_value : p.max_value}
                               step={p.step}
-                              value={currentValues[p.param_key]}
-                              onChange={(e) => updateCurrentValue(idx, p.param_key, Number(e.target.value))}
+                              value={isNegativeCamber(p) ? -currentValues[p.param_key] : currentValues[p.param_key]}
+                              onChange={(e) =>
+                                updateCurrentValue(
+                                  idx,
+                                  p.param_key,
+                                  isNegativeCamber(p) ? -Number(e.target.value) : Number(e.target.value)
+                                )
+                              }
                               className="w-full accent-rise-red"
                             />
                           </div>
